@@ -40,6 +40,9 @@ internal sealed record PageFrame(
     IReadOnlyList<MergePlacement> Merges,
     PageBand? TrimmedColumns)
 {
+    /// <summary>The widths of all columns, for what runs into the page from a column beside it; none for a page built without.</summary>
+    internal SheetGrid? Grid { get; init; }
+
     /// <summary>Builds the frame for one page of one paginated sheet.</summary>
     /// <param name="sheet">The paginated sheet the page belongs to.</param>
     /// <param name="page">The page, as §6.5 placed it.</param>
@@ -75,7 +78,7 @@ internal sealed record PageFrame(
             ? new PageBand(area.Area.From.Col1, area.Area.To.Col1)
             : null;
 
-        return new PageFrame(columns, rows, merges.Page(columns, rows), trimmed);
+        return new PageFrame(columns, rows, merges.Page(columns, rows), trimmed) { Grid = grid };
     }
 
     /// <summary>A row's §3 height from the grid, or zero for one the grid does not carry.</summary>

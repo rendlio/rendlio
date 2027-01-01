@@ -184,6 +184,8 @@ them was true on the day they were taken. The reading of today's engine is `harn
 **So is the one of 2026-12-31** (RE-1908): printed row numbers and column letters, `F-LAY-headings`, went M4 → M1.
 Its **9 file-tag pairs**, `unsupported` in both artifacts, were true on the day they were taken; `convert` and
 `diagnose` do not report the id as missing any more.
+**And the one of the evening of that day** (RE-1944): justified and distributed text, `F-LAY-halign-justify`, went
+M4 → M1. The artifacts hold its pairs as absent, because `diagnose` lays nothing out; `convert` reports it `rendered`.
 
 **Since 1 January 2027 a `diagnose` is a conversion that writes no document** (RE-1479, FS-09 §5), so this probe
 hears every stage. Run over all 360 entries on that day it reads **55 of 55**, and no tag is absent; both artifacts
@@ -196,9 +198,9 @@ An **absent** tag is two findings, and the report says which. An
 `absence` of `unreferenced` means no front references the id anywhere in `src/`, so nothing detects
 the construct and no stage of any build would report it — a gap against "no silent approximation".
 An `absence` of `unreported` means a front does reference it and the run did not report it. In both
-artifacts that is a stage `diagnose` did not run on their day: `F-LAY-halign-justify` is the standing
-example, emitted `approximated` by `Rendlio.Layout`'s cell-content pass at LAYOUT. It was `F-LAY-bw-draft`
-until RE-1458 gave `diagnose` the print-settings classification that reports that id (the 2026-10-11
+artifacts that is a stage `diagnose` did not run on their day: `F-LAY-halign-justify` was the standing
+example until it was built, emitted `approximated` by `Rendlio.Layout`'s cell-content pass at LAYOUT. It was
+`F-LAY-bw-draft` until RE-1458 gave `diagnose` the print-settings classification that reports that id (the 2026-10-11
 re-take above). There the first is about the product, the second about the measurement, and reading
 them as one overstates the product's silence. In a run of today both are about the product, because a
 `diagnose` runs every stage. Both fail §8, which asks for the entry and does not care why it is missing.

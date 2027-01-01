@@ -544,6 +544,20 @@ public sealed class CellLinesTests
         asked.ShouldBeLessThan(150);
     }
 
+    [Theory]
+    [InlineData("abcdefghij", "ab|cd|ef")]
+    [InlineData("a b c d e f", "a |b |c ")]
+    [InlineData("a\nb\nc\nd", "a|b|c")]
+    [InlineData("abcd\nefgh", "ab|cd|ef")]
+    [InlineData("ab cd", "ab |cd")]
+    public void What_comes_after_the_last_line_that_is_asked_for_is_left_out(string text, string lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        var fill = new LineFill(12.0, static runs => runs.Sum(static run => 6.0 * run.Text.Length), Cell: true, MostLines: 3);
+
+        CellLines.Lines([Run(text)], fill, LineShare.None).Select(Drawn).ShouldBe(lines.Split('|'));
+    }
+
     [Fact]
     public void A_stretch_beginning_on_an_occupied_line_is_filled_to_what_is_left_of_it()
     {

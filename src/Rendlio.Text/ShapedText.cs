@@ -418,9 +418,180 @@ public sealed class ShapedLine
             word = null;
             lackPt = 0.0;
         }
-
-        static bool IsSpace(ShapedRun run, int cluster) => run.Text[run.Clusters[cluster].TextStart] == ' ';
     }
+
+    /// <summary>How many spaces the line holds.</summary>
+    /// <param name="atTheEnd">Whether those that end the line count.</param>
+    /// <returns>The number of spaces.</returns>
+    public int SpaceCount(bool atTheEnd)
+    {
+        int spaces = 0;
+        int inside = 0;
+        foreach (ShapedRun run in Runs)
+        {
+            for (int cluster = 0; cluster < run.Clusters.Count; cluster++)
+            {
+                if (IsSpace(run, cluster))
+                {
+                    spaces++;
+                }
+                else
+                {
+                    inside = spaces;
+                }
+            }
+        }
+
+        return atTheEnd ? spaces : inside;
+    }
+
+    /// <summary>The same line with its spaces wider, each by the same.</summary>
+    /// <param name="eachPt">What each space gains, in points.</param>
+    /// <param name="atTheEnd">Whether those that end the line are widened too.</param>
+    /// <returns>The line; this one where nothing changes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="eachPt"/> is negative or no finite number.</exception>
+    /// <remarks>So Excel stretches a justified line: over every space of it, the first ones too (FS-03 §8.2).</remarks>
+    public ShapedLine WithWiderSpaces(double eachPt, bool atTheEnd)
+    {
+        if (!double.IsFinite(eachPt) || eachPt < 0.0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(eachPt), eachPt, "A space gains a finite length that is not negative.");
+        }
+
+        int left = SpaceCount(atTheEnd);
+        if (left == 0 || eachPt == 0.0)
+        {
+            return this;
+        }
+
+        var ops = new List<IrTextOp>(Runs.Count);
+        var runs = new List<ShapedRun>(Runs.Count);
+        double[] advances = [.. RunAdvancesPt];
+        double gained = 0.0;
+        foreach (ShapedRun run in Runs)
+        {
+            IrGlyph[] glyphs = [.. run.Op.Glyphs];
+            double before = gained;
+            for (int cluster = 0; cluster < run.Clusters.Count && left > 0; cluster++)
+            {
+                if (IsSpace(run, cluster))
+                {
+                    int glyph = run.Clusters[cluster].FirstGlyph + run.Clusters[cluster].GlyphCount - 1;
+                    glyphs[glyph] = glyphs[glyph] with { AdvPt = glyphs[glyph].AdvPt + eachPt };
+                    gained += eachPt;
+                    left--;
+                }
+            }
+
+            IrTextOp op = run.Op with { XPt = run.Op.XPt + before, Glyphs = glyphs };
+            advances[run.StyledRunIndex] += gained - before;
+            ops.Add(op);
+            runs.Add(new ShapedRun(run.StyledRunIndex, run.Font, op, run.Clusters, run.PairsPt));
+        }
+
+        return new ShapedLine(ops, advances, RunPlacements, AdvancePt + gained, MissingGlyphCount, ContainsRightToLeft, runs);
+    }
+
+    /// <summary>The words of the line without the spaces round them, each where it stands in this line.</summary>
+    /// <returns>One line for each stretch without a space.</returns>
+    /// <remarks>Excel draws the rules of a stretched line under its words and not under the spaces (FS-03 §8.2).</remarks>
+    public IReadOnlyList<ShapedLine> Words()
+    {
+        List<ShapedLine> words = [];
+        List<ShapedRun> word = [];
+        foreach (ShapedRun run in Runs)
+        {
+            double pen = run.Op.XPt;
+            int first = 0;
+            for (int cluster = 0; cluster <= run.Clusters.Count; cluster++)
+            {
+                bool space = cluster < run.Clusters.Count && IsSpace(run, cluster);
+                if (cluster < run.Clusters.Count && !space)
+                {
+                    continue;
+                }
+
+                if (cluster > first)
+                {
+                    word.Add(Part(run, first, cluster, pen));
+                    pen += AdvanceOf(run, first, cluster);
+                }
+
+                if (space)
+                {
+                    Close();
+                    pen += AdvanceOf(run, cluster, cluster + 1);
+                    first = cluster + 1;
+                }
+            }
+        }
+
+        Close();
+        return words;
+
+        void Close()
+        {
+            if (word.Count == 0)
+            {
+                return;
+            }
+
+            double[] advances = new double[RunAdvancesPt.Count];
+            foreach (ShapedRun part in word)
+            {
+                advances[part.StyledRunIndex] += AdvanceOf(part, 0, part.Clusters.Count);
+            }
+
+            words.Add(new ShapedLine(
+                [.. word.Select(static part => part.Op)],
+                advances,
+                RunPlacements,
+                advances.Sum(),
+                missingGlyphCount: 0,
+                ContainsRightToLeft,
+                word));
+            word = [];
+        }
+
+        static double AdvanceOf(ShapedRun run, int first, int end)
+        {
+            double advance = 0.0;
+            for (int cluster = first; cluster < end; cluster++)
+            {
+                ShapedCluster at = run.Clusters[cluster];
+                for (int glyph = at.FirstGlyph; glyph < at.FirstGlyph + at.GlyphCount; glyph++)
+                {
+                    advance += run.Op.Glyphs[glyph].AdvPt;
+                }
+            }
+
+            return advance;
+        }
+
+        static ShapedRun Part(ShapedRun run, int first, int end, double penPt)
+        {
+            ShapedCluster last = run.Clusters[end - 1];
+            int text = run.Clusters[first].TextStart;
+            int glyph = run.Clusters[first].FirstGlyph;
+            IrTextOp op = run.Op with
+            {
+                XPt = penPt,
+                Unicode = run.Text[text..(last.TextStart + last.TextLength)],
+                Glyphs = [.. run.Op.Glyphs.Skip(glyph).Take(last.FirstGlyph + last.GlyphCount - glyph)],
+            };
+            return new ShapedRun(
+                run.StyledRunIndex,
+                run.Font,
+                op,
+                [
+                    .. run.Clusters.Skip(first).Take(end - first).Select(part =>
+                        part with { TextStart = part.TextStart - text, FirstGlyph = part.FirstGlyph - glyph }),
+                ],
+                run.PairsPt is { } pairs ? [.. pairs.Skip(glyph).Take(op.Glyphs.Count)] : null);
+        }
+    }
+
+    private static bool IsSpace(ShapedRun run, int cluster) => run.Text[run.Clusters[cluster].TextStart] == ' ';
 }
 
 /// <summary>
@@ -454,10 +625,9 @@ public sealed class ShapedCell
 
     /// <summary>
     /// Whether any character of the cell has Bidi_Class <c>R</c> or <c>AL</c> — whether W5005 was
-    /// emitted for it (FS-06 §6.3).
+    /// emitted for it (FS-06 §6.3). FS-03 §8.2 asks: such a cell changes how Excel stretches the lines after it.
     /// </summary>
-    /// <remarks>Internal for the reason <see cref="ShapedLine.ContainsRightToLeft"/> is.</remarks>
-    internal bool ContainsRightToLeft { get; }
+    public bool ContainsRightToLeft { get; }
 
     /// <summary>The cell with other lines in place of its own.</summary>
     /// <param name="line">What stands for a line, from its index and the line.</param>

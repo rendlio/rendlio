@@ -135,7 +135,7 @@ public sealed class CellGradientsTests
     private static List<IrOp> Painted(Fill.Gradient fill, int count)
     {
         List<IrOp> ops = [];
-        CellGradients.Paint(CellGradients.Banded(fill), Cell, Cell, count, ops);
+        CellGradients.Paint(CellGradients.Banded(fill), Cell, CellGradients.Corners(Cell), count, ops);
         return ops;
     }
 

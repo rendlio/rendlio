@@ -36,8 +36,7 @@ no document properties.
 ## Assertions
 
 `tests/Rendlio.Layout.Tests/TurnedCellsTests.cs`: every cell of the first three sheets keeps the same distances to
-within 3.25 points (6 for stacked letters, which Excel keeps further from an edge), every short line stands where
-Excel sets it, and the report calls nothing approximated but the slanted lines (`F-LAY-wrap`): Excel sets them side by
-side along the row, some 3 points from ours at 75 degrees.
+within 1.75 points (3.4 for a value that its number format fills: Excel lets the blank such a format ends in stand
+over the edge), every short line stands where Excel sets it, and the report calls nothing approximated.
 
 **No golden `expected.ir.json`:** the answers are Excel's.

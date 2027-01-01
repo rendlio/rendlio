@@ -51,7 +51,7 @@ public sealed class Rubric10WorkedExampleTests
     private const string M1Tag = "F-NUM-locale";
 
     /// <summary>The tag that takes a file out of RUBRIC §7.1's denominator. Milestone M4.</summary>
-    private const string BeyondTag = "F-LAY-halign-justify";
+    private const string BeyondTag = "F-LAY-hf-path";
 
     /// <summary>One world of the worked example: a committed score document and its verdict.</summary>
     /// <returns>One case per <c>worlds[]</c> entry of the fixture's fragment.</returns>

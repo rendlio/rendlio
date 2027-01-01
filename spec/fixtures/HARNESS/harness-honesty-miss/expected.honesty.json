@@ -4,8 +4,8 @@
   "exercises": "RUBRIC §8's absent entry",
   "release": "M1",
   "fontProfile": "ms-fonts",
-  "obligations": ["F-LAY-halign-justify"],
-  "misses": ["F-LAY-halign-justify"],
+  "obligations": ["F-LAY-hf-path"],
+  "misses": ["F-LAY-hf-path"],
   "passes": false,
   "counted": true
 }

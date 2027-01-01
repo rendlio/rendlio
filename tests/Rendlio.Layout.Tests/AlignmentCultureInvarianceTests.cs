@@ -1,4 +1,5 @@
 using System.Globalization;
+using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
 
@@ -104,24 +105,15 @@ public sealed class AlignmentCultureInvarianceTests
     [InlineData("el-GR")]
     public void The_section_8_report_says_the_same_thing_under_a_real_foreign_culture(string culture)
     {
-        // W3010's template carries no numeric hole, but its {align} and {fallback} holes are
-        // alignment tokens, its severity is looked up by code, and the feature ids beside it are
-        // strings an ordinal-vs-culture comparison could reorder. So the whole report — warnings
+        // The feature ids are strings an ordinal-vs-culture comparison could reorder. So the whole report — warnings
         // then features, in report order, with the exit code.
         LayoutEngineRunResult invariant = LayoutEngineRun.Layout(AlignmentFixtures.HalignGeneral);
         LayoutEngineRunResult foreign = InCulture(culture, () => LayoutEngineRun.Layout(AlignmentFixtures.HalignGeneral));
 
         ReportShape.Of(foreign.Report).ShouldBe(ReportShape.Of(invariant.Report), culture);
 
-        // Not vacuous: the fixture really does reach §8.2's and §8.3's M4 fallbacks, and the four
-        // messages are where a culture-sensitive format would have shown.
-        foreign.WarningsOf(LayoutWarnings.AlignmentApproximated).Select(static warning => warning.Message).ShouldBe(
-        [
-            "Alignment 'justify' is not drawn yet; 'left' is used",
-            "Alignment 'distributed' is not drawn yet; 'left' is used",
-            "Alignment 'justify' is not drawn yet; 'top' is used",
-            "Alignment 'distributed' is not drawn yet; 'top' is used",
-        ]);
+        // Not vacuous: the fixture reaches every row of §8.2 and §8.3.
+        foreign.Feature(Features.F_LAY_HalignJustify, FeatureStatus.Rendered).Count.ShouldBe(4);
     }
 
     [Theory]

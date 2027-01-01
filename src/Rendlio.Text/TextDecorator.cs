@@ -184,12 +184,7 @@ public sealed class TextDecorator
     /// horizontal segment, and its two OPEN-5 constants have one home.
     /// </para>
     /// <para>
-    /// <b>One decoration for the stack, because §9 takes one font.</b>
-    /// <see cref="TextShaper.ShapeVertical"/> is written over text at one size in one font — its
-    /// pitch and its first baseline are functions of a single <c>sizePt</c> and a single
-    /// <c>Ascent</c> — so a stack has one <c>u</c> and one <c>strike</c> to honour and this takes a
-    /// <see cref="RunDecoration"/> rather than a list. A stacked cell whose rich runs asked for more
-    /// is FS-03's to report at the point it demoted them, which is where it decided (FS-00 §10).
+    /// <b>One decoration for the stack,</b> which is of one run. A stack of several is <see cref="DecorateStackRuns"/>.
     /// </para>
     /// <para>
     /// <b>The ops come back in the stack's own coordinates</b> — the ones
@@ -245,6 +240,45 @@ public sealed class TextDecorator
                 "A run's underline must be one of the five ST_UnderlineValues (FS-01 §5).");
         }
 
+        return DecorateStackRuns(stack, [decoration], contentSpan, location, occasion);
+    }
+
+    /// <summary>The same for a stack of several runs, each with rules of its own.</summary>
+    /// <param name="stack">The stack, as <see cref="TextShaper.ShapeVerticalRuns"/> returned it.</param>
+    /// <param name="decorations">What each run asks for, by <see cref="StackedCluster.Run"/>.</param>
+    /// <param name="contentSpan">FS-06 §8's accounting span, in the stack's own coordinates.</param>
+    /// <param name="location">The cell — where the report should say this happened.</param>
+    /// <param name="occasion">Whether this call is the cell's first, and so the one its entries are recorded on.</param>
+    /// <returns>The stack's ops in paint order: each cluster's <c>text</c> ops, then its rules.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="stack"/>, <paramref name="decorations"/> or <paramref name="location"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// An underline is not one of the five <c>ST_UnderlineValues</c>, or <paramref name="contentSpan"/> is not finite and
+    /// non-negative.
+    /// </exception>
+    public IReadOnlyList<IrOp> DecorateStackRuns(
+        ShapedVerticalText stack,
+        IReadOnlyList<RunDecoration> decorations,
+        CellContentSpan contentSpan,
+        ReportLocation location,
+        CellOccasion occasion = CellOccasion.First)
+    {
+        ArgumentNullException.ThrowIfNull(stack);
+        ArgumentNullException.ThrowIfNull(decorations);
+        ArgumentNullException.ThrowIfNull(location);
+
+        foreach (RunDecoration asked in decorations)
+        {
+            if (!Enum.IsDefined(asked.Underline))
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(decorations),
+                    asked.Underline,
+                    "A run's underline must be one of the five ST_UnderlineValues (FS-01 §5).");
+            }
+        }
+
         CheckSpan(contentSpan.XPt, index: 0, nameof(CellContentSpan.XPt), nameof(contentSpan));
         CheckSpan(
             contentSpan.WidthPt,
@@ -266,6 +300,7 @@ public sealed class TextDecorator
                     ops.Add(stack.Ops[cluster.FirstOp + op]);
                 }
 
+                RunDecoration decoration = decorations[cluster.Run];
                 if (cluster.OpCount == 0 || !decoration.Draws)
                 {
                     continue;

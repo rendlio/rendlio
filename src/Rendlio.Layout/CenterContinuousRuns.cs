@@ -85,6 +85,50 @@ internal static class CenterContinuousRuns
         return last;
     }
 
+    /// <summary>The last column of the run a text is repeated over (§8.2's <c>fill</c>).</summary>
+    /// <param name="sheet">The sheet, for its column spans.</param>
+    /// <param name="styles">The workbook's style table.</param>
+    /// <param name="row">The cell's row.</param>
+    /// <param name="anchor">The cell that is repeated.</param>
+    /// <param name="merges">The sheet's merged ranges.</param>
+    /// <param name="hidden">Whether a column is hidden: such a one is passed over.</param>
+    /// <returns>The column, 1-based; the cell's own when nothing joins it.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// The next cells join it as long as each has the same alignment, holds nothing and is not merged. Unlike the run of a
+    /// centred text, one that the file does not state ends it, whatever its row or its column is formatted in (measured).
+    /// </remarks>
+    internal static int LastFilledColumn(Sheet sheet, StyleTable styles, Row row, Cell anchor, MergeIndex merges, Func<int, bool> hidden)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentNullException.ThrowIfNull(styles);
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(anchor);
+        ArgumentNullException.ThrowIfNull(merges);
+        ArgumentNullException.ThrowIfNull(hidden);
+
+        int last = anchor.Ref.Col1;
+        for (int column = last + 1; column <= row.Cells[^1].Ref.Col1; column++)
+        {
+            if (hidden(column))
+            {
+                continue;
+            }
+
+            if (merges.Covering(row.Index1, column) is not null
+                || CellAt(row, column) is not { } cell
+                || PrintRegions.HasContent(cell.Value)
+                || styles.Resolve(StyleTable.StyleIndexFor(cell, row, sheet.Columns)).Alignment.Horizontal != HorizontalAlignment.Fill)
+            {
+                break;
+            }
+
+            last = column;
+        }
+
+        return last;
+    }
+
     /// <summary>The cell a row holds at a column, or <see langword="null"/> when the row states none there.</summary>
     /// <param name="row">The row, whose cells ascend by column (FS-01 §4.1).</param>
     /// <param name="column">The 1-based column.</param>

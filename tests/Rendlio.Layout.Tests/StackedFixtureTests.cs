@@ -2,6 +2,7 @@ using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.NumberFormats;
 using Rendlio.Report;
+using Rendlio.Text;
 
 namespace Rendlio.Layout.Tests;
 
@@ -14,9 +15,7 @@ namespace Rendlio.Layout.Tests;
 /// <b>Read off the emitted page wherever it can be.</b> The subject of §8.6's stacked paragraph is
 /// an op sequence — "one per cluster, <c>dxPt/dyPt</c> positioning" — and the subject of FS-06 §8 is
 /// where a rectangle sits relative to the run before it, so almost everything here is an assertion
-/// about the golden's ops in the golden's own order. The two exceptions are
-/// <see cref="CellContent.StackedHeightPt"/>, which is §3.2's seam and is not in the IR at all, and
-/// the report.
+/// about the golden's ops in the golden's own order. The exception is the report.
 /// </para>
 /// <para>
 /// <b>Relationships rather than transcribed coordinates.</b> The pitch is asserted against FS-06
@@ -28,14 +27,11 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed class StackedFixtureTests
 {
-    /// <summary>§8.1's horizontal inset, both sides.</summary>
-    private const double InsetPt = 1.5;
-
     /// <summary>The <c>Decorated</c> sheet's <c>wIn</c>: a 20-character column less two insets.</summary>
-    private const double DecoratedInnerWidthPt = StackedFixtures.TwentyCharsPt - (2.0 * InsetPt);
+    private const double DecoratedInnerWidthPt = StackedFixtures.TwentyCharsPt - (2.0 * OnPaper.TextInsetPt);
 
-    /// <summary>The <c>Stacked</c> sheet's <c>wIn</c>: §2.3's default column less two insets.</summary>
-    private const double StackedInnerWidthPt = StackedFixtures.DefaultColumnWidthPt - (2.0 * InsetPt);
+    /// <summary>What a column of letters keeps free on its right: four printer pixels less than on its left (§8.6).</summary>
+    private const double StackedRightPt = OnPaper.TextInsetPt - (4 * PrintedGrid.PrinterPixelPt);
 
     [Fact]
     public void A_stacked_cell_draws_one_upright_op_per_grapheme_cluster_at_one_line_height_of_pitch()
@@ -69,11 +65,8 @@ public sealed class StackedFixtureTests
     [Fact]
     public void Each_cluster_is_centred_on_the_stack_axis_by_its_own_shaped_advance()
     {
-        // §8.6: "each cluster horizontally centered in a column as wide as the widest cluster". So
-        // the column is the widest advance, every cluster's centre is the same x, and a narrower
-        // cluster starts further right — which is the whole content of the rule and the thing a
-        // left-packed stack would get wrong while still drawing one op per cluster at the right
-        // pitch.
+        // §8.6: every cluster's centre is the same x, and a narrower cluster starts further right — which is the thing a
+        // left-packed stack would get wrong while still drawing one op per cluster at the right pitch.
         IReadOnlyList<IrTextOp> stack = Cell(page: 0, cell: 0);
 
         IReadOnlyList<double> advances = [.. stack.Select(Advance)];
@@ -85,8 +78,8 @@ public sealed class StackedFixtureTests
             (stack[index].XPt + (advances[index] / 2.0)).ShouldBe(axis, 1e-9, $"cluster {index}");
         }
 
-        // The column stands where §8.2 puts stacked text that states no alignment: in the middle.
-        axis.ShouldBe(StackedCellLeftPt(0) + InsetPt + (StackedInnerWidthPt / 2.0), 1e-9);
+        // The column stands where §8.2 puts stacked text that states no alignment: in the middle of what is free.
+        axis.ShouldBe(StackedCellLeftPt(0) + ((StackedFixtures.DefaultColumnWidthPt + OnPaper.TextInsetPt - StackedRightPt) / 2.0), 1e-9);
     }
 
     [Fact]
@@ -113,20 +106,22 @@ public sealed class StackedFixtureTests
     [Fact]
     public void Section_8_2_places_the_column_whatever_its_indent_is()
     {
-        // The column is a block, and §8.2 places a block. Each is asserted against the box it measures
-        // from rather than against the other two, so a pass that shifted every cell by one inset would
-        // fail all three rather than none. A1 states no alignment, B1 `center`.
-        double general = ColumnLeft(page: 0, cell: 0);
-        double centre = ColumnLeft(page: 0, cell: 1);
-        double right = ColumnLeft(page: 0, cell: 2);
-        double width = ColumnWidth(page: 0, cell: 0);
-
-        general.ShouldBe(StackedCellLeftPt(0) + InsetPt + ((StackedInnerWidthPt - width) / 2.0), 1e-9);
-        centre.ShouldBe(StackedCellLeftPt(1) + InsetPt + ((StackedInnerWidthPt - width) / 2.0), 1e-9);
-        right.ShouldBe(StackedCellLeftPt(2) + InsetPt + StackedInnerWidthPt - width, 1e-9);
+        // A column of letters is as wide as a line of its font, and stands against an edge as a line would. A1 states no
+        // alignment, B1 `center`, C1 `right`.
+        double half = OnPaper.LinePt / 2.0;
+        double middle = (StackedFixtures.DefaultColumnWidthPt + OnPaper.TextInsetPt - StackedRightPt) / 2.0;
+        Axis(cell: 0).ShouldBe(middle, 1e-9);
+        Axis(cell: 1).ShouldBe(middle, 1e-9);
+        Axis(cell: 2).ShouldBe(StackedFixtures.DefaultColumnWidthPt - StackedRightPt - half, 1e-9);
 
         // C2 states `left` with `indent="2"`: §8.4 moves it down and not to the side.
-        ColumnLeft(page: 0, cell: 6).ShouldBe(StackedCellLeftPt(2) + InsetPt, 1e-9);
+        Axis(cell: 6).ShouldBe(OnPaper.TextInsetPt + half, 1e-9);
+
+        static double Axis(int cell)
+        {
+            IrTextOp letter = Cell(page: 0, cell)[0];
+            return letter.XPt + (Advance(letter) / 2.0) - StackedCellLeftPt(cell % 4);
+        }
     }
 
     [Fact]
@@ -141,42 +136,15 @@ public sealed class StackedFixtureTests
         top.ShouldBeLessThan(centre);
         centre.ShouldBeLessThan(bottom);
 
-        // And exactly: the block's height is the pitch times the cluster count, `hIn` is the row
-        // less two vertical insets, and §8.3 halves the slack for `center` and spends all of it for
-        // `bottom`.
-        double blockHeight = StackedFixtures.Stack.Length * LineHeightPt();
-        double slack = OnPaper.Row(StackedFixtures.FixedRowHeightPt) - 1.5 - blockHeight;
+        // And exactly: a stack is as high as the lines before its last letter, the ascent and the descent of that one, and
+        // six printer pixels at either end; §8.3 halves what is left of the row for `center` and spends it all for `bottom`.
+        FontMetrics carlito = FontMeasurement.ReadMetrics(LayoutEngineRun.NormalFace);
+        double letterPt = (carlito.Ascent + carlito.Descent) * ExcelFont.EmPx(LayoutEngineRun.NormalSizePt, PrintedGrid.PrinterDpi) * PrintedGrid.PrinterPixelPt;
+        double blockHeight = ((StackedFixtures.Stack.Length - 1) * LineHeightPt()) + letterPt + (12 * PrintedGrid.PrinterPixelPt);
+        double slack = OnPaper.Row(StackedFixtures.FixedRowHeightPt) - blockHeight;
 
         (centre - top).ShouldBe(slack / 2.0, 1e-9);
         (bottom - top).ShouldBe(slack, 1e-9);
-    }
-
-    [Fact]
-    public void The_stacked_height_published_to_section_3_2_is_clusters_times_line_height()
-    {
-        // §8.6's last sentence — "row auto-height need = clusters × lineHeight" — and §3.2 step 3's
-        // content height for a stacked cell. It is a seam the IR does not carry, so it is read
-        // through the pass directly, as the angled arm's `h′` is.
-        IReadOnlyList<CellContent> cells = LayoutCells(
-            StackedFixtures.RotationStacked, "Stacked", "A1", "D1");
-
-        CellContent stack = cells[0];
-        CellContent combining = cells[1];
-
-        stack.RotatedHeightPt.ShouldBeNull("255 is not an angle");
-        stack.StackedHeightPt.ShouldNotBeNull();
-        stack.StackedHeightPt.Value.ShouldBe(StackedFixtures.Stack.Length * LineHeightPt(), 1e-9);
-
-        // LineCount carries the same count, which is what lets a consumer multiply either one by the
-        // cell's line height and get one answer.
-        stack.LineCount.ShouldBe(StackedFixtures.Stack.Length);
-
-        // And the cluster count is the segmentation's, not the string's: two clusters out of three
-        // code units means a shorter row than a per-code-unit split would ask for.
-        combining.LineCount.ShouldBe(2);
-        combining.StackedHeightPt.ShouldNotBeNull();
-        combining.StackedHeightPt.Value.ShouldBe(2.0 * LineHeightPt(), 1e-9);
-        combining.StackedHeightPt.Value.ShouldBeLessThan(stack.StackedHeightPt.Value);
     }
 
     [Fact]
@@ -255,33 +223,13 @@ public sealed class StackedFixtureTests
     }
 
     [Fact]
-    public void A_stacked_cell_draws_one_rule_per_cluster_after_that_cluster()
+    public void A_stacked_cell_draws_no_line_under_its_letters()
     {
-        // FS-06 §8 over §9's output, which is the composition this front wires: §8 draws "after the
-        // corresponding `TextRun`" and §9 emits "one `TextRun` per cluster", so a decorated stack is
-        // text, rule, text, rule — each rule spanning the cluster above it and sitting under that
-        // cluster's own baseline.
-        IReadOnlyList<IrOp> ops = BodyOps(page: 1);
-        IReadOnlyList<IrOp> stacked = [.. ops.Skip(6).Take(2 * StackedFixtures.Stack.Length)];
+        // Its font is underlined. Excel prints the letters alone.
+        IReadOnlyList<IrOp> stacked = [.. BodyOps(page: 1).Skip(6).Take(StackedFixtures.Stack.Length)];
 
-        double below = 0.0;
-        for (int cluster = 0; cluster < StackedFixtures.Stack.Length; cluster++)
-        {
-            IrTextOp glyph = stacked[2 * cluster].ShouldBeOfType<IrTextOp>();
-            IrFillRectOp rule = stacked[(2 * cluster) + 1].ShouldBeOfType<IrFillRectOp>();
-
-            glyph.Unicode.ShouldBe(StackedFixtures.Stack[cluster].ToString());
-            rule.Rect.X.ShouldBe(glyph.XPt, 1e-9, $"cluster {cluster}");
-            rule.Rect.W.ShouldBe(Advance(glyph), 1e-9, $"cluster {cluster}");
-
-            // Under this cluster's baseline, and strictly below the previous cluster's rule — which
-            // is what says the rules travel down the stack with the glyphs rather than all landing
-            // on the run's first baseline.
-            double offset = rule.Rect.Y - glyph.YBaselinePt;
-            offset.ShouldBeGreaterThan(0.0, $"cluster {cluster}");
-            rule.Rect.Y.ShouldBeGreaterThan(below, $"cluster {cluster}");
-            below = rule.Rect.Y;
-        }
+        stacked.Select(static op => op.ShouldBeOfType<IrTextOp>().Unicode)
+            .ShouldBe(StackedFixtures.Stack.Select(static letter => letter.ToString()));
     }
 
     [Fact]
@@ -292,7 +240,7 @@ public sealed class StackedFixtureTests
         // A rule spanning the widest line, or one rule for the cell, would put a rule under a line
         // it does not belong to.
         IReadOnlyList<IrOp> ops = BodyOps(page: 1);
-        IReadOnlyList<IrOp> wrapped = [.. ops.Skip(6 + (2 * StackedFixtures.Stack.Length))];
+        IReadOnlyList<IrOp> wrapped = [.. ops.Skip(6 + StackedFixtures.Stack.Length)];
 
         wrapped.Count.ShouldBe(4, "two lines, each with its rule");
 
@@ -327,8 +275,9 @@ public sealed class StackedFixtureTests
         run.Feature(Features.F_TXT_Vertical, FeatureStatus.Rendered).Count.ShouldBe(8);
 
         // FS-06 §8's two ids are the decorator's and are recorded once per cell that drew a rule of
-        // that kind — four underlined cells and one struck one, and the two are independent.
-        run.Feature(Features.F_TXT_Underline, FeatureStatus.Rendered).Count.ShouldBe(4);
+        // that kind — three underlined cells and one struck one, and the two are independent. The stacked cell's font is
+        // underlined too, and as in Excel no line is drawn for it.
+        run.Feature(Features.F_TXT_Underline, FeatureStatus.Rendered).Count.ShouldBe(3);
         run.Feature(Features.F_TXT_Strike, FeatureStatus.Rendered).Count.ShouldBe(1);
 
         // Nothing this front decides is approximated: every stacked cell here is one plain run, so
@@ -400,14 +349,6 @@ public sealed class StackedFixtureTests
         IReadOnlyList<IrTextOp> stack = Cell(page: 0, cell: 0);
         return stack[1].YBaselinePt - stack[0].YBaselinePt;
     }
-
-    /// <summary>The left edge of one stacked cell's column: the leftmost glyph less nothing.</summary>
-    private static double ColumnLeft(int page, int cell) =>
-        Cell(page, cell).Min(static op => op.XPt);
-
-    /// <summary>The width of one stacked cell's column — §8.6's "as wide as the widest cluster".</summary>
-    private static double ColumnWidth(int page, int cell) =>
-        Cell(page, cell).Max(Advance);
 
     /// <summary>
     /// One cell's text ops on a page of the <c>Stacked</c> sheet, by the order the cells were

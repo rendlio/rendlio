@@ -102,53 +102,6 @@ internal static class ContentGeometry
             _ => throw new ArgumentOutOfRangeException(nameof(edge), edge, "FS-03 §8.2 has three edge rules."),
         };
 
-    /// <summary>
-    /// §8.2's <c>fill</c> row: <c>k = Floor((wIn + EPS)/textW)</c> whole copies, never a partial one —
-    /// the provisional whole-copies rule OPEN-8 verifies.
-    /// </summary>
-    /// <param name="innerWidth">The inner box's width.</param>
-    /// <param name="textWidthPt">One copy's advance width.</param>
-    /// <returns>How many copies to draw; zero when none fits, and zero for a copy of no width.</returns>
-    /// <remarks>
-    /// <para>
-    /// The zero-width arm is not §8.2's — the row divides by <c>textW</c> and states nothing for a
-    /// string every glyph of which has no advance — but the only alternatives are a division by
-    /// zero and an unbounded count, and drawing nothing is what an infinitely repeated zero-width
-    /// string looks like. Reachable only from a string of zero-advance glyphs (a lone combining
-    /// mark, a default-ignorable); no report entry, because no W3xxx row describes it and nothing
-    /// visible was approximated.
-    /// </para>
-    /// <para>
-    /// A count past <see cref="int.MaxValue"/> is not a page of text either; it is refused rather
-    /// than wrapped, on the terms FS-02's <c>SegmentFillResolver.Count</c> refuses its own.
-    /// </para>
-    /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException">The count would not fit an <see cref="int"/>.</exception>
-    internal static int FillCopies(double innerWidth, double textWidthPt)
-    {
-        if (!(textWidthPt > 0.0))
-        {
-            return 0;
-        }
-
-        double copies = Math.Floor((innerWidth + LayoutConstants.Eps) / textWidthPt);
-        if (copies <= 0.0)
-        {
-            return 0;
-        }
-
-        if (copies > int.MaxValue)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(innerWidth),
-                innerWidth,
-                FormattableString.Invariant(
-                    $"FS-03 §8.2's fill rule asks for {copies} copies of a {textWidthPt} pt string, which is not a cell's worth of text."));
-        }
-
-        return (int)copies;
-    }
-
     /// <summary>§8.3's three placements of a content block of one line inside the inner box.</summary>
     /// <param name="vertical">The effective vertical alignment — <c>top</c>, <c>center</c> or <c>bottom</c>.</param>
     /// <param name="innerTop">The inner box's top edge — <see cref="LayoutConstants.VerticalTextInsetPt"/> for a cell.</param>
@@ -156,8 +109,8 @@ internal static class ContentGeometry
     /// <param name="blockHeightPt">The block's height: <c>lines × lineHeightPt</c>, one line here.</param>
     /// <returns>The <c>y</c> of the block's top edge.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="vertical"/> is <c>justify</c> or <c>distributed</c>, which the caller maps to
-    /// <c>top</c> (§8.3's M4 fallback) before asking, or a value FS-01 §6.8 does not define.
+    /// <paramref name="vertical"/> is <c>justify</c> or <c>distributed</c>, which place lines and not a block, or a value
+    /// FS-01 §6.8 does not define.
     /// </exception>
     internal static double BlockTop(
         VerticalAlignment vertical,

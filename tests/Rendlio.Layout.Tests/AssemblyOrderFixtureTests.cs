@@ -241,13 +241,11 @@ public sealed class AssemblyOrderFixtureTests
     }
 
     /// <summary>
-    /// §8.10's wrapper is owed by the two cells whose content does not fit, and by no other — and
-    /// it wraps a <c>fillPath</c> as readily as a <c>text</c> op, which is that section's scope
-    /// paragraph's own claim ("it covers the cell's text runs <em>and</em> the <c>fillPath</c> ops of
-    /// rotated text").
+    /// §8.10's wrapper is owed by the one cell whose content is cut, and by no other: slanted text that is wider
+    /// than its column goes on over the cells beside it.
     /// </summary>
     /// <remarks>
-    /// Five of the sheet's seven drawn cells fit and carry no wrapper, which is the other half of
+    /// Six of the sheet's seven drawn cells carry no wrapper, which is the other half of
     /// §8.10 — "cells whose content provably fits skip the clip (op-count economy)". A layer 6 that
     /// wrapped every cell would draw the same ink and would fail here.
     /// </remarks>
@@ -282,34 +280,14 @@ public sealed class AssemblyOrderFixtureTests
             wrapped.Add((clip.Rect, inside));
         }
 
-        // A3's text — B3 holds a value, so §8.8 admits nothing — and E5's angled run, whose 45° box is
-        // wider than the column it sits in. In §12's row-major order, which is the order they are read
-        // in here.
-        wrapped.Select(static entry => entry.Ops.Count).ShouldBe([1, 1]);
-        wrapped[0].Ops[0].ShouldBeOfType<IrTextOp>().Unicode.ShouldBe(AssemblyOrderFixtures.OverflowingText);
-        IrFillPathOp turned = wrapped[1].Ops[0].ShouldBeOfType<IrFillPathOp>();
+        // A3's text — B3 holds a value, so §8.8 admits nothing.
+        wrapped.ShouldHaveSingleItem().Ops.ShouldHaveSingleItem().ShouldBeOfType<IrTextOp>().Unicode.ShouldBe(AssemblyOrderFixtures.OverflowingText);
 
-        // A1, E1, A2's merged anchor, B3 and A5 all fit, so they are drawn without one.
-        loose.ShouldBe(5);
-
-        // The angled cell's clip is §8.1's inner box of its own cell — §8.6 step 4's "no spill, no
-        // overhang" — which is what the narrow column was chosen to make smaller than the turned box.
-        wrapped[1].Clip.W.ShouldBe(
-            AssemblyOrderFixtures.FourCharsPt - (2.0 * LayoutConstants.HorizontalTextInsetPt),
-            tolerance: LayoutConstants.Eps);
-        wrapped[1].Clip.H.ShouldBe(OnPaper.Row(AssemblyOrderFixtures.AngledRowHeightPt), tolerance: LayoutConstants.Eps);
-
-        (double MinX, double MaxX, double MinY, double MaxY) ink = Extent(turned);
-
-        // Wider than the box, which is why the wrapper is owed at all — a fixture whose angled cell
-        // fitted would assert nothing about §8.10's other kind of ink.
-        ink.MaxX.ShouldBeGreaterThan(wrapped[1].Clip.X + wrapped[1].Clip.W);
-
-        // And inside it vertically, which is what the fixed row height was chosen to guarantee: §3.2
-        // is switched off for this row (`@customHeight`), so the height is the author's and it has to
-        // be at least §8.6's h′ or the golden would be pinning ink the clip removed.
-        ink.MinY.ShouldBeGreaterThanOrEqualTo(wrapped[1].Clip.Y - LayoutConstants.Eps);
-        ink.MaxY.ShouldBeLessThanOrEqualTo(wrapped[1].Clip.Y + wrapped[1].Clip.H + LayoutConstants.Eps);
+        // A1, E1, A2's merged anchor, B3 and A5 fit, and E5's text at 45° is wider than its column and drawn whole.
+        loose.ShouldBe(6);
+        (double MinX, double MaxX, double MinY, double MaxY) ink = Extent(body.OfType<IrFillPathOp>().ShouldHaveSingleItem());
+        (ink.MaxX - ink.MinX).ShouldBeGreaterThan(AssemblyOrderFixtures.FourCharsPt - (2.0 * OnPaper.TextInsetPt));
+        (ink.MaxY - ink.MinY).ShouldBeLessThan(OnPaper.Row(AssemblyOrderFixtures.AngledRowHeightPt));
     }
 
     /// <summary>The bounding box of a flattened outline — FS-08 §3.1's path arguments are all points.</summary>

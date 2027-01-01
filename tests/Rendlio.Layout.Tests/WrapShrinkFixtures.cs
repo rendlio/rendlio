@@ -395,9 +395,8 @@ internal static class WrapShrinkFixtures
                         // §8.10)". The one cell of this workbook that carries a wrapper.
                         Text("C1", UnbreakableToken, WrapTopXf),
 
-                        // D1 — §8.2's justify row: it "implies wrap even if wrapText=0", so this
-                        // cell reaches §8.5 without stating the flag and is filled exactly as A1 is.
-                        // Its M4 fallback (left + W3010) is §8.2's and is unchanged by the fill.
+                        // D1 — §8.2's justify row: it wraps whatever `wrapText` states, so this
+                        // cell reaches §8.5 without the flag and is filled exactly as A1 is.
                         Text("D1", GreedyProse, JustifyTopXf)),
                     Row(
                         2,

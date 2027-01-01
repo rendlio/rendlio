@@ -69,7 +69,10 @@ public static class LayoutWarnings
     /// </summary>
     public const string AlignWithMarginsTreatedAsTrue = "W3009";
 
-    /// <summary>§8.2/§8.3: an alignment approximated by another until M4.</summary>
+    /// <summary>
+    /// §8.2/§8.3: an alignment approximated by another. <b>No longer emitted since 2026-12-31</b>, when justified and
+    /// distributed text was built. Allocated, not reused.
+    /// </summary>
     public const string AlignmentApproximated = "W3010";
 
     /// <summary>§8.7 step 4: shrink-to-fit reached its floor and the text is clipped.</summary>

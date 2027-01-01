@@ -32,6 +32,7 @@ namespace Rendlio.Layout;
 /// Whether this is the text of a shape. Excel divides it as a cell's, but a line may also end beside a Chinese,
 /// Japanese or Korean character, and no hyphen stands over the edge (FS-19 §7.2).
 /// </param>
+/// <param name="MostLines">How many lines there are at most; what comes after them is left out.</param>
 /// <param name="Checkpoint">
 /// Called while places for a line to end at are looked for, every so many letters (FS-12 §6), or <see langword="null"/>. A
 /// text may have none for a very long time, and nothing is measured meanwhile.
@@ -41,6 +42,7 @@ internal readonly record struct LineFill(
     Func<IReadOnlyList<StyledRun>, double> Measure,
     bool Cell = false,
     bool Shape = false,
+    int MostLines = int.MaxValue,
     Action? Checkpoint = null);
 
 /// <summary>
@@ -440,7 +442,7 @@ internal static class CellLines
     /// <inheritdoc cref="Lines(IReadOnlyList{StyledRun}, LineFill?, LineShare)"/>
     /// <param name="runs">The runs, in text order.</param>
     /// <param name="fill">§8.5 step 2's fill, or <see langword="null"/> for a cell that does not wrap.</param>
-    /// <param name="share">What the lines this stretch begins and ends on carry besides it.</param>
+    /// <param name="share">What the line this stretch begins on carries besides it.</param>
     /// <param name="softBreakTaken">
     /// Whether step 2's fill divided one of step 1's segments into more than one line — the first of
     /// the two arms §8.5's closing paragraph gives for "a cell that <b>needed</b> a soft break", and
@@ -471,7 +473,7 @@ internal static class CellLines
     /// <inheritdoc cref="Lines(IReadOnlyList{StyledRun}, LineFill?, LineShare, out bool)"/>
     /// <param name="runs">The runs, in text order.</param>
     /// <param name="fill">§8.5 step 2's fill, or <see langword="null"/> for a cell that does not wrap.</param>
-    /// <param name="share">What the lines this stretch begins and ends on carry besides it.</param>
+    /// <param name="share">What the line this stretch begins on carries besides it.</param>
     /// <param name="softBreakTaken">Whether step 2's fill divided one of step 1's segments.</param>
     /// <param name="sources">
     /// Index-aligned with the returned lines and with each line's runs: the position, in
@@ -505,7 +507,7 @@ internal static class CellLines
     /// <inheritdoc cref="Lines(IReadOnlyList{StyledRun}, LineFill?, LineShare, out bool, out List{List{int}})"/>
     /// <param name="runs">The runs, in text order.</param>
     /// <param name="fill">§8.5 step 2's fill, or <see langword="null"/> for a cell that does not wrap.</param>
-    /// <param name="share">What the lines this stretch begins and ends on carry besides it.</param>
+    /// <param name="share">What the line this stretch begins on carries besides it.</param>
     /// <param name="softBreakTaken">Whether step 2's fill divided one of step 1's segments.</param>
     /// <param name="sources">Where each run of each line was cut from.</param>
     /// <param name="feeds">
@@ -561,10 +563,10 @@ internal static class CellLines
         }
 
         List<Divided> filled = [];
-        for (int segment = 0; segment < hard.Count; segment++)
+        for (int segment = 0; segment < hard.Count && filled.Count < step2.MostLines; segment++)
         {
             int before = filled.Count;
-            filled.AddRange(FillSegment(hard[segment], step2, share, segment));
+            filled.AddRange(FillSegment(hard[segment], step2, share, segment).Take(step2.MostLines - filled.Count));
 
             softBreakTaken |= filled.Count - before > 1;
             filled[^1] = filled[^1] with { Feed = hard[segment].Feed };

@@ -84,22 +84,25 @@ internal static class CellGradients
     internal static bool RunsAcross(Fill.Gradient fill) =>
         fill.Type == GradientType.Linear && fill.Degree % 180.0 == 0.0;
 
-    /// <summary>Paints a gradient over a rectangle.</summary>
+    /// <summary>The corners of a rectangle.</summary>
+    /// <param name="rect">The rectangle.</param>
+    /// <returns>All four, one after the other.</returns>
+    internal static ImmutableArray<(double X, double Y)> Corners(IrRect rect) =>
+    [
+        (rect.X, rect.Y),
+        (rect.X + rect.W, rect.Y),
+        (rect.X + rect.W, rect.Y + rect.H),
+        (rect.X, rect.Y + rect.H),
+    ];
+
+    /// <summary>Paints a gradient over a cell, level or leaning.</summary>
     /// <param name="gradient">The gradient.</param>
     /// <param name="box">The rectangle it is laid over, on the page.</param>
-    /// <param name="target">The part of it that is painted, on the page.</param>
+    /// <param name="outline">The corners of the part of it that is painted, on the page.</param>
     /// <param name="count">How many bands.</param>
     /// <param name="ops">Where the ops go.</param>
-    internal static void Paint(BandedGradient gradient, IrRect box, IrRect target, int count, List<IrOp> ops)
+    internal static void Paint(BandedGradient gradient, IrRect box, ImmutableArray<(double X, double Y)> outline, int count, List<IrOp> ops)
     {
-        ImmutableArray<(double X, double Y)> outline =
-        [
-            (target.X, target.Y),
-            (target.X + target.W, target.Y),
-            (target.X + target.W, target.Y + target.H),
-            (target.X, target.Y + target.H),
-        ];
-
         int over = GradientBands.OverFor(gradient, box, count);
         foreach (GradientBand band in GradientBands.Band(gradient, box, [outline], count, over))
         {

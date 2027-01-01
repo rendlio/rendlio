@@ -108,9 +108,7 @@ public sealed class DegreeTrigTests
     [Fact]
     public void Cosine_never_goes_negative_over_the_domain()
     {
-        // [−90, 90] is a half-turn centred on 0, so `w′` and `h′` never need `|cos θ|` to change a
-        // sign — which is what makes RotatedBlock's corner walk a min over four values rather than a
-        // case analysis.
+        // [−90, 90] is a half-turn centred on 0, so no turned line runs to the left (§8.6).
         for (int degrees = -DegreeTrig.QuarterTurnDegrees; degrees <= DegreeTrig.QuarterTurnDegrees; degrees++)
         {
             DegreeTrig.Cos(degrees).ShouldBeGreaterThanOrEqualTo(0.0, $"{degrees}°");

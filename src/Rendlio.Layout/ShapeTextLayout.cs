@@ -235,7 +235,7 @@ internal sealed class ShapeTextLayout
                 new ShapeTransform(1.0, 0.0, 0.0, 1.0, dx, dy),
                 ShapeTransform.Rotate(net, new IrRect(centreX, centreY, 0.0, 0.0)));
 
-            RotatedContent turned = RotatedRuns.Flatten(laid, new ShapeTextFrame(turn), _fonts, _shaper.Checkpoint);
+            RotatedContent turned = RotatedRuns.Flatten(laid, new ShapeTextFrame(turn), _fonts, checkpoint: _shaper.Checkpoint);
             ops = turned.Ops;
             outlined = turned.Runs;
         }

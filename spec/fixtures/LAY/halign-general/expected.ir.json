@@ -624,7 +624,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 52.8,
+          "xPt": 102,
           "yBaselinePt": 64.5509,
           "dir": "ltr",
           "unicode": "Wg",
@@ -810,7 +810,7 @@
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 52.8,
-          "yBaselinePt": 65.52,
+          "yBaselinePt": 88.05,
           "dir": "ltr",
           "unicode": "Wg",
           "glyphs": [

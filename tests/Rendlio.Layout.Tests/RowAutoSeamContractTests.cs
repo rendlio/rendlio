@@ -117,17 +117,6 @@ public sealed class RowAutoSeamContractTests
 
         cells.Of(turned with { Cell = turned.Cell with { Value = new CellValue.Number(1234567) } })
             .ShouldNotBeNull().HeightPx.ShouldBeInRange(heightPx - 1, heightPx);
-
-        // Where the cell wraps, at a slant only if the row has the room without it: else the number is hashes.
-        CellSite wraps = turned with
-        {
-            Cell = turned.Cell with { Value = new CellValue.Number(1234567) },
-            Format = turned.Format with { Alignment = turned.Format.Alignment with { WrapText = true } },
-        };
-        (cells.Of(wraps with { HeightPt = 15.0 }) is null).ShouldBe(rotation is not (90 or 180 or CellAlignment.StackedRotation));
-        cells.Of(wraps with { HeightPt = 60.0 }).ShouldNotBeNull().HeightPx.ShouldBeInRange(heightPx - 1, heightPx);
-        cells.Of(plain with { Cell = plain.Cell with { Value = new CellValue.Number(1234567) } })
-            .ShouldBeNull("an upright number asks for no more than a line of its font");
     }
 
     /// <summary>
@@ -158,6 +147,228 @@ public sealed class RowAutoSeamContractTests
 
         // 34 pixels are a line of Calibri 11.
         cells.Of(wrapped).ShouldNotBeNull().HeightPx.ShouldBe(lines * 34);
+    }
+
+    /// <summary>
+    /// A row without a height of its own is as high as the lines of a turned or a stacked text need that stand side by side
+    /// in the column. The heights are Excel's, in pixels of the display, for Calibri 11 in columns of 5, 10, 20 and 40
+    /// characters.
+    /// </summary>
+    /// <param name="rotation">The cell's <c>@textRotation</c>.</param>
+    /// <param name="text">What it holds, which wraps.</param>
+    /// <param name="heightsPx">How high Excel makes the row in each of the four columns.</param>
+    [Theory]
+    [InlineData(90, "Turned to the left, wrapped", new[] { 310, 117, 65, 38 })]
+    [InlineData(90, "one\ntwo longer\nthree", new[] { 34, 126, 52, 34 })]
+    [InlineData(90, "Number of guests in the house on the last night", new[] { 525, 201, 107, 48 })]
+    [InlineData(180, "Turned to the left, wrapped", new[] { 310, 117, 65, 38 })]
+    [InlineData(180, "Total", new[] { 65, 34, 34, 34 })]
+    [InlineData(CellAlignment.StackedRotation, "Turned to the left, wrapped", new[] { 917, 307, 171, 70 })]
+    [InlineData(CellAlignment.StackedRotation, "one\ntwo longer\nthree", new[] { 36, 341, 103, 70 })]
+    [InlineData(CellAlignment.StackedRotation, "Number of guests in the house on the last night", new[] { 952, 544, 273, 138 })]
+    [InlineData(CellAlignment.StackedRotation, "Total", new[] { 171, 69, 36, 36 })]
+    [InlineData(45, "Turned to the left, wrapped", new[] { 34, 34, 34, 34 })]
+    [InlineData(45, "one\ntwo longer\nthree", new[] { 34, 34, 34, 34 })]
+    [InlineData(10, "Number of guests in the house on the last night", new[] { 34, 34, 34, 34 })]
+    public void A_turned_text_that_wraps_asks_for_what_its_lines_need_side_by_side(int rotation, string text, int[] heightsPx)
+    {
+        ArgumentNullException.ThrowIfNull(heightsPx);
+        double[] widthsPt = [28.2, 56.4, 112.8, 225.65];
+        LayoutFixtureRunResult parse = Parse();
+        using var stage = TextStage.Create();
+        using var cells = new AutoHeightCells(
+            LayoutEngineRun.Inputs(parse, [], stage),
+            LayoutEngineRun.Options.Culture,
+            parse.Workbook.DateSystem,
+            new ReportBuilder(LayoutEngineRun.Messages));
+        CellSite plain = Site(parse);
+
+        for (int column = 0; column < widthsPt.Length; column++)
+        {
+            int height = cells.Of(plain with
+            {
+                WidthPt = widthsPt[column],
+                Cell = plain.Cell with { Value = TestSheets.Text("A1", text).Value },
+                Format = plain.Format with { Alignment = CellAlignment.Default with { TextRotation = rotation, WrapText = true } },
+            }).ShouldNotBeNull().HeightPx;
+
+            // No row is lower than a line, 34 pixels, or higher than Excel's highest, whatever its cells ask for.
+            Math.Clamp(height, 34, RowAutoHeight.MaxRowPx).ShouldBeInRange(heightsPx[column] - 8, heightsPx[column] + 8, $"column {column + 1}");
+        }
+    }
+
+    /// <summary>
+    /// At a slant a cell that wraps asks for nothing, whatever it holds and however large its letters are. At a right angle a
+    /// text does so whose line feeds alone make more lines than the column holds, and a number is as long as it is.
+    /// </summary>
+    /// <param name="rotation">The cell's <c>@textRotation</c>.</param>
+    /// <param name="number">Whether it holds a number.</param>
+    /// <param name="lowestPx">The least it asks for, in pixels of the display.</param>
+    [Theory]
+    [InlineData(45, false, 0)]
+    [InlineData(135, false, 0)]
+    [InlineData(20, true, 0)]
+    [InlineData(90, false, 0)]
+    [InlineData(90, true, 95)]
+    [InlineData(180, true, 95)]
+    public void A_cell_that_wraps_at_a_slant_asks_for_nothing(int rotation, bool number, int lowestPx)
+    {
+        LayoutFixtureRunResult parse = Parse();
+        using var stage = TextStage.Create();
+        using var cells = new AutoHeightCells(
+            LayoutEngineRun.Inputs(parse, [], stage),
+            LayoutEngineRun.Options.Culture,
+            parse.Workbook.DateSystem,
+            new ReportBuilder(LayoutEngineRun.Messages));
+        CellSite plain = Site(parse);
+        var large = new RunProperties(null, 22.0, null, null, null, null, null, null, null);
+        AutoHeightCell asked = cells.Of(plain with
+        {
+            WidthPt = 60.0,
+            Cell = plain.Cell with
+            {
+                Value = number
+                    ? TestSheets.Number("A1", 1234567.0).Value
+                    : new CellValue.Text(new RichText([new RichRun("a\nb\nc\nd\ne\nf\ng\nh", large)])),
+            },
+            Format = plain.Format with { Alignment = CellAlignment.Default with { TextRotation = rotation, WrapText = true } },
+        }).ShouldNotBeNull();
+
+        (asked == AutoHeightCell.Nothing).ShouldBe(lowestPx == 0);
+        asked.HeightPx.ShouldBeInRange(lowestPx, lowestPx + 20);
+    }
+
+    /// <summary>
+    /// How many lines a column has room for goes by the cell's own font, and a column too narrow for one makes no row
+    /// higher (FS-03 §3.2). Excel's answers for 24 letters, printed in columns of 26 to 130 pixels of the display.
+    /// </summary>
+    /// <param name="family">The font.</param>
+    /// <param name="sizePt">Its size.</param>
+    /// <param name="stacked">Whether the letters are stacked; at a right angle otherwise.</param>
+    /// <param name="fromPx">The narrowest columns with room for one line, for two and so on.</param>
+    /// <param name="heightsPx">How high the row is from each of them on.</param>
+    [Theory]
+    [InlineData("Calibri", 11.0, true, new[] { 45, 80, 114 }, new[] { 815, 409, 273 })]
+    [InlineData("Calibri", 11.0, false, new[] { 43, 78, 112 }, new[] { 277, 143, 99 })]
+    [InlineData("Arial", 10.0, true, new[] { 40, 70, 98, 128 }, new[] { 696, 349, 233, 175 })]
+    [InlineData("Arial", 10.0, false, new[] { 38, 68, 96, 126 }, new[] { 277, 143, 99, 77 })]
+    [InlineData("Calibri", 8.0, true, new[] { 34, 59, 84, 110 }, new[] { 600, 301, 201, 151 })]
+    [InlineData("Calibri", 8.0, false, new[] { 32, 57, 82, 108 }, new[] { 201, 104, 73, 57 })]
+    [InlineData("Times New Roman", 14.0, true, new[] { 55, 98 }, new[] { 953, 504 })]
+    [InlineData("Times New Roman", 14.0, false, new[] { 53, 96 }, new[] { 400, 205 })]
+    public void A_column_has_room_for_as_many_turned_lines_as_in_Excel(
+        string family,
+        double sizePt,
+        bool stacked,
+        int[] fromPx,
+        int[] heightsPx)
+    {
+        ArgumentNullException.ThrowIfNull(fromPx);
+        ArgumentNullException.ThrowIfNull(heightsPx);
+        LayoutFixtureRunResult parse = Parse();
+        using var stage = TextStage.Create();
+        LayoutInputs inputs = LayoutEngineRun.Inputs(parse, [], stage) with
+        {
+            Styles = TestSheets.Styles([CellFormat.Default], fonts: [FontRecord.Default with { Name = family, SizePt = sizePt }]),
+        };
+        using var cells = new AutoHeightCells(
+            inputs,
+            LayoutEngineRun.Options.Culture,
+            parse.Workbook.DateSystem,
+            new ReportBuilder(LayoutEngineRun.Messages));
+        var printed = PrintedGrid.For(inputs.NormalFace, inputs.NormalSizePt);
+        CellSite plain = Site(parse);
+        CellFormat format = CellFormat.Default with
+        {
+            Alignment = CellAlignment.Default with { TextRotation = stacked ? CellAlignment.StackedRotation : 90, WrapText = true },
+        };
+        int[] widths = [.. Enumerable.Range(13, 53).Select(static half => half * 2), .. Enumerable.Range(13, 17).Select(static half => (half * 2) + 1)];
+
+        foreach (int width in widths)
+        {
+            int asked = cells.Of(plain with
+            {
+                WidthPt = Enumerable.Range(1, 10_000).Select(static step => step / 100.0).First(points => printed.ColumnPx(points) == width),
+                Cell = plain.Cell with { Value = TestSheets.Text("A1", new string('x', 24)).Value },
+                Format = format,
+            }).ShouldNotBeNull().HeightPx;
+
+            int height = Math.Min(asked, RowAutoHeight.MaxRowPx);
+            int room = fromPx.Count(from => from <= width);
+            if (room == 0)
+            {
+                height.ShouldBeLessThanOrEqualTo(44, $"{width} pixels");
+            }
+            else
+            {
+                height.ShouldBeInRange(heightsPx[room - 1] - 6, heightsPx[room - 1] + 6, $"{width} pixels");
+            }
+        }
+    }
+
+    /// <summary>What a heading asks for beside its length goes by the size of its letters. Excel's heights of <c>Heading</c>.</summary>
+    /// <param name="family">The font.</param>
+    /// <param name="sizePt">Its size.</param>
+    /// <param name="rotation">The cell's <c>@textRotation</c>.</param>
+    /// <param name="heightPx">The height Excel gives the row, in pixels of the display.</param>
+    [Theory]
+    [InlineData("Calibri", 8.0, 45, 66.6)]
+    [InlineData("Calibri", 28.0, 45, 225.1)]
+    [InlineData("Calibri", 28.0, 90, 240.0)]
+    [InlineData("Times New Roman", 28.0, 45, 228.2)]
+    [InlineData("Times New Roman", 28.0, 90, 243.1)]
+    [InlineData("Arial", 28.0, 45, 239.1)]
+    [InlineData("Arial", 28.0, 90, 263.0)]
+    public void A_turned_heading_in_large_letters_has_more_room_round_it(string family, double sizePt, int rotation, double heightPx)
+    {
+        LayoutFixtureRunResult parse = Parse();
+        using var stage = TextStage.Create();
+        using var cells = new AutoHeightCells(
+            LayoutEngineRun.Inputs(parse, [], stage) with
+            {
+                Styles = TestSheets.Styles([CellFormat.Default], fonts: [FontRecord.Default with { Name = family, SizePt = sizePt }]),
+            },
+            LayoutEngineRun.Options.Culture,
+            parse.Workbook.DateSystem,
+            new ReportBuilder(LayoutEngineRun.Messages));
+        CellSite plain = Site(parse);
+
+        double asked = cells.Of(plain with
+        {
+            Cell = plain.Cell with { Value = TestSheets.Text("A1", "Heading").Value },
+            Format = CellFormat.Default with { Alignment = CellAlignment.Default with { TextRotation = rotation } },
+        }).ShouldNotBeNull().HeightPx;
+
+        asked.ShouldBeInRange(heightPx * 0.975, heightPx * 1.025);
+    }
+
+    /// <summary>The highest of its fonts counts for the letters of a stacked text, the one of the cell among them.</summary>
+    [Fact]
+    public void A_stacked_text_that_wraps_counts_its_letters_by_the_highest()
+    {
+        LayoutFixtureRunResult parse = Parse();
+        using var stage = TextStage.Create();
+        using var cells = new AutoHeightCells(
+            LayoutEngineRun.Inputs(parse, [], stage),
+            LayoutEngineRun.Options.Culture,
+            parse.Workbook.DateSystem,
+            new ReportBuilder(LayoutEngineRun.Messages));
+        CellSite plain = Site(parse);
+        var large = new RunProperties(null, 22.0, null, null, null, null, null, null, null);
+        int Height(params RichRun[] runs) => cells.Of(plain with
+        {
+            WidthPt = 45.0,
+            Cell = plain.Cell with { Value = new CellValue.Text(new RichText(runs)) },
+            Format = plain.Format with { Alignment = CellAlignment.Default with { TextRotation = CellAlignment.StackedRotation, WrapText = true } },
+        }).ShouldNotBeNull().HeightPx;
+
+        int one = Height(new RichRun("one line", null));
+        Height(new RichRun("one ", null), new RichRun("line", large)).ShouldBeGreaterThan(one + 100);
+        Height(new RichRun("one ", large), new RichRun("line", null)).ShouldBe(Height(new RichRun("one ", null), new RichRun("line", large)));
+
+        // More line feeds than columns that have room: the height of one letter, whatever the text.
+        Height(new RichRun("one\nli\nne", null)).ShouldBe(Height(new RichRun("o", null)));
+        Height(new RichRun("o", null)).ShouldBe(36);
     }
 
     /// <summary>

@@ -37,10 +37,10 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 internal static class AlignmentFixtures
 {
-    /// <summary>FS-03 §8.2 — <c>general</c> by FS-02 class, the three edge rows, and the two M4 fallbacks.</summary>
+    /// <summary>FS-03 §8.2 — <c>general</c> by FS-02 class, the three edge rows, <c>justify</c> and <c>distributed</c>.</summary>
     internal const string HalignGeneral = "LAY/halign-general";
 
-    /// <summary>FS-03 §8.2's <c>fill</c> row and OPEN-8 — whole copies only, at widths between k and k+1.</summary>
+    /// <summary>FS-03 §8.2's <c>fill</c> row — whole copies only, at widths between k and k+1, and one in any case.</summary>
     internal const string HalignFill = "LAY/halign-fill";
 
     /// <summary>FS-03 §8.2's <c>centerContinuous</c> row and OPEN-15 — the run and each of its stop conditions.</summary>
@@ -134,7 +134,7 @@ internal static class AlignmentFixtures
         Align(CenterXf, HorizontalAlignment.Center),
         Align(RightXf, HorizontalAlignment.Right),
 
-        // §8.2's two M4 rows: rendered left, `approximated`, W3010.
+        // §8.2's two rows that stretch lines.
         Align(JustifyXf, HorizontalAlignment.Justify),
         Align(DistributedXf, HorizontalAlignment.Distributed),
 
@@ -142,7 +142,7 @@ internal static class AlignmentFixtures
         Align(FillXf, HorizontalAlignment.Fill),
         Align(CenterContinuousXf, HorizontalAlignment.CenterContinuous),
 
-        // §8.3's three M1 placements and its two M4 fallbacks.
+        // §8.3's three placements and its two values that spread lines.
         Align(VTopXf, HorizontalAlignment.General, VerticalAlignment.Top),
         Align(VCenterXf, HorizontalAlignment.General, VerticalAlignment.Center),
         Align(VBottomXf, HorizontalAlignment.General, VerticalAlignment.Bottom),
@@ -167,10 +167,10 @@ internal static class AlignmentFixtures
     /// <summary>The <c>cellXfs</c> index that states <c>horizontal="right"</c>.</summary>
     internal const int RightXf = 3;
 
-    /// <summary>The <c>cellXfs</c> index that states <c>horizontal="justify"</c> — §8.2's M4 row.</summary>
+    /// <summary>The <c>cellXfs</c> index that states <c>horizontal="justify"</c> — §8.2.</summary>
     internal const int JustifyXf = 4;
 
-    /// <summary>The <c>cellXfs</c> index that states <c>horizontal="distributed"</c> — §8.2's other M4 row.</summary>
+    /// <summary>The <c>cellXfs</c> index that states <c>horizontal="distributed"</c> — §8.2.</summary>
     internal const int DistributedXf = 5;
 
     /// <summary>The <c>cellXfs</c> index that states <c>horizontal="fill"</c>.</summary>
@@ -188,10 +188,10 @@ internal static class AlignmentFixtures
     /// <summary>The <c>cellXfs</c> index that states <c>vertical="bottom"</c> — §8.3's default, stated.</summary>
     internal const int VBottomXf = 10;
 
-    /// <summary>The <c>cellXfs</c> index that states <c>vertical="justify"</c> — §8.3's M4 row.</summary>
+    /// <summary>The <c>cellXfs</c> index that states <c>vertical="justify"</c> — §8.3.</summary>
     internal const int VJustifyXf = 11;
 
-    /// <summary>The <c>cellXfs</c> index that states <c>vertical="distributed"</c> — §8.3's other M4 row.</summary>
+    /// <summary>The <c>cellXfs</c> index that states <c>vertical="distributed"</c> — §8.3.</summary>
     internal const int VDistributedXf = 12;
 
     /// <summary>The first of the fifteen indent <c>xf</c>s: font 0, indent 1 (§8.4).</summary>
@@ -269,7 +269,7 @@ internal static class AlignmentFixtures
                         Error("E1", CellError.Div0)),
                 ]),
 
-            // The three M1 edge rows and the two M4 fallbacks, over one string, so the x of each is
+            // The three edge rows, `justify` and `distributed`, over one string, so the x of each is
             // read against the same advance.
             Worksheet(
                 "Explicit",
@@ -304,7 +304,7 @@ internal static class AlignmentFixtures
                 ]),
         ],
 
-        // §8.2's fill row against OPEN-8's own discovery task, "widths between k and k+1 copies":
+        // §8.2's fill row at widths between k and k+1 copies:
         // three columns whose inner width is not a whole multiple of one copy's advance, and one
         // narrower than a single copy. What each k is, is Carlito's arithmetic and is asserted from
         // the shaped advance rather than written here — see HalignFillFixtureTests.
@@ -438,7 +438,7 @@ internal static class AlignmentFixtures
     /// </summary>
     /// <remarks>
     /// The four widths are chosen so that no column's inner width is a whole multiple of one copy's
-    /// advance — that is OPEN-8's discovery task, "widths between k and k+1 copies" — and so that one
+    /// advance and so that one
     /// of them does not admit a single copy. Which k each comes to is Carlito's arithmetic; the test
     /// asserts both the count and the strictly-between property from the shaped advance, so neither
     /// is a metric transcribed here where a font update could silently falsify it.

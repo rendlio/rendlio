@@ -10,7 +10,7 @@ deliverables this fixture belongs to are `H-HARN-diff-pipeline` and `H-HARN-ci-g
 
 The control arm of the four honesty rows, and the only one that passes. A corpus file tags one
 feature the release under test commits to (`F-NUM-locale`, milestone M1) and one it does not
-(`F-LAY-halign-justify`, milestone M4), so *O(f)* is exactly the second — the fixture says in one
+(`F-LAY-hf-path`, milestone M4), so *O(f)* is exactly the second — the fixture says in one
 sidecar both that the boundary selects, and that it does not select everything. The compat report
 carries that id with `status: unsupported` and `count: 1`, which is RUBRIC §8's own sentence
 satisfied, so the file passes and is counted in `honestFlagging.files`.
@@ -39,9 +39,9 @@ not what this fixture is about; `harness-meta-invalid` is the committed instance
 
 ## Why the expected values hold
 
-- **`obligations` is `["F-LAY-halign-justify"]`.** `release` is `M1`, so the milestones beyond it
+- **`obligations` is `["F-LAY-hf-path"]`.** `release` is `M1`, so the milestones beyond it
   are M1S, M2, M4, M5, M6 and OUT (FS-00 §7's order, read as FS-13 `OPEN-29`'s fallback does).
-  `F-NUM-locale` is M1 and drops out; `F-LAY-halign-justify` is M4 and stays. Both readings are
+  `F-NUM-locale` is M1 and drops out; `F-LAY-hf-path` is M4 and stays. Both readings are
   re-derived from the committed `spec/features.yaml` by the assertions below, so a registry move
   reddens rather than passing quietly.
 - **`misses` is empty.** The report's entry for the obligation carries `unsupported`, which is one
@@ -71,5 +71,5 @@ Nothing here was measured from Excel and nothing here needs to be: the fixture i
 report says, not about fidelity. `PUB-0113` and the `quarterly-invoice-fr` title are the identifiers
 FS-13 §1.2 and §1.3 use in their own examples, chosen so a reader who has the FS open recognises
 them. The report is hand-written to FS-09 §2's shape — not captured from a run — because the engine
-does not justify text at M1, so a captured document would be a snapshot of today's engine
+does not print the folder of a file at M1, so a captured document would be a snapshot of today's engine
 rather than an oracle for the rule.

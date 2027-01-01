@@ -460,7 +460,7 @@ public sealed class LayoutEngine : ILayoutEngine
             // §12's layer 3. Per sheet like the three above, and for the plainest of their reasons:
             // FS-01 §6.2's ladder memoises the covering `cols` span per column, which is the same
             // answer on every page of the sheet.
-            var fills = new CellFillLayer(sheet.Sheet, _inputs.Styles, merges.Index, bands, facets);
+            var fills = new CellFillLayer(sheet.Sheet, _inputs.Styles, merges.Index, bands, facets, borders.Leaning);
 
             // §12's layer 4. It records nothing either: FS-04 reports a rule when it is collected and a
             // sparkline when it is planned, whether or not a page happens to show the cell.
@@ -499,7 +499,7 @@ public sealed class LayoutEngine : ILayoutEngine
 
                     // The texts first: neither layer of lines draws one that a text runs over.
                     var over = new EdgesUnderText();
-                    IReadOnlyList<IrOp> cells = content.Paint(sheet, placement, merges, frame, over, facets, sheetLinks);
+                    IReadOnlyList<IrOp> cells = content.Paint(sheet, placement, merges, frame, over, facets, sheetLinks, borders.Leaning);
 
                     // §7 reads §9.3's per-edge decision rather than resolving §9.1 a second time, so
                     // layer 2 is collected by the walk that emits layer 5 — which is also what keeps

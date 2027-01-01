@@ -72,17 +72,16 @@ any row of it, and the 45 that survive are exactly the edges no filled cell touc
 the wrong offset would sit over gridlines that are still there and leave a gap somewhere else, which
 is what `No_gridline_is_drawn_on_an_edge_layer_3_filled` measures.
 
-### §8.10's wrapper is owed by two cells, and one of them is a `fillPath`
+### §8.10's wrapper is owed by one cell, and not by slanted text
 
-§8.10 wraps "the cell's text runs *and* the `fillPath` ops of rotated text", and only where the
-content does not provably fit. Both halves are in the page:
+§8.10 wraps only where content is cut. Both answers are in the page:
 
 - **`A3` "far too wide for its own column"** — `B3` holds a value, so §8.8 admits nothing and the
   allowed rect is `A3`'s own inner box, wrapped.
-- **`E5` "turned"** — `textRotation="45"`, whose rotated bounding box is wider than column E, so the
-  wrapper is owed around a `fillPath` of 166 path segments rather than around a `text` op.
+- **`E5` "turned"** — `textRotation="45"`, whose print is wider than column E. Slanted text goes on over the cells beside
+  it (§8.6 step 5), and it is no higher than its row, so its one `fillPath` is drawn loose.
 
-Five cells fit and are drawn loose — `A1`, `E1` in its narrow column, the merged anchor `A2` (centred
+Five more cells fit and are drawn loose — `A1`, `E1` in its narrow column, the merged anchor `A2` (centred
 across the union, not in its own cell), `B3` and `A5`. A layer 6 that wrapped every cell would draw the same ink and fail
 here, which is §8.10's other half ("cells whose content provably fits skip the clip").
 

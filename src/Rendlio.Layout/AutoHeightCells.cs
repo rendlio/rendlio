@@ -31,17 +31,11 @@ namespace Rendlio.Layout;
 /// </remarks>
 internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
 {
-    /// <summary>
-    /// What Excel adds to the height of text turned by an angle, beside the padding of a column in the font of the cell, in
-    /// display pixels (measured in 18 fonts and sizes).
-    /// </summary>
-    private const int TurnedPaddingPx = 2;
-
-    /// <summary>What Excel adds besides for a number at a slant, and not for a date, in display pixels (measured in 16 fonts and sizes).</summary>
-    private const int SlantedNumberPx = 2;
-
     /// <summary>What Excel adds to the height of stacked text, in display pixels.</summary>
     private const int StackedPaddingPx = 2;
+
+    /// <summary>How much less turned lines leave free beside them than at their ends, in display pixels.</summary>
+    private const int LineEndPx = 2;
 
     private readonly TextShaper _shaper;
     private readonly CellFonts _fonts;
@@ -98,18 +92,9 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         bool isNumber = false;
         if ((site.Cell.Value as CellValue.Text)?.Value is not RichText text)
         {
-            // Of everything that is no text, only what is turned asks for more than a line of its font. At a slant in a cell
-            // that wraps it asks for nothing where it has no room in the height the row has without it: it becomes hashes
-            // there (measured). A check box never turns.
-            if (alignment.TextRotation == 0
-                || (site.Format.CheckBox && site.Cell.Value is CellValue.Boolean)
-                || (CellContentLayout.WrapsAtASlant(alignment) && _cells.Layout(site) is not { FitsItsRow: true }))
-            {
-                return null;
-            }
-
-            CellDisplay display = Display(site);
-            string shown = Turned(display);
+            // Of everything that is no text, only what is turned asks for more than a line of its font. A check box never turns.
+            bool turned = alignment.TextRotation != 0 && !(site.Format.CheckBox && site.Cell.Value is CellValue.Boolean);
+            string shown = turned ? Shown(site) : string.Empty;
             if (shown.Length == 0)
             {
                 return null;
@@ -138,7 +123,12 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         List<StyledRun> runs = [.. text.Runs.Select(run => CellFonts.Run(run.Text, font, colorOverride: null, run.Props))];
         if (alignment.TextRotation != 0)
         {
-            return Turned(site, font, text, isNumber, CellLines.HardLines(runs).Count, runs.Select(run => LineOf(run, location)).Append(LineOf(font, location)).MaxBy(static line => line.HeightPx));
+            ExcelLine highest = runs.Select(run => LineOf(run, location)).Append(LineOf(font, location)).MaxBy(static line => line.HeightPx);
+
+            // A value is not divided at a right angle, and its hashes are at a slant: it asks for as little there as a text.
+            return wraps && (site.Cell.Value is CellValue.Text || !(alignment.IsStacked || CellContentLayout.IsQuarterTurn(alignment)))
+                ? Divided(site, font, runs, highest)
+                : alignment.IsStacked ? Stacked(Letters(runs), highest) : Turned(site, font, text);
         }
 
         // A column with no width divides nothing: only the text's own line feeds count there.
@@ -195,18 +185,71 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         };
     }
 
-    /// <summary>Angled text by the box around it, stacked text by the number of its characters.</summary>
-    private AutoHeightCell? Turned(CellSite site, CellFont font, RichText text, bool isNumber, int lines, ExcelLine line)
+    /// <summary>
+    /// What a turned or a stacked text asks for that wraps (§3.2): the lowest row in which its lines have room side by side
+    /// in the column.
+    /// </summary>
+    /// <remarks>
+    /// At a slant it asks for nothing, whatever the text and however large its letters are; and so it does at a right angle
+    /// where the line feeds alone make more lines than the column holds, while a stacked one asks for one letter then
+    /// (measured at six angles in four widths, and at five sizes in three fonts).
+    /// </remarks>
+    private AutoHeightCell Divided(CellSite site, CellFont font, List<StyledRun> runs, ExcelLine line)
+    {
+        var location = ReportLocation.ForCell(site.Sheet.Name, site.Cell.Ref.ToA1());
+        bool stacked = site.Format.Alignment.IsStacked;
+        ExcelFont excel = FontOf(font.Key, location);
+        int free = _printed.ColumnPx(site.WidthPt) - TurnedPaddingPx(excel, font.SizePt) + (stacked ? 0 : LineEndPx);
+        int most = free / Math.Max(1, line.HeightPx);
+        if (!(stacked || CellContentLayout.IsQuarterTurn(site.Format.Alignment))
+            || CellLines.HardLines(runs).Count > most)
+        {
+            return stacked ? Stacked(1, line) : AutoHeightCell.Nothing;
+        }
+
+        Func<IReadOnlyList<StyledRun>, double> length = stacked
+            ? static part => Letters(part)
+            : part => part.Sum(run => _widths.DisplayPx(run, location));
+        int low = 1;
+        int high = (int)Math.Clamp(length(runs), 1.0, RowAutoHeight.MaxRowPx * 2.0);
+        while (low < high)
+        {
+            int middle = low + ((high - low) / 2);
+            if (CellLines.Lines(runs, new LineFill(middle, length, Cell: true), LineShare.None).Count <= most)
+            {
+                high = middle;
+            }
+            else
+            {
+                low = middle + 1;
+            }
+        }
+
+        return stacked ? Stacked(low, line) : new AutoHeightCell(low + TurnedPaddingPx(excel, font.SizePt), 0, OnBaseline: false);
+    }
+
+    /// <summary>
+    /// What a turned text leaves free at its ends, and a stacked one beside its columns, in display pixels: it goes by the
+    /// digit of the cell's own font (measured in 70 widths and four fonts, and at five sizes in three).
+    /// </summary>
+    private static int TurnedPaddingPx(ExcelFont font, double sizePt) =>
+        GridMath.ColumnPaddingPx(Math.Max(1, font.DigitPx(sizePt))) + LineEndPx;
+
+    /// <summary>What stacked letters ask for: a line for each.</summary>
+    private static AutoHeightCell Stacked(int letters, ExcelLine line) =>
+        new((int)Math.Min(int.MaxValue, ((long)letters * line.HeightPx) + StackedPaddingPx), 0, OnBaseline: false);
+
+    private static int Letters(IReadOnlyList<StyledRun> runs) => runs.Sum(static run => CellContentLayout.LettersOf(run.Text));
+
+    /// <summary>Angled text on one line, by the box around it.</summary>
+    private AutoHeightCell? Turned(CellSite site, CellFont font, RichText text)
     {
         if (CellContentLayout.AngledRotation(site.Format.Alignment) is not int angle)
         {
-            return _cells.Layout(site) is { StackedHeightPt: not null } stacked
-                ? new AutoHeightCell((stacked.LineCount * line.HeightPx) + StackedPaddingPx, 0, OnBaseline: false)
-                : null;
+            return null;
         }
 
-        // The longest stretch between two line feeds; an angled cell is divided nowhere else (§8.6 step 1). The blanks it ends
-        // in count at a right angle and not at a slant (measured).
+        // The longest stretch between two line feeds.
         var location = ReportLocation.ForCell(site.Sheet.Name, site.Cell.Ref.ToA1());
         bool isUpright = angle is 90 or -90;
         double widest = 0.0;
@@ -228,17 +271,8 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         double radians = Math.Abs(angle) * Math.PI / 180.0;
         double heightPx = (widest * Math.Sin(radians))
             + ((ExcelFont.EmPx(font.SizePt, PrintedGrid.DisplayDpi) + 1) * Math.Cos(radians))
-            + GridMath.ColumnPaddingPx(MeasuresOf(font.Key, location).DigitPx(font.SizePt))
-            + TurnedPaddingPx
-            + (isNumber && !isUpright ? SlantedNumberPx : 0);
-
-        // Rather than make the row as high as the text is long Excel divides one that wraps and has no room in the height the
-        // row has without it, at a right angle where its column has room for more lines than the text has, or not for all of
-        // those (250 of 257 widths in nine fonts and sizes).
-        bool divided = CellContentLayout.TurnsIntoLines(site.Format.Alignment, site.Cell.Value)
-            && (!isUpright || _printed.InnerWidthPx(site.WidthPt) / line.HeightPx != lines)
-            && _cells.Layout(site) is { FitsItsRow: false };
-        return new AutoHeightCell((int)Math.Min(int.MaxValue, Math.Floor(heightPx + 0.5)), 0, OnBaseline: false, divided);
+            + TurnedPaddingPx(FontOf(font.Key, location), font.SizePt);
+        return new AutoHeightCell((int)Math.Min(int.MaxValue, Math.Floor(heightPx + 0.5)), 0, OnBaseline: false);
     }
 
     private ExcelLine LineOf(CellFont font, ReportLocation location) => LineOf(font.Key, font.SizePt, font.VertAlign, location);
@@ -249,7 +283,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
     /// <remarks>The two shares of the em are within a pixel or two of Excel over eight fonts and sizes.</remarks>
     private ExcelLine LineOf(FontKey key, double sizePt, VertAlignKind raised, ReportLocation? drawnAt)
     {
-        ExcelLine line = MeasuresOf(key, drawnAt).Line(sizePt);
+        ExcelLine line = FontOf(key, drawnAt).Line(sizePt);
         int em = ExcelFont.EmPx(sizePt, PrintedGrid.DisplayDpi);
         return raised switch
         {
@@ -261,11 +295,9 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         static ExcelLine Lower(ExcelLine line, int px) => new(line.HeightPx + px, line.DescentPx + px);
     }
 
-    /// <summary>A font as Excel measures it; one that Excel's table does not hold by the face that is drawn for it.</summary>
-    private ExcelFont MeasuresOf(FontKey key, ReportLocation? drawnAt) =>
-        drawnAt is not null && !ExcelFonts.TryGet(key, out _)
-            ? _fonts.ExcelOf(_fonts.Resolve(key, drawnAt))
-            : ExcelFonts.Of(key);
+    private ExcelFont FontOf(FontKey key, ReportLocation? drawnAt) => drawnAt is not null && !ExcelFonts.TryGet(key, out _)
+        ? _fonts.ExcelOf(_fonts.Resolve(key, drawnAt))
+        : ExcelFonts.Of(key);
 
     /// <inheritdoc/>
     public void Dispose()

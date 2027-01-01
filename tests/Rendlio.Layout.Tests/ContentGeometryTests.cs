@@ -36,7 +36,6 @@ public sealed class ContentGeometryTests
         // which the fill count and the fit test would then read as room for a copy.
         ContentGeometry.InnerWidth(2.0).ShouldBe(-1.0, tolerance: Eps);
         ContentGeometry.InnerHeight(1.0).ShouldBe(-0.5, tolerance: Eps);
-        ContentGeometry.FillCopies(ContentGeometry.InnerWidth(2.0), 5.0).ShouldBe(0);
     }
 
     [Fact]
@@ -92,37 +91,6 @@ public sealed class ContentGeometryTests
         }
     }
 
-    [Fact]
-    public void The_fill_count_is_the_floor_of_the_box_over_one_copy_and_never_a_partial_one()
-    {
-        // §8.2's fill row: "k = Floor((wIn + EPS)/textW) whole copies … k = 0 → draw nothing". The
-        // EPS is inside the floor, so a box that is a whole multiple to within a representation step
-        // still admits the last copy rather than losing it.
-        ContentGeometry.FillCopies(100.0, 10.0).ShouldBe(10);
-        ContentGeometry.FillCopies(99.999, 10.0).ShouldBe(10);
-        ContentGeometry.FillCopies(105.75, 11.0483).ShouldBe(9);
-        ContentGeometry.FillCopies(8.25, 11.0483).ShouldBe(0);
-        ContentGeometry.FillCopies(-1.0, 11.0483).ShouldBe(0);
-    }
-
-    [Fact]
-    public void A_copy_of_no_width_draws_nothing_rather_than_dividing_by_zero()
-    {
-        // Not §8.2's arm — the row divides by textW and states nothing for a string every glyph of
-        // which has no advance — but the alternatives are a division by zero and an unbounded count,
-        // and nothing visible is approximated by drawing none of an invisible string.
-        ContentGeometry.FillCopies(105.75, 0.0).ShouldBe(0);
-        ContentGeometry.FillCopies(105.75, -1.0).ShouldBe(0);
-    }
-
-    [Fact]
-    public void A_copy_count_past_an_int_is_refused_rather_than_wrapped()
-    {
-        // The same disposition FS-02's SegmentFillResolver.Count takes: a count that does not fit an
-        // int is not a page of text, and a wrapped one would be a negative loop bound.
-        Should.Throw<ArgumentOutOfRangeException>(() => ContentGeometry.FillCopies(double.MaxValue, 1e-300));
-    }
-
     [Theory]
     [InlineData(VerticalAlignment.Top, 0.75)]
     [InlineData(VerticalAlignment.Center, 23.286)]
@@ -140,11 +108,10 @@ public sealed class ContentGeometryTests
     [Theory]
     [InlineData(VerticalAlignment.Justify)]
     [InlineData(VerticalAlignment.Distributed)]
-    public void The_two_M4_vertical_values_are_refused_here_because_the_caller_maps_them_first(VerticalAlignment vertical)
+    public void The_two_vertical_values_that_spread_lines_place_no_block(VerticalAlignment vertical)
     {
-        // §8.3's M4 fallback is "rendered as top", and the mapping belongs where the report entry
-        // is written — so reaching this function with one of them is a caller that recorded no
-        // deviation, which FS-00 §3 R2 forbids. Loud rather than silently placed at the top.
+        // They set every line by itself, so a caller that asks where the block goes has asked the wrong question. Loud
+        // rather than silently placed at the top.
         Should.Throw<ArgumentOutOfRangeException>(
             () => ContentGeometry.BlockTop(vertical, innerTop: 0.75, innerHeight: 58.5, blockHeightPt: 13.428));
     }

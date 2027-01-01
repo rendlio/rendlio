@@ -11,7 +11,7 @@ sizeClass: S
 locale: fr-FR
 features:
   - F-NUM-locale
-  - F-LAY-halign-justify
+  - F-LAY-hf-path
 smoke: false
 addedDate: 2026-03-14
 notes: "one M1 tag and one M4 tag, so O(f) is exactly the second"

@@ -46,6 +46,39 @@ public sealed class BorderStrokeTests
         }
     }
 
+    /// <summary>
+    /// A side that leans, read off sheet <c>Leaning</c> of <c>tools/oracle-probe/fs03-turned-text.py</c>: its width, the
+    /// distance between the lines of <c>double</c>, and its dashes for a side that is twice as long as its row is high.
+    /// </summary>
+    [Theory]
+    [InlineData(BorderStyle.Hair, 60, 0.12, 0.0, new double[0])]
+    [InlineData(BorderStyle.Thin, 60, 0.96, 0.0, new double[0])]
+    [InlineData(BorderStyle.Thin, 200, 1.92, 0.0, new double[0])]
+    [InlineData(BorderStyle.Medium, 60, 0.96, 0.0, new double[0])]
+    [InlineData(BorderStyle.Medium, 100, 1.92, 0.0, new double[0])]
+    [InlineData(BorderStyle.Thick, 60, 1.92, 0.0, new double[0])]
+    [InlineData(BorderStyle.Double, 60, 0.96, 1.92, new double[0])]
+    [InlineData(BorderStyle.Double, 200, 0.96, 1.92, new double[0])]
+    [InlineData(BorderStyle.Dotted, 60, 0.96, 0.0, new[] { 1.2, 1.2 })]
+    [InlineData(BorderStyle.Dashed, 60, 0.96, 0.0, new[] { 1.68, 0.6 })]
+    [InlineData(BorderStyle.MediumDashed, 60, 1.2, 0.0, new[] { 10.32, 3.6 })]
+    public void A_side_that_leans_is_drawn_otherwise_than_an_upright_one(
+        BorderStyle style, int percent, double width, double apart, double[] dash)
+    {
+        ArgumentNullException.ThrowIfNull(dash);
+        var stroke = BorderStroke.Leaning(style, percent / 100.0, stretch: 2.0);
+        stroke.LinePt.ShouldBe(width, tolerance: 1e-9);
+        (2.0 * stroke.OffsetPt).ShouldBe(apart, tolerance: 1e-9);
+
+        List<IrOp> ops = [];
+        var track = BorderTrack.Between(0.0, 0.0, 100.0, 0.0, out double length);
+        stroke.Draw(ops, track, _ => (0.0, length), Ink);
+        ops.Count.ShouldBe(apart > 0.0 ? 2 : 1);
+        IReadOnlyList<double> drawn = ops[0].ShouldBeOfType<IrLineOp>().Dash ?? [];
+        drawn.Count.ShouldBe(dash.Length);
+        drawn.Zip(dash).ShouldAllBe(static pair => Math.Abs(pair.First - pair.Second) < 1e-9);
+    }
+
     /// <summary>Dash, gap, dash, gap … in points, and where on the page the first dash begins.</summary>
     [Theory]
     [InlineData(BorderStyle.Dotted, 100, 0.0, new[] { 0.48, 0.48 })]

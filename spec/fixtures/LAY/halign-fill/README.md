@@ -1,8 +1,7 @@
 # LAY/halign-fill
 
-**Exercises:** FS-03 §8.2's `fill` row, and the provisional rule **FS-03 OPEN-8** is open on —
-`k = Floor((wIn + EPS)/textW)` **whole** copies, left-packed from the left inner edge, `k = 0` draws
-nothing, and a fill never spills.
+**Exercises:** FS-03 §8.2's `fill` row: as many whole copies as there is room for, one behind the other from the left
+margin, and one in any case, which the end of the cell cuts.
 
 **Registered under:** `F-LAY-halign-fill` (FS-03 — "fill alignment").
 
@@ -18,25 +17,14 @@ two-character string, in four columns of different stated widths:
 | `C1` | 5 chars → 33.75 pt | 30.75 pt |
 | `D1` | 1 char → 11.25 pt | 8.25 pt |
 
-**Every one of the four is authored strictly between `k` and `k+1` copies**, which is OPEN-8's own
-discovery task ("Fixture LAY/halign-fill with widths between k and k+1 copies"). That is the case in
-which the two candidate readings differ: a rule that clipped a partial final copy would draw ink past
-the last whole one, and a rule that drew whole copies only stops short of the right inner edge. A
-fixture whose widths were whole multiples could not tell them apart, so
-`Every_column_is_authored_strictly_between_k_and_k_plus_one_copies` asserts the strictness — from the
-shaped advance, so a font update that made a column a whole multiple fails there, naming this
-fixture, rather than quietly making the probe vacuous.
+**Every one of the four is authored strictly between `k` and `k+1` copies**: that is where a rule that drew the
+beginning of one more copy and a rule that draws whole copies only differ. A fixture whose widths were whole multiples
+could not tell them apart, so `Every_column_is_authored_strictly_between_k_and_k_plus_one_copies` asserts the
+strictness, from the shaped advance.
 
-`D1`'s inner width is under a single copy, which is §8.2's `k = 0 → draw nothing`.
-
-## Open decision
-
-**FS-03 OPEN-8** — "`fill` alignment: whole copies only, or clipped partial final copy? Behaviour
-when one copy doesn't fit". The implementation is §8.2's provisional whole-copies rule as written.
-The measurement that closes the row is the oracle rig's: print these bytes from desktop Excel to PDF
-and read whether ink appears past the last whole copy in `A1`, `B1` and `C1`, and whether `D1` draws
-anything at all. Neither this fixture nor any code in the tree may encode a measured answer before
-that row reports; what is here is the probe and the documented fallback.
+`D1`'s inner width is under a single copy. Excel draws one all the same and cuts it at the end of the cell (measured on
+31 December 2026 with Excel 16.0.20625 in some 1,300 cells of eight strings, FS-03 OPEN-8). How a run goes on over the
+empty cells beside it is `LAY/spread-text`'s.
 
 ## Provenance
 
@@ -66,22 +54,20 @@ package is out of contract.
 
 `tests/Rendlio.Layout.Tests/HalignFillFixtureTests.cs`:
 
-1. Each column draws exactly `Floor((wIn + EPS)/textW)` copies — computed in the test from the copy's
-   own shaped advance, so no count is transcribed — left-packed one advance apart from the left inner
-   edge, with the last copy's right edge inside the box.
-2. Every column is strictly between `k` and `k+1` copies (the OPEN-8 condition above).
-3. `D1` draws nothing: its inner width is under one copy, and no glyph of the page lies at or past
-   its inner edge.
-4. All four cells are recorded `F-LAY-halign-fill` `rendered`, `D1` included — the report records what
-   the rules decided, and a cell whose `k` came out 0 was laid out faithfully rather than skipped.
-   `fill` is its own row of §8.2's table, so none of them is also `F-LAY-halign`.
+1. Each column draws exactly `Floor((wIn + EPS)/textW)` copies and at least one — computed in the test from the copy's
+   own shaped advance, so no count is transcribed — one advance apart from the left inner
+   edge, with the last of several copies inside the box.
+2. Every column is strictly between `k` and `k+1` copies (the condition above).
+3. `D1` draws one copy, which runs past the end of its cell, under a clip that ends there.
+4. All four cells are recorded `F-LAY-halign-fill` `rendered`. `fill` is its own row of §8.2's table, so none of them is
+   also `F-LAY-halign`.
 5. The workbook is one page, so every position above is measured from one origin.
 
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: one page
-holding §12's layer 1, its body clip frame, and layer 6 — fifteen `text` ops, being `9 + 4 + 2 + 0`
-copies. Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented; this workbook declares
+holding §12's layer 1, its body clip frame, and layer 6 — eighteen `text` ops, being `10 + 5 + 2 + 1`
+copies, each cell under its own clip. Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented; this workbook declares
 neither printed gridlines nor a border, so they contribute nothing here. Layer 3 (§12's cell fills)
 is implemented as well, and this workbook declares no filled cell, so it contributes nothing here.
 Layer 4 holds data bars and sparklines, and this workbook states none. Layer 7 — §14's drawing

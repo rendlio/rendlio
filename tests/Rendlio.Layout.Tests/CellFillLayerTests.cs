@@ -341,6 +341,91 @@ public sealed class CellFillLayerTests
     }
 
     [Fact]
+    public void A_fill_that_leans_runs_a_little_further_under_the_one_that_leans_beside_it()
+    {
+        // A1 and B1 lean at 45 degrees with their borders; the joint between the two is never on whole pixels.
+        StyleTable styles = Styles(
+            [Xf(), Xf(borderId: 1, fillId: 1) with { Alignment = CellAlignment.Default with { TextRotation = 45 } }],
+            fills: Painting,
+            borders: [BorderRecord.None, BorderRecord.None with { Left = new BorderEdge(BorderStyle.Thin, Red) }]);
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x", 1), TestSheets.Text("B1", "x", 1))]);
+        PagePlacement page = Page(1, 1, 1, 6);
+        var leaning = new LeaningCells(sheet, styles, MergeIndex.Empty, new SheetBorders(sheet, styles, NoCellFacets.Instance));
+
+        IReadOnlyList<IrOp> ops = new CellFillLayer(sheet, styles, MergeIndex.Empty, new BandBudget(0), leaning: leaning).Page(page, Frame(sheet, page));
+
+        ops.OfType<IrFillPathOp>().Select(static op => Math.Round(op.Path[2].Args[0], 6)).ShouldBe([ColumnPt + 0.6, (2 * ColumnPt) + CellFillLayer.OverlapPt]);
+    }
+
+    [Fact]
+    public void A_gradient_that_leans_runs_from_the_corner_furthest_left_to_the_one_furthest_right()
+    {
+        // B1 leans at 45 degrees in a row of 20 pt: its corners stand at 10 and 20 below, at 30 and 40 above.
+        List<IrOp> ops = Leaning(PatternedOr(ToTheRight), TestSheets.Text("B1", "x", 1));
+
+        Shown(ops, 11.0).ShouldBeLessThan(20);
+        Shown(ops, 25.0).ShouldBeInRange(120, 135);
+        Shown(ops, 39.0).ShouldBeGreaterThan(235);
+    }
+
+    [Fact]
+    public void What_a_leaning_cell_leaves_free_shows_the_gradient_beside_it_anew()
+    {
+        // A1 is upright, B1 leans away from it: the gradient of A1 stands in A1 and once more in the rectangle of B1.
+        List<IrOp> ops = Leaning(PatternedOr(ToTheRight), Blank("A1", 2), TestSheets.Text("B1", "x", 3));
+
+        ops[^1].ShouldBeOfType<IrFillPathOp>().Rgba.ShouldBe(Green.Value);
+        ops.RemoveAt(ops.Count - 1);
+        Shown(ops, 1.0).ShouldBeLessThan(40);
+        Shown(ops, 9.0).ShouldBeGreaterThan(215);
+        Shown(ops, 11.0).ShouldBeLessThan(40);
+        Shown(ops, 19.0).ShouldBeGreaterThan(215);
+    }
+
+    [Fact]
+    public void The_dots_of_a_pattern_stay_where_they_are_in_a_cell_that_leans()
+    {
+        List<IrOp> ops = Leaning(
+            PatternedOr(new Fill.Pattern(PatternType.DarkUp, Red, Green)), TestSheets.Text("A1", "x", 1));
+
+        IrFillPathOp op = ops.ShouldHaveSingleItem().ShouldBeOfType<IrFillPathOp>();
+        op.Rgba.ShouldBe(Red.Value);
+        op.Tile.ShouldBe(new IrTile(0x3C_78_F0_E1_C3_87_0F_1E, Green.Value, 0.96, 0.0, 0.0));
+    }
+
+    /// <summary><c>cellXfs</c>: 1 leans with this fill, 2 is upright with it, 3 leans in green.</summary>
+    private static StyleTable PatternedOr(Fill fill)
+    {
+        CellAlignment turned = CellAlignment.Default with { TextRotation = 45 };
+        return Styles(
+            [Xf(), Xf(borderId: 1, fillId: 1) with { Alignment = turned }, Xf(fillId: 1), Xf(borderId: 1, fillId: 2) with { Alignment = turned }],
+            fills: [Fill.None, fill, new Fill.Pattern(PatternType.Solid, Green, Rgba.White)],
+            borders: [BorderRecord.None, BorderRecord.None with { Left = new BorderEdge(BorderStyle.Thin, Red) }]);
+    }
+
+    /// <summary>The ops of a page with these cells in its one row.</summary>
+    private static List<IrOp> Leaning(StyleTable styles, params Cell[] cells)
+    {
+        Sheet sheet = Of([PlainRow(1, cells)]);
+        PagePlacement page = Page(1, 1, 1, 6);
+        var leaning = new LeaningCells(sheet, styles, MergeIndex.Empty, new SheetBorders(sheet, styles, NoCellFacets.Instance));
+        var layer = new CellFillLayer(sheet, styles, MergeIndex.Empty, new BandBudget(CellGradients.DocumentBands), leaning: leaning);
+        return [.. layer.Page(page, Frame(sheet, page))];
+    }
+
+    /// <summary>The red channel at a place across the page: that of the last op that reaches over it.</summary>
+    private static int Shown(List<IrOp> ops, double x) =>
+        (int)(ops.Select(static op => op switch
+        {
+            IrFillRectOp rect => (From: rect.Rect.X, To: rect.Rect.X + rect.Rect.W, rect.Rgba),
+            IrFillPathOp path => (
+                From: path.Path.Where(static segment => segment.Cmd != 'Z').Min(static segment => segment.Args[0]),
+                To: path.Path.Where(static segment => segment.Cmd != 'Z').Max(static segment => segment.Args[0]),
+                path.Rgba),
+            _ => throw new InvalidOperationException(op.Op),
+        }).Last(op => op.From <= x && x < op.To).Rgba >> 24);
+
+    [Fact]
     public void Arguments_are_guarded()
     {
         Sheet sheet = Of([PlainRow(1, Blank("A1", 1))]);

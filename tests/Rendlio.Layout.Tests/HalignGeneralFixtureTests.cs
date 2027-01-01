@@ -56,11 +56,10 @@ public sealed class HalignGeneralFixtureTests
     }
 
     [Fact]
-    public void The_three_M1_edge_rows_measure_from_the_inner_box_and_justify_and_distributed_render_left()
+    public void The_three_edge_rows_measure_from_the_inner_box_and_a_word_alone_is_left_or_in_the_middle()
     {
         // §8.2: `left` → "left edge of inner box + indent", `center` → "centered in inner box",
-        // `right` → "right edge of inner box − indent" (no indent is stated here), and justify and
-        // distributed → "render as left" until M4.
+        // `right` → "right edge of inner box − indent" (no indent is stated here).
         var run = AlignmentRun.Of(Fixture);
         IReadOnlyList<PageText> strip = run.OnPage(StripsPerSheet);
 
@@ -69,16 +68,17 @@ public sealed class HalignGeneralFixtureTests
         Centred(strip[1], AlignmentRun.InnerLeft(1, Width), AlignmentRun.InnerWidth(1, Width));
         strip[2].RightPt.ShouldBe(AlignmentRun.InnerLeft(2, Width) + AlignmentRun.InnerWidth(1, Width), tolerance: Eps);
 
-        // justify, on column D of the same strip: the left inner edge, exactly as `left` is.
+        // justify, on column D of the same strip: the last line of a paragraph is not stretched, and stands left.
         strip[3].XPt.ShouldBe(AlignmentRun.InnerLeft(3, Width), tolerance: Eps);
 
-        // distributed, on column E — the second strip's only column.
+        // distributed, on column E — the second strip's only column: a line without a blank stands in the middle.
         PageText distributed = run.OnPage(StripsPerSheet + 1).ShouldHaveSingleItem();
-        distributed.XPt.ShouldBe(AlignmentRun.InnerLeft(0, Width), tolerance: Eps);
+        double middle = distributed.XPt + (distributed.AdvancePt / 2.0);
+        middle.ShouldBe(AlignmentRun.InnerLeft(0, Width) + (AlignmentRun.InnerWidth(1, Width) / 2.0), tolerance: 3 * PrintedGrid.PrinterPixelPt);
     }
 
     [Fact]
-    public void Vertical_alignment_places_the_block_top_centre_and_bottom_and_falls_back_to_top()
+    public void Vertical_alignment_places_the_block_top_centre_and_bottom()
     {
         // §8.3 over a 60 pt row: `top` begins at the upper edge, `bottom` stands on the row's baseline, and
         // `center` is in the middle, three quarters of a printer pixel higher. The three are read as differences,
@@ -98,9 +98,10 @@ public sealed class HalignGeneralFixtureTests
         (bottom - top).ShouldBe(height - (124.5 * PrintedGrid.PrinterPixelPt), tolerance: 0.5 * PrintedGrid.PrinterPixelPt);
         (centre - top).ShouldBe(((height - OnPaper.LinePt) / 2.0) - (0.75 * PrintedGrid.PrinterPixelPt), tolerance: Eps);
 
-        // §8.3's two M4 rows render as `top`: D on this strip, E on the next.
+        // One line has nothing to be spread against: `justify`, D on this strip, leaves it at the top, and
+        // `distributed`, E on the next, in the middle.
         tall[3].BaselinePt.ShouldBe(top, tolerance: Eps);
-        run.OnPage((2 * StripsPerSheet) + 1).ShouldHaveSingleItem().BaselinePt.ShouldBe(top, tolerance: Eps);
+        run.OnPage((2 * StripsPerSheet) + 1).ShouldHaveSingleItem().BaselinePt.ShouldBe(centre, tolerance: Eps);
     }
 
     [Fact]
@@ -122,53 +123,34 @@ public sealed class HalignGeneralFixtureTests
     }
 
     [Fact]
-    public void Justify_and_distributed_are_flagged_approximated_with_W3010_on_each_axis()
+    public void Justify_and_distributed_are_recorded_once_for_each_cell()
     {
-        // §8.2 and §8.3's shared fallback: "feature `approximated`, `W3010`". Four cells take it —
-        // two horizontally on the Explicit sheet, two vertically on the Vertical sheet — and the
-        // feature id covers "justify/distributed (horizontal & vertical)", so it is one occurrence
-        // per cell however many axes that cell fell back on.
+        // Two cells state one horizontally on the Explicit sheet, two vertically on the Vertical sheet.
         var run = AlignmentRun.Of(Fixture);
 
-        FeatureEntry flagged = run.Run.Feature(Features.F_LAY_HalignJustify, FeatureStatus.Approximated);
-        flagged.Count.ShouldBe(4);
-        flagged.Locations.ShouldBe(
+        FeatureEntry spread = run.Run.Feature(Features.F_LAY_HalignJustify, FeatureStatus.Rendered);
+        spread.Locations.ShouldBe(
         [
             ReportLocation.ForCell("Explicit", "D1"),
             ReportLocation.ForCell("Explicit", "E1"),
             ReportLocation.ForCell("Vertical", "D1"),
             ReportLocation.ForCell("Vertical", "E1"),
         ]);
-        flagged.Detail.ShouldBe(CellContentLayout.JustifyApproximatedDetail);
-
-        IReadOnlyList<ReportWarning> warnings = run.Run.WarningsOf(LayoutWarnings.AlignmentApproximated);
-        warnings.Count.ShouldBe(4);
-        warnings.Select(static warning => warning.Message).ShouldBe(
-        [
-            "Alignment 'justify' is not drawn yet; 'left' is used",
-            "Alignment 'distributed' is not drawn yet; 'left' is used",
-            "Alignment 'justify' is not drawn yet; 'top' is used",
-            "Alignment 'distributed' is not drawn yet; 'top' is used",
-        ]);
-        warnings.Select(static warning => warning.Severity).Distinct().ShouldBe([WarningSeverity.Warn]);
+        run.Run.WarningsOf(LayoutWarnings.AlignmentApproximated).ShouldBeEmpty();
     }
 
     [Fact]
-    public void The_M1_rows_are_recorded_rendered_and_the_fallback_cells_are_not_counted_among_them()
+    public void The_cells_set_against_an_edge_are_counted_and_the_spread_ones_are_not_among_them()
     {
-        // A cell that took a fallback is `approximated` and not `rendered`: counting it as both
-        // would make F-LAY-halign's count a count of cells §8.2 laid out faithfully plus four it
-        // did not. The vertical id is on its own axis, so the two horizontal fallbacks still count
-        // as a placed block vertically.
+        // Each axis counts for itself: a cell that is justified horizontally is still set against an edge vertically.
         var run = AlignmentRun.Of(Fixture);
 
-        // Every cell whose horizontal rule was not a fallback: General's five (all `general`),
+        // Every cell that spreads no words: General's five (all `general`),
         // Explicit's three, and the Vertical sheet's five — which state a `vertical` and leave
         // `horizontal` at `general`, so §8.2 laid them out faithfully too.
         run.Run.Feature(Features.F_LAY_Halign, FeatureStatus.Rendered).Count.ShouldBe(13);
 
-        // The mirror on the other axis: General's five, Explicit's five — a horizontal fallback is
-        // not a vertical one — and the Vertical sheet's three.
+        // The mirror on the other axis: General's five, Explicit's five and the Vertical sheet's three.
         run.Run.Feature(Features.F_LAY_Valign, FeatureStatus.Rendered).Count.ShouldBe(13);
 
         // Neither the fill nor the centerContinuous id is touched by this workbook.
@@ -181,14 +163,12 @@ public sealed class HalignGeneralFixtureTests
     }
 
     [Fact]
-    public void The_run_raises_no_warning_of_its_own_beyond_the_four_fallbacks()
+    public void The_run_raises_no_warning_of_its_own()
     {
         var run = AlignmentRun.Of(Fixture);
 
         run.Run.Parse.ParseReport.Warnings.ShouldBeEmpty();
-        run.Run.WarningsBeyondMetricSubstitution.Select(static warning => warning.Code)
-            .Distinct(StringComparer.Ordinal)
-            .ShouldBe([LayoutWarnings.AlignmentApproximated]);
+        run.Run.WarningsBeyondMetricSubstitution.ShouldBeEmpty();
         run.Run.MetricSubstitution.Severity.ShouldBe(WarningSeverity.Info);
     }
 

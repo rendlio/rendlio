@@ -338,8 +338,8 @@ public sealed class CellContentLinesTests
     [Fact]
     public void Section_8_5s_trigger_is_wrapText_or_an_alignment_that_implies_it()
     {
-        // §8.2's justify row: "wraps (implies wrap even if wrapText=0)", and distributed is "like
-        // justify"; the vertical values of the same names wrap as well (measured).
+        // §8.2's `justify` and `distributed` wrap whatever `wrapText` states;
+        // the vertical values of the same names wrap as well (measured).
         CellContentLayout.WrapApplies(CellAlignment.Default).ShouldBeFalse();
         CellContentLayout.WrapApplies(CellAlignment.Default with { WrapText = true }).ShouldBeTrue();
         CellContentLayout

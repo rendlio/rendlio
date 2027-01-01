@@ -2,9 +2,9 @@
 
 **Exercises:** FS-03 §8.5 **step 2** — the greedy fill at the places where Excel ends a line, and the word
 wider than its line, which is cut where the line is full — together with step 1 running before it, §8.4's indent narrowing the width the fill fills to, and
-§8.2's two M4 rows reaching the section without stating `wrapText`.
+§8.2's `justify` and `distributed` reaching the section without stating `wrapText`.
 
-**Registered under:** `F-LAY-wrap` (FS-03 — "wrap text"), with `F-LAY-halign-justify` on the two M4
+**Registered under:** `F-LAY-wrap` (FS-03 — "wrap text"), with `F-LAY-halign-justify` on two
 cells.
 
 ## Intent
@@ -17,11 +17,11 @@ rows — six default rows each, so a filled block of up to six lines sits inside
 | `A1` | `wrapText="1"`, `vertical="top"` | prose, no hard break | the fill itself: three lines, each the longest prefix of units that fits |
 | `B1` | the same | prose + U+000A + prose | step 1 **then** step 2: the LF ends line 1 with room to spare, and each half is filled on its own |
 | `C1` | the same | one unbreakable token | step 2's last clause: cut between two characters where the line is full, in two lines, as Excel prints it |
-| `D1` | `horizontal="justify"`, `vertical="top"` | `A1`'s text | §8.2's "implies wrap even if wrapText=0": filled identically to `A1`, and still `approximated` + `W3010` for the justification it does not do |
+| `D1` | `horizontal="justify"`, `vertical="top"` | `A1`'s text | it wraps without stating it: filled identically to `A1`, and each line but the last goes from margin to margin |
 | `A2` | `wrapText="1"`, `horizontal="left"`, `indent="4"` | `A1`'s text | §8.4's "indent reduces `wIn` for wrapping": the same text in the same column, divided in **different** places |
 | `B2` | `wrapText="1"`, `vertical="top"` | two numbers with hyphens | a line ends behind a hyphen, between two digits as well, where UAX #14 keeps the number whole |
 | `C2` | the same | two years with an en dash | a line does not end behind an en dash, where UAX #14 lets it: the first year would still fit the line |
-| `D2` | `horizontal="distributed"`, `vertical="top"` | `A1`'s text | §8.2's "like justify": the same fill and the same fallback as `D1` |
+| `D2` | `horizontal="distributed"`, `vertical="top"` | `A1`'s text | the same fill as `D1`; the last line is one word, which has no blank to stretch, and stands in the middle |
 
 Four columns and not six because six of these widths is 700.56 pt against a body of 494.48 pt, and
 the sheet would paginate; the cells that are variations on `A1` sit under it or under `D1`
@@ -56,13 +56,13 @@ character that ends a line whatever room is left.
 
 **Step 1 under `wrapText=0`.** That is `wrap-hard-lf`'s.
 
-**§8.7's shrink.** `shrinkToFit="1"` with `wrapText="0"` under one of these M4 alignments is the one
+**§8.7's shrink.** `shrinkToFit="1"` with `wrapText="0"` under one of these alignments is the one
 cell where §8.5 and §8.7 both apply, and `shrink-to-fit`'s `Cases!C1` is where that pair is pinned.
 
 **A display of more than one piece.** Every cell here is an `inlineStr` under `numFmtId 0`, so its
 display is a single stretch of text and the fill is asked about one string. A number-format code that
-puts a skip (`_x`) between two stretches gives the same cell several, which Excel divides as one text
-with a blank for the skip (FS-03 §8.5). It is not put in a workbook because it needs no file:
+puts a skip (`_x`) between two stretches gives the same cell several, each beginning where the last
+one left the line — FS-03 OPEN-41's question. It is not put in a workbook because it needs no file:
 the shape is a number format and an alignment, so `CellContentLayoutTests` builds it as a model and
 reads the drawn lines back, and a golden here would only pin Carlito's advances to a rule that is
 about widths in general.
@@ -107,8 +107,9 @@ text; nothing in it is out of contract.
 3. `C1` is cut into two lines that each fit `wIn`, and no cell of the page is clipped — with `F-LAY-wrap`
    `rendered`, no detail, and no `W3xxx`. `B2` and `C2` draw exactly Excel's lines:
    `you can call us at 010-`, `1234-5678 or at 010-`, `9876-5432`, and `for all the years `, `1990–2020 or so`.
-4. `D1` and `D2` are divided identically to `A1`, every line of both starts on their column's left
-   inner edge, and `F-LAY-halign-justify` is `approximated` with `W3010`.
+4. `D1` and `D2` are divided identically to `A1`, every line of both but the last goes from the left margin of the column
+   to the right one, `D1`'s last begins at the left and `D2`'s stands in the middle, and `F-LAY-halign-justify` is
+   `rendered`.
 5. `A2` is divided in different places than `A1`, every line fits the narrowed width, and the offset
    between them is §8.4's own **measured** unit — `indent × 3 × adv(U+0020)` in the workbook's
    `Normal` font (OPEN-2, resolved 2026-11-28), with the space advance read off `A1`'s own first

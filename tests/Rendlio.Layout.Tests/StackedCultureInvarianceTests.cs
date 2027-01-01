@@ -160,7 +160,7 @@ public sealed class StackedCultureInvarianceTests
 
         // Not vacuous: the run really did record §8.6's id and both of FS-06 §8's.
         foreign.Feature(Features.F_LAY_Stacked, FeatureStatus.Rendered).Count.ShouldBe(8);
-        foreign.Feature(Features.F_TXT_Underline, FeatureStatus.Rendered).Count.ShouldBe(4);
+        foreign.Feature(Features.F_TXT_Underline, FeatureStatus.Rendered).Count.ShouldBe(3);
         foreign.Feature(Features.F_TXT_Strike, FeatureStatus.Rendered).Count.ShouldBe(1);
     }
 

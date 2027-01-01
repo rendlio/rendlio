@@ -97,7 +97,7 @@ internal readonly record struct ShapeTextFrame(ShapeTransform Transform) : IOutl
 /// FS-03 §8.6 step 5: an angled cell's ops with step 3's transform baked into their coordinates —
 /// glyph outlines as <c>fillPath</c>, because the IR carries no transform (FS-08 §3.2). FS-19 §7.5
 /// takes the same route for a turned shape's text body, through
-/// <see cref="Flatten{TFrame}(IReadOnlyList{IrOp}, TFrame, CellFonts, Action)"/>.
+/// <see cref="Flatten{TFrame}(IReadOnlyList{IrOp}, TFrame, CellFonts, IrRect?, Action)"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -119,11 +119,9 @@ internal readonly record struct ShapeTextFrame(ShapeTransform Transform) : IOutl
 /// derived in the layout stage would be font-table parsing on the wrong side of the pipeline.
 /// </para>
 /// <para>
-/// <b>FS-06 §8's rules turn with the block — FS-03 OPEN-45.</b> A decoration arrives as a
+/// <b>FS-06 §8's rules turn with the block, as in Excel (measured).</b> A decoration arrives as a
 /// <c>fillRect</c> in the same cell-local frame, and its four corners go through the same
-/// <see cref="RotatedPlacement.Map"/>, which makes it the fourth <c>fillPath</c> that row names.
-/// The alternative readings are an axis-aligned bar across turned glyphs and no rule at all; the row
-/// carries the reasoning and the probe that would close it.
+/// <see cref="RotatedPlacement.Map"/>, which makes it a <c>fillPath</c> of four corners.
 /// </para>
 /// <para>
 /// Pure: a function of its arguments and of the face's own bytes — no state, no culture, no clock
@@ -132,6 +130,9 @@ internal readonly record struct ShapeTextFrame(ShapeTransform Transform) : IOutl
 /// </remarks>
 internal static class RotatedRuns
 {
+    /// <summary>No letter reaches further from its origin than its advance and this share of its size.</summary>
+    private const double LetterEm = 3.0;
+
     /// <summary>How many letters are outlined between two looks at the run's limits: several megabytes of paths.</summary>
     private const int CheckpointInterval = 1_000;
 
@@ -141,6 +142,7 @@ internal static class RotatedRuns
     /// <param name="blockLeftPt">Where the unrotated block's left edge sits, cell-local, in points.</param>
     /// <param name="blockTopPt">Where its top edge sits — §8.3's block top, in points.</param>
     /// <param name="fonts">The pass's font seam, for FS-06 §13's outline service per font id.</param>
+    /// <param name="shown">What the page shows; letters far outside it are left out. <see langword="null"/> for all of them.</param>
     /// <returns>The flattened cell.</returns>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">
@@ -152,8 +154,9 @@ internal static class RotatedRuns
         RotatedPlacement placement,
         double blockLeftPt,
         double blockTopPt,
-        CellFonts fonts) =>
-        Flatten(ops, new CellBlockFrame(placement, blockLeftPt, blockTopPt), fonts);
+        CellFonts fonts,
+        IrRect? shown = null) =>
+        Flatten(ops, new CellBlockFrame(placement, blockLeftPt, blockTopPt), fonts, shown);
 
     /// <summary>
     /// Flattens ops laid out in any frame <see cref="IOutlineFrame"/> can map — §8.6 step 5's walk,
@@ -163,6 +166,7 @@ internal static class RotatedRuns
     /// <param name="ops">The ops, as FS-06 §6 and §8 produced them, in the frame's own coordinates.</param>
     /// <param name="frame">Where their points go.</param>
     /// <param name="fonts">The pass's font seam, for FS-06 §13's outline service per font id.</param>
+    /// <param name="shown">What the page shows; letters far outside it are left out. <see langword="null"/> for all of them.</param>
     /// <param name="checkpoint">Called every so many letters (FS-12 §6), or <see langword="null"/>.</param>
     /// <returns>The flattened ops.</returns>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
@@ -173,6 +177,7 @@ internal static class RotatedRuns
         IReadOnlyList<IrOp> ops,
         TFrame frame,
         CellFonts fonts,
+        IrRect? shown = null,
         Action? checkpoint = null)
         where TFrame : struct, IOutlineFrame
     {
@@ -195,15 +200,16 @@ internal static class RotatedRuns
                         checkpoint?.Invoke();
                     }
 
-                    List<IrPathSeg> path = Run(text, fonts.OutlinesOf(text.FontId), frame);
+                    List<IrPathSeg> path = Run(text, fonts.OutlinesOf(text.FontId), frame, shown, out bool beside);
                     if (path.Count > 0)
                     {
                         // Nonzero because the contours come back in the record's own order and
                         // direction (GlyphOutlineSource's remarks): an even-odd fill would hollow
                         // out every counter that overlaps its outer contour.
                         flattened.Add(new IrFillPathOp(path, text.Rgba, IrFillRule.Nonzero));
-                        runs++;
                     }
+
+                    runs += path.Count > 0 || beside ? 1 : 0;
 
                     // A run of nothing but spaces has no ink and emits no op — FS-08 §3.1 has no
                     // empty path and IrValidator refuses one — so it is not a run "emitted as
@@ -231,7 +237,9 @@ internal static class RotatedRuns
     /// <param name="text">The run, in the frame's own coordinates.</param>
     /// <param name="outlines">FS-06 §13's service for the run's face.</param>
     /// <param name="frame">Where its points go.</param>
-    /// <returns>The run's segments, in paint order; empty for a run with no ink.</returns>
+    /// <param name="shown">What the page shows, or <see langword="null"/>.</param>
+    /// <param name="beside">Whether letters with ink were left out.</param>
+    /// <returns>The run's segments, in paint order; empty for a run with no ink on the page.</returns>
     /// <remarks>
     /// The glyph origins are <see cref="GlyphPlacement"/>'s — FS-07 §4's
     /// <c>xAbs_k = x + Σ_{i&lt;k} adv_i + dx_k</c> — rather than a walk written here, so a rotated run
@@ -239,14 +247,22 @@ internal static class RotatedRuns
     /// helper is the family's one spelling of the formula and its remarks name the two ways a second
     /// one goes wrong.
     /// </remarks>
-    private static List<IrPathSeg> Run<TFrame>(IrTextOp text, GlyphOutlineSource outlines, TFrame frame)
+    private static List<IrPathSeg> Run<TFrame>(
+        IrTextOp text, GlyphOutlineSource outlines, TFrame frame, IrRect? shown, out bool beside)
         where TFrame : struct, IOutlineFrame
     {
         List<IrPathSeg> path = [];
         GlyphOrigin[] origins = GlyphPlacement.Resolve(text);
+        beside = false;
 
         for (int at = 0; at < origins.Length; at++)
         {
+            if (shown is IrRect window && IsBeside(window, frame, origins[at], text.Glyphs[at].AdvPt + (LetterEm * text.SizePt)))
+            {
+                beside = beside || outlines.Outline(text.Glyphs[at].Gid, text.SizePt).Count > 0;
+                continue;
+            }
+
             IReadOnlyList<IrPathSeg> glyph = outlines.Outline(text.Glyphs[at].Gid, text.SizePt);
             if (glyph.Count == 0)
             {
@@ -264,6 +280,18 @@ internal static class RotatedRuns
         }
 
         return path;
+    }
+
+    /// <summary>Whether a letter stands outside of what the page shows, with all its ink.</summary>
+    private static bool IsBeside<TFrame>(IrRect window, TFrame frame, GlyphOrigin origin, double reachPt)
+        where TFrame : struct, IOutlineFrame
+    {
+        (double dxPt, double dyPt) = frame.Offset(origin.XPt, origin.YPt);
+        (double xPt, double yPt) = frame.Map(dxPt, dyPt);
+        return xPt < window.X - reachPt
+            || xPt > window.X + window.W + reachPt
+            || yPt < window.Y - reachPt
+            || yPt > window.Y + window.H + reachPt;
     }
 
     /// <summary>One path segment with every point moved by the glyph's offset and then mapped.</summary>

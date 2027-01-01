@@ -35,9 +35,8 @@ namespace Rendlio.Layout.Tests;
 /// <para>
 /// <b>Every row states <c>customHeight="1"</c>.</b> §3.2's auto row height is a sibling's and has
 /// not landed; a row that could grow would make these workbooks change shape underneath §8.6 when
-/// it does. A fixed height is also what OPEN-11's own discovery task asks for on
-/// <see cref="RotationWrap"/> — "rotation 45 with wrapText=1, long text, fixed row height" — so the
-/// two fixtures are stated the same way for one reason each.
+/// it does. In
+/// <see cref="RotationWrap"/> the height of the row is also what divides the turned text.
 /// </para>
 /// <para>
 /// <b>What §8.6 step 5 makes of these workbooks.</b> Every angled cell here is drawn <em>turned</em>:
@@ -53,7 +52,7 @@ namespace Rendlio.Layout.Tests;
 /// coordinates says less on its face than a golden of <c>text</c> ops did: it can no longer be read
 /// for the word drawn or the baseline it sat on. So the claims that were legible in the golden are
 /// held by assertions beside it instead — <see cref="RotationFixtureTests"/> reads the ink's bounds
-/// back out of the paths and checks them against <c>w′</c>/<c>h′</c>, and every unrotated
+/// back out of the paths, and every unrotated
 /// <em>control</em> in both workbooks is still a <c>text</c> op precisely so that the turned cell
 /// has something on its own page to be compared with. That is why <c>A1</c> here and <c>B1</c> in
 /// <see cref="RotationWrap"/> state no rotation: they are the fixtures' own oracle, not padding.
@@ -61,10 +60,10 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 internal static class RotationFixtures
 {
-    /// <summary>FS-03 §8.6 steps 1–5 — the signed angle mapping, the rotated bounding box, and the turn.</summary>
+    /// <summary>FS-03 §8.6 — the signed angle mapping and the turn.</summary>
     internal const string Rotation45 = "LAY/rotation-45";
 
-    /// <summary>FS-03 OPEN-11's probe — rotation with <c>wrapText</c>, and the control beside it.</summary>
+    /// <summary>Rotation with <c>wrapText</c>, and the unrotated control beside it.</summary>
     internal const string RotationWrap = "LAY/rotation-wrap";
 
     /// <summary>Every fixture this generator produces, in ordinal id order.</summary>
@@ -181,10 +180,10 @@ internal static class RotationFixtures
     /// <summary>The index that states <c>textRotation="180"</c> — <c>θ = −90</c>.</summary>
     internal const int Rotate180Xf = 5;
 
-    /// <summary>The index that states <c>textRotation="45"</c> and <c>wrapText="1"</c> — OPEN-11's cell.</summary>
+    /// <summary>The index that states <c>textRotation="45"</c> and <c>wrapText="1"</c> together.</summary>
     internal const int Rotate45WrapXf = 6;
 
-    /// <summary>The index that states <c>wrapText="1"</c> and no rotation — OPEN-11's control.</summary>
+    /// <summary>The index that states <c>wrapText="1"</c> and no rotation — the control.</summary>
     internal const int WrapXf = 7;
 
     /// <summary>The <c>cellXfs</c> indices <see cref="AngledRotations"/> is written with, in order.</summary>
@@ -236,8 +235,7 @@ internal static class RotationFixtures
         ],
         RotationWrap =>
         [
-            // FS-03 OPEN-11's own discovery geometry: "rotation 45 with wrapText=1, long text, fixed
-            // row height", and the unrotated cell beside it that isolates what the rotation changed.
+            // Rotation 45 with `wrapText`, a long text and a fixed row height, and the unrotated cell beside it that isolates what the rotation changed.
             Worksheet(
                 "Wrap",
                 index: 0,

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Ooxml;
@@ -33,6 +34,11 @@ namespace Rendlio.Layout;
 /// <b>Order:</b> by the first cell of each area, row by row and from left to right.
 /// </para>
 /// <para>
+/// <b>The fill of a cell whose borders lean leans with them</b> (§9.3, <see cref="LeaningCells"/>): it is drawn after the
+/// upright ones, from left to right, and runs over the cells beside it. What it leaves free of its own cell has the colour
+/// of the upright cell it leans away from, and none where that one leans the other way (measured).
+/// </para>
+/// <para>
 /// <b>A rule's fill is painted here, in the cell's own place.</b> FS-04 §7 composes a cell's background
 /// as "base or CF-claimed" in one op, and <see cref="SheetFills"/> answers with the composed fill —
 /// so a cell is painted once whichever of the two it is, and §12's layer 4 holds what lies over a fill
@@ -62,10 +68,18 @@ internal sealed class CellFillLayer
     /// </summary>
     internal const double TilePt = 0.96;
 
+    /// <summary>How far a fill that leans runs under the one that leans beside it, in points on the page.</summary>
+    /// <remarks>
+    /// Their joint is a slanted line and never on whole pixels. Excel paints such fills twice, which closes it; this does with
+    /// one fill, because the one to the right is drawn over it.
+    /// </remarks>
+    private const double LeaningOverlapPt = 0.6;
+
     private readonly Sheet _sheet;
     private readonly SheetFills _fills;
     private readonly MergeIndex _merges;
     private readonly BandBudget _bands;
+    private readonly LeaningCells? _leaning;
 
     /// <summary>
     /// The gradients the sheet's cells have shown so far, each made ready once: by the object and not by what it
@@ -84,8 +98,11 @@ internal sealed class CellFillLayer
     /// What the sheet's conditional formatting decided per cell; <see langword="null"/> for a sheet
     /// that states none.
     /// </param>
+    /// <param name="leaning">
+    /// The cells whose borders lean (<see cref="BorderLayer.Leaning"/>); <see langword="null"/> for a sheet without borders.
+    /// </param>
     /// <exception cref="ArgumentNullException">A required argument is <see langword="null"/>.</exception>
-    internal CellFillLayer(Sheet sheet, StyleTable styles, MergeIndex merges, BandBudget bands, ICellFacets? facets = null)
+    internal CellFillLayer(Sheet sheet, StyleTable styles, MergeIndex merges, BandBudget bands, ICellFacets? facets = null, LeaningCells? leaning = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(styles);
@@ -96,6 +113,7 @@ internal sealed class CellFillLayer
         _fills = new SheetFills(sheet, styles, facets);
         _merges = merges;
         _bands = bands;
+        _leaning = leaning;
     }
 
     /// <summary>The layer-3 ops of one page, in paint order.</summary>
@@ -109,7 +127,9 @@ internal sealed class CellFillLayer
         ArgumentNullException.ThrowIfNull(frame);
 
         List<Area> areas = Areas(frame);
+        List<Leaned> leaned = Leaning(page, frame);
         List<Shade> shades = Shades(areas, page, frame);
+        shades.AddRange(leaned.Select(static one => one.Shade).OfType<Shade>());
         int most = Share(shades);
 
         List<IrOp> ops = [];
@@ -124,12 +144,136 @@ internal sealed class CellFillLayer
             }
 
             Shade shade = shades[next++];
-            int count = Math.Min(shade.Wanted, most);
-            _coarse |= count < shade.Enough;
-            CellGradients.Paint(area.Look.Gradient, shade.Box, target, count, ops);
+            CellGradients.Paint(area.Look.Gradient, shade.Box, CellGradients.Corners(target), BandsOf(shade, most), ops);
         }
 
+        ops.AddRange(Painted(leaned, page, frame, most));
         return ops;
+    }
+
+    private int BandsOf(Shade shade, int most)
+    {
+        int count = Math.Min(shade.Wanted, most);
+        _coarse |= count < shade.Enough;
+        return count;
+    }
+
+    /// <summary>The fills that lean, row by row and from left to right.</summary>
+    private List<Leaned> Leaning(PagePlacement page, PageFrame frame)
+    {
+        List<Leaned> leaned = [];
+        if (_leaning is null || _leaning.Rows.Length == 0)
+        {
+            return leaned;
+        }
+
+        foreach (PageEntry row in frame.Rows.Shown)
+        {
+            if (_leaning.Row(row.Index).IsEmpty)
+            {
+                continue;
+            }
+
+            double top = page.OriginYPt + (row.OffsetPt * page.ScaleFactor);
+            double foot = page.OriginYPt + (row.EndPt * page.ScaleFactor);
+            for (int band = 0; band < frame.Columns.Bands.Count; band++)
+            {
+                PageBand window = frame.Columns.Bands[band];
+                frame.Columns.TryLocate(window.First, out double begin, out _, out _);
+                List<(SlantedCell Cell, double XPt)> beside = _leaning.LeaningInto(row.Index, window, frame.Grid, row.ExtentPt);
+                foreach ((SlantedCell cell, double xPt) in beside.Where(one => one.Cell.Column < window.First))
+                {
+                    Add(cell, begin + xPt, CellContentLayout.ColumnWidth(frame.Grid!, cell.Column), band);
+                }
+
+                foreach (PageEntry column in frame.Columns.Shown)
+                {
+                    if (column.Band == band && _leaning.At(row.Index, column.Index) is { Leans: true } cell)
+                    {
+                        Add(cell, column.OffsetPt, column.ExtentPt, band: null);
+                    }
+                }
+
+                foreach ((SlantedCell cell, double xPt) in beside.Where(one => one.Cell.Column > window.Last))
+                {
+                    Add(cell, begin + xPt, CellContentLayout.ColumnWidth(frame.Grid!, cell.Column), band);
+                }
+            }
+
+            void Add(SlantedCell cell, double xPt, double widthPt, int? band)
+            {
+                if (LookAt(row.Index, cell.Column) is not Look look)
+                {
+                    return;
+                }
+
+                double left = page.OriginXPt + (xPt * page.ScaleFactor);
+                int next = _leaning.ColumnBeside(cell.Column, 1);
+                bool covered = _leaning.At(row.Index, next).Leans
+                    && LookAt(row.Index, next) is not null
+                    && frame.Columns.TryLocate(next, out _, out _, out _);
+                double overlap = covered ? LeaningOverlapPt : OverlapPt;
+                double right = left + (widthPt * page.ScaleFactor) + overlap;
+                double leftTop = left + cell.Shift(foot - top);
+                double rightTop = right + _leaning.RightShift(row.Index, cell, foot - top);
+                double from = Math.Min(left, Math.Min(leftTop, rightTop));
+                double to = Math.Max(right, Math.Max(leftTop, rightTop)) - overlap;
+                Shade? shade = null;
+                if (look.Gradient is BandedGradient gradient)
+                {
+                    // It runs from the corner furthest to the left to the one furthest to the right (measured).
+                    var box = new IrRect(from, top, to - from, foot - top);
+                    (int wanted, int enough) = GradientBands.CountFor(gradient, box);
+                    shade = new Shade(box, wanted, enough);
+                }
+
+                leaned.Add(new Leaned(
+                    row.Index,
+                    top,
+                    foot,
+                    from,
+                    to,
+                    band,
+                    [(leftTop, top), (rightTop, top), (right, foot + OverlapPt), (left, foot + OverlapPt)],
+                    look,
+                    shade));
+            }
+        }
+
+        return leaned;
+    }
+
+    private List<IrOp> Painted(List<Leaned> leaned, PagePlacement page, PageFrame frame, int most)
+    {
+        var lean = new LeaningOps(page, frame, _merges, OverlapPt);
+        int row = 0;
+        foreach (Leaned one in leaned)
+        {
+            if (one.Row != row)
+            {
+                row = one.Row;
+                lean.Row(row, one.TopPt, one.FootPt);
+            }
+
+            List<IrOp> ops = [];
+            if (one.Look.Gradient is BandedGradient gradient && one.Shade is Shade shade)
+            {
+                CellGradients.Paint(gradient, shade.Box, one.Corners, BandsOf(shade, most), ops);
+            }
+            else
+            {
+                IrPathSeg[] path =
+                [
+                    .. one.Corners.Select(static (corner, at) => new IrPathSeg(at == 0 ? 'M' : 'L', [corner.X, corner.Y])),
+                    new('Z', []),
+                ];
+                ops.Add(new IrFillPathOp(path, one.Look.Color.Value, IrFillRule.Nonzero) { Tile = one.Look.Tile });
+            }
+
+            lean.Add(one.From, one.To, ops, one.Band);
+        }
+
+        return lean.All();
     }
 
     /// <summary>
@@ -167,7 +311,7 @@ internal sealed class CellFillLayer
         {
             for (int at = 0; at < looks.Length; at++)
             {
-                looks[at] = LookAt(row.Index, columns[at].Index);
+                looks[at] = Upright(row.Index, columns[at].Index);
             }
 
             List<Area> here = [];
@@ -207,6 +351,18 @@ internal sealed class CellFillLayer
         }
 
         return areas;
+    }
+
+    /// <summary>
+    /// What a cell's own rectangle shows: where its fill leans, the fill of the upright cell it leans away from, and a
+    /// gradient of that one over this rectangle anew (measured).
+    /// </summary>
+    private Look? Upright(int row, int column)
+    {
+        Look? own = LookAt(row, column);
+        return own is not null && _leaning?.At(row, column) is { Leans: true } cell
+            ? cell.Behind > 0 ? LookAt(row, cell.Behind) : null
+            : own;
     }
 
     /// <summary>What a cell shows: its own fill, or that of the first cell of the range it is in.</summary>
@@ -352,6 +508,27 @@ internal sealed class CellFillLayer
 
     /// <summary>A gradient on the page.</summary>
     private readonly record struct Shade(IrRect Box, int Wanted, int Enough);
+
+    /// <summary>A fill that leans.</summary>
+    /// <param name="Row">The row it is in.</param>
+    /// <param name="TopPt">Where that begins on the page.</param>
+    /// <param name="FootPt">Where it ends.</param>
+    /// <param name="From">Where the fill begins on the page, at its head or at its foot.</param>
+    /// <param name="To">Where it ends.</param>
+    /// <param name="Band">The band of columns it is cut to, of a cell beside the page.</param>
+    /// <param name="Corners">Its four corners.</param>
+    /// <param name="Look">What the cell shows.</param>
+    /// <param name="Shade">Where a gradient is laid.</param>
+    private sealed record Leaned(
+        int Row,
+        double TopPt,
+        double FootPt,
+        double From,
+        double To,
+        int? Band,
+        ImmutableArray<(double X, double Y)> Corners,
+        Look Look,
+        Shade? Shade);
 
     /// <summary>Neighbouring cells of one look.</summary>
     /// <param name="From">The place on the page of its first column.</param>

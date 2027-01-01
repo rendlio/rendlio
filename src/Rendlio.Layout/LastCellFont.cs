@@ -127,7 +127,7 @@ internal sealed class LastCellFont(
 
             bool left = cell.Ref.Col1 < columns[0];
             CellAlignment alignment = AlignmentOf(row, cell);
-            bool looked = BorderLayer.IsSlanted(alignment)
+            bool looked = CellContentLayout.IsSlanted(alignment)
                 || (left
                     ? cell.Value is CellValue.Text || (alignment.Indent > 0
                         && alignment.Horizontal is HorizontalAlignment.Left or HorizontalAlignment.Right or HorizontalAlignment.Distributed)

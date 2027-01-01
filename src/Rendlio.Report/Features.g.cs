@@ -218,7 +218,7 @@ public static class Features
     /// <summary>fill alignment (FS-03, milestone M1).</summary>
     public const string F_LAY_HalignFill = "F-LAY-halign-fill";
 
-    /// <summary>justify/distributed (horizontal &amp; vertical) (FS-03, milestone M4).</summary>
+    /// <summary>justify/distributed (horizontal &amp; vertical) (FS-03, milestone M1).</summary>
     public const string F_LAY_HalignJustify = "F-LAY-halign-justify";
 
     /// <summary>printed row/col headings (FS-03, milestone M1).</summary>
@@ -999,7 +999,7 @@ public static class Features
         new(F_LAY_Halign, "M1"),
         new(F_LAY_HalignCc, "M1"),
         new(F_LAY_HalignFill, "M1"),
-        new(F_LAY_HalignJustify, "M4"),
+        new(F_LAY_HalignJustify, "M1"),
         new(F_LAY_Headings, "M1"),
         new(F_LAY_Hf, "M1"),
         new(F_LAY_HfPath, "M4"),

@@ -116,6 +116,15 @@ public sealed class RowAutoHeightTests
     }
 
     [Fact]
+    public void A_cell_that_asks_for_nothing_leaves_its_row_as_it_is_whatever_its_font()
+    {
+        Sheet sheet = Of([Row(1, TestSheets.Text("A1", "x", LargeSlantedLinesXf))]);
+
+        Fit(sheet, new Measured(AutoHeightCell.Nothing)).ShouldBe(20);
+        Fit(sheet, new Measured(new AutoHeightCell(5, 0, OnBaseline: false))).ShouldBe(34, "the line of its font");
+    }
+
+    [Fact]
     public void Text_that_can_be_no_more_than_a_line_of_its_font_is_not_measured()
     {
         // Laying a cell out is what costs time, and most cells of most workbooks are one plain line.
@@ -129,83 +138,7 @@ public sealed class RowAutoHeightTests
     public void What_wraps_at_a_slant_asks_not_even_for_a_line_of_its_font()
     {
         Height(Row(1, Number("A1", 1), Number("B1", 2, LargeUprightLinesXf))).ShouldBe(34);
-        Height(Row(1, Number("A1", 1), Number("B1", 2, LargeSlantedLinesXf))).ShouldBe(20);
-    }
-
-    /// <summary>FS-03 §8.11: no angle and no wrapping changes a check box. Any other value of that format is turned as ever.</summary>
-    [Fact]
-    public void A_check_box_asks_for_a_line_of_its_font_also_at_a_slant_where_it_wraps()
-    {
-        Row row = Row(1, Number("A1", 1), Number("B1", 1, LargeSlantedCheckBoxXf) with { Value = new CellValue.Boolean(true) });
-
-        Height(row).ShouldBe(34);
-        Height(row with { HeightPt = 30.0 }).ShouldBe(34, "the stored height counts for what is turned only");
-        Height(Row(1, Number("A1", 1), Number("B1", 2, LargeSlantedCheckBoxXf))).ShouldBe(20);
-    }
-
-    [Fact]
-    public void A_value_at_a_slant_that_has_no_room_leaves_its_row_as_high_as_it_is_stored()
-    {
-        Row row = Row(1, Number("A1", 1), Number("B1", 2, LargeSlantedLinesXf)) with { HeightPt = 30.0 };
-
-        Height(row).ShouldBe(StoredPx);
-        Height(row with { HeightPt = 6.0 }).ShouldBe(20, "but not lower than the rest of the row asks for");
-        Height(row with { ThickEdges = 2 }).ShouldBe(StoredPx, "the stored height has the thick lines in it");
-        Fit(Of([row]), new Measured(new AutoHeightCell(60, 0, OnBaseline: false))).ShouldBe(60, "one that has room asks for its own height");
-        Height(Row(1, Number("A1", 1), Number("B1", 2)) with { HeightPt = 30.0 }).ShouldBe(20, "without such a value the row is fitted");
-    }
-
-    /// <summary>No Excel writes more than 409.5 points, and a page is never as high as such a number.</summary>
-    [Theory]
-    [InlineData(1000.0)]
-    [InlineData(1e10)]
-    [InlineData(1.7e308)]
-    public void A_height_that_no_row_can_have_leaves_the_row_of_such_a_value_as_high_as_a_row_can_be(double storedPt) =>
-        Height(Row(1, Number("A1", 1), Number("B1", 2, LargeSlantedLinesXf)) with { HeightPt = storedPt })
-            .ShouldBe(955, "409.5 points on this display, as 30 are 70 pixels");
-
-    [Fact]
-    public void What_is_turned_and_wraps_is_laid_out_in_the_stored_height_or_in_what_the_rest_of_the_row_asks_for()
-    {
-        Cell slanted = TestSheets.Text("A1", "x", LargeSlantedLinesXf);
-
-        RoomPx(Row(1, slanted, Number("B1", 1))).ShouldBe(20);
-        RoomPx(Row(1, slanted, Number("B1", 1)) with { HeightPt = 30.0 }).ShouldBe(StoredPx);
-        RoomPx(Row(1, slanted, Number("B1", 1, LargeXf)) with { HeightPt = 6.0 }).ShouldBe(34);
-
-        static int RoomPx(Row row)
-        {
-            var cells = new Measured(new AutoHeightCell(60, 4, OnBaseline: false, Divided: true));
-            Fit(Of([row]), cells).ShouldBe(60, "the page keeps the whole text");
-            TurnedRoom room = Pass(Of([row]), cells).TurnedRoomOf(1, Grid()).ShouldNotBeNull();
-            room.NumberPt.ShouldBe(room.TextPt);
-            cells.RoomsPt[0].ShouldBe(room.TextPt);
-            return Px(room.TextPt);
-        }
-    }
-
-    [Theory]
-    [InlineData(false, 60, 60)]
-    [InlineData(true, 20, 60)]
-    public void A_text_at_a_right_angle_makes_room_for_one_at_a_slant_where_Excel_does_not_divide_it(bool divided, int forTextPx, int forNumberPx)
-    {
-        Row row = Row(1, TestSheets.Text("A1", "slanted", LargeSlantedLinesXf), TestSheets.Text("B1", "upright", LargeUprightLinesXf), Number("C1", 1));
-        StyleTable small = Styles([.. Table.CellFormats.Select(static format => format with { FontId = 0 })], fonts: [FontRecord.Default]);
-
-        TurnedRoom room = Pass(Of([row]), new Measured(new AutoHeightCell(60, 4, OnBaseline: false, divided)), small).TurnedRoomOf(1, Grid()).ShouldNotBeNull();
-
-        Px(room.TextPt).ShouldBe(forTextPx);
-        Px(room.NumberPt).ShouldBe(forNumberPx, "how high Excel makes the row for the lines of a divided one is not known");
-    }
-
-    [Fact]
-    public void A_row_whose_height_is_fixed_or_that_holds_nothing_of_the_kind_has_no_such_room()
-    {
-        Row row = Row(1, TestSheets.Text("A1", "x", LargeSlantedLinesXf));
-
-        Pass(Of([row with { HeightPt = 30.0, CustomHeight = true }]), Fonts).TurnedRoomOf(1, Grid()).ShouldBeNull();
-        Pass(Of([Row(1, Number("A1", 1))]), Fonts).TurnedRoomOf(1, Grid()).ShouldBeNull();
-        Pass(Of([row]), Fonts).TurnedRoomOf(2, Grid()).ShouldBeNull("the workbook does not list it");
+        Fit(Of([Row(1, Number("A1", 1), Number("B1", 2, LargeSlantedLinesXf))]), new Measured(AutoHeightCell.Nothing)).ShouldBe(20);
     }
 
     [Fact]
@@ -322,7 +255,6 @@ public sealed class RowAutoHeightTests
         Should.Throw<ArgumentNullException>(() => new RowAutoHeight(sheet, Table, Fonts, ErrorDisplay.Displayed, null!, report));
         Should.Throw<ArgumentNullException>(() => new RowAutoHeight(sheet, Table, Fonts, ErrorDisplay.Displayed, Printed, null!));
         Should.Throw<ArgumentNullException>(() => Pass(sheet, Fonts).Grow(null!, Range("A1", "A1")));
-        Should.Throw<ArgumentNullException>(() => Pass(sheet, Fonts).TurnedRoomOf(1, null!));
     }
 
     /// <summary>A display and a printer with one pixel size, so that a height in points says its pixels.</summary>

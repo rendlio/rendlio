@@ -10,8 +10,11 @@ namespace Rendlio.Layout;
 /// Whether the text stands on the row's common baseline: bottom-aligned text does, so a small font beside
 /// a large one still leaves room for the large one's descent. Text at the top or in the middle does not.
 /// </param>
-/// <param name="Divided">Whether it is a turned text that Excel divides into lines rather than give it this height (§8.6).</param>
-internal readonly record struct AutoHeightCell(int HeightPx, int DescentPx, bool OnBaseline, bool Divided = false);
+internal readonly record struct AutoHeightCell(int HeightPx, int DescentPx, bool OnBaseline)
+{
+    /// <summary>A cell that asks for nothing, not even for a line of its font.</summary>
+    internal static AutoHeightCell Nothing => default;
+}
 
 /// <summary>The height in which a row that fits itself lays out what is turned and wraps, in points at 100 % (FS-03 §8.6).</summary>
 /// <param name="TextPt">For a text: one that asks for more is divided in Excel.</param>
@@ -108,7 +111,7 @@ internal sealed class RowAutoHeight
     private readonly ErrorDisplay _errors;
     private readonly PrintedGrid _printed;
     private readonly ReportBuilder _report;
-    private readonly Dictionary<int, FittedRow> _rows = [];
+    private readonly Dictionary<int, double> _heights = [];
     private readonly Dictionary<int, double> _baselines = [];
     private readonly Dictionary<int, AutoHeightCell> _lines = [];
     private readonly Dictionary<int, ReportLocation> _drawnFonts;
@@ -213,7 +216,9 @@ internal sealed class RowAutoHeight
                 : null;
 
             // Hidden is read off the metric, because @zeroHeight hides a row that has no entry at all.
-            if (metric.Hidden || (entry is null ? _sheet.Format.CustomHeight : KeepsItsHeight(entry)))
+            if (metric.Hidden
+                || entry is { CustomHeight: true, HeightPt: not null }
+                || (entry is null ? _sheet.Format.CustomHeight : _listedRowsKeepTheDefault && entry.HeightPt is null))
             {
                 continue;
             }
@@ -236,24 +241,6 @@ internal sealed class RowAutoHeight
 
         return fitted is null ? grid : grid with { Rows = fitted };
     }
-
-    /// <summary>§8.6: the height in which a row that fits itself lays out what is turned and wraps.</summary>
-    /// <param name="index">The row.</param>
-    /// <param name="grid">The area's grid at 100 %.</param>
-    /// <returns>The height, or <see langword="null"/> for a row whose height the workbook fixes.</returns>
-    /// <remarks>
-    /// Excel divides a text that asks for more rather than make its row as high as the text is long; here the row grows to
-    /// the whole text. This height tells a text that Excel divides from one that has room.
-    /// </remarks>
-    internal TurnedRoom? TurnedRoomOf(int index, SheetGrid grid)
-    {
-        ArgumentNullException.ThrowIfNull(grid);
-        return RowAt(index) is Row entry && !KeepsItsHeight(entry) ? Fitted(entry, grid).Room : null;
-    }
-
-    /// <summary>Whether the workbook fixes the height of a row it lists.</summary>
-    private bool KeepsItsHeight(Row entry) =>
-        entry is { CustomHeight: true, HeightPt: not null } || (_listedRowsKeepTheDefault && entry.HeightPt is null);
 
     /// <summary>§8.3: how high above the foot of a row a text of one line stands that is aligned with the bottom.</summary>
     /// <param name="index">The row.</param>
@@ -350,7 +337,7 @@ internal sealed class RowAutoHeight
         return fitted;
     }
 
-    private FittedRow Fit(Row entry, SheetGrid grid)
+    private int RowPx(Row entry, SheetGrid grid)
     {
         Tallest row = default;
         List<(Cell Cell, CellFormat Format)>? inLines = null;
@@ -372,29 +359,17 @@ internal sealed class RowAutoHeight
             bool turned = IsTurned(style);
             IReadOnlyList<RichRun>? runs = RunsOf(cell);
             bool divided = runs is not null || (cell.Value is CellValue.Text && CellContentLayout.WrapApplies(format.Alignment));
-
-            // A check box never turns (§8.11): it asks for a line of its font at a slant too.
-            bool checkBox = format.CheckBox && cell.Value is CellValue.Boolean;
-            AutoHeightCell? asked = null;
-            if (merge is null && !checkBox && CellContentLayout.TurnsIntoLines(format.Alignment, cell.Value))
-            {
-                // How that is laid out depends on the height that the rest of the row asks for.
-                (inLines ??= []).Add((cell, format));
-            }
-            else if ((turned || divided) && cell.Value is not CellValue.Blank && merge is null)
-            {
-                asked = Measured(entry, cell, format, grid);
-            }
-
+            AutoHeightCell? asked = (turned || divided) && cell.Value is not CellValue.Blank && merge is null
+                ? Measured(entry, cell, format, grid)
+                : null;
             if (asked is AutoHeightCell text)
             {
                 row.Add(text);
             }
 
-            // A text whose every part states its own font is as high as those, also in a cell of a larger one, and what wraps at
-            // a slant does not ask even for a line of its font (measured).
+            // A text whose every part states its own font is as high as those, also in a cell of a larger one (measured).
             if (turned
-                ? merge is null && cell.Value is not CellValue.Blank && (checkBox || !CellContentLayout.WrapsAtASlant(format.Alignment))
+                ? merge is null && cell.Value is not CellValue.Blank && asked != AutoHeightCell.Nothing
                 : asked is null || runs is null || runs.Any(static run => run.Props is null))
             {
                 row.Add(LineOf(style));

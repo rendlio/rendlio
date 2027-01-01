@@ -175,14 +175,18 @@ public sealed class CorpusBatchTests
         ["PUB-0354"] =
             "RE-1923 made the links of cells clickable, which took F-PARSE-hyperlinks, this entry's only tag, "
             + "from M4 to M1. Its workbook is an external and an internal hyperlink and nothing else.",
-        ["PUB-0356"] =
-            "RE-1950 printed black and white and drafts as Excel does, which took F-LAY-bw-draft, this entry's only "
-            + "tag, from M5 to M1. Its workbook is one sheet that asks for both and nothing else.",
+        ["PUB-0355"] =
+            "RE-1944 stretches justified and distributed text to both edges and its lines over the height, which took "
+            + "F-LAY-halign-justify, this entry's only tag, from M4 to M1. Its workbook is cells with the two alignments "
+            + "and nothing else.",
         ["PUB-0358"] =
             "RE-1244 took six of its nine tags to M1 with FS-05 §3.1's bar families, RE-1163 two more, "
             + "F-CHT-line and F-CHT-markers, with §3.2's line family and §8's markers, and RE-1253 the "
             + "last, F-IMG-transcode — the BMP raster beside the chart — with FS-01 §2.1's raster "
             + "transcode, so there is no tag left beyond the release.",
+        ["PUB-0360"] =
+            "Its four tags went from M4 to M1 one by one: F-PARSE-tables with RE-1915, F-PARSE-hyperlinks with RE-1923, "
+            + "F-STY-fills-gradient with RE-1952 and F-LAY-halign-justify with RE-1944.",
     };
 
     /// <summary>
@@ -296,7 +300,7 @@ public sealed class CorpusBatchTests
 
         beyond.Count.ShouldBeGreaterThanOrEqualTo(10, "RUBRIC §8 needs a population, not a handful");
         beyond.Values.Count(static count => count == 1)
-            .ShouldBeGreaterThanOrEqualTo(6, "single-stretch-tag files");
+            .ShouldBeGreaterThanOrEqualTo(5, "single-stretch-tag files");
 
         foreach ((string id, string why) in Narrowed)
         {
@@ -334,8 +338,9 @@ public sealed class CorpusBatchTests
         ];
 
         // No M1S: its last two tags in this population were F-IMG-transcode and F-CHT-pie, and RE-1253
-        // and RE-1163 took them to M1. No M6: its one tag was F-LAY-comments-print. Graduated names the changes.
-        milestones.ShouldBe(["M4", "M5", "OUT"]);
+        // and RE-1163 took them to M1. No M6: its one tag was F-LAY-comments-print, and no M4: the last
+        // one was F-LAY-halign-justify. Graduated names the changes.
+        milestones.ShouldBe(["M5", "OUT"]);
     }
 
     /// <summary>

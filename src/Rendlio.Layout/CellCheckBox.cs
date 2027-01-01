@@ -73,9 +73,7 @@ internal static class CellCheckBox
         return new CellContent(
             [new IrFillPathOp(path, (font.Color ?? Rgba.Black).Value, IrFillRule.Evenodd)],
             inside ? null : cell,
-            LineCount: 1,
-            RotatedHeightPt: null,
-            StackedHeightPt: null);
+            LineCount: 1);
     }
 
     /// <summary>The tick, which is a hole in the box: two strokes at a right angle, each at 45 degrees, with round ends.</summary>

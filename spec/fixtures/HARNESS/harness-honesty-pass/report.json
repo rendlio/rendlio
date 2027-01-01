@@ -13,12 +13,12 @@
   "sheets": [ { "name": "Summary", "index": 0, "printed": true } ],
   "features": [
     {
-      "id": "F-LAY-halign-justify",
+      "id": "F-LAY-hf-path",
       "status": "unsupported",
       "count": 1,
       "locations": [ { "sheet": "Summary", "ref": "B2:D9", "objectId": null } ],
       "locationsTruncated": false,
-      "detail": "Justified text is not spread over the line yet; the range is drawn from the left."
+      "detail": "The folder of the workbook is not known; the field &Z prints nothing."
     }
   ],
   "fonts": { "substitutions": [], "missing": [] },

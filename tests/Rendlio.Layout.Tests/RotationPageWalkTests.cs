@@ -99,7 +99,7 @@ public sealed class RotationPageWalkTests
         Sheet sheet = Of(
             [
                 Row(1, TestSheets.Text("A1", "body")),
-                Row(2, TestSheets.Text("A2", "body"), TestSheets.Text("B2", RotationFixtures.ShortWord, AngledXf)),
+                Row(2, TestSheets.Text("A2", "body"), TestSheets.Text("B2", "a heading that begins on one page and ends on the next", AngledXf)),
                 Row(3, TestSheets.Text("A3", "body")),
                 Row(4, TestSheets.Text("A4", "body")),
                 Row(5, TestSheets.Text("A5", "body")),
@@ -114,14 +114,15 @@ public sealed class RotationPageWalkTests
 
         run.Pages.ShouldBe(2);
 
-        // Drawn by both, from two layouts of one sheet-space block: one path on each page, and the
-        // two pens differ by exactly the sheet-space distance between the two page origins for this
-        // range — row 2's offset on the first page and its extrapolated offset on the second. So the
-        // ink genuinely is on both pages, at two different places, and a single drawing could not
-        // have produced this pair.
+        // Drawn by both, from two layouts of one sheet-space block: one path on each page, of the letters near it. A
+        // letter that is on both is moved by exactly the sheet-space distance between the two page origins for this
+        // range — row 2's offset on the first page and its extrapolated offset on the second.
         IrFillPathOp first = run.Paths(0).ShouldHaveSingleItem();
         IrFillPathOp second = run.Paths(1).ShouldHaveSingleItem();
-        (CellOps.Bounds(first.Path).Y - CellOps.Bounds(second.Path).Y).ShouldBe(3.0 * OnPaper.Row(RowPt), LayoutConstants.Eps);
+        double[] corner = first.Path[0].Args;
+        second.Path.ShouldContain(segment => segment.Args.Length == 2
+            && Math.Abs(segment.Args[0] - corner[0]) < LayoutConstants.Eps
+            && Math.Abs(corner[1] - segment.Args[1] - (3.0 * OnPaper.Row(RowPt))) < LayoutConstants.Eps);
 
         // One run for the sheet, not one per page that drew it.
         ReportWarning outlined = run.Report.Warnings(LayoutWarnings.RotatedRunsOutlined).ShouldHaveSingleItem();
@@ -129,6 +130,19 @@ public sealed class RotationPageWalkTests
 
         // The range really did cross, which is what made the second drawing happen at all (§8.9).
         run.Report.Warnings(LayoutWarnings.MergeCrossesPageBreak).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void A_run_that_no_page_shows_is_counted_like_the_others()
+    {
+        // Two runs of one text at 45 degrees in a row of 60 points: the second one begins far above the row.
+        Cell rich = TestSheets.RichCell("A1", string.Concat(Enumerable.Repeat("heading ", 20)), "end") with { XfIndex = AngledXf };
+
+        Run run = Lay([Of([Row(1, rich)], columns: 1)]);
+
+        run.Paths(0).Count.ShouldBe(1);
+        run.Report.Warnings(LayoutWarnings.RotatedRunsOutlined).ShouldHaveSingleItem()
+            .Message.ShouldBe("Rotated text emitted as outlines; not text-extractable; runs: 2");
     }
 
     [Fact]

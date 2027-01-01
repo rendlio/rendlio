@@ -1,7 +1,7 @@
 # LAY/halign-general
 
 **Exercises:** FS-03 §8.2's horizontal-alignment table and §8.3's vertical one — `general` resolved
-by FS-02's value classification, the three M1 edge rows, and the two M4 values on each axis.
+by FS-02's value classification, the three edge rows, and `justify` and `distributed` on each axis.
 
 **Registered under:** `F-LAY-halign` (FS-03 — "general/left/center/right alignment"), `F-LAY-valign`
 ("top/center/bottom vertical alignment") and `F-LAY-halign-justify` ("justify/distributed
@@ -23,12 +23,11 @@ into it.
 §8.2's `general` row: "text → left; numbers/dates/times → right; booleans and errors → center". The
 `General` sheet is one cell per class, so the row is exercised whole rather than sampled.
 
-§8.2's and §8.3's M4 rows: "M4; until then: render as `left`+wrap, feature `approximated`, `W3010`"
-and "`justify`/`distributed` are M4 … until then rendered as `top`, `approximated`, `W3010`". The
-"+wrap" half of the horizontal fallback arrives with the §8.5 wrap sibling; this release renders
-left and flags, which is the half that exists.
+The string is one word on one line, so nothing in it can be stretched: `justify` leaves such a line at the left and at
+the top, `distributed` sets it in the middle. What the two do to several words and lines is `LAY/spread-text`'s, over
+Excel's own page.
 
-The `Vertical` sheet's row is 60 pt so the three M1 placements are 45 pt apart at the extremes —
+The `Vertical` sheet's row is 60 pt so the three placements are 45 pt apart at the extremes —
 enough that a block placed by the wrong rule cannot land within the tolerance of the right one.
 
 ## Provenance
@@ -65,8 +64,8 @@ bytes to `tools/fixture-verdicts -- probe`. `alignment` is an ordinary `CT_CellA
 
 **No Excel ground truth is claimed for the assertions and none is needed:** §8.1 states the inner
 box, §8.2 and §8.3 state the placements, and every number below is that arithmetic over this
-workbook's stated widths. What Excel *renders* for `justify` is not asserted here at all — that is
-the M4 work the `W3010` flags.
+workbook's stated widths. Where Excel sets a single word under `justify` and `distributed` was measured on 31 December
+2026 (FS-03 §8.2 and §8.3).
 
 ## Assertions
 
@@ -75,17 +74,15 @@ committed bytes:
 
 1. `general` puts the text at the left inner edge, the number and the date with their right edges on
    the right inner edge, and the boolean and the error centred in their inner boxes.
-2. `left`, `center` and `right` measure from the same edges; `justify` and `distributed` land exactly
-   where `left` does.
+2. `left`, `center` and `right` measure from the same edges; `justify` lands where `left` does, and `distributed` in the
+   middle of its column.
 3. On the 60 pt row, `bottom − top` is the block's slack in the inner box and `center` is exactly
-   half of it; `justify` and `distributed` land exactly where `top` does.
+   half of it; `justify` lands where `top` does and `distributed` where `center` does.
 4. The default vertical alignment is `bottom`: the unstated cells' baselines differ from the stated
    `bottom` one by exactly the difference in row height.
-5. Four cells are flagged `F-LAY-halign-justify` `approximated` — one per cell, not one per axis —
-   with four `W3010` warnings naming `justify`/`left`, `distributed`/`left`, `justify`/`top` and
-   `distributed`/`top`.
-6. A cell that fell back is not also counted `rendered` on that axis; the other axis still counts it.
-7. The run raises no warning of its own beyond those four and FS-06 §3's one Calibri→Carlito `info`.
+5. The four cells that state `justify` or `distributed` record `F-LAY-halign-justify` `rendered`, once each.
+6. Such a cell is not also counted on that axis as `F-LAY-halign` or `F-LAY-valign`; the other axis still counts it.
+7. The run raises no warning of its own beyond FS-06 §3's one Calibri→Carlito `info`.
 
 None of the string widths is written down: each assertion reads the emitted run's own glyph advances,
 so it states "its right edge is the box's right edge" the way §8.2 does and cannot go stale against a

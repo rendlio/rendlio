@@ -31,6 +31,6 @@ internal static class PageFrames
             new PageBand(page.Slice.R1, page.Slice.R2),
             row => grid.Rows[row - firstRow].HeightPt,
             new PageBand(firstRow, grid.Rows[^1].Index));
-        return new PageFrame(columns, rows, new MergeLayout(sheet, []).Page(columns, rows), TrimmedColumns: null);
+        return new PageFrame(columns, rows, new MergeLayout(sheet, []).Page(columns, rows), TrimmedColumns: null) { Grid = grid };
     }
 }

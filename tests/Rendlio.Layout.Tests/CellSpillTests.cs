@@ -42,8 +42,7 @@ public sealed class CellSpillTests
     [Fact]
     public void An_alignment_that_implies_wrap_never_spills_although_it_states_no_wrapText()
     {
-        // §8.2's `justify` row: "wraps (implies wrap even if wrapText=0)", and `distributed` is
-        // "like justify". §8.8's own precondition is the flag, which both of these satisfy — and
+        // §8.2's `justify` and `distributed` wrap whatever `wrapText` states. §8.8's own precondition is the flag, which both of these satisfy — and
         // §8.5 step 4 says "wrapped cells never spill", which is the sentence that decides them.
         Applies(CellAlignment.Default with { Horizontal = HorizontalAlignment.Justify }).ShouldBeFalse();
         Applies(CellAlignment.Default with { Horizontal = HorizontalAlignment.Distributed }).ShouldBeFalse();

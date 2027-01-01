@@ -101,15 +101,15 @@ internal sealed record PrintedGrid(int DisplayDigitPx, int PrintedDigitPx, int D
     /// <returns>The width; at least one pixel.</returns>
     internal int FittingWidthPx(double columnWidthPt)
     {
-        int column = InnerWidthPx(columnWidthPt);
+        int column = ColumnPx(columnWidthPt) - GridMath.ColumnPaddingPx(DisplayDigitPx);
         return Math.Max(1, column - Math.Max(2, column / DisplayDigitPx / 4));
     }
 
-    /// <summary>The width of a column without its padding, in display pixels.</summary>
+    /// <summary>The width of a printed column on the display, in its pixels.</summary>
     /// <param name="columnWidthPt">The printed width of the column.</param>
-    /// <returns>The width; below zero for a column that is narrower than its padding.</returns>
-    internal int InnerWidthPx(double columnWidthPt) =>
-        (int)Math.Floor((columnWidthPt / PrinterPixelPt * DisplayDigitPx / PrintedDigitPx) + 0.5) - GridMath.ColumnPaddingPx(DisplayDigitPx);
+    /// <returns>The width.</returns>
+    internal int ColumnPx(double columnWidthPt) =>
+        (int)Math.Floor((columnWidthPt / PrinterPixelPt * DisplayDigitPx / PrintedDigitPx) + 0.5);
 
     /// <summary>§8.3: how high above the foot of its row a text of one line stands that is aligned with the bottom.</summary>
     /// <param name="descentPx">The deepest line of the row, below its baseline, in display pixels.</param>

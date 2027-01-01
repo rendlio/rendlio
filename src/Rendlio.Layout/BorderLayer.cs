@@ -24,6 +24,15 @@ namespace Rendlio.Layout;
 /// the text, the edge towards it in the row of the text. The upper edge stays, and a text in a merged range opens none.
 /// </para>
 /// <para>
+/// <b>And the borders of its cell lean with it</b> (sheet <c>Leaning</c> of
+/// <c>tools/oracle-probe/fs03-turned-text.py</c>, <see cref="LeaningCells"/>). The foot of a side stays where it is, and
+/// its top stands as far beside it as the text goes in the height of the row. An edge between two cells leans with the
+/// right one, or with the left one where the right one does not lean. A border above a leaning cell stays level and belongs
+/// to the cell below it: it goes from the top of its left side to the top of its right one, and the border of an upright
+/// cell beside it goes on to there. The sides run over the cells beside them, and a cell beside the page, printed or not,
+/// runs into it (<see cref="LeaningOps"/>).
+/// </para>
+/// <para>
 /// <b>No upright line runs through a text</b> that goes over its neighbours (sheet <c>TextOver</c>):
 /// <see cref="EdgesUnderText"/>.
 /// </para>
@@ -35,7 +44,8 @@ namespace Rendlio.Layout;
 /// <para>
 /// <b>Op order is §9.3's own listing, and a golden encodes it</b>: the horizontal lines from the top and each
 /// from left to right, then the vertical ones from the left and each from the top, then the diagonals of the
-/// cells in row-major order and those of the merged ranges, up before down.
+/// cells in row-major order and those of the merged ranges, up before down. What leans comes before the diagonals, row by
+/// row and cell by cell: the left side, what is above the cell, the right side.
 /// </para>
 /// <para>
 /// <b>The walk publishes what it decides per edge</b> through <see cref="IEdgeWinners"/>, for §7's rule that no
@@ -48,23 +58,11 @@ namespace Rendlio.Layout;
 /// </remarks>
 internal sealed class BorderLayer
 {
-    /// <summary>The detail of <c>F-LAY-borders</c> on a sheet with a border that leans in Excel.</summary>
-    internal const string LeaningDetail =
-        "A cell whose text stands at a slant has a left or a right border. Excel leans these borders with the "
-        + "text, and the cell's fill with them; this release draws them upright.";
-
     private readonly Sheet _sheet;
     private readonly SheetBorders _borders;
     private readonly MergeIndex _merges;
-    private readonly bool _isBlack;
-    private readonly Dictionary<int, int[]> _slanted;
-    private readonly int[] _slantedRows;
-    private readonly HiddenLines _hiddenRows;
-    private readonly HiddenLines _hiddenColumns;
-    private readonly Dictionary<(int Row, int Step), int> _rowBeside = [];
-    private readonly Dictionary<(int Column, int Step), int> _columnBeside = [];
+    private readonly LeaningCells _leaning;
     private bool _drew;
-    private bool _leaning;
 
     /// <summary>Builds the layer over one sheet.</summary>
     /// <param name="sheet">The sheet.</param>
@@ -86,13 +84,11 @@ internal sealed class BorderLayer
         _sheet = sheet;
         _borders = new SheetBorders(sheet, styles, facets);
         _merges = merges;
-        _isBlack = isBlack;
-        bool slants = styles.CellFormats.Any(static format => IsSlanted(format.Alignment));
-        _hiddenColumns = slants || _borders.HasTables ? HiddenLines.Columns(sheet) : HiddenLines.None;
-        _slanted = slants ? Slanted(sheet, styles, merges, _hiddenColumns) : [];
-        _slantedRows = [.. _slanted.Keys.Order()];
-        _hiddenRows = _slanted.Count > 0 || _borders.HasTables ? HiddenLines.Rows(sheet) : HiddenLines.None;
+        _leaning = new LeaningCells(sheet, styles, merges, _borders);
     }
+
+    /// <summary>The sheet's cells whose borders and fills lean, for the layers that draw the rest of them.</summary>
+    internal LeaningCells Leaning => _leaning;
 
     /// <summary>The layer-5 ops of one page, in §9.3's own order.</summary>
     /// <param name="page">The page, as §6.5 placed it.</param>
@@ -123,8 +119,7 @@ internal sealed class BorderLayer
     /// <exception cref="ArgumentNullException"><paramref name="report"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// One <see cref="FeatureStatus.Rendered"/> occurrence per sheet that drew a border. FS-09 §4's ladder does
-    /// not read <c>rendered</c> at all, so a record per cell would be a million entries carrying one bit. One
-    /// <see cref="FeatureStatus.Approximated"/> beside it for a sheet that drew a border upright that leans in Excel.
+    /// not read <c>rendered</c> at all, so a record per cell would be a million entries carrying one bit.
     /// </remarks>
     internal void Report(ReportBuilder report)
     {
@@ -134,38 +129,7 @@ internal sealed class BorderLayer
         {
             report.Add(Features.F_LAY_Borders, FeatureStatus.Rendered, ReportLocation.ForSheet(_sheet.Name));
         }
-
-        if (_leaning)
-        {
-            report.Add(
-                Features.F_LAY_Borders,
-                FeatureStatus.Approximated,
-                ReportLocation.ForSheet(_sheet.Name),
-                LeaningDetail);
-        }
     }
-
-    /// <summary>
-    /// The columns of the texts at a slant, neither level nor upright, by their rows and from left to right; none of a
-    /// merged range and none of a hidden column.
-    /// </summary>
-    private static Dictionary<int, int[]> Slanted(Sheet sheet, StyleTable styles, MergeIndex merges, HiddenLines hiddenColumns)
-    {
-        var ladder = new CellStyleLadder(sheet);
-        return sheet.Rows
-            .Select(row => (row.Index1, Columns: row.Cells
-                .Where(cell => cell.Value is not CellValue.Blank
-                    && IsSlanted(styles.Resolve(ladder.IndexAt(cell.Ref)).Alignment)
-                    && merges.Covering(cell.Ref.Row1, cell.Ref.Col1) is null
-                    && !hiddenColumns.Contains(cell.Ref.Col1))
-                .Select(static cell => cell.Ref.Col1)
-                .ToArray()))
-            .Where(static row => row.Columns.Length > 0)
-            .ToDictionary(static row => row.Index1, static row => row.Columns);
-    }
-
-    /// <summary>Whether a cell's text runs neither level nor straight up or down.</summary>
-    internal static bool IsSlanted(CellAlignment alignment) => alignment.AngleDegrees is not (null or 0 or 90 or -90);
 
     /// <summary>§9.1 for one shared edge.</summary>
     /// <remarks>
@@ -201,40 +165,6 @@ internal sealed class BorderLayer
         return nearRuled == farRuled
             ? BorderPrecedence.Winner(near, far)
             : BorderPaint.Of(nearRuled ? near : far);
-    }
-
-    /// <summary>The next row of the sheet on either side that is not hidden, in the print area or not.</summary>
-    private int RowBeside(int row, int step)
-    {
-        if (!_rowBeside.TryGetValue((row, step), out int next))
-        {
-            next = row + step;
-            while (next is >= 1 and <= CellRef.MaxRow && _hiddenRows.Contains(next))
-            {
-                next += step;
-            }
-
-            _rowBeside.Add((row, step), next);
-        }
-
-        return next;
-    }
-
-    /// <summary>The same for a column.</summary>
-    private int ColumnBeside(int column, int step)
-    {
-        if (!_columnBeside.TryGetValue((column, step), out int next))
-        {
-            next = column + step;
-            while (_hiddenColumns.Contains(next))
-            {
-                next += step;
-            }
-
-            _columnBeside.Add((column, step), next);
-        }
-
-        return next;
     }
 
     /// <summary>A cell whose edge has also what its neighbour in the sheet states there (§9.1).</summary>
@@ -280,6 +210,14 @@ internal sealed class BorderLayer
         private readonly List<IrOp>?[] _vertical;
         private readonly OpenLine?[] _open;
         private readonly List<IrOp> _diagonals = [];
+        private readonly LeaningOps _lean;
+        private readonly SlantedCell[] _cells;
+        private readonly bool[] _sides;
+        private readonly Dictionary<(BorderStyle Style, int Angle), BorderStroke> _leaningStrokes = [];
+
+        // What leans in the row of the sheet that follows, where the page or its repeated rows end; and the same of the row before.
+        private SlantedCell[] _below;
+        private SlantedCell[] _belowAbove;
 
         internal PagePass(
             BorderLayer layer,
@@ -300,6 +238,11 @@ internal sealed class BorderLayer
             _y = Edges(_rows, page.OriginYPt, page.ScaleFactor);
             _vertical = new List<IrOp>?[_x.Length];
             _open = new OpenLine?[_x.Length];
+            _lean = new LeaningOps(page, frame, layer._merges, BorderStroke.Of(BorderStyle.Thick, 1.0).HalfPt);
+            _cells = new SlantedCell[_columns.Count];
+            _sides = new bool[_x.Length];
+            _below = new SlantedCell[_columns.Count];
+            _belowAbove = new SlantedCell[_columns.Count];
         }
 
         internal List<IrOp> Run()
@@ -324,6 +267,13 @@ internal sealed class BorderLayer
                 for (int column = 0; column < width; column++)
                 {
                     over[column] = Winner(above[column], CellSides.Bottom, cells[column], CellSides.Top);
+                }
+
+                // What leans is taken from the upright lines. A gridline stays where a border was that moved away above
+                // a cell, and not where one is that leans beside it (measured).
+                Lean(row, over);
+                for (int column = 0; column < width; column++)
+                {
                     TellHorizontal(row, column, over[column] is not null);
                 }
 
@@ -332,11 +282,11 @@ internal sealed class BorderLayer
                     // Where the repeated columns meet the page's own, the line has two edges of the sheet, and a text
                     // may run over either.
                     beside[edge] = Winner(
-                        edge > 0 && !UnderText(row, _columns[edge - 1].Index + 1) ? cells[edge - 1] : CellBorders.None,
+                        edge > 0 && StandsUpright(row, edge - 1, 1) ? cells[edge - 1] : CellBorders.None,
                         CellSides.Right,
-                        edge < width && !UnderText(row, _columns[edge].Index) ? cells[edge] : CellBorders.None,
+                        edge < width && StandsUpright(row, edge, -1) ? cells[edge] : CellBorders.None,
                         CellSides.Left);
-                    TellVertical(row, edge, beside[edge] is not null);
+                    TellVertical(row, edge, beside[edge] is not null || _sides[edge]);
                 }
 
                 Horizontal(row, over, besideAbove, beside);
@@ -351,6 +301,7 @@ internal sealed class BorderLayer
                 ops.AddRange(lines ?? []);
             }
 
+            ops.AddRange(_lean.All());
             ops.AddRange(_diagonals);
             return ops;
         }
@@ -358,13 +309,16 @@ internal sealed class BorderLayer
         /// <summary>What the cells of one row state; nothing below the last row.</summary>
         private void Read(int row, CellBorders[] cells)
         {
+            (_belowAbove, _below) = (_below, _belowAbove);
+            Array.Clear(_below);
             if (row == _rows.Count)
             {
                 Array.Fill(cells, CellBorders.None);
+                Array.Clear(_cells);
                 return;
             }
 
-            int[] slanted = Slant(row);
+            Slant(row);
             bool ends = EndsBand(_rows, row);
             for (int column = 0; column < cells.Length; column++)
             {
@@ -376,20 +330,17 @@ internal sealed class BorderLayer
                 }
 
                 Slants slants = _slants[_columns[column].Band];
-                if (slants.Here && (own.Left.IsDrawn || own.Right.IsDrawn) && Array.BinarySearch(slanted, cell.Col1) >= 0)
-                {
-                    _layer._leaning = true;
-                }
-
+                _cells[column] = slants.Here ? _layer._leaning.At(cell.Row1, cell.Col1) : default;
                 if (slants.Any && ends)
                 {
-                    CellBorders below = Sides(cell with { Row1 = _layer.RowBeside(cell.Row1, 1) });
+                    CellBorders below = Sides(cell with { Row1 = _layer._leaning.RowBeside(cell.Row1, 1) });
                     own = With(own, CellSides.Bottom, below, CellSides.Top);
+                    _below[column] = _layer._leaning.At(_layer._leaning.RowBeside(cell.Row1, 1), cell.Col1);
                 }
 
                 if (slants.Right && EndsBand(_columns, column))
                 {
-                    CellBorders after = Sides(cell with { Col1 = _layer.ColumnBeside(cell.Col1, 1) });
+                    CellBorders after = Sides(cell with { Col1 = _layer._leaning.ColumnBeside(cell.Col1, 1) });
                     own = With(own, CellSides.Right, after, CellSides.Left);
                 }
 
@@ -400,7 +351,7 @@ internal sealed class BorderLayer
 
                 if (slants.Left && (column == 0 || EndsBand(_columns, column - 1)))
                 {
-                    CellBorders before = Sides(cell with { Col1 = _layer.ColumnBeside(cell.Col1, -1) });
+                    CellBorders before = Sides(cell with { Col1 = _layer._leaning.ColumnBeside(cell.Col1, -1) });
                     own = With(own, CellSides.Left, before, CellSides.Right);
                 }
 
@@ -422,21 +373,21 @@ internal sealed class BorderLayer
         {
             if (EndsBand(_rows, row))
             {
-                own = Beside(own, CellSides.Bottom, Sides(cell with { Row1 = _layer.RowBeside(cell.Row1, 1) }), CellSides.Top);
+                own = Beside(own, CellSides.Bottom, Sides(cell with { Row1 = _layer._leaning.RowBeside(cell.Row1, 1) }), CellSides.Top);
             }
 
             if (EndsBand(_columns, column))
             {
-                own = Beside(own, CellSides.Right, Sides(cell with { Col1 = _layer.ColumnBeside(cell.Col1, 1) }), CellSides.Left);
+                own = Beside(own, CellSides.Right, Sides(cell with { Col1 = _layer._leaning.ColumnBeside(cell.Col1, 1) }), CellSides.Left);
             }
 
             if (row == 0 || EndsBand(_rows, row - 1))
             {
-                own = Beside(own, CellSides.Top, Sides(cell with { Row1 = _layer.RowBeside(cell.Row1, -1) }), CellSides.Bottom);
+                own = Beside(own, CellSides.Top, Sides(cell with { Row1 = _layer._leaning.RowBeside(cell.Row1, -1) }), CellSides.Bottom);
             }
 
             return column == 0 || EndsBand(_columns, column - 1)
-                ? Beside(own, CellSides.Left, Sides(cell with { Col1 = _layer.ColumnBeside(cell.Col1, -1) }), CellSides.Right)
+                ? Beside(own, CellSides.Left, Sides(cell with { Col1 = _layer._leaning.ColumnBeside(cell.Col1, -1) }), CellSides.Right)
                 : own;
 
             static CellBorders Beside(CellBorders cell, CellSides side, CellBorders next, CellSides opposite)
@@ -458,8 +409,7 @@ internal sealed class BorderLayer
         }
 
         /// <summary>Which edges the texts at a slant open in one row, in each of the bands of columns.</summary>
-        /// <returns>The columns of these texts in the row, from left to right.</returns>
-        private int[] Slant(int row)
+        private void Slant(int row)
         {
             int index = _rows[row].Index;
             bool begins = row == 0 || EndsBand(_rows, row - 1);
@@ -470,34 +420,209 @@ internal sealed class BorderLayer
             }
 
             // A text in a hidden row counts as well, one in a hidden column does not (measured, sheets TurnedHidden…).
-            int[] slanted = _layer._slantedRows;
+            int[] slanted = _layer._leaning.Rows;
             int at = Array.BinarySearch(slanted, from);
             for (at = at < 0 ? ~at : at; at < slanted.Length && slanted[at] < index; at++)
             {
-                Slant(_layer._slanted[slanted[at]]);
+                Slant(_layer._leaning.Row(slanted[at]));
             }
 
-            int[] columns = _layer._slanted.GetValueOrDefault(index, []);
-            Slant(columns);
-            return columns;
+            Slant(_layer._leaning.Row(index));
         }
 
-        /// <summary>The next row of a band, with the columns of its texts at a slant.</summary>
-        private void Slant(int[] columns)
+        /// <summary>The next row of a band, with its texts at a slant.</summary>
+        private void Slant(ReadOnlySpan<SlantedCell> cells)
         {
             for (int at = 0; at < _slants.Length; at++)
             {
                 PageBand band = _frame.Columns.Bands[at];
                 Slants above = _slants[at];
-                int first = Array.BinarySearch(columns, band.First);
-                first = first < 0 ? ~first : first;
-                bool here = first < columns.Length && columns[first] <= band.Last;
+                int first = LeaningCells.From(cells, band.First);
+                bool here = first < cells.Length && cells[first].Column <= band.Last;
                 _slants[at] = new Slants(
                     here,
                     above.Any || here,
-                    above.Here || (columns.Length > 0 && columns[0] < band.First),
-                    above.Any || here || (columns.Length > 0 && columns[^1] > band.Last));
+                    above.Here || (cells.Length > 0 && cells[0].Column < band.First),
+                    above.Any || here || (cells.Length > 0 && cells[^1].Column > band.Last));
             }
+        }
+
+        /// <summary>Whether the edge on one side of a column stands upright and no text runs over it.</summary>
+        private bool StandsUpright(int row, int column, int step)
+        {
+            if (row == _rows.Count)
+            {
+                return true;
+            }
+
+            int index = _columns[column].Index;
+            return !UnderText(row, step > 0 ? index + 1 : index)
+                && !_cells[column].Leans
+                && !(_layer._leaning.Rows.Length > 0
+                    && _layer._leaning.At(_rows[row].Index, _layer._leaning.ColumnBeside(index, step)).Leans);
+        }
+
+        /// <summary>The borders that lean in one row and those that stand moved above it.</summary>
+        /// <param name="row">The number of the page's row; the one after the last for what is below the page's cells.</param>
+        /// <param name="over">The borders above the row; the ones that move are taken out.</param>
+        private void Lean(int row, BorderPaint?[] over)
+        {
+            Array.Clear(_sides);
+            if (_layer._leaning.Rows.Length == 0 || _rows.Count == 0)
+            {
+                return;
+            }
+
+            bool last = row == _rows.Count;
+            int index = last ? _layer._leaning.RowBeside(_rows[row - 1].Index, 1) : _rows[row].Index;
+            _lean.Row(index, _y[row], last ? _y[row] : _y[row + 1]);
+            for (int band = 0; band < _slants.Length; band++)
+            {
+                PageBand columns = _frame.Columns.Bands[band];
+                List<(SlantedCell Cell, double XPt)> beside = last
+                    ? []
+                    : _layer._leaning.LeaningInto(index, columns, _frame.Grid, _rows[row].ExtentPt);
+                foreach ((SlantedCell cell, double xPt) in beside.Where(one => one.Cell.Column < columns.First))
+                {
+                    FromBeside(row, band, cell, xPt);
+                }
+
+                for (int column = 0; column < _columns.Count; column++)
+                {
+                    if (_columns[column].Band != band)
+                    {
+                        continue;
+                    }
+
+                    if (_cells[column].Leans)
+                    {
+                        (bool left, bool right) = LeanCell(row, _cells[column], _x[column], _x[column + 1], over[column], band: null);
+                        _sides[column] |= left;
+                        _sides[column + 1] |= right;
+                    }
+                    else if (_belowAbove[column].Leans)
+                    {
+                        // The edge below the page's cells is the one above the next row of the sheet.
+                        int below = _layer._leaning.RowBeside(_rows[row - 1].Index, 1);
+                        Tops(row, below, _belowAbove[column], _x[column], _x[column + 1], over[column], band: null);
+                    }
+                }
+
+                foreach ((SlantedCell cell, double xPt) in beside.Where(one => one.Cell.Column > columns.Last))
+                {
+                    FromBeside(row, band, cell, xPt);
+                }
+            }
+
+            for (int column = 0; column < over.Length; column++)
+            {
+                if (_cells[column].Leans || _belowAbove[column].Leans)
+                {
+                    over[column] = null;
+                }
+            }
+        }
+
+        /// <summary>What a cell beside a band of columns brings into it.</summary>
+        private void FromBeside(int row, int band, SlantedCell cell, double xPt)
+        {
+            _frame.Columns.TryLocate(_frame.Columns.Bands[band].First, out double begin, out _, out _);
+            double left = _page.OriginXPt + ((begin + xPt) * _page.ScaleFactor);
+            double right = left + (CellContentLayout.ColumnWidth(_frame.Grid!, cell.Column) * _page.ScaleFactor);
+            LeanCell(row, cell, left, right, TopOf(row, _rows[row].Index, cell.Column), band);
+        }
+
+        /// <summary>
+        /// One cell that leans: its left side, what stands above it, and its right side, which is the next cell's where that
+        /// leans too.
+        /// </summary>
+        /// <returns>Which of its sides there is a border on.</returns>
+        private (bool Left, bool Right) LeanCell(
+            int row, SlantedCell cell, double left, double right, BorderPaint? top, int? band)
+        {
+            var at = new CellRef(_rows[row].Index, cell.Column);
+            CellBorders own = Sides(at);
+            CellBorders before = Sides(at with { Col1 = _layer._leaning.ColumnBeside(cell.Column, -1) });
+            BorderPaint? first = Winner(before, CellSides.Right, own, CellSides.Left);
+            Side(row, first, cell, left, band);
+            Tops(row, at.Row1, cell, left, right, top, band);
+
+            int next = _layer._leaning.ColumnBeside(cell.Column, 1);
+            if (_layer._leaning.At(at.Row1, next).Leans)
+            {
+                return (first is not null, false);
+            }
+
+            BorderPaint? second = Winner(own, CellSides.Right, Sides(at with { Col1 = next }), CellSides.Left);
+            Side(row, second, cell, right, band);
+            return (first is not null, second is not null);
+        }
+
+        /// <summary>
+        /// The borders above a cell that leans. Its own goes from the top of its left side to the top of its right one, and
+        /// there is none where these cross. The one of an upright cell beside it that it leans away from goes on to the top of
+        /// the side between them (measured).
+        /// </summary>
+        /// <param name="row">The number of the page's row the edge is above.</param>
+        /// <param name="index">The number of the cell's row in the sheet.</param>
+        /// <param name="cell">The cell.</param>
+        /// <param name="left">Where the foot of its left side is on the page.</param>
+        /// <param name="right">Where the foot of its right side is.</param>
+        /// <param name="top">The border above it.</param>
+        /// <param name="band">The band of columns this is cut to.</param>
+        private void Tops(int row, int index, SlantedCell cell, double left, double right, BorderPaint? top, int? band)
+        {
+            double height = _frame.Rows.ExtentPt(index) * _page.ScaleFactor;
+            double shift = cell.Shift(height);
+            int beside = _layer._leaning.ColumnBeside(cell.Column, shift > 0.0 ? -1 : 1);
+            if (!_layer._leaning.At(index, beside).Leans)
+            {
+                double foot = shift > 0.0 ? left : right;
+                Level(row, TopOf(row, index, beside), Math.Min(foot, foot + shift), Math.Max(foot, foot + shift), band);
+            }
+
+            Level(row, top, left + shift, right + _layer._leaning.RightShift(index, cell, height), band);
+        }
+
+        /// <summary>The border above a cell of the sheet that need not be on the page.</summary>
+        private BorderPaint? TopOf(int row, int index, int column)
+        {
+            CellBorders above = row > 0 ? Sides(new CellRef(_rows[row - 1].Index, column)) : CellBorders.None;
+            return Winner(above, CellSides.Bottom, Sides(new CellRef(index, column)), CellSides.Top);
+        }
+
+        /// <summary>A line from the top of a row to its foot, which stands where the edge of the column is.</summary>
+        private void Side(int row, BorderPaint? line, SlantedCell cell, double x, int? band)
+        {
+            if (line is not { } paint)
+            {
+                return;
+            }
+
+            double top = x + cell.Shift(_y[row + 1] - _y[row]);
+            var track = BorderTrack.Between(top, _y[row], x, _y[row + 1], out double length);
+            if (!_leaningStrokes.TryGetValue((paint.Style, cell.Angle), out BorderStroke? stroke))
+            {
+                stroke = BorderStroke.Leaning(paint.Style, _page.ScaleFactor, 1.0 / Math.Abs(DegreeTrig.Sin(cell.Angle)));
+                _leaningStrokes.Add((paint.Style, cell.Angle), stroke);
+            }
+
+            List<IrOp> ops = [];
+            stroke.Draw(ops, track, _ => (0.0, length), paint.Color.Value);
+            _lean.Add(Math.Min(x, top), Math.Max(x, top), ops, band);
+        }
+
+        /// <summary>A part of a border above a cell that leans.</summary>
+        private void Level(int row, BorderPaint? line, double from, double to, int? band)
+        {
+            if (line is not { } paint || to <= from)
+            {
+                return;
+            }
+
+            List<IrOp> ops = [];
+            Stroke(paint.Style).Draw(ops, BorderTrack.Horizontal(_y[row]), _ => (from, to), paint.Color.Value);
+            _lean.Add(from, to, ops, band);
         }
 
         /// <summary>Whether an entry is the last of the repeated band, or of the page.</summary>

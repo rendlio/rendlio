@@ -50,7 +50,7 @@ harness-honesty-substitution/
   `missing-default` mapping for Aptos Narrow, so a real report of this run would carry it and the
   fixture is honest to include it — but the harness reads the two `fonts` lists and not the warning
   prose. Matching a family out of a message string would put a rule inside a translated sentence.
-- **`obligations` is `["F-LAY-halign-justify"]` and it is met**, so `counted` is true and the file
+- **`obligations` is `["F-LAY-hf-path"]` and it is met**, so `counted` is true and the file
   is inside `honestFlagging.files`: a file can be in §8's counted population and fail on this arm.
 
 ## Assertions

@@ -281,28 +281,38 @@ public sealed partial class WrapShrinkFixtureTests
     [Fact]
     public void Justify_and_distributed_reach_the_fill_without_stating_wrapText()
     {
-        // §8.2: justify "wraps (implies wrap even if wrapText=0)" and distributed is "like justify".
-        // D1 and D2 state neither `wrapText` nor a break, and both are divided exactly as A1 is —
-        // which is the "+wrap" half of the row's documented M4 fallback, now that the fill exists.
+        // §8.2: D1 is justified and D2 distributed; neither states `wrapText` nor a break, and both are divided exactly as
+        // A1 is.
         Column("D", row: 1).ShouldBe(Column("A", row: 1));
         Column("D", row: 2).ShouldBe(Column("A", row: 1));
 
-        // The other half of the fallback is unchanged and still recorded: rendered LEFT, and one
-        // W3010 for the two cells that took it. FS-09 §6 aggregates by (id, status), so the two are
-        // one row; the warning's own occurrences are what name each cell.
         LayoutEngineRunResult run = LayoutEngineRun.Layout(WrapShrinkFixtures.WrapGreedy);
-        Statuses(run, Features.F_LAY_HalignJustify).ShouldBe([FeatureStatus.Approximated]);
-        run.WarningsBeyondMetricSubstitution
-            .Select(static warning => warning.Code)
-            .Distinct()
-            .ShouldBe([LayoutWarnings.AlignmentApproximated]);
+        Statuses(run, Features.F_LAY_HalignJustify).ShouldBe([FeatureStatus.Rendered]);
+        run.WarningsBeyondMetricSubstitution.ShouldBeEmpty();
 
-        // Left, not centred or right: every line of both starts on its own column's left inner
-        // edge, which is where §8.2's `left` row puts a block with no indent — and is emphatically
-        // not where `justify` would put its interior lines if M4 had landed.
+        // From edge to edge. Only the last line of what is justified stays as long as it is, and a word alone on a line of
+        // what is distributed stands in the middle.
         double left = BodyLeft + (3 * WrapShrinkFixtures.TwentyCharsPt) + OnPaper.TextInsetPt;
-        Cell("D", row: 1).ShouldAllBe(op => Math.Abs(op.XPt - left) < LayoutConstants.Eps);
-        Cell("D", row: 2).ShouldAllBe(op => Math.Abs(op.XPt - left) < LayoutConstants.Eps);
+        double right = BodyLeft + (4 * WrapShrinkFixtures.TwentyCharsPt) - OnPaper.WrappedRightPt;
+        foreach (int row in (int[])[1, 2])
+        {
+            IReadOnlyList<IrTextOp> lines = Cell("D", row);
+            foreach (IrTextOp line in lines.SkipLast(1))
+            {
+                line.XPt.ShouldBe(left, LayoutConstants.Eps, line.Unicode);
+                EndPt(line).ShouldBe(right, 0.5, line.Unicode);
+            }
+        }
+
+        IrTextOp last = Cell("D", row: 1)[^1];
+        last.XPt.ShouldBe(left, LayoutConstants.Eps);
+        EndPt(last).ShouldBe(left + EndPt(Cell("A", row: 1)[^1]) - Cell("A", row: 1)[^1].XPt, LayoutConstants.Eps);
+        IrTextOp alone = Cell("D", row: 2)[^1];
+        ((alone.XPt + EndPt(alone)) / 2.0).ShouldBe((left + right) / 2.0, 0.5);
+
+        // The blank a line was divided at stands behind its end.
+        static double EndPt(IrTextOp op) =>
+            op.XPt + op.Glyphs.Take(op.Unicode.TrimEnd(' ').Length).Sum(static glyph => glyph.AdvPt);
     }
 
     [Fact]

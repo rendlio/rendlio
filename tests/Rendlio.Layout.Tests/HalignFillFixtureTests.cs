@@ -1,25 +1,16 @@
+using Rendlio.Ir;
 using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// <c>spec/fixtures/LAY/halign-fill</c> — FS-03 §8.2's <c>fill</c> row and the provisional rule
-/// FS-03 <b>OPEN-8</b> is open on: <c>k = Floor((wIn + EPS)/textW)</c> whole copies, left-packed from
-/// the left inner edge, <c>k = 0</c> draws nothing, and a fill never spills.
+/// <c>spec/fixtures/LAY/halign-fill</c> — FS-03 §8.2's <c>fill</c> row: as many whole copies as there is room for, one
+/// after the other from the left, and at least one, which ends with its cell.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Every column is authored strictly between k and k+1 copies</b>, which is OPEN-8's own
-/// discovery task ("widths between k and k+1 copies") — that is the case a clipped partial final
-/// copy would look different in, so a fixture whose widths were whole multiples could not tell the
-/// two candidate rules apart. The strictness is asserted below rather than assumed, from the shaped
-/// advance the run itself carries: a font update that made one column a whole multiple would fail
-/// here, naming the fixture, instead of quietly making the OPEN-8 probe vacuous.
-/// </para>
-/// <para>
-/// No copy count is written down. What the FS states is a formula, and the formula over the measured
-/// advance is what is asserted; a transcribed "9 copies" would be a Carlito metric in a §8 test.
-/// </para>
+/// No copy count is written down. What the FS states is a formula, and the formula over the measured advance is what is
+/// asserted. Every column is authored strictly between k and k+1 copies, which is asserted too: in a whole multiple a
+/// clipped partial copy would not look different.
 /// </remarks>
 public sealed class HalignFillFixtureTests
 {
@@ -48,20 +39,20 @@ public sealed class HalignFillFixtureTests
         {
             double innerLeft = left + OnPaper.TextInsetPt;
             double innerWidth = ColumnWidthsPt[column] - (2.0 * OnPaper.TextInsetPt);
-            int expected = (int)Math.Floor((innerWidth + Eps) / advance);
+            int expected = Math.Max(1, (int)Math.Floor((innerWidth + Eps) / advance));
 
             IReadOnlyList<PageText> inColumn =
                 [.. copies.Where(copy => copy.XPt >= innerLeft - Eps && copy.XPt < innerLeft + innerWidth + Eps)];
             inColumn.Count.ShouldBe(expected, $"column {column}");
 
-            // Left-packed from the left inner edge, one advance apart, and the last one's right edge
-            // is inside the box — which is the whole of "whole copies … never spills".
+            // From the left inner edge, one advance apart, and the last one's right edge is inside the box unless it is
+            // the only one.
             for (int copy = 0; copy < inColumn.Count; copy++)
             {
                 inColumn[copy].XPt.ShouldBe(innerLeft + (copy * advance), tolerance: Eps, $"column {column} copy {copy}");
             }
 
-            if (inColumn.Count > 0)
+            if (inColumn.Count > 1)
             {
                 inColumn[^1].RightPt.ShouldBeLessThanOrEqualTo(innerLeft + innerWidth + Eps, $"column {column}");
             }
@@ -76,7 +67,7 @@ public sealed class HalignFillFixtureTests
     [Fact]
     public void Every_column_is_authored_strictly_between_k_and_k_plus_one_copies()
     {
-        // OPEN-8's discovery condition, asserted so it cannot lapse. `Floor` of a whole multiple
+        // The condition that tells the two rules apart, asserted so it cannot lapse. `Floor` of a whole multiple
         // equals that multiple, so "strictly between" is the fractional part being non-zero by more
         // than the epsilon the rule itself is tolerant to.
         var run = AlignmentRun.Of(Fixture);
@@ -91,26 +82,26 @@ public sealed class HalignFillFixtureTests
     }
 
     [Fact]
-    public void A_column_narrower_than_one_copy_draws_nothing()
+    public void A_column_narrower_than_one_copy_draws_one_and_cuts_it()
     {
-        // §8.2: "k = 0 → draw nothing". The last column's inner width is under one copy, so it puts
-        // no glyph on the page at all — not a clipped one, and not one overhanging the box.
         var run = AlignmentRun.Of(Fixture);
         double advance = run.AllDrawing(AlignmentFixtures.FillText)[0].AdvancePt;
 
         double lastInnerWidth = ColumnWidthsPt[^1] - (2.0 * OnPaper.TextInsetPt);
         lastInnerWidth.ShouldBeLessThan(advance);
 
-        double lastInnerLeft = AlignmentRun.BodyLeftPt + ColumnWidthsPt[..^1].Sum() + OnPaper.TextInsetPt;
-        run.Texts.Any(text => text.XPt >= lastInnerLeft - Eps).ShouldBeFalse();
+        // The copy runs past the end of its cell, and the clip it is drawn under ends there.
+        double lastLeft = AlignmentRun.BodyLeftPt + ColumnWidthsPt[..^1].Sum();
+        double lastRight = lastLeft + ColumnWidthsPt[^1];
+        run.Texts.Where(text => text.XPt > lastLeft).ShouldHaveSingleItem().RightPt.ShouldBeGreaterThan(lastRight);
+        IrRect clip = run.Run.Result.Ir.Pages[0].Ops.OfType<IrClipRectOp>().Last().Rect;
+        clip.X.ShouldBeGreaterThanOrEqualTo(lastLeft - Eps);
+        (clip.X + clip.W).ShouldBeLessThanOrEqualTo(lastRight + Eps);
     }
 
     [Fact]
-    public void The_fill_row_is_recorded_once_per_cell_including_the_one_that_drew_nothing()
+    public void The_fill_row_is_recorded_once_per_cell()
     {
-        // The cell that drew nothing still took §8.2's `fill` row, and the report is a record of
-        // what the rules decided rather than of what reached the page — a cell whose k came out 0 is
-        // rendered faithfully, not skipped.
         var run = AlignmentRun.Of(Fixture);
 
         FeatureEntry fill = run.Run.Feature(Features.F_LAY_HalignFill, FeatureStatus.Rendered);

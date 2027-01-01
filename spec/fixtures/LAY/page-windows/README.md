@@ -23,8 +23,7 @@ on a page says which cell stated it.
 | `TurnedHiddenColumn`, `TurnedHiddenRow` | the same with the text itself in a hidden column or row |
 | `SlantBefore`, `SlantAfter`, `SlantAfterTall` | nine pages round such a text, with borders stated before every break, after it, and the text in a merged range |
 
-The turned cells themselves have no left or right border. Excel leans those with the text and this engine draws them
-upright (FS-03 §9.3); a test of the border layer holds that the report says so.
+The turned cells themselves have no left or right border, which would lean with the text: that is `LAY/turned-lines`'.
 
 ## Ground truth
 

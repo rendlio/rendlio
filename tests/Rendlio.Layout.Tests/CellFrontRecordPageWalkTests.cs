@@ -169,7 +169,8 @@ public sealed class CellFrontRecordPageWalkTests
     public void A_stacked_title_cell_records_section_9s_entry_once_however_many_pages_draw_it()
     {
         // §9's own entry takes the other shaping entry point — ShapeVertical — and the other
-        // decorating one, DecorateStack. One rotation-255 cell in the band, drawn twice.
+        // decorating one, DecorateStackRuns. One rotation-255 cell in the band, drawn twice, struck through and
+        // underlined: Excel draws no line under stacked letters, so only the other is there to be recorded.
         Run run = Lay(Titles(Stacked("A1")));
 
         run.Pages.ShouldBe(2);
@@ -181,7 +182,7 @@ public sealed class CellFrontRecordPageWalkTests
         run.Count(Features.F_TXT_Vertical, FeatureStatus.Rendered).ShouldBe(1);
         run.Count(Features.F_TXT_Shaping, FeatureStatus.Approximated).ShouldBe(1);
         run.Count(Features.F_TXT_Cjk, FeatureStatus.Unsupported).ShouldBe(1);
-        run.Count(Features.F_TXT_Underline, FeatureStatus.Rendered).ShouldBe(1);
+        run.Count(Features.F_TXT_Underline, FeatureStatus.Rendered).ShouldBe(0);
         run.Count(Features.F_TXT_Strike, FeatureStatus.Rendered).ShouldBe(1);
     }
 
@@ -220,7 +221,7 @@ public sealed class CellFrontRecordPageWalkTests
         // grows.
         string[] code =
         [
-            .. RepoPaths.Lines(Pass).Select(static line =>
+            .. Pass.SelectMany(RepoPaths.Lines).Select(static line =>
             {
                 int comment = line.IndexOf("//", StringComparison.Ordinal);
                 return comment < 0 ? line : line[..comment];
@@ -233,9 +234,9 @@ public sealed class CellFrontRecordPageWalkTests
             .Select(static line => line.Trim())
             .ShouldBe(
                 [
-                    "ShapedVerticalText stack = _shaper.ShapeVertical(",
-                    "? _decorator.DecorateStack(",
                     "IReadOnlyList<IReadOnlyList<IrOp>> painted = _decorator.DecorateCell(decorated, location, occasion);",
+                    "ShapedVerticalText stack = _shaper.ShapeVerticalRuns(",
+                    "? _decorator.DecorateStackRuns(stack, struck, new CellContentSpan(0.0, 0.0), location, record.Occasion)",
                 ],
                 "This pass reaches FS-06's fronts somewhere new, or one of the reaches changed shape. "
                 + "Three of them record per-cell entries at the cell's location and each must be "
@@ -245,26 +246,22 @@ public sealed class CellFrontRecordPageWalkTests
                 + "takes none. A fourth recording reach needs FS-06 §6 to say what its cadence is "
                 + "before it is added here.");
 
-        // The two multi-line calls above, whose argument the shape assertion cannot reach — it reads
-        // one line at a time and each of those two opens on one. Read out of the file with its
-        // whitespace collapsed rather than restated, so the pin is the source and not its layout:
-        // an argument list this file rewraps is the same call and must not red here.
+        // The call above that goes over several lines, whose argument the shape assertion cannot reach. Read out of the
+        // file with its whitespace collapsed rather than restated, so the pin is the source and not its layout: an
+        // argument list this file rewraps is the same call and must not red here.
         string source = string.Join(
             ' ',
-            RepoPaths.Text(Pass).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            string.Concat(Pass.Select(RepoPaths.Text)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
         source.ShouldContain(
             "new VerticalStackOrigin(0.0, 0.0), location, record.Occasion);",
-            customMessage: "`ShapeVertical` writes §9's entry and §6.7's beside it; it is called "
+            customMessage: "`ShapeVerticalRuns` writes §9's entry and §6.7's beside it; it is called "
                 + "once per drawing and must carry this drawing's answer.");
-        source.ShouldContain(
-            "new CellContentSpan(content.LeftPt - axisXPt, content.WidthPt), location, record.Occasion)",
-            customMessage: "`DecorateStack` writes §8's two entries for a rotation-255 cell and "
-                + "must carry this drawing's answer.");
     }
 
     /// <summary>The pass whose reaches into FS-06's fronts the census row above reads.</summary>
-    private const string Pass = "src/Rendlio.Layout/CellContentLayout.cs";
+    private static readonly string[] Pass =
+        ["src/Rendlio.Layout/CellContentLayout.cs", "src/Rendlio.Layout/CellContentTurned.cs"];
 
     /// <summary>
     /// A cell carrying one trigger for each per-cell entry FS-06 §6's paragraph lists: a struck and

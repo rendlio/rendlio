@@ -610,17 +610,17 @@ public sealed class BorderLayerTests
     }
 
     [Theory]
-    [InlineData(45, "left", true)]
-    [InlineData(135, "right", true)]
-    [InlineData(1, "left", true)]
-    [InlineData(45, "top", false)]
-    [InlineData(0, "left", false)]
-    [InlineData(90, "left", false)]
-    [InlineData(180, "left", false)]
-    [InlineData(CellAlignment.StackedRotation, "left", false)]
-    public void An_upright_border_of_a_text_at_a_slant_is_reported_because_Excel_leans_it(int rotation, string side, bool leans)
+    [InlineData(45, "left", RowPt)]
+    [InlineData(135, "left", -RowPt)]
+    [InlineData(45, "right", RowPt)]
+    [InlineData(45, "top", RowPt)]
+    [InlineData(0, "left", 0.0)]
+    [InlineData(90, "left", 0.0)]
+    [InlineData(180, "top", 0.0)]
+    [InlineData(CellAlignment.StackedRotation, "left", 0.0)]
+    public void The_borders_of_a_text_at_a_slant_lean_with_it(int rotation, string side, double lean)
     {
-        // Sheets Turned and Turned...: what leans are the left and the right border of a cell that shows a text.
+        // At 45 degrees by the height of the row; one above stays level and goes over with the top of the sides.
         BorderEdge edge = Edge(BorderStyle.Thin, Red);
         StyleTable styles = Styles(
             [Xf(), Xf(borderId: 1) with { Alignment = CellAlignment.Default with { TextRotation = rotation } }],
@@ -634,17 +634,124 @@ public sealed class BorderLayerTests
                     _ => BorderRecord.None with { Top = edge },
                 },
             ]);
+        (double, double, double, double) At(double leanPt) => side switch
+        {
+            "left" => (ColumnPt, RowPt, ColumnPt + leanPt, 0.0),
+            "right" => (2 * ColumnPt, RowPt, (2 * ColumnPt) + leanPt, 0.0),
+            _ => (ColumnPt + leanPt, 0.0, (2 * ColumnPt) + leanPt, 0.0),
+        };
 
-        Details(Of([PlainRow(1, TestSheets.Text("A1", "x", 1))])).ShouldBe(leans ? [BorderLayer.LeaningDetail] : []);
-        Details(Of([PlainRow(1, Blank("A1", 1))])).ShouldBeEmpty("a cell without a text");
-        Details(Of([PlainRow(1, TestSheets.Text("A1", "x", 1))], [Range("A1", "A2")])).ShouldBeEmpty("a merged range");
+        Drawn(Of([PlainRow(1, TestSheets.Text("B1", "x", 1))])).ShouldBe(At(lean));
+        Drawn(Of([PlainRow(1, Blank("B1", 1))])).ShouldBe(At(0.0), "a cell without a text");
+        Drawn(Of([PlainRow(1, TestSheets.Text("B1", "x", 1))], [Range("B1", "B2")])).ShouldBe(At(0.0), "a merged range");
 
-        string?[] Details(Sheet sheet) =>
-        [
-            .. Report(sheet, styles, Grid(2, 1), Slice(1, 2, 1, 1), Slice(1, 2, 1, 1)).Features
-                .Where(static entry => entry.Status == FeatureStatus.Approximated)
-                .Select(static entry => entry.Detail),
-        ];
+        // From its foot upwards, whichever way it is drawn.
+        (double, double, double, double) Drawn(Sheet sheet)
+        {
+            IrLineOp line = PaintAll(sheet, styles, Slice(1, 1, 1, 4), Grid(2, 4)).OfType<IrLineOp>().ShouldHaveSingleItem();
+            return line.Y1 > line.Y2 || (line.Y1 == line.Y2 && line.X1 <= line.X2)
+                ? (line.X1, line.Y1, line.X2, line.Y2)
+                : (line.X2, line.Y2, line.X1, line.Y1);
+        }
+    }
+
+    [Theory]
+    [InlineData("B3", "right", 0, 0, true)]
+    [InlineData("B3", "left", 0, 0, false)]
+    [InlineData("D3", "left", 0, 0, true)]
+    [InlineData("C2", "bottom", 0, 0, true)]
+    [InlineData("C2", "top", 0, 0, false)]
+    [InlineData("C4", "top", 0, 0, true)]
+    [InlineData("A3", "right", 0, 2, true)]
+    [InlineData("E3", "left", 0, 4, true)]
+    [InlineData("C1", "bottom", 2, 0, true)]
+    [InlineData("C5", "top", 4, 0, true)]
+    public void A_border_from_any_side_makes_a_cell_lean(string at, string side, int hiddenRow, int hiddenColumn, bool leans)
+    {
+        // The text at a slant stands in C3 and has no border of its own. A hidden row or column between the two counts for nothing.
+        BorderEdge edge = Edge(BorderStyle.Thin, Red);
+        StyleTable styles = Styles(
+            [Xf(), Slanted(45), Xf(borderId: 1)],
+            borders:
+            [
+                BorderRecord.None,
+                side switch
+                {
+                    "left" => BorderRecord.None with { Left = edge },
+                    "right" => BorderRecord.None with { Right = edge },
+                    "top" => BorderRecord.None with { Top = edge },
+                    _ => BorderRecord.None with { Bottom = edge },
+                },
+            ]);
+        Cell[] cells = [TestSheets.Text("C3", "x", 1), Blank(at, 2)];
+        Cell[] In(int row) => [.. cells.Where(cell => cell.Ref.Row1 == row).OrderBy(static cell => cell.Ref.Col1)];
+        Sheet sheet = Of(
+            [.. Enumerable.Range(1, 5).Select(row => row == hiddenRow ? HiddenRow(row, In(row)) : PlainRow(row, In(row)))],
+            columns: hiddenColumn > 0 ? [HiddenColumns(hiddenColumn, hiddenColumn)] : null);
+
+        new LeaningCells(sheet, styles, MergeIndex.Empty, new SheetBorders(sheet, styles, NoCellFacets.Instance))
+            .At(3, 3).Leans.ShouldBe(leans);
+    }
+
+    [Fact]
+    public void A_side_between_two_cells_that_lean_has_the_angle_of_the_right_one()
+    {
+        // 45 degrees beside 30, each with a border on its left.
+        StyleTable styles = Styles(
+            [Xf(), Slanted(45, borderId: 1), Slanted(30, borderId: 1)],
+            borders: [BorderRecord.None, BorderRecord.None with { Left = Edge(BorderStyle.Thin, Red) }]);
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x", 1), TestSheets.Text("B1", "x", 2))]);
+        var leaning = new LeaningCells(sheet, styles, MergeIndex.Empty, new SheetBorders(sheet, styles, NoCellFacets.Instance));
+
+        leaning.At(1, 1).Shift(RowPt).ShouldBe(RowPt, tolerance: 1e-9);
+        leaning.RightShift(1, leaning.At(1, 1), RowPt).ShouldBe(RowPt * Math.Sqrt(3.0), tolerance: 1e-9);
+        leaning.RightShift(1, leaning.At(1, 2), RowPt).ShouldBe(RowPt * Math.Sqrt(3.0), tolerance: 1e-9);
+    }
+
+    [Fact]
+    public void A_line_that_leans_goes_under_a_merged_range_and_comes_out_behind_it()
+    {
+        // From the right of A at 30 degrees, 34.64 pt to the side; C1:C2 is merged.
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x", 1))], [Range("C1", "C2")]);
+        IReadOnlyList<IrOp> ops = PaintAll(
+            sheet, LeaningAt(30, BorderRecord.None with { Right = Edge(BorderStyle.Thin, Red) }), Slice(1, 2, 1, 8), Grid(2, 8));
+
+        ops.OfType<IrClipRectOp>().Select(static clip => (clip.Rect.X, clip.Rect.X + clip.Rect.W))
+            .ShouldBe([(0.0, 2 * ColumnPt), (3 * ColumnPt, 8 * ColumnPt)]);
+        Lines(ops.OfType<IrLineOp>()).ShouldBe(
+            Enumerable.Repeat((Math.Round(ColumnPt + (RowPt * Math.Sqrt(3.0)), 9), 0.0, ColumnPt, RowPt), 2));
+    }
+
+    [Fact]
+    public void A_cell_beside_the_page_leans_into_it_and_not_over_the_repeated_columns()
+    {
+        // C1 stands before the page of D to F, and there the repeated column A. Its left side begins 10 pt before D and ends
+        // 10 pt behind the beginning of D.
+        StyleTable styles = LeaningAt(45, BorderRecord.None with { Left = Edge(BorderStyle.Thin, Red) });
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("C1", "x", 1))]);
+
+        Lines(PaintAll(sheet, styles, Slice(1, 1, 4, 6), Grid(1, 6)).OfType<IrLineOp>())
+            .ShouldBe([(ColumnPt, 0.0, -ColumnPt, RowPt)]);
+
+        IReadOnlyList<IrOp> repeated = PaintAll(
+            sheet, styles, Slice(1, 1, 4, 6, titleColumns: true), Grid(1, 6), titleColumns: new PageBand(1, 1));
+        Lines(repeated.OfType<IrLineOp>()).ShouldBe([(2 * ColumnPt, 0.0, 0.0, RowPt)]);
+        IrRect clip = repeated.OfType<IrClipRectOp>().ShouldHaveSingleItem().Rect;
+        (clip.X, clip.X + clip.W).ShouldBe((ColumnPt, 4 * ColumnPt));
+    }
+
+    [Fact]
+    public void The_border_above_a_leaning_cell_of_the_next_page_stands_at_the_foot_of_this_one()
+    {
+        // Level, and moved to the side as far as the row it belongs to is high. The text at a slant in the last row of the
+        // page brings the borders of the next one onto it.
+        StyleTable styles = Styles(
+            [Xf(), Slanted(45, borderId: 1), Slanted(45)],
+            borders: [BorderRecord.None, BorderRecord.None with { Top = Edge(BorderStyle.Thin, Red) }]);
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("D1", "x", 2)), PlainRow(2, TestSheets.Text("B2", "x", 1))]);
+
+        Lines(PaintAll(sheet, styles, Slice(1, 1, 1, 6), Grid(2, 6)).OfType<IrLineOp>())
+            .ShouldBe([(ColumnPt + RowPt, RowPt, (2 * ColumnPt) + RowPt, RowPt)]);
     }
 
     [Fact]
@@ -715,6 +822,13 @@ public sealed class BorderLayerTests
                 SuppressTextOps: false);
         }
     }
+
+    private static CellFormat Slanted(int rotation, int borderId = 0) =>
+        Xf(borderId: borderId) with { Alignment = CellAlignment.Default with { TextRotation = rotation } };
+
+    /// <summary>A style table whose format 1 is a text at an angle with the borders given.</summary>
+    private static StyleTable LeaningAt(int rotation, BorderRecord borders) =>
+        Styles([Xf(), Slanted(rotation, borderId: 1)], borders: [BorderRecord.None, borders]);
 
     private static BorderEdge Edge(BorderStyle style, uint rgb) => new(style, Rgba.FromRgb(rgb));
 

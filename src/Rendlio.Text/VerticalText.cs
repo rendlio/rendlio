@@ -62,7 +62,11 @@ public readonly record struct StackedCluster(
     int OpCount,
     double AdvancePt,
     double XPt,
-    double YBaselinePt);
+    double YBaselinePt)
+{
+    /// <summary>The index of the run the cluster is of; 0 in a stack of one run.</summary>
+    public int Run { get; init; }
+}
 
 /// <summary>
 /// What FS-06 §9 hands back for one vertical cell (rotation 255): the ops to paint, and where each
@@ -157,4 +161,39 @@ public sealed class ShapedVerticalText
     /// </para>
     /// </remarks>
     internal IReadOnlyList<ShapedLine> Lines { get; }
+
+    /// <summary>The same letters at other places: in several columns, or closer together.</summary>
+    /// <param name="place">Where a cluster goes, from its index: the line it is centred on, and its baseline.</param>
+    /// <returns>The stack with every cluster moved.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="place"/> is <see langword="null"/>.</exception>
+    public ShapedVerticalText MovedTo(Func<int, VerticalClusterPlace> place)
+    {
+        ArgumentNullException.ThrowIfNull(place);
+
+        IrTextOp[] ops = [.. Ops];
+        StackedCluster[] clusters = [.. Clusters];
+        for (int index = 0; index < clusters.Length; index++)
+        {
+            StackedCluster cluster = clusters[index];
+            VerticalClusterPlace to = place(index);
+            double xPt = to.AxisXPt - (cluster.AdvancePt / 2.0);
+            for (int op = cluster.FirstOp; op < cluster.FirstOp + cluster.OpCount; op++)
+            {
+                ops[op] = ops[op] with
+                {
+                    XPt = ops[op].XPt + (xPt - cluster.XPt),
+                    YBaselinePt = ops[op].YBaselinePt + (to.YBaselinePt - cluster.YBaselinePt),
+                };
+            }
+
+            clusters[index] = cluster with { XPt = xPt, YBaselinePt = to.YBaselinePt };
+        }
+
+        return new ShapedVerticalText(ops, clusters, PitchPt, MissingGlyphCount, Lines);
+    }
 }
+
+/// <summary>Where one cluster of a stack stands.</summary>
+/// <param name="AxisXPt">The vertical line it is centred on.</param>
+/// <param name="YBaselinePt">Its baseline.</param>
+public readonly record struct VerticalClusterPlace(double AxisXPt, double YBaselinePt);

@@ -88,6 +88,38 @@ internal sealed class BorderStroke
         };
     }
 
+    /// <summary>The stroke of a style on a side that leans (§9.3).</summary>
+    /// <param name="style">The style; never <see cref="BorderStyle.None"/>.</param>
+    /// <param name="scale">The print scale, 1 for 100 %.</param>
+    /// <param name="stretch">How much longer the side is than its row is high.</param>
+    /// <returns>The stroke.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="style"/> draws nothing.</exception>
+    /// <remarks>
+    /// Excel draws such a side otherwise than an upright one (measured, all styles at three angles and three scales): a
+    /// line of one stroke is one, two or three times as wide as a thin one is at 100 %, whatever is nearest at the scale of
+    /// the page, and the lines of <c>double</c> keep their distance. The dashes are those of an upright side, drawn out
+    /// with it; only those of <c>dashed</c> keep their length.
+    /// </remarks>
+    internal static BorderStroke Leaning(BorderStyle style, double scale, double stretch)
+    {
+        int weight = BorderPrecedence.WeightPx(style);
+        ArgumentOutOfRangeException.ThrowIfZero(weight, nameof(style));
+
+        double line = Points(PixelsPerWeight * Math.Max(1, (int)Math.Round(weight * scale, MidpointRounding.AwayFromZero)));
+        double thin = Points(PixelsPerWeight);
+        double step = Points(Pixels(1, scale)) * stretch;
+        BorderStroke upright = Of(style, scale);
+        return style switch
+        {
+            BorderStyle.Hair => upright,
+            BorderStyle.Thin or BorderStyle.Medium or BorderStyle.Thick => new BorderStroke(line, 0.0, [], 0.0, slanted: false),
+            BorderStyle.Double => new BorderStroke(thin, thin, [], 0.0, slanted: false),
+            BorderStyle.Dotted => new BorderStroke(thin, 0.0, [step, step], 0.0, slanted: false),
+            BorderStyle.Dashed => new BorderStroke(thin, 0.0, [.. OnOff(3, 4, scale).Select(Points)], 0.0, slanted: false),
+            _ => new BorderStroke(upright.LinePt, 0.0, [.. upright._dash.Select(length => length * stretch)], 0.0, upright._slanted),
+        };
+    }
+
     /// <summary>Draws the border along a track.</summary>
     /// <param name="into">The ops, in paint order.</param>
     /// <param name="track">The line the border is centred on.</param>
@@ -216,7 +248,7 @@ internal sealed class BorderStroke
 /// <param name="AlongY">The same.</param>
 /// <param name="AcrossX">The direction beside the line, one point long.</param>
 /// <param name="AcrossY">The same.</param>
-/// <param name="Diagonal">Whether the line is a cell's diagonal, whose dashes begin where it does.</param>
+/// <param name="Diagonal">Whether the line is a cell's diagonal or a side that leans, whose dashes begin where it does.</param>
 internal readonly record struct BorderTrack(
     double X,
     double Y,
@@ -236,10 +268,13 @@ internal readonly record struct BorderTrack(
     /// <returns>The track.</returns>
     internal static BorderTrack Vertical(double x) => new(x, 0.0, 0.0, 1.0, 1.0, 0.0);
 
-    /// <summary>A diagonal, from its left end to its right one; <c>across</c> is the side below it.</summary>
-    /// <param name="x1">The left end.</param>
+    /// <summary>
+    /// A diagonal, from its left end to its right one, or a side that leans, from its top to its foot; <c>across</c> is the
+    /// side below a diagonal.
+    /// </summary>
+    /// <param name="x1">Where it begins.</param>
     /// <param name="y1">The same.</param>
-    /// <param name="x2">The right end.</param>
+    /// <param name="x2">Where it ends.</param>
     /// <param name="y2">The same.</param>
     /// <param name="lengthPt">How long it is.</param>
     /// <returns>The track.</returns>

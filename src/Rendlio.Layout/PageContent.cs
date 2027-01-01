@@ -280,7 +280,8 @@ internal sealed class PageAxis
 /// skipped by the cell walk, so a range is drawn exactly once however its members are stated.
 /// </para>
 /// <para>
-/// <b>A text beside the page is drawn on it too</b> where it reaches it (§8.8): <c>PaintBeside</c>.
+/// <b>A text beside the page is drawn on it too</b> where it reaches it (§8.8): <c>PaintBeside</c>, and
+/// <c>PaintSlantedBeside</c> for one that stands at a slant (§8.6).
 /// </para>
 /// <para>
 /// <b>One translation, one scale, in one place.</b> Each cell is laid out cell-locally at scale 1
@@ -308,8 +309,15 @@ internal sealed class PageContent : IDisposable
     /// <summary>No character of the fonts a workbook names is wider than this share of its size.</summary>
     private const double WidestEm = 1.5;
 
+    /// <summary>No line of theirs is higher than this share of it.</summary>
+    private const double LinesEm = 3.0;
+
     private readonly CellContentLayout _cells;
     private readonly CellContentLayout _unrecorded;
+
+    // Where the slanted texts of a sheet stand that were asked for from another page than their own.
+    private readonly Dictionary<CellRef, CellReach?> _slanted = [];
+    private Sheet? _slantedOf;
     private readonly TextShaper _unrecordedShaper;
     private readonly CellFonts _fonts;
     private readonly StyleTable _styles;
@@ -376,6 +384,7 @@ internal sealed class PageContent : IDisposable
     /// that states none.
     /// </param>
     /// <param name="links">The sheet's links, told where the text of each cell came to stand (§15.2).</param>
+    /// <param name="leaning">The sheet's texts at a slant and which of their cells lean (<see cref="BorderLayer.Leaning"/>).</param>
     /// <returns>The ops; empty for a page whose cells draw nothing.</returns>
     /// <exception cref="ArgumentNullException">A required argument is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The sheet was never laid out (§4.3: no page setup).</exception>
@@ -386,7 +395,8 @@ internal sealed class PageContent : IDisposable
         PageFrame frame,
         EdgesUnderText over,
         ICellFacets? facets = null,
-        SheetLinks? links = null)
+        SheetLinks? links = null,
+        LeaningCells? leaning = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(page);
@@ -436,7 +446,7 @@ internal sealed class PageContent : IDisposable
                         && nextCell < cells.Count
                         && cells[nextCell].Ref.Col1 < placement.FirstDrawnColumn)
                     {
-                        PaintCell(sheet.Sheet, before, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, strip, trimmed, over, facets, links, ops);
+                        PaintCell(sheet.Sheet, before, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, strip, trimmed, over, facets, links, leaning, ops);
                     }
 
                     PaintMerge(sheet.Sheet, placement, grid, merges, setup, page, trimmed, facets, ops);
@@ -444,7 +454,7 @@ internal sealed class PageContent : IDisposable
 
                 while (drawn is Row after && nextCell < cells.Count)
                 {
-                    PaintCell(sheet.Sheet, after, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, strip, trimmed, over, facets, links, ops);
+                    PaintCell(sheet.Sheet, after, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, strip, trimmed, over, facets, links, leaning, ops);
                 }
 
                 if (drawn is Row whole)
@@ -453,6 +463,8 @@ internal sealed class PageContent : IDisposable
                     {
                         PaintBeside(sheet.Sheet, whole, window, step: -1, grid, columns, merges, setup, page, rowY, height, strip, trimmed, area, over, facets, ops);
                         PaintBeside(sheet.Sheet, whole, window, step: 1, grid, columns, merges, setup, page, rowY, height, strip, trimmed, area, over, facets, ops);
+                        PaintSlantedBeside(sheet.Sheet, whole, window, grid, columns, merges, setup, page, rowY, height, strip, over, facets, leaning, ops);
+                        LeanOver(whole, window, grid, columns, height, leaning, over);
                     }
                 }
             }
@@ -539,6 +551,7 @@ internal sealed class PageContent : IDisposable
         EdgesUnderText over,
         ICellFacets facets,
         SheetLinks? links,
+        LeaningCells? leaning,
         List<IrOp> ops)
     {
         if (!columns.TryLocate(cell.Ref.Col1, out double columnX, out double width, out PageBand columnBand) || width <= 0.0)
@@ -579,7 +592,8 @@ internal sealed class PageContent : IDisposable
             PaintLimit: Window(columns, columnBand, columnX, strip, rowY),
             TrimmedColumns: trimmed,
             Scale: page.ScaleFactor,
-            Look: look));
+            Look: look,
+            Leans: leaning?.At(row.Index1, cell.Ref.Col1).Leans ?? false));
 
         if (content is not null)
         {
@@ -611,27 +625,98 @@ internal sealed class PageContent : IDisposable
             }
         }
 
-        if (content.Reach is not CellReach reach)
+        if (content.Reach is CellReach reach)
+        {
+            RunOver(cell, reach, band, columns, cellX, over);
+        }
+    }
+
+    /// <summary>The edges in a band of columns that lie within a stretch of a row.</summary>
+    /// <remarks>Asked from the cell outwards, so that a row full of such cells costs what lies under them and no more.</remarks>
+    private static void RunOver(CellRef cell, CellReach reach, PageBand band, PageAxis columns, double cellX, EdgesUnderText over)
+    {
+        for (int column = Math.Max(cell.Col1 + 1, band.First); column <= band.Last + 1; column++)
+        {
+            double x = EdgeOf(columns, band, column) - cellX;
+            if (x >= reach.ToPt - LayoutConstants.Eps)
+            {
+                break;
+            }
+
+            if (x > reach.FromPt + LayoutConstants.Eps)
+            {
+                over.Add(cell.Row1, column);
+            }
+        }
+
+        for (int column = Math.Min(cell.Col1, band.Last + 1); column >= band.First; column--)
+        {
+            double x = EdgeOf(columns, band, column) - cellX;
+            if (x <= reach.FromPt + LayoutConstants.Eps)
+            {
+                break;
+            }
+
+            if (x < reach.ToPt - LayoutConstants.Eps)
+            {
+                over.Add(cell.Row1, column);
+            }
+        }
+    }
+
+    /// <summary>Where a column of a band begins; for the one after it, where the band ends.</summary>
+    private static double EdgeOf(PageAxis columns, PageBand band, int column)
+    {
+        if (columns.TryLocate(column, out double offset, out _, out PageBand found) && found == band)
+        {
+            return offset;
+        }
+
+        for (int before = column - 1; before >= band.First; before--)
+        {
+            if (columns.TryLocate(before, out offset, out double width, out found) && found == band)
+            {
+                return offset + width;
+            }
+        }
+
+        return 0.0;
+    }
+
+    /// <summary>
+    /// Notes the edges that a leaning cell of a row covers between its foot and the tops of its sides: no line stands upright
+    /// there, whatever the cells hold and merged or not (measured).
+    /// </summary>
+    private static void LeanOver(
+        Row row, PageBand window, SheetGrid grid, PageAxis columns, double height, LeaningCells? leaning, EdgesUnderText over)
+    {
+        if (leaning is null || leaning.Row(row.Index1).IsEmpty)
         {
             return;
         }
 
-        double x = 0.0;
-        for (int column = band.First; column <= band.Last + 1; column++)
+        columns.TryLocate(window.First, out double edgeX, out _, out _);
+        foreach ((SlantedCell cell, double xPt) in leaning.LeaningInto(row.Index1, window, grid, height))
         {
-            if (columns.TryLocate(column, out double offset, out double width, out PageBand found) && found == band)
-            {
-                x = offset + width;
-            }
-            else
-            {
-                offset = x;
-            }
+            Cover(cell, edgeX + xPt);
+        }
 
-            if (offset - cellX > reach.FromPt + LayoutConstants.Eps && offset - cellX < reach.ToPt - LayoutConstants.Eps)
+        ReadOnlySpan<SlantedCell> cells = leaning.Row(row.Index1);
+        for (int at = LeaningCells.From(cells, window.First); at < cells.Length && cells[at].Column <= window.Last; at++)
+        {
+            if (cells[at].Leans && columns.TryLocate(cells[at].Column, out double x, out _, out _))
             {
-                over.Add(cell.Row1, column);
+                Cover(cells[at], x);
             }
+        }
+
+        void Cover(SlantedCell cell, double x)
+        {
+            double width = CellContentLayout.ColumnWidth(grid, cell.Column);
+            double left = cell.Shift(height);
+            double right = width + leaning.RightShift(row.Index1, cell, height);
+            var reach = new CellReach(Math.Min(0.0, Math.Min(left, right)), Math.Max(width, Math.Max(left, right)));
+            RunOver(new CellRef(row.Index1, cell.Column), reach, window, columns, x, over);
         }
     }
 
@@ -738,6 +823,110 @@ internal sealed class PageContent : IDisposable
 
             Emit(content, page, cellX, rowY, setup.BlackAndWhite, ops);
             RunOver(content, cell.Ref, window, columns, cellX, over);
+        }
+    }
+
+    /// <summary>The texts at a slant that run into a band of columns from the cells beside it (§8.6).</summary>
+    /// <remarks>
+    /// No value stops them, so every one of the row is asked that is near enough. One goes on where the page before it ended,
+    /// and one outside the print area runs into it (both measured).
+    /// </remarks>
+    private void PaintSlantedBeside(
+        Sheet sheet,
+        Row row,
+        PageBand window,
+        SheetGrid grid,
+        PageAxis columns,
+        MergeLayout merges,
+        ResolvedPageSetup setup,
+        PagePlacement page,
+        double rowY,
+        double height,
+        RowStrip strip,
+        EdgesUnderText over,
+        ICellFacets facets,
+        LeaningCells? leaning,
+        List<IrOp> ops)
+    {
+        if (leaning is null || leaning.Row(row.Index1).IsEmpty)
+        {
+            return;
+        }
+
+        columns.TryLocate(window.First, out double edgeX, out _, out _);
+        foreach ((SlantedCell slanted, double xPt) in leaning.Beside(row.Index1, window, grid, Reaches))
+        {
+            Cell cell = CenterContinuousRuns.CellAt(row, slanted.Column)!;
+            int style = StyleTable.StyleIndexFor(cell, row, sheet.Columns);
+            CellFormat format = _styles.Resolve(style);
+            var site = new CellSite(
+                sheet,
+                row,
+                cell,
+                format,
+                CellContentLayout.ColumnWidth(grid, slanted.Column),
+                height,
+                window.First,
+                window.Last,
+                grid,
+                merges.Index,
+                setup.Errors,
+                PaintLimit: Window(columns, window, edgeX + xPt, strip, rowY),
+                Scale: page.ScaleFactor,
+                Look: Look(facets.For(sheet, cell.Ref), style, format),
+                Leans: slanted.Leans);
+
+            // Laid out once without a record first: a text that ends before the band is not printed here.
+            IrRect shown = Window(columns, window, edgeX + xPt, strip, rowY);
+            if (Slanted(site) is CellReach reach
+                && reach.FromPt < shown.X + shown.W
+                && reach.ToPt > shown.X
+                && _cells.Layout(site) is { } content)
+            {
+                Emit(content, page, edgeX + xPt, rowY, ops);
+                RunOver(content, cell.Ref, window, columns, edgeX + xPt, over);
+            }
+        }
+
+        // Once for each cell and not for each page: at one degree a row of high cells stands beside hundreds of them.
+        CellReach? Slanted(CellSite site)
+        {
+            if (!ReferenceEquals(_slantedOf, sheet))
+            {
+                _slanted.Clear();
+                _slantedOf = sheet;
+            }
+
+            if (!_slanted.TryGetValue(site.Cell.Ref, out CellReach? reach))
+            {
+                CellContent? probe = _unrecorded.Layout(site with { PaintLimit = null });
+                IrRect? ink = probe?.Ink;
+                double from = Math.Max(ink?.X ?? 0.0, probe?.Clip?.X ?? double.NegativeInfinity);
+                double to = Math.Min(ink?.X + ink?.W ?? 0.0, probe?.Clip?.X + probe?.Clip?.W ?? double.PositiveInfinity);
+                reach = to > from + LayoutConstants.Eps ? new CellReach(from, to) : null;
+                _slanted.Add(site.Cell.Ref, reach);
+            }
+
+            return reach;
+        }
+
+        // Never less than the text goes to the side: twice the lean of the row, for a cell that leans itself, and its lines.
+        bool Reaches(SlantedCell slanted, double awayPt)
+        {
+            Cell cell = CenterContinuousRuns.CellAt(row, slanted.Column)!;
+            CellFormat format = _styles.Resolve(StyleTable.StyleIndexFor(cell, row, sheet.Columns));
+            double linePt = LinesEm * _fonts.Of(format.FontId).SizePt / Math.Abs(DegreeTrig.Sin(slanted.Angle));
+            int lines = 2;
+            if (cell.Value is CellValue.Text text)
+            {
+                foreach (RichRun run in text.Value.Runs)
+                {
+                    linePt = Math.Max(linePt, LinesEm * (run.Props?.SizePt ?? 0.0) / Math.Abs(DegreeTrig.Sin(slanted.Angle)));
+                    lines += CellContentLayout.WrapApplies(format.Alignment) ? run.Text.Length : 0;
+                }
+            }
+
+            return Math.Abs(awayPt) < (2.0 * Math.Abs(TurnedFrame.LeanPt(height, slanted.Angle))) + (lines * linePt);
         }
     }
 

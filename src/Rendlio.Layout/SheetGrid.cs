@@ -120,12 +120,6 @@ public sealed record SheetGrid(
     internal Func<int, double>? BaselineOf { get; init; }
 
     /// <summary>
-    /// The height in which a row that fits itself lays out what is turned and wraps (§8.6); <see langword="null"/> for a
-    /// row whose height the workbook fixes, and where nothing asks.
-    /// </summary>
-    internal Func<int, TurnedRoom?>? TurnedRoomOf { get; init; }
-
-    /// <summary>
     /// The next shown column on either side of another, for the texts that run on over hidden ones;
     /// <see langword="null"/> where no page is placed on the grid.
     /// </summary>

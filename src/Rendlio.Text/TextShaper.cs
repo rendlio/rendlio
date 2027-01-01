@@ -506,14 +506,8 @@ public sealed class TextShaper : IDisposable
     /// asks for, and it costs one shaping call per cluster instead of one per run.
     /// </para>
     /// <para>
-    /// <b>The input is the four things §9 names, not a <see cref="StyledRun"/>.</b> §9 is written
-    /// over text at one size in one font: its pitch and its first baseline are both functions of a
-    /// single <c>sizePt</c> and a single <c>Ascent</c>, so a stack of several differently-sized runs
-    /// has no baseline the FS states. Taking a <see cref="StyledRun"/> would also carry a
-    /// <c>vertAlign</c> into a formula with no shift term in it, and §9 says nothing about §7 — so
-    /// the type would be offering a parameter this section cannot honour. A rotated cell whose rich
-    /// text needs more than this is FS-03's to bring back to FS-06 when it reaches rotation; until
-    /// then the signature says exactly what §9 covers.
+    /// <b>The input is the four things §9 names, not a <see cref="StyledRun"/>:</b> the text at one size in one font.
+    /// A stack of several runs is <see cref="ShapeVerticalRuns"/>.
     /// </para>
     /// <para>
     /// <b>Cell-scoped reporting, exactly as <see cref="ShapeCell"/>'s.</b> One stack is one cell, so
@@ -563,74 +557,111 @@ public sealed class TextShaper : IDisposable
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(font);
+        return ShapeVerticalRuns([new StyledRun(text, font, sizePt, rgba)], origin, location, occasion);
+    }
+
+    /// <summary>A stack whose letters are of several runs, each in its own font, size and colour.</summary>
+    /// <param name="runs">The runs, from the top to the foot. Each is stacked at the pitch of its own font.</param>
+    /// <param name="origin">Where the stack begins, and the line its letters are centred on.</param>
+    /// <param name="location">The cell — where the report should say this happened.</param>
+    /// <param name="occasion">Whether this call is the cell's first, and so the one its entries are recorded on.</param>
+    /// <returns>The stacked clusters, each with the index of its run, and the ops that draw them.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="runs"/>, one of them, or <paramref name="location"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="ArgumentException">A run carries no family.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A run's size is not a finite number greater than zero, or <paramref name="origin"/> carries a coordinate that is
+    /// not finite.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The shaper has been disposed.</exception>
+    public ShapedVerticalText ShapeVerticalRuns(
+        IReadOnlyList<StyledRun> runs,
+        VerticalStackOrigin origin,
+        ReportLocation location,
+        CellOccasion occasion = CellOccasion.First)
+    {
+        ArgumentNullException.ThrowIfNull(runs);
         ArgumentNullException.ThrowIfNull(location);
         ObjectDisposedException.ThrowIf(_disposed, this);
-        ValidateVertical(font, sizePt, origin);
+        foreach (StyledRun run in runs)
+        {
+            ArgumentNullException.ThrowIfNull(run, nameof(runs));
+            ArgumentNullException.ThrowIfNull(run.Font, nameof(runs));
+            ValidateVertical(run.Font, run.SizePt, origin);
+        }
 
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            // FS-06 §6.1 once, before §9 cuts anything: the clusters, the ops' unicode and every
-            // offset this method returns all index THIS string. Filtering again inside ShapeSegment
-            // below changes nothing — it drops C0 controls and replaces U+0009, so a string it has
-            // already produced is a fixed point of it — which is what keeps a cluster's text the
-            // same characters after the round trip.
-            string filtered = TextFilter.Filter(text);
-            List<GraphemeCluster> clusters = GraphemeSegmenter.Segment(filtered);
-
-            // §9's pitch and first baseline are the stack's, not the cluster's: one sizePt and the
-            // Ascent of the font §1 resolved for the request. A cluster §6.4's chain later drew with
-            // a fallback face does not move them — see ShapedVerticalText.PitchPt.
-            FontMetrics metrics = MetricsFor(_fonts.Resolve(font, location));
-            double pitchPt = VerticalStackGeometry.PitchPt(metrics, sizePt);
-            double firstBaselinePt = VerticalStackGeometry.FirstBaselinePt(origin.StackTopPt, metrics, sizePt);
-
             List<IrTextOp> ops = [];
-            List<StackedCluster> stacked = new(clusters.Count);
-            List<ShapedLine> lines = new(clusters.Count);
+            List<StackedCluster> stacked = [];
+            List<ShapedLine> lines = [];
             int missing = 0;
             CjkCoverage cjk = default;
             bool rightToLeft = false;
+            bool vertAligned = false;
+            double topPt = origin.StackTopPt;
+            double? firstPitchPt = null;
 
-            for (int index = 0; index < clusters.Count; index++)
+            for (int at = 0; at < runs.Count; at++)
             {
-                GraphemeCluster cluster = clusters[index];
-                var run = new StyledRun(
-                    filtered.Substring(cluster.Start, cluster.Length),
-                    font,
-                    sizePt,
-                    rgba);
+                // FS-06 §6.1 once, before §9 cuts anything: the clusters, the ops' unicode and every
+                // offset this method returns all index THIS string. Filtering again inside ShapeSegment
+                // below changes nothing — it drops C0 controls and replaces U+0009, so a string it has
+                // already produced is a fixed point of it — which is what keeps a cluster's text the
+                // same characters after the round trip.
+                StyledRun styled = runs[at] with { Text = TextFilter.Filter(runs[at].Text) };
+                List<GraphemeCluster> clusters = GraphemeSegmenter.Segment(styled.Text);
 
-                (ShapedLine line, CjkCoverage clusterCjk) = ShapeSegment([run], location, occasion == CellOccasion.First);
-                lines.Add(line);
-                missing += line.MissingGlyphCount;
-                cjk = cjk.Merge(clusterCjk);
-                rightToLeft |= line.ContainsRightToLeft;
+                // §9's pitch and first baseline are the run's, not the cluster's: one sizePt and the
+                // Ascent of the font §1 resolved for the request. A cluster §6.4's chain later drew with
+                // a fallback face does not move them — see ShapedVerticalText.PitchPt.
+                FontMetrics metrics = MetricsFor(_fonts.Resolve(styled.Font, location));
+                double pitchPt = VerticalStackGeometry.PitchPt(metrics, styled.SizePt);
+                double firstBaselinePt = VerticalStackGeometry.FirstBaselinePt(topPt, metrics, styled.SizePt);
+                firstPitchPt ??= pitchPt;
 
-                double advancePt = line.AdvancePt;
-                double originXPt = VerticalStackGeometry.OriginXPt(origin.AxisXPt, advancePt);
-                double baselinePt = VerticalStackGeometry.BaselinePt(firstBaselinePt, index, pitchPt);
-                int firstOp = ops.Count;
-
-                foreach (IrTextOp op in line.Ops)
+                for (int index = 0; index < clusters.Count; index++)
                 {
-                    // op.XPt is the pen's offset inside this cluster's own segment, so a cluster
-                    // §6.4 split across two faces keeps the second face's glyphs after the first's.
-                    // op.YBaselinePt is 0.0 by construction — the run above states no vertAlign, so
-                    // FS-06 §7 moved nothing — and §9's baseline replaces it outright rather than
-                    // being added to it.
-                    ops.Add(op with { XPt = originXPt + op.XPt, YBaselinePt = baselinePt });
+                    GraphemeCluster cluster = clusters[index];
+                    StyledRun run = styled with { Text = styled.Text.Substring(cluster.Start, cluster.Length) };
+
+                    (ShapedLine line, CjkCoverage clusterCjk) = ShapeSegment([run], location, occasion == CellOccasion.First);
+                    lines.Add(line);
+                    missing += line.MissingGlyphCount;
+                    cjk = cjk.Merge(clusterCjk);
+                    rightToLeft |= line.ContainsRightToLeft;
+                    vertAligned |= DrewAVertAlignRun([run], line);
+
+                    double advancePt = line.AdvancePt;
+                    double originXPt = VerticalStackGeometry.OriginXPt(origin.AxisXPt, advancePt);
+                    double baselinePt = VerticalStackGeometry.BaselinePt(firstBaselinePt, index, pitchPt);
+                    int firstOp = ops.Count;
+
+                    foreach (IrTextOp op in line.Ops)
+                    {
+                        // op.XPt is the pen's offset inside this cluster's own segment, so a cluster
+                        // §6.4 split across two faces keeps the second face's glyphs after the first's.
+                        // op.YBaselinePt is what FS-06 §7 moved the run by: nothing, where it states no vertAlign.
+                        ops.Add(op with { XPt = originXPt + op.XPt, YBaselinePt = baselinePt + op.YBaselinePt });
+                    }
+
+                    stacked.Add(new StackedCluster(
+                        cluster.Start,
+                        cluster.Length,
+                        firstOp,
+                        ops.Count - firstOp,
+                        advancePt,
+                        originXPt,
+                        baselinePt)
+                    {
+                        Run = at,
+                    });
                 }
 
-                stacked.Add(new StackedCluster(
-                    cluster.Start,
-                    cluster.Length,
-                    firstOp,
-                    ops.Count - firstOp,
-                    advancePt,
-                    originXPt,
-                    baselinePt));
+                topPt += clusters.Count * pitchPt;
             }
 
             // The same three per-cell reports ShapeCell writes, in the same order and for the same
@@ -639,14 +670,14 @@ public sealed class TextShaper : IDisposable
             if (occasion == CellOccasion.First)
             {
                 ReportBidi(rightToLeft, location);
-                Report(missing, vertAligned: false, location);
+                Report(missing, vertAligned, location);
                 ReportCjk(cjk, location);
-                ReportVerticalStack(ops.Count, filtered, location);
+                ReportVerticalStack(ops.Count, string.Concat(runs.Select(static run => run.Text)), location);
             }
 
             // FS-06 §11.1's union, for the reason ShapeCell records: a stacked cell is drawn text
             // and its glyphs are in the subset or they are missing from it.
-            var stack = new ShapedVerticalText(ops, stacked, pitchPt, missing, lines);
+            var stack = new ShapedVerticalText(ops, stacked, firstPitchPt ?? 0.0, missing, lines);
             Usage.Add(stack);
             return stack;
         }

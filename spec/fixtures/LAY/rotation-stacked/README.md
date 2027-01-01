@@ -5,8 +5,8 @@ clusters, each cluster shaped in isolation and centred in a column as wide as th
 stacked top to bottom at a pitch of one `lineHeight`, and emitted as ordinary upright `text` ops; the
 column placed by §8.2, §8.3 and §8.4; and `clusters × lineHeight` published to §3.2 auto row height.
 Also **FS-06 §8** through the cell geometry FS-03 computes for it: underline and strikethrough as
-`fillRect` ops after the run they cross, and the accounting kinds' span, which is FS-03's `wIn` less
-§8.4's indent.
+`fillRect` ops after the run they cross, the accounting kinds' span, which is FS-03's `wIn` less
+§8.4's indent, and that no line is drawn under stacked letters.
 
 **Registered under:** `F-LAY-stacked` (FS-03 — "vertical stacked text (255)"). The decorations here
 are occurrences of FS-06's own `F-TXT-underline`, `F-TXT-strike` and `F-TXT-vertical`, which
@@ -58,7 +58,7 @@ one line, and `B1`'s accounting span has to be visibly wider than the run it is 
 | `A1` | `u` (single) | top | one `fillRect` **after** the `text` op, spanning `wRun` at the run's own origin |
 | `B1` | `u="singleAccounting"` | `left`, `indent="2"` | the span is `wIn − indent`, starting one indent inside the inset — FS-03's number, not `wRun` |
 | `C1` | `strike` | top | the one rule *above* the baseline, and at a height §8 gives no floor |
-| `D1` | `u` (single), 255 | top | §8 over §9: one rule per cluster, each after its own cluster |
+| `D1` | `u` (single), 255 | top | Excel draws no line under stacked letters, and none is drawn |
 | `A2` | `u` (single), `wrapText="1"` | top | one rule per line §8.5 divided, each spanning that line's own advance |
 
 **`B1` is the DoD's case.** FS-06 §8's span table gives the two accounting kinds "full cell content
@@ -68,22 +68,14 @@ owns no notion of a cell at all. So the number under test is one this front comp
 
 ## What this fixture does *not* exercise, and why
 
-**Decorations on an angled run.** Neither FS-03 §8.6 nor FS-06 §8 states a rule for one — that is
-FS-03 **OPEN-45**, and §8.6 step 5 has now landed, so the question is live: the implemented reading
-turns the rule's rect with the block and emits it as a fourth `fillPath`. Nothing here states an
-angle, so nothing here reaches it. The *stacked* arm is not open at all — §8 draws "after the
-corresponding `TextRun`" and §9 emits one per cluster, which is what this fixture's own `B1`
-measures — and `LAY/rotation-45` is where the angled arm lives.
+**Decorations on an angled run.** Nothing here states an angle; `RotationCellPassTests` holds that a rule turns with its
+text.
 
-**A stacked cell whose rich runs differ.** FS-06 §9 places a stack from a single size and a single
-ascent, so a stack of differently styled runs has no baseline the FS states; such a cell is drawn in
-the cell font and records `F-LAY-stacked` `approximated`. Every cell here is a single plain run, so
-the entries below are all `rendered`; `CellContentLayoutTests` pins the demotion over a model built
-by hand, which is where a rich-text cell can be stated without a second workbook.
+**Several columns, and a cell whose runs differ.** Text that wraps is `LAY/turned-lines`'. Letters in their own formats
+are `CellContentLayoutTests`', over a model built by hand.
 
-**§8.2's `fill` and `centerContinuous` over a stacked cell, and §8.8's spill.** All three are FS-03
-**OPEN-44** — rules written about repeating, joining or overflowing a horizontal *string*, which a
-column of clusters is not. The implemented readings are recorded in that row.
+**§8.2's `fill` and `centerContinuous` over a stacked cell.** Both are measured (FS-03 §8.6 and OPEN-44):
+`TurnedAndSpreadCellTests` holds the second one, `LAY/turned-cells` the first.
 
 ## Provenance
 
@@ -133,13 +125,12 @@ well-formed XML text. Nothing in the package is out of contract.
 6. `CellContent.StackedHeightPt` — §3.2's seam, which the IR does not carry — is
    `clusters × lineHeight`, and `LineCount` is the cluster count, so a consumer multiplying either by
    the cell's line height gets one answer. `D1`'s is two pitches and not three.
-7. FS-06 §8 on the `Decorated` page, by op index: rule after run for all five cells; `A1` spans
+7. FS-06 §8 on the `Decorated` page, by op index: rule after run for the four upright cells; `A1` spans
    `wRun`; `B1` spans `wIn − indent` from one indent inside the inset and is more than twice the
    run's own advance; `C1` sits above the baseline at a height that differs from the underline's,
-   which is §8's stated floor asymmetry; `D1` is text/rule per cluster with each rule under its own
-   cluster's baseline; `A2` is text/rule per line with each rule spanning its own line.
+   which is §8's stated floor asymmetry; `D1` is four letters and no rule; `A2` is text/rule per line with each rule spanning its own line.
 8. The report: `F-LAY-stacked` `rendered` count 8 beside `F-TXT-vertical` count 8, `F-TXT-underline`
-   count 4, `F-TXT-strike` count 1, nothing this front decides at any other status, no
+   count 3, `F-TXT-strike` count 1, nothing this front decides at any other status, no
    `F-LAY-rotation` entry at all, and no `W3xxx`.
 
 `StackedFixtureRegeneration` holds the committed bytes against the generator, the golden against the
@@ -153,9 +144,9 @@ arithmetic itself — the segmentation, §9's three placements and §8's geometr
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: two pages, each
 holding §12's layer 1 and its body clip frame, and layer 6 — 26 `text` ops on the `Stacked` page,
-and on the `Decorated` page 9 `text` ops with 9 `fillRect` rules interleaved after the runs they
-cross. Those 9 are what the cell table above adds up to: `A1`, `B1` and `C1` one each, `D1` four (a
-cluster apiece) and `A2` two (a line apiece). **A census of the file reports 10 `fillRect`s on that
+and on the `Decorated` page 9 `text` ops with 5 `fillRect` rules interleaved after the runs they
+cross. Those 5 are what the cell table above adds up to: `A1`, `B1` and `C1` one each and `A2` two (a line apiece). **A
+census of the file reports 6 `fillRect`s on that
 page and 1 on the other**, because §12's layer 1 draws each page's background with one; subtract it
 before comparing. Layers 2 (§7's gridlines) and 5 (§9's borders) are implemented; this workbook
 declares neither printed gridlines nor a border, so they contribute nothing here. Layer 3 (§12's

@@ -13,6 +13,7 @@ namespace Rendlio.Layout.Tests;
 public sealed class TextReachTests
 {
     private const string Long = "012345678901234567890123456789";
+    private const string Maintenance = "Annual maintenance schedule of the stations and of the lines between them";
 
     [Theory]
     [InlineData("A1", HorizontalAlignment.General, 0, 4)]
@@ -175,6 +176,79 @@ public sealed class TextReachTests
         LastColumn(Of([PlainRow(1, Number("A1", 123456789012.0))]), CellAlignment.Default).ShouldBe(1);
     }
 
+    [Fact]
+    public void A_repeated_text_reaches_as_far_as_its_copies_and_no_line_feed_and_no_smaller_letters_change_that()
+    {
+        // Two copies fill the five columns; half of the text, or a smaller one, would go in more often and end elsewhere.
+        CellAlignment repeated = CellAlignment.Default with { Horizontal = HorizontalAlignment.Fill };
+        const string Fifteen = "012345678901234";
+
+        int column = LastColumn(Run(Fifteen), repeated);
+
+        column.ShouldBe(5);
+        LastColumn(Run(Fifteen[..7] + "\n" + Fifteen[7..]), repeated).ShouldBe(column);
+        LastColumn(Run(Fifteen), repeated with { ShrinkToFit = true }).ShouldBe(column);
+        LastColumn(Run(Fifteen), repeated with { WrapText = true }).ShouldBe(column);
+
+        static Sheet Run(string text) => Of([PlainRow(1, TestSheets.Text("A1", text), Blank("B1", 0), Blank("C1", 0), Blank("D1", 0), Blank("E1", 0))]);
+    }
+
+    [Theory]
+
+    // Calibri 11 that wraps, in B2 of columns one and a half characters wide: the last column Excel (16.0.20625) prints.
+    [InlineData(30, HorizontalAlignment.General, 60.0, 0, 100, 26)]
+    [InlineData(45, HorizontalAlignment.General, 60.0, 0, 100, 21)]
+    [InlineData(60, HorizontalAlignment.General, 60.0, 0, 100, 19)]
+    [InlineData(135, HorizontalAlignment.General, 60.0, 0, 100, 2)]
+    [InlineData(45, HorizontalAlignment.General, 100.0, 0, 100, 18)]
+    [InlineData(45, HorizontalAlignment.General, 60.0, 0, 60, 21)]
+    [InlineData(45, HorizontalAlignment.Left, 60.0, 3, 100, 24)]
+    [InlineData(45, HorizontalAlignment.Justify, 60.0, 0, 100, 21)]
+    [InlineData(45, HorizontalAlignment.Center, 60.0, 0, 100, 12)]
+    [InlineData(45, HorizontalAlignment.Right, 60.0, 0, 100, 2)]
+    [InlineData(135, HorizontalAlignment.Left, 60.0, 0, 100, 21)]
+    [InlineData(150, HorizontalAlignment.Left, 60.0, 0, 100, 19)]
+    public void The_lines_of_a_slanted_text_count_side_by_side(
+        int rotation, HorizontalAlignment horizontal, double heightPt, int indent, int scale, int column) =>
+        LastColumn(
+            Thin(Maintenance, heightPt, scale),
+            CellAlignment.Default with { TextRotation = rotation, WrapText = true, Horizontal = horizontal, Indent = indent }).ShouldBe(column);
+
+    [Theory]
+    [InlineData(Maintenance, true, 22)]
+    [InlineData("alpha beta gamma", true, 10)]
+    [InlineData("alpha beta gamma", false, 11)]
+    public void A_text_that_leans_with_its_borders_reaches_further(string text, bool wraps, int column)
+    {
+        BorderEdge line = new(BorderStyle.Thin, null);
+        LastColumn(
+            Thin(text, 60.0, scale: 100),
+            CellAlignment.Default with { TextRotation = 45, WrapText = wraps },
+            border: BorderRecord.None with { Left = line, Right = line, Top = line, Bottom = line }).ShouldBe(column);
+    }
+
+    [Fact]
+    public void Of_a_slanted_text_that_wraps_no_more_than_255_lines_count()
+    {
+        // Each letter has a line to itself.
+        CellAlignment slanted = CellAlignment.Default with { TextRotation = 45, WrapText = true };
+        int column = LastColumn(Of([RowOfHeight(1, 15.0, TestSheets.Text("A1", new string('x', 255)))]), slanted);
+
+        LastColumn(Of([RowOfHeight(1, 15.0, TestSheets.Text("A1", new string('x', 1_200)))]), slanted).ShouldBe(column);
+        LastColumn(Of([RowOfHeight(1, 15.0, TestSheets.Text("A1", new string('x', 250)))]), slanted).ShouldBeLessThan(column);
+    }
+
+    [Fact]
+    public void A_slanted_text_that_wraps_counts_by_the_height_its_row_has_without_it()
+    {
+        // Such a text makes no row higher, so one that is fitted has the default height, or the one another cell gave it.
+        CellAlignment slanted = CellAlignment.Default with { TextRotation = 45, WrapText = true };
+        Row row = PlainRow(1, TestSheets.Text("A1", Maintenance));
+
+        LastColumn(Of([row]), slanted).ShouldBe(LastColumn(Of([RowOfHeight(1, 15.0, [.. row.Cells])]), slanted));
+        LastColumn(Of([row with { HeightPt = 60.0 }]), slanted).ShouldBe(LastColumn(Of([RowOfHeight(1, 60.0, [.. row.Cells])]), slanted));
+    }
+
     [Theory]
     [InlineData("@", true)]
     [InlineData("_-* #,##0.00_-;\\-* #,##0.00_-;_-* \"-\"??_-;_-@_-", false)]
@@ -242,9 +316,17 @@ public sealed class TextReachTests
             Print = PageSetupRun.Print(setup),
         };
 
+    private static Sheet Thin(string text, double heightPt, int scale) =>
+        Of(
+            [RowOfHeight(2, heightPt, TestSheets.Text("B2", text))],
+            columns: [new ColumnSpan(1, 120, 1.5, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0)]) with
+        {
+            Print = PageSetupRun.Print(PageSetupRun.EmptyPageSetup with { Scale = scale }),
+        };
+
     private static int LastColumn(Sheet sheet, CellAlignment alignment, FontRecord font) => LastColumn(sheet, alignment, null, 1, font);
 
-    private static int LastColumn(Sheet sheet, CellAlignment alignment, string? code = null, int texts = 1, FontRecord? font = null)
+    private static int LastColumn(Sheet sheet, CellAlignment alignment, string? code = null, int texts = 1, FontRecord? font = null, BorderRecord? border = null)
     {
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var stage = TextStage.Create(report);
@@ -252,6 +334,7 @@ public sealed class TextReachTests
             Styles(
                 [Xf() with { Alignment = alignment, NumberFormatId = code is null ? 0 : 200 }],
                 fonts: [font ?? FontRecord.Default],
+                borders: border is null ? null : [border],
                 numberFormats: code is null ? null : new Dictionary<int, string> { [200] = code }),
             LayoutEngineRun.NormalFace,
             LayoutEngineRun.NormalSizePt,

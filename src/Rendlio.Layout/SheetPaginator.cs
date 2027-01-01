@@ -369,7 +369,6 @@ internal static class SheetPaginator
             {
                 WidthBeside = column => beside.Value.At(column).WidthPt,
                 BaselineOf = row => autoHeight.BaselinePt(row, fullSize),
-                TurnedRoomOf = row => autoHeight.TurnedRoomOf(row, fullSize),
             }).AtScale(setup.ScalePercent, PageGeometry.WidestColumnPt(setup, headings));
             columnsBeside ??= new Lazy<ExtentsBeside>(() => ExtentsBeside.Columns(placed.WidthBeside!));
             SheetGrid grid = placed with

@@ -106,8 +106,8 @@ internal sealed class TextReach : ITextReach
         CellFormat format = _styles.Resolve(StyleTable.StyleIndexFor(cell, row, sheet.Columns));
         CellAlignment alignment = format.Alignment;
         int angle = CellContentLayout.AngledRotation(alignment) ?? 0;
-        if (CellContentLayout.WrapApplies(alignment)
-            || (angle == 0 && (alignment.TextRotation != 0 || alignment.ShrinkToFit)))
+        bool filled = angle == 0 && alignment.Horizontal == HorizontalAlignment.Fill;
+        if (angle == 0 && (CellContentLayout.WrapApplies(alignment) || alignment.TextRotation != 0 || (alignment.ShrinkToFit && !filled)))
         {
             return own;
         }
@@ -133,12 +133,27 @@ internal sealed class TextReach : ITextReach
             (stored, display) = (printed, shown);
         }
 
-        int text = TextPx(stored, display, font, location);
-        int pad = (_fonts.ExcelOf(_fonts.Resolve(font.Key, location)).PrintedDigitPx(PrintedPt(font.SizePt)) + 3) / 4;
+        if (filled && CellContentLayout.Repeated(new CellValue.Text(stored), display) is (CellValue.Text { Value: RichText plain }, CellDisplay repeated))
+        {
+            (stored, display) = (plain, repeated);
+        }
+
+        List<StyledRun> runs = Runs(stored, display, font);
+        int text = TextPx(runs, location);
+        ExcelFont excel = _fonts.ExcelOf(_fonts.Resolve(font.Key, location));
+        int pad = (excel.PrintedDigitPx(PrintedPt(font.SizePt)) + 3) / 4;
         if (angle != 0)
         {
+            bool wraps = CellContentLayout.WrapApplies(alignment);
+            double heightPx = RowPx(sheet, row, wraps);
+            bool leans = angle > 0 && _styles.ResolveBorder(format.BorderId).IsDrawn;
+            if ((wraps || leans) && !CellContentLayout.IsQuarterTurn(alignment))
+            {
+                return LastTouched(row, own, SlantedPx(sheet, row, cell, runs, format, wraps, angle, heightPx, pad, location));
+            }
+
             double radians = Math.Abs(angle) * Math.PI / 180.0;
-            text = (int)(Math.Min(text * Math.Cos(radians), RowPx(sheet, row) / Math.Tan(radians))
+            text = (int)(Math.Min(text * Math.Cos(radians), heightPx / Math.Tan(radians))
                 + (ExcelFont.EmPx(PrintedPt(font.SizePt), PrintedGrid.PrinterDpi) * Math.Sin(radians)));
         }
 
@@ -152,7 +167,8 @@ internal sealed class TextReach : ITextReach
             HorizontalAlignment.General or HorizontalAlignment.Left =>
                 pad + ContentGeometry.Indent(alignment.Indent, _spacePx) + text,
             HorizontalAlignment.Center => (width + text + pad - 1) / 2.0,
-            HorizontalAlignment.CenterContinuous => (RunPx(sheet, row, cell) + text + pad - 1) / 2.0,
+            HorizontalAlignment.CenterContinuous => (RunPx(row, cell, CenterContinuousRuns.LastColumn(sheet, _styles, row, cell, row.Cells[^1].Ref.Col1, _merges)) + text + pad - 1) / 2.0,
+            HorizontalAlignment.Fill when filled => FilledPx(sheet, row, cell, text, pad),
             _ => width,
         };
 
@@ -180,11 +196,72 @@ internal sealed class TextReach : ITextReach
         return last;
     }
 
-    /// <summary>The columns a text is centred over (§8.2's <c>centerContinuous</c> row), in printer pixels.</summary>
-    /// <remarks>Up to the last cell the row states: a row or a column formatted as a whole would run to the sheet's end.</remarks>
-    private int RunPx(Sheet sheet, Row row, Cell cell)
+    /// <summary>How far a repeated text reaches (§8.2's <c>fill</c> row), in printer pixels.</summary>
+    private double FilledPx(Sheet sheet, Row row, Cell cell, int text, int pad)
     {
-        int last = CenterContinuousRuns.LastColumn(sheet, _styles, row, cell, row.Cells[^1].Ref.Col1, _merges);
+        int run = RunPx(row, cell, CenterContinuousRuns.LastFilledColumn(sheet, _styles, row, cell, _merges, column => WidthPx(column) <= 0));
+        int copies = Math.Max(1, (run - pad - CellContentLayout.FillFreePx) / Math.Max(1, text));
+        return Math.Min(run, pad + ((double)copies * text));
+    }
+
+    /// <summary>
+    /// How far a slanted text reaches that wraps or that leans with its borders, in printer pixels: its lines stand side by
+    /// side (§8.6), and a leaning cell moves them.
+    /// </summary>
+    /// <remarks>Only a border that the cell states itself makes it lean here; the page asks the cells around it too.</remarks>
+    private double SlantedPx(
+        Sheet sheet,
+        Row row,
+        Cell cell,
+        List<StyledRun> runs,
+        CellFormat format,
+        bool wraps,
+        int angle,
+        double heightPx,
+        int padPx,
+        ReportLocation location)
+    {
+        CellAlignment alignment = format.Alignment;
+        CellFont font = _fonts.Of(format.FontId);
+        ContentEdge edge = alignment.Horizontal switch
+        {
+            HorizontalAlignment.Left => ContentEdge.Left,
+            HorizontalAlignment.Center or HorizontalAlignment.CenterContinuous => ContentEdge.Center,
+            HorizontalAlignment.Right or HorizontalAlignment.Fill => ContentEdge.Right,
+            _ => angle > 0 ? ContentEdge.Left : ContentEdge.Right,
+        };
+        int width = alignment.Horizontal == HorizontalAlignment.CenterContinuous
+            ? RunPx(row, cell, CenterContinuousRuns.LastColumn(sheet, _styles, row, cell, row.Cells[^1].Ref.Col1, _merges))
+            : WidthPx(cell.Ref.Col1);
+        if (edge == ContentEdge.Right)
+        {
+            return width;
+        }
+
+        double scale = _scalePercent / 100.0;
+        double pixelPt = PrintedGrid.PrinterPixelPt / scale;
+        var frame = new TurnedFrame(
+            _fonts.ExcelOf(_fonts.Resolve(font.Key, location)),
+            font.SizePt,
+            scale,
+            angle,
+            width * pixelPt,
+            heightPx * pixelPt,
+            _styles.ResolveBorder(format.BorderId).IsDrawn);
+        var fill = new LineFill(
+            frame.DividedPt / pixelPt, part => TextPx(part, location), Cell: true, MostLines: frame.MostLines);
+        double[] lines = wraps
+            ? [.. CellLines.Lines(runs, fill, LineShare.None).Select(line => TextPx(line, location) * pixelPt)]
+            : [Math.Min(TextPx(runs, location) * pixelPt, frame.UndividedPt)];
+        (double XPt, double YPt)[] places = frame.Place(
+            lines, edge, alignment.Vertical, edge, spread: false, ContentGeometry.Indent(alignment.Indent, _spacePx) * pixelPt, rightPt: 0.0);
+        return (edge == ContentEdge.Left ? padPx / 2.0 : 0.0) + (frame.Covers(places, lines, centred: false).ToPt / pixelPt);
+    }
+
+    /// <summary>The columns a text is centred or repeated over (§8.2), in printer pixels.</summary>
+    /// <remarks>Up to the last cell the row states: a row or a column formatted as a whole would run to the sheet's end.</remarks>
+    private int RunPx(Row row, Cell cell, int last)
+    {
         int width = 0;
         for (int column = cell.Ref.Col1; column <= last; column++)
         {
@@ -194,15 +271,17 @@ internal sealed class TextReach : ITextReach
         return width;
     }
 
-    private int TextPx(RichText stored, CellDisplay display, CellFont font, ReportLocation location)
+    /// <summary>The text of a cell in its fonts, or in the one of the cell where a number format changes it.</summary>
+    private static List<StyledRun> Runs(RichText stored, CellDisplay display, CellFont font)
     {
         string shown = string.Concat(display.Segments.OfType<OutText>().Select(static segment => segment.Text));
         return string.Equals(shown, CfCellText.Flatten(stored), StringComparison.Ordinal)
-            ? stored.Runs.Sum(run => Px(CellFonts.Run(run.Text, font, null, run.Props)))
-            : Px(CellFonts.Run(shown, font, null, null));
-
-        int Px(StyledRun run) => _widths.PrintedPx(run with { SizePt = PrintedPt(run.SizePt) }, location);
+            ? [.. stored.Runs.Select(run => CellFonts.Run(run.Text, font, null, run.Props))]
+            : [CellFonts.Run(shown, font, null, null)];
     }
+
+    private int TextPx(IReadOnlyList<StyledRun> runs, ReportLocation location) =>
+        runs.Sum(run => _widths.PrintedPx(run with { SizePt = PrintedPt(run.SizePt) }, location));
 
     /// <summary>A size as it stands on the paper.</summary>
     private double PrintedPt(double sizePt) => sizePt * _scalePercent / 100.0;
@@ -212,14 +291,18 @@ internal sealed class TextReach : ITextReach
         PrintedPt(PrintedGrid.AtScale(lengthPt, _scalePercent)) / PrintedGrid.PrinterPixelPt;
 
     /// <summary>The height of a row in printer pixels; of one that Excel fits to its content, the most it can become.</summary>
-    /// <remarks>A fitted row holds its turned texts whole up to that height, so there it is the only bound.</remarks>
-    private double RowPx(Sheet sheet, Row row)
+    /// <remarks>
+    /// A fitted row holds its turned texts whole up to that height, so there it is the only bound. A slanted text that wraps
+    /// makes no row higher (§3.2): its row has the height it was saved with, which another cell gave it, or the default one.
+    /// </remarks>
+    private double RowPx(Sheet sheet, Row row, bool wraps)
     {
         PrintedGrid printed = _printed.On(sheet);
         double heightPt = row switch
         {
             { CustomHeight: true, HeightPt: double stated } => printed.RowHeightPt(GridMath.ClampStoredHeight(stated)),
-            { HeightPt: null } when _listedRowsKeepTheDefault => SheetGridBuilder.DefaultRowHeightPt(sheet.Format, printed),
+            { HeightPt: null } when _listedRowsKeepTheDefault || wraps => SheetGridBuilder.DefaultRowHeightPt(sheet.Format, printed),
+            { HeightPt: double saved } when wraps => printed.RowHeightPt(GridMath.ClampStoredHeight(saved)),
             _ => printed.FittedRowHeightPt(RowAutoHeight.MaxRowPx),
         };
         return PaperPx(heightPt);

@@ -13,14 +13,13 @@ public sealed class TurnedCellsTests
 {
     private const string Fixture = "LAY/turned-cells";
 
-    /// <summary>
-    /// How far a gap may be from Excel's: Excel leaves two or three points more room round turned letters than
-    /// this release. A value at the wrong side of its cell is 15 points off and more.
-    /// </summary>
-    private const double Tolerance = 3.25;
+    /// <summary>How far a gap may be from Excel's. A value at the wrong side of its cell is 15 points off and more.</summary>
+    private const double Tolerance = 1.75;
 
-    /// <summary>The same for stacked letters, which Excel keeps five points further from an edge.</summary>
-    private const double StackedTolerance = 6.0;
+    /// <summary>
+    /// The same for a value that its number format fills: Excel lets the blank such a format ends in stand over the edge.
+    /// </summary>
+    private const double FilledTolerance = 3.4;
 
     [Theory]
     [InlineData("Kinds")]
@@ -36,7 +35,7 @@ public sealed class TurnedCellsTests
             for (int column = 0; column < angles.Length; column++)
             {
                 (IrRect cell, IrRect[] ink) = (ours[row][column][0], ours[row][column][1..]);
-                double tolerance = angles[column] == 255 ? StackedTolerance : Tolerance;
+                double tolerance = sheet == "Filled" ? FilledTolerance : Tolerance;
                 string where = $"{sheet}, row {row + 1}, {angles[column]} degrees";
                 double[] gaps = [.. excel[row][column].EnumerateArray().Select(static gap => gap.GetDouble())];
 
@@ -77,13 +76,8 @@ public sealed class TurnedCellsTests
     [Fact]
     public void Nothing_is_reported_of_what_stands_where_Excel_prints_it()
     {
-        // But for the two columns of slanted lines, which Excel sets side by side along the row.
-        FeatureEntry lines = LayoutEngineRun.Layout(Fixture).Report.Features
-            .Where(static feature => feature.Status == FeatureStatus.Approximated).ShouldHaveSingleItem();
-
-        lines.Id.ShouldBe(Features.F_LAY_Wrap);
-        lines.Count.ShouldBe(16);
-        lines.Locations.ShouldAllBe(static at => at.Sheet == "Lines");
+        LayoutEngineRun.Layout(Fixture).Report.Features
+            .ShouldNotContain(static feature => feature.Status == FeatureStatus.Approximated);
     }
 
     private static (int[] Angles, JsonElement[][] Rows) Excel(string sheet)
@@ -102,12 +96,22 @@ public sealed class TurnedCellsTests
         IrLineOp[] grid = [.. page.Ops.OfType<IrLineOp>().Where(static line => line.WidthPt == LayoutConstants.GridlineWidthPt)];
         double[] lefts = [.. grid.Where(static line => line.X1 == line.X2).Select(static line => line.X1).Distinct().Order()];
         double[] tops = [.. grid.Where(static line => line.Y1 == line.Y2).Select(static line => line.Y1).Distinct().Order()];
-        IrRect[] runs = [.. page.Ops.Select(static op => op switch
+        List<IrRect> runs = [];
+        IrRect clip = default;
+        foreach (IrOp op in page.Ops)
         {
-            IrTextOp text => new IrRect(text.XPt, text.YBaselinePt, text.Glyphs.Sum(static glyph => glyph.AdvPt), 0.0),
-            IrFillPathOp path when PathBounds.TryMeasure([.. path.Path], out IrRect bounds) => bounds,
-            _ => new IrRect(0.0, 0.0, 0.0, 0.0),
-        }).Where(static box => box.W > 0.0)];
+            clip = op is IrClipRectOp own ? own.Rect : clip;
+
+            // A stacked letter above the row of its cell is cut off whole.
+            if (op is IrTextOp text && text.YBaselinePt > clip.Y + 1.0)
+            {
+                runs.Add(new IrRect(text.XPt, text.YBaselinePt, text.Glyphs.Sum(static glyph => glyph.AdvPt), 0.0));
+            }
+            else if (op is IrFillPathOp path && PathBounds.TryMeasure([.. path.Path], out IrRect bounds))
+            {
+                runs.Add(bounds);
+            }
+        }
 
         return [.. Enumerable.Range(0, rows).Select(row => Enumerable.Range(0, columns).Select(column =>
         {

@@ -32,22 +32,21 @@ namespace Rendlio.Layout.Tests;
 /// <c>F-LAY-halign</c> and <c>F-LAY-valign</c> are the probes for the first rows because §8.2 and
 /// §8.3 record them for <em>every</em> drawn cell, which makes the expected count a cell census of
 /// the sheet and leaves no room for a shape that happens to record nothing. The fourth moves to the
-/// pair of records that could not be fixed by de-duplicating entries — <b>W3010</b>, which one cell
-/// legitimately owes twice.
+/// record that both axes of one cell share.
 /// </para>
 /// <para>
-/// <b>The last six rows are the other half of the paragraph</b>, and they need two different shapes.
+/// <b>The last five rows are the other half of the paragraph</b>, and they need two different shapes.
 /// Those rows are about <see cref="CellRecordArm"/>: the records owed by the drawings that
 /// <em>take</em> them, because their trigger or their status reads what the page handed the drawing.
-/// <b>Four read the box</b>, which FS-03 <b>OPEN-43</b>'s rect can hand one anchor cell two of; the
+/// <b>Three read the box</b>, which FS-03 <b>OPEN-43</b>'s rect can hand one anchor cell two of; the
 /// rows above cannot reach that — every shape but that rect's gives each drawing the same width — so
-/// those four lay one merged anchor out twice through one pass at two stated widths
-/// (<see cref="TwoWidths"/>), three of them proving a drawing that takes no arm does not answer for
-/// the one that does, and the fourth that two drawings taking one arm still write one record.
+/// those three lay one merged anchor out twice through one pass at two stated widths
+/// (<see cref="TwoWidths"/>), two of them proving a drawing that takes no arm does not answer for
+/// the one that does, and the third that two drawings taking one arm still write one record.
 /// <b>Two read the page segment</b>, which §6.1's repeated title columns hand one <em>ordinary</em>
 /// cell two of, and those go through the engine like the rows above rather than through
 /// <see cref="TwoWidths"/>: <c>CellSpill.Applies</c> excludes merged cells outright, so the seam that
-/// reaches the other four cannot reach these, and the shape that does is a workbook the real
+/// reaches the other three cannot reach these, and the shape that does is a workbook the real
 /// paginator cuts into two column strips.
 /// </para>
 /// <para>
@@ -95,7 +94,8 @@ public sealed class CellRecordPageWalkTests
     private const string ThaiRun = "\u0E01\u0E02\u0E04\u0E07\u0E08\u0E09\u0E01\u0E02\u0E04\u0E07\u0E08\u0E09";
 
     /// <summary>The pass whose report-writing route the last row censuses.</summary>
-    private const string Pass = "src/Rendlio.Layout/CellContentLayout.cs";
+    private static readonly string[] Pass =
+        ["src/Rendlio.Layout/CellContentLayout.cs", "src/Rendlio.Layout/CellContentTurned.cs"];
 
     /// <summary>Text several columns wider than the ten-character columns these models state.</summary>
     private static readonly string Wide = new('W', 40);
@@ -190,14 +190,10 @@ public sealed class CellRecordPageWalkTests
     }
 
     [Fact]
-    public void A_cell_owing_W3010_on_both_axes_writes_the_pair_once_and_not_once_per_page()
+    public void A_cell_that_is_justified_on_both_axes_counts_once_however_many_pages_draw_it()
     {
-        // The record a fix that de-duplicated *entries* would break instead of mend. §8.2 and §8.3
-        // each own their axis, so a cell whose horizontal AND vertical alignment both take their M4
-        // fallback owes W3010 twice — two rows at one location, naming two different fallbacks — and
-        // `F-LAY-halign-justify` once, the id covering "horizontal & vertical". Put that cell in
-        // §6.1's band and the two readings separate: a per-drawing count writes four rows, a set of
-        // (code, location) pairs writes one, and the section's own cadence writes two.
+        // `F-LAY-halign-justify` covers both axes, so a cell stating both owes it once; and a cell in §6.1's band
+        // is drawn by every page, which is no second occurrence.
         Sheet sheet = TestSheets.Of(
             [
                 Row(1, TestSheets.Text("A1", "justified", JustifiedXf)),
@@ -218,17 +214,8 @@ public sealed class CellRecordPageWalkTests
         // A1 is drawn on both pages, as the band and as its own row.
         (run.Texts(0).Count + run.Texts(1).Count).ShouldBe(6);
 
-        // Two rows, one per axis, and the fallbacks are the two the section names — so this is the
-        // legitimate pair and not one row counted twice.
-        IReadOnlyList<ReportWarning> fallbacks = run.Report.Warnings(LayoutWarnings.AlignmentApproximated);
-        fallbacks.Count.ShouldBe(2);
-        fallbacks[0].Message.ShouldContain(CellContentLayout.HorizontalFallback);
-        fallbacks[1].Message.ShouldContain(CellContentLayout.VerticalFallback);
-        fallbacks.Select(warning => warning.Location!.Ref).ShouldBe(["A1", "A1"]);
-
-        // One occurrence of the id however many axes fell back, and once for the cell however many
-        // pages drew it.
-        run.Report.Feature(Features.F_LAY_HalignJustify, FeatureStatus.Approximated)!.Count.ShouldBe(1);
+        run.Report.Feature(Features.F_LAY_HalignJustify, FeatureStatus.Rendered)!.Count.ShouldBe(1);
+        run.Report.Warnings(LayoutWarnings.AlignmentApproximated).ShouldBeEmpty();
 
         // The four cells that aligned normally still each record their own, so the gate drops
         // repeats rather than everything after the first cell.
@@ -309,8 +296,8 @@ public sealed class CellRecordPageWalkTests
         CompatibilityReport dictionary = TwoWidths(Thai(), Wrapped(), NarrowWidthPt, NarrowWidthPt);
         dictionary.Feature(Features.F_TXT_Linebreak, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
 
-        // And the arms really are separate memories rather than one: the cell above took the dictionary's on both
-        // drawings and never took the floor, so nothing the one arm remembered can have been what silenced the other.
+        // And the arms really are separate memories rather than one: the cell above took the break on both drawings and never
+        // took the floor, so nothing the one arm remembered can have been what silenced the other.
         dictionary.Feature(Features.F_LAY_Shrink, FeatureStatus.Approximated).ShouldBeNull();
     }
 
@@ -497,7 +484,7 @@ public sealed class CellRecordPageWalkTests
         //
         // Comments are cut first: this file discusses `_report` in prose three times, and a census
         // its own commentary satisfies would pass for the wrong reason.
-        string[] lines = RepoPaths.Lines(Pass);
+        string[] lines = [.. Pass.SelectMany(RepoPaths.Lines)];
         string[] code = [.. lines.Select(static line =>
         {
             int comment = line.IndexOf("//", StringComparison.Ordinal);
@@ -509,7 +496,7 @@ public sealed class CellRecordPageWalkTests
                 line.Contains("_report.Add(", StringComparison.Ordinal)
                 || line.Contains("_report.Warn(", StringComparison.Ordinal))
             .ShouldBeEmpty(
-                $"A per-cell record in '{Pass}' writes to the accumulator directly. FS-03 §8's pass "
+                $"A per-cell record in '{string.Join("' or '", Pass)}' writes to the accumulator directly. FS-03 §8's pass "
                 + "runs per cell AND per page, so such an entry counts the cell once per page that "
                 + "drew it and the number becomes a property of the paper. Write it through the "
                 + "`CellRecord` the pass already builds — and if its cadence is genuinely not the "
@@ -538,7 +525,6 @@ public sealed class CellRecordPageWalkTests
     /// <param name="format">Its effective format.</param>
     /// <param name="first">The <c>WidthPt</c> of the drawing the walk reaches first (§6.4's order).</param>
     /// <param name="second">The second drawing's.</param>
-    /// <param name="numberFormats">The codes the workbook declares, or <see langword="null"/> for none.</param>
     /// <returns>The sealed report both drawings wrote into.</returns>
     /// <remarks>
     /// <para>
@@ -561,13 +547,12 @@ public sealed class CellRecordPageWalkTests
         ModelValue value,
         CellFormat format,
         double first,
-        double second,
-        IReadOnlyDictionary<int, string>? numberFormats = null)
+        double second)
     {
         ReportBuilder builder = LayoutReport.Builder();
         using var text = TextStage.Create();
 
-        StyleTable styles = Table(format, numberFormats);
+        StyleTable styles = Table(format);
         var pass = new CellContentLayout(
             text.Shaper,
             new CellFonts(styles, text.Fonts, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt),
@@ -609,13 +594,12 @@ public sealed class CellRecordPageWalkTests
 
     /// <summary>A style table of one <c>cellXfs</c> entry, over the codes a row declares.</summary>
     /// <param name="cellXf">The entry every cell here addresses as 0.</param>
-    /// <param name="numberFormats">The workbook's <c>numFmts</c>, or <see langword="null"/> for none.</param>
     /// <returns>The table.</returns>
-    private static StyleTable Table(CellFormat cellXf, IReadOnlyDictionary<int, string>? numberFormats) => new(
+    private static StyleTable Table(CellFormat cellXf) => new(
         [cellXf],
         namedFormats: [CellFormat.Default],
         namedStyles: [new NamedCellStyle("Normal", StyleXfId: 0, BuiltInId: StyleTable.NormalBuiltInId)],
-        numberFormats ?? new Dictionary<int, string>(),
+        new Dictionary<int, string>(),
         fonts: [FontRecord.Default],
         fills: [Fill.None],
         borders: [BorderRecord.None],
@@ -735,7 +719,7 @@ public sealed class CellRecordPageWalkTests
         OutlineLevel: 0,
         cells);
 
-    /// <summary>An <c>xf</c> whose only claim is §8.2's and §8.3's M4 values, on both axes.</summary>
+    /// <summary>An <c>xf</c> whose only claim is <c>justify</c>, on both axes.</summary>
     private static CellFormat Justified() => new(
         NumberFormatId: 0,
         FontId: 0,

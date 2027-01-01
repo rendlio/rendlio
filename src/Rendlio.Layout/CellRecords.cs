@@ -26,7 +26,7 @@ namespace Rendlio.Layout;
 /// <para>
 /// <b>Every other record §8 writes rides the drawing's gate</b>, because its trigger reads the
 /// cell's format and its value: §8.2–§8.4's alignment, justify and
-/// indent entries with their <b>W3010</b> pair, §8.6's rotation and stacked arms, §8.5's
+/// indent entries, §8.6's rotation and stacked arms, §8.5's
 /// <c>F-LAY-wrap</c> <em>trigger</em> ("wrapped, or more than one line" — the hard breaks are the
 /// text's), and <c>F-LAY-print-errors</c>.
 /// </para>
@@ -34,28 +34,10 @@ namespace Rendlio.Layout;
 internal enum CellRecordArm
 {
     /// <summary>
-    /// §8.1's slanted number — <c>F-NUM-hash-fill</c> <c>approximated</c>, <b>OPEN-59</b>'s, for a drawing
-    /// whose box is narrower than the turned number.
-    /// </summary>
-    SlantedHash,
-
-    /// <summary>
     /// §8.6's turned <c>*</c> fill — <c>F-NUM-fill-skip</c> <c>approximated</c>, <b>OPEN-59</b>'s, for a drawing
     /// that is filled for another length than in Excel.
     /// </summary>
     TurnedFill,
-
-    /// <summary>
-    /// §8.6 step 4's cut of a turned text — <c>F-LAY-rotation</c> <c>approximated</c>, <b>OPEN-59</b>'s, for a drawing
-    /// whose box is narrower than the turned ink.
-    /// </summary>
-    TurnedCut,
-
-    /// <summary>
-    /// §8.6 step 1's undivided text — <c>F-LAY-wrap</c> <c>approximated</c>, <b>OPEN-11</b>'s, for a drawing whose
-    /// box is too low for the turned line, or too narrow for all of its lines.
-    /// </summary>
-    TurnedWrap,
 
     /// <summary>
     /// §8.4's indent under an alignment that takes none here — <c>F-LAY-indent</c> <c>approximated</c>, for a
@@ -124,21 +106,18 @@ internal enum CellRecordArm
 /// <para>
 /// <b>What is remembered is the drawing, not the entry.</b> Every record one drawing would write is
 /// admitted or dropped together, which is the difference between this and a set of
-/// <c>(id, status, location)</c> triples: a cell whose horizontal <em>and</em> vertical alignment
-/// both take their M4 fallback owes <b>W3010</b> twice on its first drawing — §8.2 and §8.3 each own
-/// their axis, and <see cref="CellContentLayout"/> writes one row per axis — and owes neither on its
+/// <c>(id, status, location)</c> triples: a cell that owes one entry twice on its first drawing owes neither on its
 /// second. A ledger keyed on the entry would collapse that legitimate pair into one and call it a
 /// fix.
 /// </para>
 /// <para>
-/// <b>Six records are owed by the drawings that take them rather than by all of them, and each is
+/// <b>Some records are owed by the drawings that take them rather than by all of them, and each is
 /// asked its own question.</b> <see cref="CellRecordArm"/> is the list and carries the argument:
-/// they are the records the page decides rather than the cell — three keyed on <c>wIn</c>, which
-/// OPEN-43's rect can hand one anchor cell two of, and §8.8's three. So "the first drawing" is "the first
-/// occasion" for every record but those six, and for each of those it is the first drawing that
+/// they are the records the page decides rather than the cell — those keyed on <c>wIn</c>, which
+/// OPEN-43's rect can hand one anchor cell two of, and §8.8's. So "the first drawing" is "the first
+/// occasion" for every other record, and for each of those it is the first drawing that
 /// <em>takes the arm</em>. A drawing is therefore admitted or dropped as one drawing <em>for the
-/// arms it takes as one</em> — the <b>W3010</b> pair above is still the pair, since neither axis
-/// reads the box.
+/// arms it takes as one</em>.
 /// </para>
 /// <para>
 /// <b>Keyed by sheet, dropped by sheet.</b> <see cref="PageContent"/> is per conversion, so this
