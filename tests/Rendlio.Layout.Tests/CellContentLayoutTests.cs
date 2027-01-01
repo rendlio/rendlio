@@ -2765,6 +2765,38 @@ public sealed class CellContentLayoutTests
     }
 
     /// <summary>
+    /// The length of a text is that of one cell of one sheet: the same cell of the next sheet, over a narrower column, goes on
+    /// on the page behind although the one before it ended in its own.
+    /// </summary>
+    [Fact]
+    public void A_text_is_as_long_on_a_sheet_as_when_that_sheet_is_printed_alone()
+    {
+        const string Long = "a text that runs on and on over the page";
+        Sheet wide = Of([Filled()], columns: [TestSheets.ColumnsOfWidth(1, 7, 3.0), TestSheets.ColumnsOfWidth(8, 8, 55.0)]);
+        Sheet narrow = Of([Filled()], name: "Sheet2", index: 1);
+        StyleTable styles = Table(Xf(numberFormatId: 49), numberFormats: null);
+
+        string[] ofWide = Texts([wide]);
+        string[] ofNarrow = Texts([narrow]);
+
+        ofWide.ShouldBe([Long, "last"]);
+        ofNarrow.ShouldBe([Long, Long, "last"]);
+        Texts([wide, narrow]).ShouldBe([.. ofWide, .. ofNarrow]);
+        Texts([narrow, wide]).ShouldBe([.. ofNarrow, .. ofWide]);
+
+        static Row Filled() => PlainRow(1, TestSheets.Text("H1", Long), TestSheets.Text("T1", "last"));
+
+        string[] Texts(Sheet[] sheets)
+        {
+            var report = new ReportBuilder(LayoutEngineRun.Messages);
+            using var text = TextStage.Create(report);
+            return [.. new LayoutEngine(Inputs(styles, text))
+                .Layout(Workbook(sheets[0]) with { Sheets = sheets }, LayoutEngineRun.Options, report).Ir.Pages
+                .SelectMany(static page => page.Ops.OfType<IrTextOp>()).Select(static op => op.Unicode)];
+        }
+    }
+
+    /// <summary>
     /// A short text and one value far to the right of it: the pages between show nothing of the text, whatever its format,
     /// and cost no more than under General. Laid out for each of them, the time grew with the square of the columns.
     /// </summary>
