@@ -1618,6 +1618,13 @@ page = origin + (sheet − sliceOrigin) × scale
 with `PagePlacement`'s origin and scale factor, and the result is then clipped to the page's content
 block. Layer 7 sits **inside** FS-03 §12's body clip, so a frame never draws into a margin.
 
+**A page has the texts whose letters reach it, and no others.** A shape with its text at the top that a break cuts below
+it has the text on the first page alone, whether the shape stands by itself, in a group or in a diagram, and whether it is
+filled or not. A text that itself runs over the break is on both: the first page has its lines down to the one that the
+foot of the page cuts, the second all of them, those before the break behind the clip. A turned text is outlines (§7.5)
+and stands on every page its frame reaches (measured, 2026-12-31, Excel 16.0 build 20625, the same script, sheets "Texts
+in a group", "Texts over a break" and "Texts over columns": the texts of our six pages are the texts of Excel's).
+
 **A frame without height or width has an outline.** That is how Excel stores a level or an upright line:
 two corners in one row at one offset, or an `xdr:ext` side of zero. Its line is drawn, at its width and
 with its ends, whatever its geometry. **The outline is the one of a square on the side that is left, pressed flat**:

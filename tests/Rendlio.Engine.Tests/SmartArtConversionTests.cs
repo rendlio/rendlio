@@ -131,6 +131,22 @@ public sealed class SmartArtConversionTests
         Boxes(pages[2], Blue).ShouldMatch((67.65, 72, 99.90, 140), (167.55, 72, 99.90, 140), (267.45, 72, 99.90, 140));
     }
 
+    /// <summary>Where a page break cuts a diagram, each page has the texts of the shapes that show there (§10.1).</summary>
+    [Fact]
+    public void A_diagram_over_a_page_break_has_each_text_once()
+    {
+        using var directory = new OutputDirectory();
+        string input = Changed(directory, ("xl/drawings/drawing1.xml", static text => Once(text, "<xdr:pos x=\"304800\"", "<xdr:pos x=\"3365500\"")));
+        using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: input);
+        IReadOnlyList<IrPage> pages = Pages(run);
+
+        // The break goes through the second box, behind its letters. Excel's two pages have the same.
+        pages.Count.ShouldBe(6);
+        Boxes(pages[0], Blue).Count.ShouldBe(3);
+        Words(pages[0]).Select(static word => word.Text).ShouldBe(["Plan", "Build ", "with care"]);
+        Words(pages[1]).Select(static word => word.Text).ShouldBe(["Check"]);
+    }
+
     /// <summary>The pictures of a diagram's shapes are named by the drawing they stand in, not by the sheet's.</summary>
     [Fact]
     public void A_diagram_brings_its_pictures()

@@ -220,7 +220,8 @@ public sealed class ShapeRenderFixtureTests
 
         // The first band is the first three boxes of the declaration, at the three rectangles A2:D6,
         // E2:H6 and I2:L6, with their bodies' runs: one, eight — §7.3's three paragraphs of mixed
-        // runs — and §7.2's three aligned paragraphs. The second strip holds the last two of them.
+        // runs — and §7.2's three aligned paragraphs. The second strip holds the last two of them, of the
+        // former no more than half its line and no letter.
         Frames(
             [.. pages[0].Take(3)],
             new Expect("Single Run", Rect(1, 2, 4, 6), 0, 1, Texts: 1),
@@ -228,7 +229,7 @@ public sealed class ShapeRenderFixtureTests
             new Expect("Aligned", Rect(9, 2, 12, 6), 0, 1, Texts: 3));
         Frames(
             [.. pages[2].Take(2)],
-            new Expect("Mixed Runs", Rect(5, 2, 8, 6, strip: StripColumns), 0, 1, Texts: 8),
+            new Expect("Mixed Runs", Rect(5, 2, 8, 6, strip: StripColumns), 0, 1),
             new Expect("Aligned", Rect(9, 2, 12, 6, strip: StripColumns), 0, 1, Texts: 3));
 
         // Eighteen boxes become thirty-five pieces of ink, which is FS-19 §10.1's "drawn on every page
@@ -324,7 +325,7 @@ public sealed class ShapeRenderFixtureTests
         At("Seven", Left(9) + 7.2, Top(26) + 3.6 + (6.0 * Line11) + Ascent11);
         Lines(9, 26).ShouldBe(7, "Overflowing");
         At("One", Left(1) + 7.2, Top(32) + 3.6 + Ascent11);
-        Lines(1, 32).ShouldBe(6, "Clipped Body");
+        Lines(1, 32).ShouldBe(5, "Clipped Body: the sixth lies under the last row of the page");
 
         // `Empty Body` draws nothing: no op anywhere in its box.
         double emptyLeft = Left(9);

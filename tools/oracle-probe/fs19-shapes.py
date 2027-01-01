@@ -694,6 +694,35 @@ def more_pages():
         page.shape("inside", (0, 0, 30, 45), fill=rgb("00A000")), page.shape("below", (50, 20, 30, 80), fill=rgb("C00000"))]))
     pages.append(page)
 
+    # Which page has the text of a shape that a break cuts: read from the texts of the PDF, the ones behind the clip included. The
+    # same shapes in a group and by themselves over a break of the rows, and by themselves over one of the columns, at 240 pt.
+    words = lambda name, count=1, more="", properties="": body("".join(
+        para(name + (str(n) if count > 1 else ""), ' sz="900"><a:latin typeface="Arial"/>', more) for n in range(count)), 'wrap="none" ' + properties)
+    pale, edge = dict(fill=rgb("DDEBF7")), line(1)
+    over_rows = [("above", (30, 40, 70, 40), pale, 1), ("over", (110, 100, 70, 100), pale, 1), ("under", (190, 180, 70, 40), pale, 1),
+                 ("bare over", (270, 100, 70, 100), dict(fill=NO_FILL), 1), ("bare above", (350, 40, 70, 40), dict(fill=NO_FILL), 1),
+                 ("bare under", (350, 180, 70, 40), dict(fill=NO_FILL), 1), ("runs", (30, 120, 70, 20), pale, 6),
+                 ("lined", (190, 110, 70, 40), dict(pale, line=edge), 1)]
+    cut = '<rowBreaks count="1" manualBreakCount="1"><brk id="10" max="16383" man="1"/></rowBreaks>'
+    page = Page("Texts in a group", rows, after=cut)
+    whole = (20, 30, 460, 200)
+    page.absolute(whole, page.group("group", whole, whole, [page.shape(name, box, text=words("G " + name, count), **look) for name, box, look, count in over_rows]))
+    pages.append(page)
+    page = Page("Texts over a break", rows, after=cut)
+    for name, box, look, count in over_rows:
+        page.absolute(box, page.shape(name, box, text=words("F " + name, count), **look))
+    pages.append(page)
+    page = Page("Texts over columns", rows, after='<colBreaks count="1" manualBreakCount="1"><brk id="5" max="1048575" man="1"/></colBreaks>')
+    left, right = "", '<a:pPr algn="r"/>'
+    for at, (name, start, wide, look, side) in enumerate((
+            ("over", 180, 120, pale, left), ("bare over", 180, 120, dict(fill=NO_FILL), left), ("over, right", 180, 120, pale, right),
+            ("bare over, right", 180, 120, dict(fill=NO_FILL), right), ("ends there", 180, 60, pale, left),
+            ("line ends there", 180, 60, dict(pale, line=edge), left), ("begins there", 240, 100, pale, left),
+            ("line begins there", 240, 100, dict(pale, line=edge), left))):
+        box = (start, 10 + 24 * at, wide, 20)
+        page.absolute(box, page.shape(name, box, text=words("C " + name, 1, side, 'tIns="0" bIns="0"'), **look))
+    pages.append(page)
+
     # Frames on the edge of a cell: how far the printed range goes is read off a grid that is printed too.
     grid = '<printOptions gridLines="1"/>'
     flat_line = dict(geometry="line", kind="cxnSp", line=line())

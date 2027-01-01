@@ -109,7 +109,7 @@ rules and FS-06 §5's metrics, worked by hand and then held to the golden by
 | 13 | `Bullets` | 1, 1 | **566.0736**, each bullet at the inset and its text 22.5 pt further in, at `@marL` | **`approximated`** + **W4209**: each bullet states an `a:buFont` of its own and is drawn in its text's (§7.3) |
 | 14 | `Field Link` | 1 | **566.0736** | `rendered` |
 | 15 | `Overflowing` | 1 each, 7 | **566.0736**; the seventh at 646.6400 leaves the block's bottom 1.59 pt below the body's, on page 3 | `rendered` |
-| 16 | `Clipped Body` | 1 each, 6 | **685.5936**; the seventh line would end 1.59 pt below the body, so it is left out; page 1 ends at row 34, page 2 carries the rest, and each draws inside the shape's vertical clip | `rendered` |
+| 16 | `Clipped Body` | 1 each, 6 | **685.5936**; the seventh line would end 1.59 pt below the body, so it is left out; page 1 ends at row 34 and has five, page 2 carries the rest, and each draws inside the shape's vertical clip | `rendered` |
 | 17 | `Theme Fonts` | 1, 1 | **685.5936**; `Major`'s `Calibri Light` resolves to Carlito and FS-06 reports it (W5003) | `rendered` |
 | 18 | `Empty Body` | — | — | nothing: the body draws nothing, so its frame's `F-LAY-shape` is the whole entry |
 

@@ -278,7 +278,7 @@ internal sealed class ShapeFramePlan : IChartFramePlan
                     Stroke(emitted, stroke, transform);
                     break;
 
-                case ShapeTextOp text:
+                case ShapeTextOp text when Reaches(text, transform, clip):
                     Text(emitted, text, transform, clip);
                     break;
 
@@ -293,6 +293,40 @@ internal sealed class ShapeFramePlan : IChartFramePlan
 
         return emitted;
     }
+
+    /// <summary>
+    /// Whether a body has a line on a part of a page. Measured (FS-19 §10.1): a shape that a page break cuts has its
+    /// text on the pages that its letters reach, and not on the others. Behind the clip nobody would see it there, and a
+    /// search would find it all the same. No search finds a turned text, which is outlines: it stays as it is.
+    /// </summary>
+    private static bool Reaches(ShapeTextOp text, FrameTransform transform, IrRect region)
+    {
+        foreach (IrOp op in text.Ops)
+        {
+            if (op is IrFillRectOp)
+            {
+                // The rule under a run or through it.
+                continue;
+            }
+
+            if (op is not IrTextOp run || Bounds(op) is not { } line)
+            {
+                return true;
+            }
+
+            // Letters that lean or have a tail reach out of their line. None reaches out by its own size.
+            IrRect at = transform.Map(line with { X = line.X - run.SizePt, W = line.W + (2.0 * run.SizePt) });
+            if (at.X < region.X + region.W && region.X < at.X + at.W && at.Y < region.Y + region.H && region.Y < at.Y + at.H)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>How far a letter with a mark on its mark stands over the line, as a share of the size.</summary>
+    private const double TallestLetter = 1.25;
 
     /// <summary>
     /// One text body on one page: every op through FS-03 §5.3's scale by the method cell text takes
@@ -336,7 +370,12 @@ internal sealed class ShapeFramePlan : IChartFramePlan
 
         foreach (IrOp op in text.Ops)
         {
-            emitted.Add(PageContent.Place(op, transform.OriginXPt, transform.OriginYPt, transform.Scale));
+            // A page ends with the line that its foot cuts; those behind it are the next page's (§10.1).
+            IrOp placed = PageContent.Place(op, transform.OriginXPt, transform.OriginYPt, transform.Scale);
+            if (placed is not IrTextOp run || run.YBaselinePt - (TallestLetter * run.SizePt) < region.Y + region.H)
+            {
+                emitted.Add(placed);
+            }
         }
 
         if (text.Clip is not null)
