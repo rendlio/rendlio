@@ -18,7 +18,11 @@ namespace Rendlio.Ooxml;
 /// </para>
 /// <para>
 /// <b>A form control prints without a type,</b> and has a fill and a line unless it states <c>f</c> for them,
-/// whatever its type says (31 December 2026, FS-01 §4.15). A note stands in the same part and is FS-03 §7.4's.
+/// whatever its type says (31 December 2026, FS-01 §4.15).
+/// </para>
+/// <para>
+/// <b>The box of a note</b> stands in the same part (<c>ObjectType="Note"</c>) and is read only for a sheet
+/// that prints its notes (FS-01 §4.16).
 /// </para>
 /// </remarks>
 internal static class LegacyDrawingReader
@@ -29,7 +33,19 @@ internal static class LegacyDrawingReader
     /// <summary>What a stated length may be at most, in points: a sheet is not wider than this.</summary>
     private const double LongestPt = 1_000_000.0;
 
-    private static readonly LegacyDrawing Empty = new([], []);
+    /// <summary>The fill a note had by itself until Excel 2019. Beside it Excel prints every line and shadow black (measured).</summary>
+    private const string OldNoteFill = "#ffffe1";
+
+    /// <summary>The type of a text box, which every note has that nobody gave another form.</summary>
+    private const string NoteType = "_x0000_t202";
+
+    /// <summary>How far right and down the shadow of a note stands that states no place, in points.</summary>
+    private const double ShadowOffsetPt = 2.0;
+
+    /// <summary>How many lines and gaps the pattern of a note's outline may have.</summary>
+    private const int LongestDash = 16;
+
+    private static readonly LegacyDrawing Empty = new([], [], new Dictionary<CellRef, NoteBox>());
 
     /// <summary>Reads the legacy drawing of a sheet.</summary>
     /// <param name="package">The container.</param>
@@ -37,6 +53,7 @@ internal static class LegacyDrawingReader
     /// <param name="report">The run accumulator: W1005 for a part that is not well-formed.</param>
     /// <param name="sheetName">The sheet, which the message of the picture limit names.</param>
     /// <param name="drawing">The sheet's <c>legacyDrawing</c> relationship, or <see langword="null"/>.</param>
+    /// <param name="notes">Whether the boxes of the notes are wanted.</param>
     /// <returns>
     /// The shapes; none for a sheet without the part. <see langword="null"/> when the part cannot be read.
     /// </returns>
@@ -46,7 +63,8 @@ internal static class LegacyDrawingReader
         ResourceGovernor governor,
         ReportBuilder report,
         string sheetName,
-        GraphPart? drawing) =>
+        GraphPart? drawing,
+        bool notes = false) =>
         drawing?.Part is not { } part
             ? Empty
             : PartReader.ReadRepaired(
@@ -55,7 +73,7 @@ internal static class LegacyDrawingReader
                 report,
                 part,
                 PartRequirement.Optional,
-                reader => Parse(reader, governor, sheetName),
+                reader => Parse(reader, governor, sheetName, notes),
                 applyMarkupCompatibility: false,
                 CloseBreaks);
 
@@ -88,11 +106,12 @@ internal static class LegacyDrawingReader
         return closed;
     }
 
-    private static LegacyDrawing Parse(XmlReader reader, ResourceGovernor governor, string sheetName)
+    private static LegacyDrawing Parse(XmlReader reader, ResourceGovernor governor, string sheetName, bool notes)
     {
         var types = new Dictionary<string, ShapeType>(StringComparer.Ordinal);
         var pictures = new List<(LegacyShape Shape, int Order)>();
         var forms = new List<(LegacyForm Form, int Order)>();
+        var boxes = new Dictionary<CellRef, NoteBox>();
         var checkpoints = CheckpointCounter.PerEntry(governor, PipelineStage.Parse);
 
         // The type of a shape may stand behind it, so every picture is composed when the part is read.
@@ -111,10 +130,20 @@ internal static class LegacyDrawingReader
             pictures.Add((draft.Compose(types.GetValueOrDefault(draft.Type ?? string.Empty)), draft.Order));
         }
 
+        void AddBox(Draft draft, string? form)
+        {
+            if (draft.NoteCell is { } cell)
+            {
+                // Of two boxes for one cell the first counts.
+                boxes.TryAdd(cell, draft.ComposeNote(form));
+            }
+        }
+
         // OrderBy is stable: of two with one z-index the later stands above.
         return new LegacyDrawing(
             [.. pictures.OrderBy(static one => one.Order).Select(static one => one.Shape)],
-            [.. forms.OrderBy(static one => one.Order).Select(static one => one.Form)]);
+            [.. forms.OrderBy(static one => one.Order).Select(static one => one.Form)],
+            boxes);
 
         void Walk(XmlReader inside, bool grouped) => XmlSubtree.Children(inside, () =>
         {
@@ -138,8 +167,23 @@ internal static class LegacyDrawingReader
                     Walk(inside, grouped: true);
                     return true;
 
+                // Another form that a note was given by hand. No object and no control has one of these.
+                case "rect" or "roundrect" or "oval" or "line" or "polyline" or "arc" or "curve":
+                    if (notes)
+                    {
+                        var form = Draft.Read(inside, grouped);
+                        AddBox(form, inside.LocalName);
+                    }
+
+                    return true;
+
                 case "shape":
                     var draft = Draft.Read(inside, grouped);
+                    if (notes)
+                    {
+                        AddBox(draft, draft.Type is null or NoteType ? null : "v:shape/@type");
+                    }
+
                     if (!draft.IsPicture)
                     {
                         if (draft.IsForm)
@@ -179,8 +223,11 @@ internal static class LegacyDrawingReader
         _ => null,
     };
 
-    /// <summary>A length with its unit, in points; without one it is in EMU.</summary>
-    private static double? Points(string? text)
+    /// <summary>A length with its unit, in points; without one it is in EMU. Below nought it is none.</summary>
+    private static double? Points(string? text) => SignedPoints(text) is { } points && points >= 0.0 ? points : null;
+
+    /// <summary>The same, on either side of nought.</summary>
+    private static double? SignedPoints(string? text)
     {
         if (text?.Trim() is not { Length: > 0 } value)
         {
@@ -205,7 +252,7 @@ internal static class LegacyDrawingReader
             _ => null,
         };
 
-        return unit is { } factor && Number(value.AsSpan(0, end)) is { } number && number * factor is >= 0.0 and <= LongestPt
+        return unit is { } factor && Number(value.AsSpan(0, end)) is { } number && number * factor is >= -LongestPt and <= LongestPt
             ? number * factor
             : null;
     }
@@ -281,6 +328,9 @@ internal static class LegacyDrawingReader
             "BUTTONFACE" or "THREEDFACE" or "MENU" => System("btnFace"),
             "BUTTONSHADOW" or "THREEDSHADOW" => System("btnShadow"),
             "INFOBACKGROUND" => System("infoBk"),
+
+            // What Excel writes for the line and the shadow of a note; it prints both black (measured).
+            "NONE" when text.Contains("[81]", StringComparison.Ordinal) => Rgba.Black,
             _ => System(name),
         };
 
@@ -347,6 +397,14 @@ internal static class LegacyDrawingReader
         private string? _across;
         private string? _down;
         private IReadOnlyList<TextParagraph> _text = [];
+        private int? _row;
+        private int? _column;
+        private string? _dash;
+        private bool _casts;
+        private bool _isTurned;
+        private string? _shadowColour;
+        private string? _shadowOffset;
+        private double? _shadowOpacity;
 
         internal string Id { get; private set; } = string.Empty;
 
@@ -355,6 +413,16 @@ internal static class LegacyDrawingReader
         internal bool IsPicture { get; private set; }
 
         internal bool IsForm { get; private set; }
+
+        internal bool IsNote { get; private set; }
+
+        /// <summary>The cell of a note, which its client data count from nought.</summary>
+        internal CellRef? NoteCell =>
+            IsNote && _row is >= 0 and < CellRef.MaxRow && _column is >= 0 and < CellRef.MaxColumn
+                ? new CellRef(_row.Value + 1, _column.Value + 1)
+                : null;
+
+        internal bool Printed => !_hidden && _print;
 
         internal int Order { get; private set; }
 
@@ -407,6 +475,86 @@ internal static class LegacyDrawingReader
                 _constructs);
         }
 
+        /// <summary>The shape as the box of a note (FS-01 §4.16).</summary>
+        /// <param name="form">The name of the form it has instead of a rectangle, or <see langword="null"/>.</param>
+        /// <returns>The box.</returns>
+        internal NoteBox ComposeNote(string? form)
+        {
+            // Drawn for a note, although not for a picture.
+            _constructs.Remove("v:shadow");
+            _constructs.Remove("v:stroke/@dashstyle");
+            if (form is not null)
+            {
+                Undrawn(form);
+            }
+
+            if (_isTurned)
+            {
+                Undrawn("v:textbox/@style layout-flow");
+            }
+
+            HorizontalAlignment across = _across?.Trim() switch
+            {
+                "Center" => HorizontalAlignment.Center,
+                "Right" => HorizontalAlignment.Right,
+                "Justify" => HorizontalAlignment.Justify,
+                "Distributed" => HorizontalAlignment.Distributed,
+                _ => HorizontalAlignment.Left,
+            };
+            VerticalAlignment down = _down?.Trim() switch
+            {
+                "Center" => VerticalAlignment.Center,
+                "Bottom" => VerticalAlignment.Bottom,
+                "Justify" => VerticalAlignment.Justify,
+                "Distributed" => VerticalAlignment.Distributed,
+                _ => VerticalAlignment.Top,
+            };
+            if (across is HorizontalAlignment.Justify or HorizontalAlignment.Distributed)
+            {
+                Undrawn("x:TextHAlign");
+            }
+
+            bool isOld = string.Equals(_fillColour?.Trim(), OldNoteFill, StringComparison.OrdinalIgnoreCase);
+            Rgba? fill = (_filled ?? true) ? Fill() : null;
+            Rgba stroke = isOld ? Rgba.Black : Stated(_lineColour, Rgba.Black, "strokecolor");
+            NoteBoxLine? line = (_stroked ?? true) ? new NoteBoxLine(stroke, Points(_weight) ?? DefaultLinePt, Dash()) : null;
+            NoteBoxShadow? shadow = null;
+            if (_casts)
+            {
+                string[] offset = _shadowOffset?.Split(',', 3) ?? [];
+                shadow = new NoteBoxShadow(
+                    Through(isOld ? Rgba.Black : Stated(_shadowColour, Rgba.Black, "v:shadow/@color"), _shadowOpacity),
+                    (offset.Length > 0 ? SignedPoints(offset[0]) : null) ?? ShadowOffsetPt,
+                    (offset.Length > 1 ? SignedPoints(offset[1]) : null) ?? ShadowOffsetPt);
+            }
+
+            return new NoteBox(_anchor, Printed, Order, fill, line, stroke, shadow, across, down, _constructs);
+        }
+
+        /// <summary>The pattern of the outline: numbers in turn for a line and a gap, or the name of one.</summary>
+        private double[]? Dash()
+        {
+            if (_dash is not { Length: > 0 } stated || string.Equals(stated, "solid", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            if (string.Equals(stated, "dash", StringComparison.OrdinalIgnoreCase))
+            {
+                return [4.0, 3.0];
+            }
+
+            string[] parts = stated.Split(' ', LongestDash + 1, StringSplitOptions.RemoveEmptyEntries);
+            double[] lengths = [.. parts.Select(static part => Number(part) is { } length and > 0.0 and <= 100.0 ? length : 0.0)];
+            if (lengths.Length < 2 || lengths.Length % 2 != 0 || lengths.Contains(0.0))
+            {
+                Undrawn("v:stroke/@dashstyle");
+                return null;
+            }
+
+            return lengths;
+        }
+
         internal LegacyForm Form()
         {
             Rgba? fill = _filled ?? true ? Fill() : null;
@@ -432,7 +580,7 @@ internal static class LegacyDrawingReader
                         Minimum = _minimum,
                         Maximum = _maximum,
                         Horizontal = _horizontal,
-                        Text = LegacyText.Body(_text, kind, _across, _down),
+                        Text = LegacyText.Body(_text, kind, _across?.Trim(), _down?.Trim()),
                     },
                 _constructs);
         }
@@ -510,6 +658,7 @@ internal static class LegacyDrawingReader
                     _stroked = Flag(reader.GetAttribute("on")) ?? _stroked;
                     _lineColour = reader.GetAttribute("color") ?? _lineColour;
                     _weight = reader.GetAttribute("weight") ?? _weight;
+                    _dash = reader.GetAttribute("dashstyle")?.Trim();
                     _lineOpacity = Fraction(reader.GetAttribute("opacity"));
 
                     // Of a line that is a picture, as every pattern is, Excel prints nothing.
@@ -519,10 +668,6 @@ internal static class LegacyDrawingReader
                     Undrawn(reader, "v:stroke", "dashstyle", "solid");
                     Undrawn(reader, "v:stroke", "linestyle", "single");
                     break;
-
-                case "textbox":
-                    _text = LegacyText.Read(reader, Colour);
-                    return true;
 
                 case "path":
                     _fillable = Flag(reader.GetAttribute("fillok"));
@@ -536,10 +681,19 @@ internal static class LegacyDrawingReader
                 case "shadow":
                     if (Flag(reader.GetAttribute("on")) == true)
                     {
+                        _casts = true;
+                        _shadowColour = reader.GetAttribute("color");
+                        _shadowOffset = reader.GetAttribute("offset");
+                        _shadowOpacity = Fraction(reader.GetAttribute("opacity"));
                         Undrawn("v:shadow");
                     }
 
                     break;
+
+                case "textbox":
+                    _isTurned = reader.GetAttribute("style")?.Contains("layout-flow", StringComparison.OrdinalIgnoreCase) == true;
+                    _text = LegacyText.Read(reader, Colour);
+                    return true;
 
                 default:
                     break;
@@ -589,6 +743,10 @@ internal static class LegacyDrawingReader
                     IsPicture = true;
                     break;
 
+                case "Note":
+                    IsNote = true;
+                    break;
+
                 case "Button" or "Checkbox" or "Dialog" or "Drop" or "Edit" or "GBox" or "Label" or "List"
                     or "Radio" or "Scroll" or "Spin":
                     IsForm = true;
@@ -626,6 +784,14 @@ internal static class LegacyDrawingReader
 
                     case "PrintObject":
                         _print = Flag(XmlText.Read(reader)) ?? true;
+                        return true;
+
+                    case "Row":
+                        _row = Index(XmlText.Read(reader));
+                        return true;
+
+                    case "Column":
+                        _column = Index(XmlText.Read(reader));
                         return true;
 
                     case "Checked":
@@ -683,11 +849,11 @@ internal static class LegacyDrawingReader
                         return true;
 
                     case "TextHAlign":
-                        _across = XmlText.Read(reader).Trim();
+                        _across = XmlText.Read(reader);
                         return true;
 
                     case "TextVAlign":
-                        _down = XmlText.Read(reader).Trim();
+                        _down = XmlText.Read(reader);
                         return true;
 
                     case "Camera":
@@ -705,6 +871,14 @@ internal static class LegacyDrawingReader
                 }
             });
         }
+
+        private static int? Index(string text) => int.TryParse(
+            text,
+            NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite,
+            CultureInfo.InvariantCulture,
+            out int number)
+                ? number
+                : null;
 
         /// <summary>A number of a list or a scroll bar, none of which is below nought; anything else is nought.</summary>
         private static int Whole(XmlReader reader) => int.TryParse(

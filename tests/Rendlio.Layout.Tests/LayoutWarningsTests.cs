@@ -122,7 +122,7 @@ public sealed class LayoutWarningsTests
         LayoutWarnings.Messages.Format(LayoutWarnings.BackgroundImageNotPrinted, [])
             .ShouldBe("Sheet background image not printed (matches Excel)");
         LayoutWarnings.Messages.Format(LayoutWarnings.CellCommentsNotSupported, ["asDisplayed"])
-            .ShouldBe("cellComments='asDisplayed' not supported until M6; comments not printed");
+            .ShouldBe("cellComments='asDisplayed': not every note is printed as in Excel");
         LayoutWarnings.Messages.Format(LayoutWarnings.PrintOptionIgnored, ["blackAndWhite"])
             .ShouldBe("blackAndWhite print option ignored until M5");
     }

@@ -431,6 +431,48 @@ public sealed class CellLinesTests
         Texts(CellLines.Lines([Run("ab cd ef")], fill, LineShare.None)).ShouldBe([["ab "], ["cd "], ["ef"]]);
     }
 
+    /// <summary>
+    /// A line of many words ends at the word at which it would end if they were tried one after the other, and they are
+    /// not: that measures a text of thousands of words in one line millions of times over.
+    /// </summary>
+    /// <param name="width">The width of a line, in characters.</param>
+    [Theory]
+    [InlineData(17.0)]
+    [InlineData(60.0)]
+    [InlineData(61.0)]
+    [InlineData(75.0)]
+    [InlineData(333.0)]
+    [InlineData(4_321.0)]
+    [InlineData(100_000.0)]
+    public void A_line_of_many_words_ends_where_it_would_word_by_word(double width)
+    {
+        string[] words = [.. Enumerable.Range(0, 3_000).Select(static at => new string('a', 1 + (at * at % 7)) + " ")];
+        long measured = 0;
+        var fill = new LineFill(width, runs =>
+        {
+            int characters = runs.Sum(static run => run.Text.Length);
+            measured += characters;
+            return characters;
+        }, Cell: true);
+
+        string[] lines = [.. CellLines.Lines([Run(string.Concat(words))], fill, LineShare.None).Select(Drawn)];
+
+        List<string> expected = [string.Empty];
+        foreach (string word in words)
+        {
+            // The blank at the end of a line weighs nothing.
+            if (expected[^1].Length + word.Length - 1 > width)
+            {
+                expected.Add(string.Empty);
+            }
+
+            expected[^1] += word;
+        }
+
+        lines.ShouldBe(expected);
+        measured.ShouldBeLessThan(50L * words.Sum(static word => word.Length));
+    }
+
     [Fact]
     public void A_stretch_beginning_on_an_occupied_line_is_filled_to_what_is_left_of_it()
     {

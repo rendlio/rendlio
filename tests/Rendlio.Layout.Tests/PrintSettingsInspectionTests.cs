@@ -31,9 +31,9 @@ public sealed class PrintSettingsInspectionTests
     /// FS-03 §5.5's refusal: an attribute, read with no page.
     /// </summary>
     [Fact]
-    public void A_sheet_asking_to_print_comments_earns_the_pair_a_conversion_earns()
+    public void A_sheet_asking_for_its_notes_in_an_unknown_way_earns_the_pair_a_conversion_earns()
     {
-        CompatibilityReport built = Classify(Print(setup: PageSetupWith(cellComments: "asDisplayed")));
+        CompatibilityReport built = Classify(Print(setup: PageSetupWith(cellComments: "somethingElse")));
 
         built.Warnings(LayoutWarnings.CellCommentsNotSupported).ShouldHaveSingleItem();
         built.Feature(Features.F_LAY_CommentsPrint, FeatureStatus.Unsupported)

@@ -192,33 +192,46 @@ internal static class AnchorGeometry
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(metrics);
 
-        if (Rect(frame.Anchor, metrics) is not { } rect || !double.IsFinite(rect.W) || !double.IsFinite(rect.H))
+        // At a quarter turn the anchor is the turned box already (FS-19 §3).
+        return BlockOf(frame.Anchor, metrics, ShapeFramePainter.KeptTurn(frame), ShowsALine(frame));
+    }
+
+    /// <summary>The same for an anchor alone, as the box of a note has one.</summary>
+    /// <param name="anchor">The anchor.</param>
+    /// <param name="metrics">The sheet's cumulative offsets at 100 %.</param>
+    /// <param name="turn">How far the frame is turned, in degrees.</param>
+    /// <param name="showsALine">Whether it shows a line where it has no height or no width.</param>
+    /// <returns>The cells, or <see langword="null"/>.</returns>
+    internal static AnchoredBlock? BlockOf(DrawingAnchor anchor, SheetAxisMetrics metrics, double turn = 0.0, bool showsALine = false)
+    {
+        ArgumentNullException.ThrowIfNull(anchor);
+        ArgumentNullException.ThrowIfNull(metrics);
+
+        if (Rect(anchor, metrics) is not { } rect || !double.IsFinite(rect.W) || !double.IsFinite(rect.H))
         {
             return null;
         }
 
-        (bool flatWidth, bool flatHeight) = FlatSides(frame.Anchor);
+        (bool flatWidth, bool flatHeight) = FlatSides(anchor);
         if ((rect.W <= 0.0 && !flatWidth) || (rect.H <= 0.0 && !flatHeight))
         {
             return null;
         }
 
-        (double right, double bottom) = frame.Anchor is { Kind: DrawingAnchorKind.TwoCell, From: { } from, To: { } to }
+        (double right, double bottom) = anchor is { Kind: DrawingAnchorKind.TwoCell, From: { } from, To: { } to }
             ? (Math.Max(metrics.ColumnEndPt(from), metrics.ColumnEndPt(to)), Math.Max(metrics.RowEndPt(from), metrics.RowEndPt(to)))
             : (OnPixel(rect.X + rect.W), OnPixel(rect.Y + rect.H));
 
-        // At a quarter turn the anchor is the turned box already (FS-19 §3).
-        double turn = ShapeFramePainter.KeptTurn(frame);
         if (turn % DegreeTrig.QuarterTurn != 0.0)
         {
             rect = TurnedBox.Bounds(rect, turn);
             (right, bottom) = (OnPixel(rect.X + rect.W), OnPixel(rect.Y + rect.H));
         }
 
-        (double x, double y) = frame.Anchor.Kind == DrawingAnchorKind.TwoCell ? (right, bottom) : (rect.X, rect.Y);
+        (double x, double y) = anchor.Kind == DrawingAnchorKind.TwoCell ? (right, bottom) : (rect.X, rect.Y);
         if (((rect.W <= 0.0 && x - metrics.ColumnOffsetPt(metrics.ColumnAt(x + Hairline)) < Hairline)
                 || (rect.H <= 0.0 && y - metrics.RowOffsetPt(metrics.RowAt(y + Hairline)) < Hairline))
-            && !ShowsALine(frame))
+            && !showsALine)
         {
             return null;
         }
@@ -351,6 +364,10 @@ internal sealed class NoDrawingFacets : IDrawingFacets
 /// <c>xdr:cNvPr/@hidden</c>, and one that is set not to print. Neither makes a page.
 /// </para>
 /// <para>
+/// <b>The box of a note that is printed as displayed counts like a frame</b> (§16.2, measured); the cell it belongs to
+/// does not.
+/// </para>
+/// <para>
 /// <b>The metrics are built once, lazily, and only for a sheet that has a frame.</b> A sheet
 /// anchoring nothing pays nothing at all — no MDW measurement, no prefix sum — which is what keeps
 /// this clause off the cost of every workbook that has no drawing in it.
@@ -380,6 +397,15 @@ internal sealed class DrawingAnchorBounds(ResolvedFont normalFace, double normal
 
             metrics ??= SheetAxisMetrics.For(sheet, _normalFace, normalSizePt);
             if (AnchorGeometry.Block(frame, metrics) is { } block)
+            {
+                blocks.Add(block);
+            }
+        }
+
+        foreach (ShownNote note in PrintedNotes.Shown(sheet))
+        {
+            metrics ??= SheetAxisMetrics.For(sheet, _normalFace, normalSizePt);
+            if (AnchorGeometry.BlockOf(note.Anchor, metrics) is { } block)
             {
                 blocks.Add(block);
             }

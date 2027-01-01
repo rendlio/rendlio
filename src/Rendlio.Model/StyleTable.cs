@@ -155,8 +155,18 @@ public sealed class StyleTable
             borders: [BorderRecord.None],
             differentialFormats: [],
             tableStyleCount: 0,
-            IndexedPalette.Default);
+            IndexedPalette.Default)
+        {
+            HasFontOfNewWorkbook = defaultFont.Name == "Aptos Narrow",
+        };
     }
+
+    /// <summary>
+    /// Whether the first font is, as the file states it, the one that Excel gives a new workbook: Aptos Narrow in
+    /// 11 pt, in the theme's first text colour and as its body typeface. A file without a font has it too. Only then
+    /// are the words before the notes at the end of a sheet bold (FS-03 §16.1).
+    /// </summary>
+    public bool HasFontOfNewWorkbook { get; init; }
 
     /// <summary><c>cellXfs</c>, in document order. A cell's <c>@s</c> indexes this table (§6.2).</summary>
     public IReadOnlyList<CellFormat> CellFormats => _cellFormats;

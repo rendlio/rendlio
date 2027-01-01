@@ -38,7 +38,14 @@ public sealed record WorkbookIntake(
     StyleTable Styles,
     ResolvedTheme Theme,
     string WorkbookPart,
-    IReadOnlyDictionary<int, string> Chartsheets);
+    IReadOnlyDictionary<int, string> Chartsheets)
+{
+    /// <summary>
+    /// The part names of the worksheets whose notes are printed (FS-01 §4.14):
+    /// <see cref="DetectOnlyParts.ReportNotes"/> says of every other one that its notes are not.
+    /// </summary>
+    public IReadOnlyCollection<string> SheetsWithPrintedNotes { get; init; } = [];
+}
 
 /// <summary>
 /// FS-01 §3.1's composed read — the part order that turns an open container into a workbook model
@@ -193,7 +200,15 @@ public static class WorkbookIntakeReader
             styles,
             theme,
             workbookPart,
-            chartsheets);
+            chartsheets)
+        {
+            SheetsWithPrintedNotes =
+            [
+                .. sheets
+                    .Where(static sheet => sheet.Print?.PageSetup is { Notes: not NotePrinting.None })
+                    .Select(sheet => read.SheetParts[sheet.Index].Name),
+            ],
+        };
     }
 
     /// <summary>

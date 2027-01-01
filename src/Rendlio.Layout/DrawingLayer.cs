@@ -239,15 +239,7 @@ public sealed class DrawingLayer
                 continue;
             }
 
-            metrics ??= SheetAxisMetrics.For(
-                sheet.Sheet,
-                normalFace,
-                normalSizePt,
-                GrownHeights(sheet),
-                sheet.Setup?.ScalePercent ?? 100,
-                sheet.Setup is { } setup
-                    ? PageGeometry.WidestColumnPt(setup, PrintHeadings.For(setup, sheet.Regions, normalFace, normalSizePt))
-                    : double.PositiveInfinity);
+            metrics ??= Metrics(sheet, normalFace, normalSizePt);
 
             // §14's three bullets. A null rect is an anchor that does not state the elements its own
             // kind is defined by, and §14 defines no rectangle for one; a point, and a frame over
@@ -694,6 +686,46 @@ public sealed class DrawingLayer
         ArgumentNullException.ThrowIfNull(area);
         ArgumentNullException.ThrowIfNull(setup);
 
+        IrRect body = PageGeometry.BodyRect(setup, placement);
+
+        List<IrOp>? ops = null;
+        foreach ((FrameTransform Transform, IrRect Rect) region in Regions(_metrics, placement, area, titleWidthPt, titleHeightPt))
+        {
+            Paint(ref ops, region, body);
+        }
+
+        return ops ?? [];
+    }
+
+    /// <summary>The offsets of a sheet's columns and rows as they are printed: what an anchor is resolved against.</summary>
+    /// <param name="sheet">The sheet, paginated.</param>
+    /// <param name="normalFace">The Normal style's resolved font.</param>
+    /// <param name="normalSizePt">Its size, in points.</param>
+    /// <returns>The offsets.</returns>
+    internal static SheetAxisMetrics Metrics(SheetPages sheet, ResolvedFont normalFace, double normalSizePt) => SheetAxisMetrics.For(
+        sheet.Sheet,
+        normalFace,
+        normalSizePt,
+        GrownHeights(sheet),
+        sheet.Setup?.ScalePercent ?? 100,
+        sheet.Setup is { } setup
+            ? PageGeometry.WidestColumnPt(setup, PrintHeadings.For(setup, sheet.Regions, normalFace, normalSizePt))
+            : double.PositiveInfinity);
+
+    /// <summary>The parts of the sheet one page shows: its own cells, and the titles it repeats.</summary>
+    /// <param name="metrics">The sheet's offsets.</param>
+    /// <param name="placement">The page, as its drawings are placed.</param>
+    /// <param name="area">The print area it belongs to.</param>
+    /// <param name="titleWidthPt">The width of the repeated columns; 0 where the page repeats none.</param>
+    /// <param name="titleHeightPt">The height of the repeated rows, likewise.</param>
+    /// <returns>For each part how the sheet is mapped onto the page, and where the part is on it.</returns>
+    internal static List<(FrameTransform Transform, IrRect Rect)> Regions(
+        SheetAxisMetrics metrics,
+        PagePlacement placement,
+        AreaPages area,
+        double titleWidthPt,
+        double titleHeightPt)
+    {
         double scale = placement.ScaleFactor;
 
         // Where the page's BODY slice begins, on the page and on the sheet. §6.5 anchors the whole
@@ -704,44 +736,43 @@ public sealed class DrawingLayer
         double bodyOriginXPt = placement.OriginXPt + (scale * titleW);
         double bodyOriginYPt = placement.OriginYPt + (scale * titleH);
 
-        IrRect body = PageGeometry.BodyRect(setup, placement);
-
-        List<IrOp>? ops = null;
+        PageSlice slice = placement.Slice;
 
         // The body slice: the page's own part of the sheet, always drawn.
-        Paint(
-            ref ops,
-            Region(placement.Slice.C1, placement.Slice.C2, placement.Slice.R1, placement.Slice.R2, bodyOriginXPt, bodyOriginYPt, scale),
-            body);
+        List<(FrameTransform Transform, IrRect Rect)> regions =
+        [
+            Region(metrics, slice.C1, slice.C2, slice.R1, slice.R2, bodyOriginXPt, bodyOriginYPt, scale),
+        ];
 
         // §6.1's repeated bands, where this page repeats them. Each is a second window onto rows or
         // columns from elsewhere on the sheet, at the same scale and its own origin, and FS-19
         // §10.1 measures a frame reaching one as drawn there too, clipped to the band.
         if (titleH > 0.0)
         {
-            Paint(
-                ref ops,
-                Region(placement.Slice.C1, placement.Slice.C2, area.Rows.FirstTitleIndex, area.Rows.LastTitleIndex, bodyOriginXPt, placement.OriginYPt, scale),
-                body);
+            regions.Add(Region(
+                metrics, slice.C1, slice.C2, area.Rows.FirstTitleIndex, area.Rows.LastTitleIndex, bodyOriginXPt, placement.OriginYPt, scale));
         }
 
         if (titleW > 0.0)
         {
-            Paint(
-                ref ops,
-                Region(area.Columns.FirstTitleIndex, area.Columns.LastTitleIndex, placement.Slice.R1, placement.Slice.R2, placement.OriginXPt, bodyOriginYPt, scale),
-                body);
+            regions.Add(Region(
+                metrics, area.Columns.FirstTitleIndex, area.Columns.LastTitleIndex, slice.R1, slice.R2, placement.OriginXPt, bodyOriginYPt, scale));
         }
 
         if (titleW > 0.0 && titleH > 0.0)
         {
-            Paint(
-                ref ops,
-                Region(area.Columns.FirstTitleIndex, area.Columns.LastTitleIndex, area.Rows.FirstTitleIndex, area.Rows.LastTitleIndex, placement.OriginXPt, placement.OriginYPt, scale),
-                body);
+            regions.Add(Region(
+                metrics,
+                area.Columns.FirstTitleIndex,
+                area.Columns.LastTitleIndex,
+                area.Rows.FirstTitleIndex,
+                area.Rows.LastTitleIndex,
+                placement.OriginXPt,
+                placement.OriginYPt,
+                scale));
         }
 
-        return ops ?? [];
+        return regions;
     }
 
     /// <summary>Every frame that reaches one region of the page, in document order.</summary>
@@ -796,7 +827,8 @@ public sealed class DrawingLayer
     /// prefix sums the transform is composed from, so "the frame's rect ∩ the region" is one
     /// comparison in one coordinate system.
     /// </remarks>
-    private (FrameTransform Transform, IrRect Rect) Region(
+    private static (FrameTransform Transform, IrRect Rect) Region(
+        SheetAxisMetrics metrics,
         int c1,
         int c2,
         int r1,
@@ -805,16 +837,16 @@ public sealed class DrawingLayer
         double originYPt,
         double scale)
     {
-        double sheetXPt = _metrics.ColumnOffsetPt(c1);
-        double sheetYPt = _metrics.RowOffsetPt(r1);
+        double sheetXPt = metrics.ColumnOffsetPt(c1);
+        double sheetYPt = metrics.RowOffsetPt(r1);
 
         return (
             new FrameTransform(originXPt - (scale * sheetXPt), originYPt - (scale * sheetYPt), scale),
             new IrRect(
                 originXPt,
                 originYPt,
-                scale * (_metrics.ColumnOffsetPt(c2 + 1) - sheetXPt),
-                scale * (_metrics.RowOffsetPt(r2 + 1) - sheetYPt)));
+                scale * (metrics.ColumnOffsetPt(c2 + 1) - sheetXPt),
+                scale * (metrics.RowOffsetPt(r2 + 1) - sheetYPt)));
     }
 
     /// <summary>One repeated-title extent, checked the way <see cref="BorderLayer"/> checks it.</summary>
@@ -873,7 +905,7 @@ public sealed class DrawingLayer
     /// A zero-width or zero-height overlap is not an intersection, which keeps a frame ending exactly on a
     /// page break off the page it ends at. (The printed range is closed there: <see cref="AnchorGeometry.Block"/>.)
     /// </remarks>
-    private static IrRect? Intersect(IrRect first, IrRect second) =>
+    internal static IrRect? Intersect(IrRect first, IrRect second) =>
         Overlap(first.X, first.W, second.X, second.W, out double x, out double width)
         && Overlap(first.Y, first.H, second.Y, second.H, out double y, out double height)
             ? new IrRect(x, y, width, height)

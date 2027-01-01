@@ -118,7 +118,8 @@ Per page, producers append in this fixed order (FS-03 owns the assembly):
 7. drawings: every frame of a drawing part in document order — pictures, charts, shapes, connectors and
    groups alike, and a group's members in document order inside it — each inside its own
    `save`/`clipRect`/`restore` (FS-03 §14 and §12 item 7; FS-19 §9.2 for the shape half)
-8. the page's footer: texts, their rules, pictures
+8. the notes printed as displayed, or the lines of a page of notes (FS-03 §16), and over them the page's footer: texts, their
+   rules, pictures
 9. reserved; nothing is drawn at this layer
 
 ## 6. Canonical serialization

@@ -8,11 +8,12 @@ namespace Rendlio.Ooxml;
 /// The shapes that show a picture, by which Excel prints embedded objects and ActiveX controls, in the
 /// order they are painted in.
 /// </param>
-/// <param name="Forms">
-/// The buttons, check boxes and other form controls, in the order they are painted in. Notes stand in the same
-/// part and are not listed.
-/// </param>
-internal sealed record LegacyDrawing(IReadOnlyList<LegacyShape> Pictures, IReadOnlyList<LegacyForm> Forms);
+/// <param name="Forms">The buttons, check boxes and other form controls, in the order they are painted in.</param>
+/// <param name="Notes">The boxes of the notes by the cell each belongs to; none where the sheet prints no notes.</param>
+internal sealed record LegacyDrawing(
+    IReadOnlyList<LegacyShape> Pictures,
+    IReadOnlyList<LegacyForm> Forms,
+    IReadOnlyDictionary<CellRef, NoteBox> Notes);
 
 /// <summary>One form control of a legacy drawing (FS-01 §4.15).</summary>
 /// <param name="Id">The id of its shape.</param>

@@ -88,6 +88,7 @@ internal sealed class TableTexts
             SlicerStyles = styles.SlicerStyles,
             AddedFormats = [.. texts._formats],
             AddedFonts = [.. texts._fonts],
+            HasFontOfNewWorkbook = styles.HasFontOfNewWorkbook,
         };
         return true;
     }

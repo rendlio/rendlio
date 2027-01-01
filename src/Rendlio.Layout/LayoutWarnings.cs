@@ -87,7 +87,7 @@ public static class LayoutWarnings
     /// <summary>§10: a sheet background image, which Excel never prints either.</summary>
     public const string BackgroundImageNotPrinted = "W3015";
 
-    /// <summary>§5.5: <c>@cellComments</c> asks for printed comments, which are M6.</summary>
+    /// <summary>§5.5 and §16: <c>@cellComments</c> asks for notes, and not all of them print as in Excel.</summary>
     public const string CellCommentsNotSupported = "W3016";
 
     /// <summary>§8.6 step 5: rotated runs emitted as outlines, so not text-extractable.</summary>
@@ -161,7 +161,7 @@ public static class LayoutWarnings
         new(
             CellCommentsNotSupported,
             WarningSeverity.Warn,
-            "cellComments='{0}' not supported until M6; comments not printed"),
+            "cellComments='{0}': not every note is printed as in Excel"),
         new(
             RotatedRunsOutlined,
             WarningSeverity.Info,

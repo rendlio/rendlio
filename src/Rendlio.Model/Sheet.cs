@@ -210,8 +210,8 @@ public sealed record SheetDetections(
 /// that anchors no drawing and for one whose drawing part could not be read (W1005).
 /// <para>
 /// The embedded objects and the form controls that the sheet's <em>legacy</em> drawing shows stand among them, each
-/// where its stand-in is (FS-01 §4.13, §4.15). Its notes do not: they are a flag,
-/// <see cref="SheetDetections.Comments"/> (FS-01 §4.9).
+/// where its stand-in is (FS-01 §4.13, §4.15). Its notes do not: a note is no drawing for Excel and is printed by a
+/// setting of its own. Those of a sheet that prints them are in <see cref="Notes"/>.
 /// </para>
 /// </param>
 /// <remarks>
@@ -276,6 +276,13 @@ public sealed record Sheet(
 
     /// <summary>The pictures of the sheet's headers and footers, one for each place at most (FS-01 §4.12).</summary>
     public IReadOnlyList<HeaderFooterPicture> HeaderPictures { get; init; } = [];
+
+    /// <summary>
+    /// The notes of a sheet whose print settings ask for them (<see cref="PageSetup.Notes"/>), by row and then by
+    /// column (FS-01 §4.16). Empty for every other sheet, which may have notes all the same
+    /// (<see cref="SheetDetections.Comments"/>).
+    /// </summary>
+    public IReadOnlyList<SheetNote> Notes { get; init; } = [];
 
     /// <summary>The cells whose formula calls <c>HYPERLINK</c>, in document order (§4.8).</summary>
     public IReadOnlyList<LinkFormula> LinkFormulas { get; init; } = [];

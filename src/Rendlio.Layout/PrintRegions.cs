@@ -66,6 +66,12 @@ internal sealed record SheetPrintRegions(IReadOnlyList<CellRange> Areas, PrintRe
     internal IReadOnlyList<RegionEnd> Ends { get; init; } = [];
 
     /// <summary>
+    /// The print areas as the file states them, none twice: they say which notes stand at the end of the sheet (§16.1).
+    /// Empty for a sheet that states none.
+    /// </summary>
+    internal IReadOnlyList<CellRange> Stated { get; init; } = [];
+
+    /// <summary>
     /// The row the printed row numbers keep room for (§7): the last one of the print areas as the file states them, or
     /// without one the last row that the sheet states.
     /// </summary>
@@ -133,6 +139,7 @@ internal static class PrintRegions
     /// with no fonts, to whom every text stays in its cell.
     /// </param>
     /// <param name="widestColumnPt">The width no column is wider than (§6.6), in points at 100 %.</param>
+    /// <param name="printsNotes">Whether notes follow the sheet's pages (§16.1): then a sheet without a cell is not skipped.</param>
     /// <returns>The sheet's print rectangles, or <see cref="SheetPrintRegions.None"/>.</returns>
     /// <exception cref="ArgumentNullException">Any non-optional argument is <see langword="null"/>.</exception>
     internal static SheetPrintRegions For(
@@ -143,7 +150,8 @@ internal static class PrintRegions
         ReportBuilder report,
         IReadOnlyList<NameArea>? printRanges = null,
         ITextReach? reach = null,
-        double widestColumnPt = double.PositiveInfinity)
+        double widestColumnPt = double.PositiveInfinity,
+        bool printsNotes = false)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(definedNames);
@@ -182,7 +190,7 @@ internal static class PrintRegions
             // Through ExplicitAreas, so the override goes through the same clamp, the same
             // no-trimming rule and the same F-LAY-print-area `rendered` occurrence per rectangle as
             // a stored area does — one implementation of §4.1, reached by two routes.
-            return ExplicitAreas(sheet, overridden, styles, texts, drawings, report);
+            return ExplicitAreas(sheet, overridden, styles, texts, drawings, report, printsNotes);
         }
 
         var names = PrintNames.For(definedNames, sheet.Index);
@@ -223,10 +231,10 @@ internal static class PrintRegions
         }
         else if (names.Area.Count > 0)
         {
-            return ExplicitAreas(sheet, names.Area, styles, texts, drawings, report);
+            return ExplicitAreas(sheet, names.Area, styles, texts, drawings, report, printsNotes);
         }
 
-        return UsedRange(sheet, styles, texts, drawings, report);
+        return UsedRange(sheet, styles, texts, drawings, report, printsNotes);
     }
 
     /// <summary>
@@ -279,7 +287,8 @@ internal static class PrintRegions
         StyleTable styles,
         Texts reach,
         IDrawingFacets drawings,
-        ReportBuilder report)
+        ReportBuilder report,
+        bool printsNotes)
     {
         // Built at most once and only when a whole-axis member asks: a name of ordinary rectangles
         // — which is most of them — walks the sheet's rows not at all, and T18's union of 2 500
@@ -343,7 +352,15 @@ internal static class PrintRegions
                 ReportLocation.ForCell(sheet.Name, Describe(kept)));
         }
 
-        if (areas.Count == 0)
+        var regions = new SheetPrintRegions(
+            areas,
+            // The whole sheet alone is a sheet without an area to the layers behind this as well.
+            wholeSheet.IsValueCreated && declared.Count == 1 ? PrintRegionSource.UsedRange : PrintRegionSource.PrintArea)
+        {
+            LastRow = declared.Max(static area => Clamp(area.Range).To.Row1),
+            Stated = [.. declared.Select(static area => Clamp(area.Range)).Distinct()],
+        };
+        if (areas.Count == 0 && !(printsNotes && PrintedNotes.AtEnd(sheet).Any(note => NoteList.IsPrinted(note.Cell, regions))))
         {
             // Every member was a whole-axis one with nothing in it. The sheet prints nothing, which is the
             // state W3021 already describes. One warning for the sheet however many members produced it.
@@ -354,13 +371,7 @@ internal static class PrintRegions
                 ReportLocation.ForSheet(sheet.Name));
         }
 
-        // The whole sheet alone is a sheet without an area to the layers behind this as well.
-        return new SheetPrintRegions(
-            areas,
-            wholeSheet.IsValueCreated && declared.Count == 1 ? PrintRegionSource.UsedRange : PrintRegionSource.PrintArea)
-        {
-            LastRow = declared.Max(static area => Clamp(area.Range).To.Row1),
-        };
+        return regions;
     }
 
     /// <summary>§4.1's whole-axis members: where the content of a band of whole columns or whole rows ends.</summary>
@@ -448,18 +459,23 @@ internal static class PrintRegions
         StyleTable styles,
         Texts reach,
         IDrawingFacets drawings,
-        ReportBuilder report)
+        ReportBuilder report,
+        bool printsNotes)
     {
         // "No significant cells → the sheet emits zero pages, sheets[].printed=false, W3021". It is §4.2's rule
         // and not pagination's: the same hidden rows under an explicit §4.1 print area print one blank page.
         SheetPrintRegions printed = Automatic(sheet, styles, reach, drawings);
         if (printed.Areas is not [var range])
         {
-            Warn(
-                report,
-                LayoutWarnings.SheetHasNoPrintableContent,
-                [sheet.Name],
-                ReportLocation.ForSheet(sheet.Name));
+            if (!printsNotes)
+            {
+                Warn(
+                    report,
+                    LayoutWarnings.SheetHasNoPrintableContent,
+                    [sheet.Name],
+                    ReportLocation.ForSheet(sheet.Name));
+            }
+
             report.Add(
                 Features.F_LAY_UsedRange,
                 FeatureStatus.Rendered,

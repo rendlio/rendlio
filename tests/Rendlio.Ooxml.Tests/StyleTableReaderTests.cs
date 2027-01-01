@@ -61,10 +61,46 @@ public sealed class StyleTableReaderTests
             ColorKind = FontColorKind.ThemeText,
             Scheme = FontScheme.Minor,
         });
+        run.Table.HasFontOfNewWorkbook.ShouldBeTrue();
         run.Warnings.ShouldBeEmpty();
         run.HasFeature(Features.F_STY_XfResolution, FeatureStatus.Rendered).ShouldBeFalse();
         run.HasFeature(Features.F_STY_NumfmtTable, FeatureStatus.Rendered).ShouldBeFalse();
         run.ExitCode.ShouldBe(0);
+    }
+
+    /// <summary>
+    /// FS-03 §16.1: the words before the notes at the end of a sheet are bold only with the first font of a new workbook,
+    /// as the file states it. Excel 16.0.20625 printed a workbook for each row.
+    /// </summary>
+    /// <param name="stated">What the file states.</param>
+    /// <param name="instead">What stands there instead.</param>
+    /// <param name="expected">Whether it is that font.</param>
+    [Theory]
+    [InlineData("", "", true)]
+    [InlineData("<sz ", "<b val=\"0\"/><sz ", true)]
+    [InlineData("theme=\"1\"", "theme=\"1\" tint=\"0\"", true)]
+    [InlineData("<sz ", "<b/><sz ", false)]
+    [InlineData("<sz ", "<i/><sz ", false)]
+    [InlineData("<sz ", "<u/><sz ", false)]
+    [InlineData("<sz ", "<strike/><sz ", false)]
+    [InlineData("<scheme", "<charset val=\"238\"/><scheme", false)]
+    [InlineData("\"11\"", "\"10\"", false)]
+    [InlineData("\"11\"", "\"12\"", false)]
+    [InlineData("theme=\"1\"", "theme=\"0\"", false)]
+    [InlineData("theme=\"1\"", "theme=\"3\"", false)]
+    [InlineData("theme=\"1\"", "rgb=\"FF000000\"", false)]
+    [InlineData("<color theme=\"1\"/>", "", false)]
+    [InlineData("Aptos Narrow", "Calibri", false)]
+    [InlineData("<family val=\"2\"/>", "<family val=\"3\"/>", false)]
+    [InlineData("<family val=\"2\"/>", "", false)]
+    [InlineData("minor", "major", false)]
+    [InlineData("<scheme val=\"minor\"/>", "", false)]
+    public void Only_the_font_that_Excel_gives_a_new_workbook_is_that_font(string stated, string instead, bool expected)
+    {
+        const string font = """<font><sz val="11"/><color theme="1"/><name val="Aptos Narrow"/><family val="2"/><scheme val="minor"/></font>""";
+        string changed = stated.Length == 0 ? font : font.Replace(stated, instead, StringComparison.Ordinal);
+
+        StyleRun.Build(StylePackage.With($"<fonts>{changed}<font/></fonts>")).Table.HasFontOfNewWorkbook.ShouldBe(expected);
     }
 
     [Fact]

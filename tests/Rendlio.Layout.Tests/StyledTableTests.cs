@@ -134,6 +134,34 @@ public sealed class StyledTableTests
         TableTexts.TryDress(model, Texts(font, font, DxfFont.None with { Color = Rgba.Black }), out _, out _).ShouldBeFalse();
     }
 
+    /// <summary>What the rest of the page asks of the styles, a sheet with notes at its end among it, does not depend on a table.</summary>
+    [Fact]
+    public void The_styles_say_of_the_first_font_what_they_said_before_the_tables()
+    {
+        StyleTable plain = StyleTable.Synthetic;
+        var styles = new StyleTable(
+            plain.CellFormats,
+            plain.NamedFormats,
+            plain.NamedStyles,
+            plain.NumberFormats,
+            plain.Fonts,
+            plain.Fills,
+            plain.Borders,
+            plain.DifferentialFormats,
+            tableStyleCount: 1,
+            plain.Palette)
+        {
+            HasFontOfNewWorkbook = true,
+            TableStyles = plain.TableStyles.Add("S", Style(DxfRecord.None with { Font = DxfFont.None with { Bold = true } })),
+        };
+        Sheet sheet = Sheet([TestSheets.PlainRow(2, TestSheets.Text("B2", "Heading"))]);
+        var model = new WorkbookModel(DateSystem.Date1900, [sheet], [], DocProps: null, WorkbookDetections.None);
+
+        TableTexts.TryDress(model, styles, out _, out StyleTable? extended).ShouldBeTrue();
+
+        extended!.HasFontOfNewWorkbook.ShouldBeTrue();
+    }
+
     [Fact]
     public void In_a_workbook_without_a_font_or_a_cell_format_the_heading_does_not_become_the_first_one()
     {

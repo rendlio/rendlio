@@ -71,8 +71,8 @@ public static class DetectOnlyParts
 
     private const string CommentsDetail =
         "Comment, threaded-comment or legacy VML note parts are present and not printed "
-        + "(FS-01 §2.2). Whether comments print at all is FS-03's rule, driven by "
-        + "pageSetup/@cellComments; at this milestone nothing is drawn for them.";
+        + "(FS-01 §2.2). Notes are printed where the sheet's page setup asks for them "
+        + "(pageSetup/@cellComments), as in Excel.";
 
     private const string EmbeddedObjectsDetail =
         "An embedded package, OLE object or ActiveX control is present and not rendered "
@@ -93,6 +93,18 @@ public static class DetectOnlyParts
     /// </remarks>
     public static void Report(OpcPartGraph graph, ReportBuilder report)
     {
+        ReportApartFromNotes(graph, report);
+        ReportNotes(graph, report, []);
+    }
+
+    /// <summary>
+    /// The same but for the parts with notes, whose turn comes when the sheets are read: <see cref="ReportNotes"/>.
+    /// </summary>
+    /// <param name="graph">The part graph.</param>
+    /// <param name="report">The run accumulator.</param>
+    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    public static void ReportApartFromNotes(OpcPartGraph graph, ReportBuilder report)
+    {
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(report);
 
@@ -111,19 +123,8 @@ public static class DetectOnlyParts
             graph.OfRole(PartRole.Chart).Concat(graph.OfRole(PartRole.Worksheet)).Select(static part => part.Target),
             OpcPartName.Comparer);
 
-        // A legacy drawing holds the shapes of notes, of objects and of form controls, and the pictures of a
-        // header. Only beside a part with notes does it say that there are any.
-        HashSet<string> noted = new(
-            graph.OfRole(PartRole.Comments).Select(static part => part.Source),
-            OpcPartName.Comparer);
-
         foreach (GraphPart part in graph.Parts)
         {
-            if (part.Role == PartRole.VmlDrawing && !noted.Contains(part.Source))
-            {
-                continue;
-            }
-
             if (part.Role == PartRole.EmbeddedObject && elsewhere.Contains(part.Source))
             {
                 continue;
@@ -133,6 +134,50 @@ public static class DetectOnlyParts
             {
                 Detect(part, report, said);
             }
+        }
+    }
+
+    /// <summary>
+    /// Reports the parts with notes that nothing prints (W1013). Apart from the others because a sheet's own print
+    /// settings decide it: called when the sheets are read, or when reading them has failed.
+    /// </summary>
+    /// <param name="graph">The part graph.</param>
+    /// <param name="report">The run accumulator.</param>
+    /// <param name="printed">The worksheets whose notes are printed (<see cref="WorkbookIntake.SheetsWithPrintedNotes"/>).</param>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public static void ReportNotes(OpcPartGraph graph, ReportBuilder report, IReadOnlyCollection<string> printed)
+    {
+        ArgumentNullException.ThrowIfNull(graph);
+        ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(printed);
+
+        HashSet<string> apart = new(printed, OpcPartName.Comparer);
+
+        // A legacy drawing holds the shapes of notes, of objects and of form controls, and the pictures of a
+        // header. Only beside a part with notes does it say that there are any.
+        HashSet<string> noted = new(
+            graph.OfRole(PartRole.Comments).Select(static part => part.Source),
+            OpcPartName.Comparer);
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (GraphPart part in graph.Parts)
+        {
+            if (part.Role is not (PartRole.Comments or PartRole.VmlDrawing)
+                || !noted.Contains(part.Source)
+                || apart.Contains(part.Source)
+                || !seen.Add(Key(part)))
+            {
+                continue;
+            }
+
+            if (seen.Count == 1)
+            {
+                report.Warn(ParseWarnings.CommentsPresent, WarningSeverity.Info, []);
+            }
+
+            // One id for one construct: `skipped` here, where Excel prints them neither, and FS-03's own
+            // entries for the notes of a sheet that prints them. FS-01 OPEN-25.
+            report.Add(Features.F_LAY_CommentsPrint, FeatureStatus.Skipped, Where(part), CommentsDetail);
         }
     }
 
@@ -180,20 +225,6 @@ public static class DetectOnlyParts
             case PartRole.PivotCacheDefinition:
             case PartRole.CustomXml:
                 Ignored(report, where);
-                break;
-
-            case PartRole.Comments:
-            case PartRole.VmlDrawing:
-                Once(report, said, ParseWarnings.CommentsPresent, WarningSeverity.Info);
-
-                // §2.2 gives this row a compat status but FS-01 registers no comments feature of
-                // its own; §4.9 names exactly one — FS-03's F-LAY-comments-print, "printed cell
-                // comments". Recording the detection under it keeps one construct on one id
-                // rather than minting a second for the same thing, and the status separates the
-                // two readings: `skipped` here (nothing is printed, and Excel's own default does
-                // not print them either), `unsupported` in FS-03 when pageSetup/@cellComments
-                // asks for printing this milestone cannot do. FS-01 OPEN-25.
-                report.Add(Features.F_LAY_CommentsPrint, FeatureStatus.Skipped, where, CommentsDetail);
                 break;
 
             case PartRole.EmbeddedObject:

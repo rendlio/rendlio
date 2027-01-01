@@ -81,6 +81,9 @@ public static partial class StyleTableReader
     private const string VertAlignElement = "vertAlign";
     private const string FamilyElement = "family";
     private const string CharsetElement = "charset";
+
+    /// <summary>The body typeface of a new workbook of today's Excel.</summary>
+    private const string NewWorkbookTypeface = "Aptos Narrow";
     private const string SchemeElement = "scheme";
 
     // §6.6's five sides. `color` is shared with §6.4's font records; `start` and `end` are what a strict
@@ -462,6 +465,19 @@ public static partial class StyleTableReader
                     ? BuiltInTableStyles.Beside(ResolveTableStyles(differentialFormats), theme, palette)
                     : ResolveTableStyles(differentialFormats),
                 SlicerStyles = excel is null ? slicerStyles : Beside(slicerStyles, excel),
+                HasFontOfNewWorkbook = _fonts.Count == 0 ? fonts[0].Name == NewWorkbookTypeface : _fonts[0] is
+                {
+                    Name: NewWorkbookTypeface,
+                    SizePt: DefaultFontSizePt,
+                    Family: 2,
+                    Charset: null,
+                    Scheme: FontScheme.Minor,
+                    Color: { Theme: "1", Tint: null or "0" },
+                    Bold: not true,
+                    Italic: not true,
+                    Strike: not true,
+                    Underline: null or UnderlineKind.None,
+                },
             };
 
             // §6.3's effective id resolution — "custom table first, then the FS-02 §16 built-in

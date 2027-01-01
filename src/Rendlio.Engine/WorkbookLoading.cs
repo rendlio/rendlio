@@ -181,7 +181,8 @@ public static class WorkbookLoading
 
         // FS-01 §2.2, before anything is read out of a part: the detect-only families are a
         // fact about the package, and a workbook that fails later still contained them.
-        DetectOnlyParts.Report(graph, report);
+        // The notes are apart: whether they are printed is a setting of their sheet.
+        DetectOnlyParts.ReportApartFromNotes(graph, report);
 
         // §2.1's xl/media/* row, for the same reason: an anchored picture nothing draws is a
         // fact about the package, and the report owes it a sentence whether or not the sheets
@@ -250,7 +251,18 @@ public static class WorkbookLoading
         // lives in Rendlio.Ooxml rather than here because that section also publishes a
         // report-free form of it for FS-13 §3 step 4's probe host, and the two forms must be one
         // sequence — the drift this comment used to warn about is now a property of the code.
-        WorkbookIntake intake = WorkbookIntakeReader.Read(package, graph, governor, report, regional);
+        WorkbookIntake intake;
+        try
+        {
+            intake = WorkbookIntakeReader.Read(package, graph, governor, report, regional);
+        }
+        catch
+        {
+            DetectOnlyParts.ReportNotes(graph, report, []);
+            throw;
+        }
+
+        DetectOnlyParts.ReportNotes(graph, report, intake.SheetsWithPrintedNotes);
         WorkbookModel workbook = intake.Workbook;
 
         // FS-03 §14, and it has to be here rather than beside the three passes above: a frame is on

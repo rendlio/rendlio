@@ -499,16 +499,13 @@ public sealed class PageSetupResolutionTests
         run.Mentions(Features.F_LAY_BwDraft).ShouldBeFalse();
     }
 
-    [Theory]
-    [InlineData("asDisplayed")]
-    [InlineData("atEnd")]
-    [InlineData("somethingElse")]
-    public void cellComments_other_than_none_is_W3016_and_an_unsupported_occurrence(string comments)
+    [Fact]
+    public void A_value_that_cellComments_does_not_have_is_W3016_and_an_unsupported_occurrence()
     {
-        PageSetupRunResult run = Resolve(setup => setup with { CellComments = comments });
+        PageSetupRunResult run = Resolve(setup => setup with { CellComments = "somethingElse" });
 
         run.Warning(LayoutWarnings.CellCommentsNotSupported).Message
-            .ShouldBe($"cellComments='{comments}' not supported until M6; comments not printed");
+            .ShouldBe("cellComments='somethingElse': not every note is printed as in Excel");
         run.Warning(LayoutWarnings.CellCommentsNotSupported).Severity.ShouldBe(WarningSeverity.Warn);
 
         run.Feature(Features.F_LAY_CommentsPrint, FeatureStatus.Unsupported).Detail

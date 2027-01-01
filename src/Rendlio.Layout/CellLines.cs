@@ -210,16 +210,10 @@ internal static class CellLines
     {
         double available = fill.AvailablePt - consumedPt;
         int start = 0;
-        foreach ((int wordStart, int end) in fill.Shape ? ShapeWords(logical) : Words(logical))
+        (int Start, int End)[] words = [.. fill.Shape ? ShapeWords(logical) : Words(logical)];
+        for (int at = Beyond(0); at < words.Length; at = Beyond(at + 1))
         {
-            double Width(int from, int to) =>
-                fill.Measure(Slice(line, from, Weighed(logical, from, to, fill.Cell)).Runs) + (to == logical.Length ? reservedPt : 0.0);
-
-            if (Width(start, end) <= available + LayoutConstants.Eps)
-            {
-                continue;
-            }
-
+            (int wordStart, int end) = words[at];
             if (wordStart > start)
             {
                 into.Add(Slice(line, start, wordStart));
@@ -236,7 +230,53 @@ internal static class CellLines
         }
 
         into.Add(start == 0 ? line : Slice(line, start, logical.Length));
+
+        // The first word that ends beyond the line. Each is measured together with all that stand before it in the line,
+        // so after a few they are looked for in steps that double: a line of ten thousand words would take minutes.
+        int Beyond(int first)
+        {
+            int next = first;
+            for (; next < words.Length && next - first < WordsInTurn; next++)
+            {
+                if (!Fits(next))
+                {
+                    return next;
+                }
+            }
+
+            int fits = next - 1;
+            for (int step = 1; next < words.Length && Fits(next); step *= 2)
+            {
+                fits = next;
+                next = Math.Min(words.Length, next + step);
+            }
+
+            while (next - fits > 1)
+            {
+                int middle = fits + ((next - fits) / 2);
+                if (Fits(middle))
+                {
+                    fits = middle;
+                }
+                else
+                {
+                    next = middle;
+                }
+            }
+
+            return next;
+        }
+
+        bool Fits(int word)
+        {
+            int to = words[word].End;
+            double width = fill.Measure(Slice(line, start, Weighed(logical, start, to, fill.Cell)).Runs);
+            return width + (to == logical.Length ? reservedPt : 0.0) <= available + LayoutConstants.Eps;
+        }
     }
+
+    /// <summary>How many words of a line are tried one after the other before the steps grow.</summary>
+    private const int WordsInTurn = 16;
 
     /// <summary>
     /// Where a word that is longer than a line is cut: each part is the longest that fits, and at least one

@@ -204,6 +204,7 @@ public static class WorksheetReader
         ArgumentNullException.ThrowIfNull(part);
 
         IndexedPalette colours = palette ?? IndexedPalette.Default;
+        RichTextReader texts = strings ?? new RichTextReader(report, theme, colours);
         var pass = new WorksheetPass(
             sheet.Name,
             graph,
@@ -214,7 +215,7 @@ public static class WorksheetReader
             valueReader ?? new TypedCellValueReader(
                 report,
                 sharedStrings ?? [],
-                strings ?? new RichTextReader(report, theme, colours),
+                texts,
                 dateSystem,
                 richValues ?? RichValues.None),
             new WorksheetChildren(report, sheet.Name, governor),
@@ -236,7 +237,10 @@ public static class WorksheetReader
 
         WorksheetContent content = pass.Complete(sheet);
 
-        LegacyDrawing? legacy = LegacyDrawingReader.Read(package, governor, report, sheet.Name, content.LegacyDrawing);
+        // The boxes of the notes are wanted only where they are printed (FS-01 §4.16).
+        NotePrinting printed = content.Sheet.Print?.PageSetup?.Notes ?? NotePrinting.None;
+        LegacyDrawing? legacy = LegacyDrawingReader.Read(
+            package, governor, report, sheet.Name, content.LegacyDrawing, printed == NotePrinting.AsDisplayed);
         Func<string, GraphPart?> ofSheet = graph.RelatedTo(part.Name);
         var controlParts = new Dictionary<string, StatedControl?>(StringComparer.Ordinal);
 
@@ -274,6 +278,19 @@ public static class WorksheetReader
                 PivotTables = PivotTableReader.Read(package, graph, governor, report, part.Name),
                 HeaderPictures = HeaderPictureReader.Read(
                     package, graph, governor, report, part.Name, pass.HeaderPicturesRelationshipId),
+                Notes = printed == NotePrinting.None
+                    ? []
+                    : NoteReader.Read(
+                        package,
+                        graph,
+                        governor,
+                        report,
+                        budget,
+                        texts,
+                        sheet.Name,
+                        part.Name,
+                        plain: printed == NotePrinting.AtEnd,
+                        legacy?.Notes ?? new Dictionary<CellRef, NoteBox>()),
             },
         };
 

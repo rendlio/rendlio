@@ -337,6 +337,7 @@ public sealed class LayoutEngine : ILayoutEngine
         // fact about one sheet.
         var fonts = new CellFonts(_inputs.Styles, _inputs.Fonts, _inputs.NormalFace, _inputs.NormalSizePt);
         var shapeText = new ShapeTextLayout(_inputs.Shaper, fonts, new TextDecorator(report));
+        var noteText = new NoteText(_inputs, fonts, report);
 
         // §14.2's slicers and timelines, once for the workbook: two sheets can show one column.
         var slicers = new SlicerFrames(
@@ -450,6 +451,9 @@ public sealed class LayoutEngine : ILayoutEngine
             // sparkline when it is planned, whether or not a page happens to show the cell.
             var formats = new ConditionalFormatLayer(sheet.Sheet, facets, laid[index].Sparklines, merges.Index);
 
+            // §16.2, and §16.1's pages behind the loop below.
+            var notes = NoteBoxLayer.Plan(sheet, _inputs.NormalFace, _inputs.NormalSizePt, noteText);
+
             HeaderFooterSheetState state = HeaderFooterComposer.Begin(sheet.Sheet, setup);
             int pageInSheet = 0;
             foreach (AreaPages area in sheet.Areas)
@@ -494,13 +498,41 @@ public sealed class LayoutEngine : ILayoutEngine
                         [.. grid.SeamOps, .. strokes, .. headings?.Page(placement, frame) ?? grid.Outline(placement)],
                         cells,
                         drawn,
-                        footer) with
+                        footer,
+                        notes?.Page(placement, area, titleWidthPt, titleHeightPt, setup)) with
                     {
                         Links = sheetLinks?.Page(placement, frame, PageGeometry.BodyRect(setup, placement)),
                     });
                 }
             }
 
+            for (int page = 0; page < (sheet.Notes?.Pages.Count ?? 0); page++)
+            {
+                _inputs.Governor?.Checkpoint(PipelineStage.Layout);
+                (IReadOnlyList<IrOp> header, IReadOnlyList<IrOp> footer) = composer.Compose(
+                    state,
+                    new HeaderFooterPage(pages.Count + 1, logical[index][pageInSheet], physicalTotal, sheet.Sheet.Name));
+                pageInSheet++;
+                pages.Add(PageAssembly.Page(
+                    setup,
+                    NoteList.Placement(setup),
+                    header,
+                    gridlines: [],
+                    cellFills: [],
+                    conditionalFormatting: [],
+                    borders: [],
+                    content: [],
+                    drawings: [],
+                    footer,
+                    sheet.Notes!.Page(page, sheet.Sheet, setup, noteText)));
+            }
+
+            if (sheet.Notes is not null)
+            {
+                report.Add(Features.F_LAY_CommentsPrint, FeatureStatus.Rendered, ReportLocation.ForSheet(sheet.Sheet.Name));
+            }
+
+            notes?.Report(report);
             gridlines.Report(report);
             if (headings is not null)
             {
@@ -684,6 +716,8 @@ public sealed class LayoutEngine : ILayoutEngine
         var gridBudget = GridBudget.For(_inputs.Limits);
 
         var reach = new TextReach(_inputs, options.Culture, model.DateSystem, report);
+        var noteText = new NoteText(
+            _inputs, new CellFonts(_inputs.Styles, _inputs.Fonts, _inputs.NormalFace, _inputs.NormalSizePt), report);
 
         List<LaidSheet> paginated = [];
         foreach (Sheet sheet in model.Sheets)
@@ -727,7 +761,8 @@ public sealed class LayoutEngine : ILayoutEngine
                 // exactly that state.
                 printRanges: options.PrintRanges,
                 defaultPaper: options.DefaultPaper,
-                reach: reach);
+                reach: reach,
+                noteText: noteText);
 
             paginated.Add(new LaidSheet(paginatedSheet, rules, sparklines));
         }
@@ -882,6 +917,7 @@ internal static class PageAssembly
     /// painter draws yet.
     /// </param>
     /// <param name="footer">§11's footer of this page, in paint order; empty when the page has none.</param>
+    /// <param name="notes">§16's notes, over the sheet and outside its clip; <see langword="null"/> for a page without any.</param>
     /// <returns>The page.</returns>
     /// <exception cref="ArgumentNullException">Any reference argument is <see langword="null"/>.</exception>
     internal static IrPage Page(
@@ -894,7 +930,8 @@ internal static class PageAssembly
         IReadOnlyList<IrOp> borders,
         IReadOnlyList<IrOp> content,
         IReadOnlyList<IrOp> drawings,
-        IReadOnlyList<IrOp> footer)
+        IReadOnlyList<IrOp> footer,
+        IReadOnlyList<IrOp>? notes = null)
     {
         ArgumentNullException.ThrowIfNull(setup);
         ArgumentNullException.ThrowIfNull(placement);
@@ -931,6 +968,7 @@ internal static class PageAssembly
         ops.AddRange(content);
         ops.AddRange(drawings);
         ops.Add(new IrRestoreOp());
+        ops.AddRange(notes ?? []);
         ops.AddRange(footer);
 
         return new IrPage(setup.PaperWPt, setup.PaperHPt, ops);

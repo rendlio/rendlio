@@ -61,6 +61,17 @@ public sealed class RichTextReader
 
     private const string ValueAttribute = "val";
 
+    /// <summary>The indexed colour Excel gives the text of a note: the one of Windows' own notes, no entry of the palette.</summary>
+    private const string NoteTextIndex = "81";
+
+    /// <summary>What is read: the text of a cell, or of a note, which may print without its runs' properties.</summary>
+    private enum Use
+    {
+        Cell,
+        Note,
+        PlainNote,
+    }
+
     private readonly ReportBuilder _report;
     private readonly ResolvedTheme? _theme;
     private readonly IndexedPalette _palette;
@@ -139,7 +150,21 @@ public sealed class RichTextReader
     /// forbids. A second <c>t</c> directly under the string is the one case that cannot be honoured
     /// that way (it is the *same* run twice, not another one), so the first wins.
     /// </remarks>
-    public RichText Read(XmlReader reader, Func<ReportLocation> locate)
+    public RichText Read(XmlReader reader, Func<ReportLocation> locate) => ReadRuns(reader, locate, Use.Cell);
+
+    /// <summary>Reads the <c>text</c> of a note (§4.14), the same content model under a third name.</summary>
+    /// <param name="reader">A reader positioned on the element.</param>
+    /// <param name="plain">
+    /// Whether the note prints in one font whatever its runs state (FS-03 §16.1): then their properties are not read,
+    /// and nothing is said of what they ask for.
+    /// </param>
+    /// <param name="locate">Where the note is.</param>
+    /// <returns>The runs.</returns>
+    /// <exception cref="ResourceLimitException">A limit was breached while reading (exit 4).</exception>
+    internal RichText ReadNote(XmlReader reader, bool plain, Func<ReportLocation> locate) =>
+        ReadRuns(reader, locate, plain ? Use.PlainNote : Use.Note);
+
+    private RichText ReadRuns(XmlReader reader, Func<ReportLocation> locate, Use use)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(locate);
@@ -193,7 +218,7 @@ public sealed class RichTextReader
                     break;
 
                 case RunElement:
-                    (RichRun run, bool runLegacy) = ReadRun(reader, locate);
+                    (RichRun run, bool runLegacy) = ReadRun(reader, locate, use);
                     legacy |= runLegacy;
 
                     // §5: a run that states nothing is written in the cell's font only until the
@@ -252,7 +277,7 @@ public sealed class RichTextReader
     /// Reads one <c>r</c> run, leaving the reader on its end tag.
     /// </summary>
     /// <returns>The run, and whether it carried a legacy property that is switched on.</returns>
-    private (RichRun Run, bool Legacy) ReadRun(XmlReader reader, Func<ReportLocation> locate)
+    private (RichRun Run, bool Legacy) ReadRun(XmlReader reader, Func<ReportLocation> locate, Use use)
     {
         // <r/> declares a run with no text. Kept rather than dropped: the run count is what a
         // later formatting pass indexes, and an empty run is what the markup states.
@@ -282,9 +307,9 @@ public sealed class RichTextReader
 
             switch (reader.LocalName)
             {
-                case RunPropertiesElement when !propertiesTaken:
+                case RunPropertiesElement when !propertiesTaken && use != Use.PlainNote:
                     propertiesTaken = true;
-                    (properties, legacy) = ReadProperties(reader, locate);
+                    (properties, legacy) = ReadProperties(reader, locate, use);
                     break;
 
                 case TextElement when !textTaken:
@@ -318,7 +343,7 @@ public sealed class RichTextReader
     /// accident; a member a malformed sibling could not set stays open to a later one, which reads
     /// more of the file rather than less.</para>
     /// </remarks>
-    private (RunProperties? Properties, bool Legacy) ReadProperties(XmlReader reader, Func<ReportLocation> locate)
+    private (RunProperties? Properties, bool Legacy) ReadProperties(XmlReader reader, Func<ReportLocation> locate, Use use)
     {
         if (reader.IsEmptyElement)
         {
@@ -384,6 +409,11 @@ public sealed class RichTextReader
 
                 case VertAlignElement:
                     vertAlign ??= ReadVertAlign(reader, locate);
+                    break;
+
+                // The runs of a note name the text colour of Windows' own yellow notes, which is black (measured).
+                case ColorElement when use == Use.Note && ColorReader.Attributes(reader) is { Indexed: NoteTextIndex, Rgb: null, Theme: null }:
+                    color ??= Rgba.Black;
                     break;
 
                 // §5 sends a run's colour through §6.7's ladder like every other colour in the

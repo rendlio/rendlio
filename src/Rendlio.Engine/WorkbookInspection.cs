@@ -299,7 +299,7 @@ public static class WorkbookInspection
         return sheet.Visibility == SheetVisibility.Visible
             && sheet.Kind switch
             {
-                SheetKind.Worksheet => sheet.Rows.Count > 0,
+                SheetKind.Worksheet => sheet.Rows.Count > 0 || PrintSettingsInspection.PrintsNotes(sheet),
                 SheetKind.Chartsheet => Chartsheets.Prints(sheet),
                 _ => false,
             };

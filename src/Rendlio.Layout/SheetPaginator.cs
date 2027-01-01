@@ -55,18 +55,21 @@ internal sealed record SheetPages(
     IReadOnlyList<AreaPages> Areas,
     ChartsheetPage? Chartsheet = null)
 {
+    /// <summary>The notes on pages of their own behind the others (§16.1), or <see langword="null"/> without any.</summary>
+    internal NoteList? Notes { get; init; }
+
     /// <summary>
     /// The pages of every area, in emission order — range 0's pages, then range 1's (§6.4) — or a
-    /// chartsheet's one page.
+    /// chartsheet's one page. The pages of <see cref="Notes"/> show no cell and are not among them.
     /// </summary>
     internal IEnumerable<PagePlacement> Pages =>
         Chartsheet is { } chartsheet ? [chartsheet.Placement] : Areas.SelectMany(static area => area.Pages);
 
-    /// <summary>How many pages the sheet contributed: summed across its areas (§6.4), or §4.3's one.</summary>
-    internal int PageCount => Chartsheet is not null ? 1 : Areas.Sum(static area => area.Pages.Count);
+    /// <summary>How many pages the sheet contributed: summed across its areas (§6.4) and its notes, or §4.3's one.</summary>
+    internal int PageCount => Chartsheet is not null ? 1 : Areas.Sum(static area => area.Pages.Count) + (Notes?.Pages.Count ?? 0);
 
     /// <summary>FS-03 §13's <see cref="SheetPageMap"/> for this sheet — FS-09's <c>sheets[]</c> row.</summary>
-    internal SheetPageMap Map => new(Sheet.Index, Sheet.Name, Regions.Printed || Chartsheet is not null, PageCount);
+    internal SheetPageMap Map => new(Sheet.Index, Sheet.Name, Regions.Printed || Chartsheet is not null || Notes is not null, PageCount);
 }
 
 /// <summary>
@@ -192,6 +195,7 @@ internal static class SheetPaginator
     /// FS-10 §2's <c>--default-paper</c>, for a sheet that names no paper (FS-03 §5.1).
     /// </param>
     /// <param name="reach">§4.2(f): how far the texts of the sheet run; <see langword="null"/> for a caller with no fonts.</param>
+    /// <param name="noteText">§16.1: what divides the notes at the end into lines; <see langword="null"/> likewise.</param>
     /// <returns>The sheet's pages, or a result with no areas for a sheet that prints nothing.</returns>
     /// <exception cref="ArgumentNullException">Any non-optional reference argument is <see langword="null"/>.</exception>
     /// <exception cref="ResourceLimitException">
@@ -212,7 +216,8 @@ internal static class SheetPaginator
         IAutoHeightCells autoHeightCells,
         IReadOnlyList<NameArea>? printRanges = null,
         DefaultPaper defaultPaper = DefaultPaper.Letter,
-        ITextReach? reach = null)
+        ITextReach? reach = null,
+        NoteText? noteText = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(definedNames);
@@ -265,10 +270,11 @@ internal static class SheetPaginator
             report,
             printRanges,
             reach,
-            PageGeometry.WidestColumnPt(setup));
+            PageGeometry.WidestColumnPt(setup),
+            printsNotes: noteText is not null && PrintedNotes.AtEnd(sheet).Any());
         if (!regions.Printed)
         {
-            return new SheetPages(sheet, setup, regions, PrintTitles.None, []);
+            return new SheetPages(sheet, setup, regions, PrintTitles.None, []) { Notes = NotePages() };
         }
 
         // §7: the row numbers and column letters take their room on every page, so all of §5.3 and §6 is about the rest.
@@ -450,7 +456,12 @@ internal static class SheetPaginator
             report.Add(Features.F_LAY_Centering, FeatureStatus.Rendered, sheetLocation);
         }
 
-        return new SheetPages(sheet, setup, regions, titles, areas);
+        return new SheetPages(sheet, setup, regions, titles, areas) { Notes = NotePages() };
+
+        // §16.1: behind all pages of the sheet, at the scale those have.
+        NoteList? NotePages() => noteText is null
+            ? null
+            : NoteList.Plan(sheet, setup, regions, noteText, styles.HasFontOfNewWorkbook, pageBudget);
     }
 
     /// <summary>

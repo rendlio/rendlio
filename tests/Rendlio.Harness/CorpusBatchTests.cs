@@ -157,6 +157,9 @@ public sealed class CorpusBatchTests
             + "F-CHT-column-clustered, F-CHT-axis-category and F-CHT-axis-value — this entry's whole "
             + "surface — from M1S to M1. Its workbook is a clustered column chart on bare axes and "
             + "nothing else, so there is no fourth tag left beyond the release.",
+        ["PUB-0348"] =
+            "RE-1949 prints the notes of a sheet that asks for them, which took F-LAY-comments-print, this entry's only "
+            + "tag, from M6 to M1. The sheet of its workbook asks for none, so Excel prints none and the report says the same.",
         ["PUB-0349"] =
             "RE-1913 draws an embedded object by the picture the workbook keeps of it, which took "
             + "F-PARSE-embedded-objects, this entry's only tag, from M4 to M1. No shape shows the object of its "
@@ -287,7 +290,7 @@ public sealed class CorpusBatchTests
 
         beyond.Count.ShouldBeGreaterThanOrEqualTo(10, "RUBRIC §8 needs a population, not a handful");
         beyond.Values.Count(static count => count == 1)
-            .ShouldBeGreaterThanOrEqualTo(8, "single-stretch-tag files");
+            .ShouldBeGreaterThanOrEqualTo(7, "single-stretch-tag files");
 
         foreach ((string id, string why) in Narrowed)
         {
@@ -325,8 +328,8 @@ public sealed class CorpusBatchTests
         ];
 
         // No M1S: its last two tags in this population were F-IMG-transcode and F-CHT-pie, and RE-1253
-        // and RE-1163 took them to M1. Graduated names both changes.
-        milestones.ShouldBe(["M4", "M5", "M6", "OUT"]);
+        // and RE-1163 took them to M1. No M6: its one tag was F-LAY-comments-print. Graduated names the changes.
+        milestones.ShouldBe(["M4", "M5", "OUT"]);
     }
 
     /// <summary>

@@ -16,6 +16,19 @@ namespace Rendlio.Model;
 /// </param>
 public sealed record PageBreak(int? Id, int? Min, int? Max, bool? Manual);
 
+/// <summary>Whether and how the notes of a sheet are printed: "Comments and notes" in Excel's page setup.</summary>
+public enum NotePrinting
+{
+    /// <summary>Not at all, as in a sheet that states nothing.</summary>
+    None,
+
+    /// <summary>As a list, on pages of its own behind the pages of the sheet.</summary>
+    AtEnd,
+
+    /// <summary>In their boxes on the sheet, those that are shown there.</summary>
+    AsDisplayed,
+}
+
 /// <summary>
 /// The <c>pageSetup</c> element as the file states it (FS-01 §3, consumed by FS-03 §5.1–§5.3,
 /// §5.5 and §6.4).
@@ -49,9 +62,8 @@ public sealed record PageBreak(int? Id, int? Min, int? Max, bool? Manual);
 /// <param name="BlackAndWhite"><c>@blackAndWhite</c>. FS-03 §5.5: ignored with W3018 until M5.</param>
 /// <param name="Draft"><c>@draft</c>. FS-03 §5.5: ignored with W3018 until M5.</param>
 /// <param name="CellComments">
-/// <c>@cellComments</c> as written. FS-03 §5.5 raises W3016 for any value other than
-/// <c>none</c>, so the value has to reach it — FS-01 §4.9 only detects the comment
-/// <em>parts</em> (W1013).
+/// <c>@cellComments</c> as written; <see cref="PageSetup.Notes"/> is what it means. The notes are read only
+/// where it asks for them (FS-01 §4.14).
 /// </param>
 /// <remarks>
 /// <para><b>What is deliberately not carried</b>, each with the FS-03 §5.5 row that says so:</para>
@@ -81,7 +93,16 @@ public sealed record PageSetup(
     string? Errors,
     bool? BlackAndWhite,
     bool? Draft,
-    string? CellComments);
+    string? CellComments)
+{
+    /// <summary>What <see cref="CellComments"/> asks for. A value that the schema does not have asks for nothing.</summary>
+    public NotePrinting Notes => CellComments switch
+    {
+        "atEnd" => NotePrinting.AtEnd,
+        "asDisplayed" => NotePrinting.AsDisplayed,
+        _ => NotePrinting.None,
+    };
+}
 
 /// <summary>
 /// The <c>printOptions</c> element as the file states it (FS-01 §3, consumed by FS-03 §6.5 and §7).

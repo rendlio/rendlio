@@ -75,7 +75,7 @@ public sealed class PageSetupWorkbookReportTests
         WorkbookRunResult run = Resolve(
             ("Alpha", PageSetupRun.EmptyPageSetup with { PaperSize = 99 }),
             ("Bravo", PageSetupRun.EmptyPageSetup with { Scale = 500 }),
-            ("Charlie", PageSetupRun.EmptyPageSetup with { CellComments = "asDisplayed" }),
+            ("Charlie", PageSetupRun.EmptyPageSetup with { CellComments = "somethingElse" }),
             ("Delta", PageSetupRun.EmptyPageSetup));
 
         // FS-09 §6's order: severity descending, then code ordinal, then location — so the two
@@ -173,7 +173,7 @@ public sealed class PageSetupWorkbookReportTests
         [
             ("Alpha", PageSetupRun.EmptyPageSetup with { PaperSize = 99, Orientation = "landscape" }),
             ("Bravo", PageSetupRun.EmptyPageSetup with { Scale = 500, BlackAndWhite = true, Draft = true }),
-            ("Charlie", PageSetupRun.EmptyPageSetup with { CellComments = "atEnd", Errors = "dash" }),
+            ("Charlie", PageSetupRun.EmptyPageSetup with { CellComments = "somethingElse", Errors = "dash" }),
             ("Delta", PageSetupRun.EmptyPageSetup),
         ];
 

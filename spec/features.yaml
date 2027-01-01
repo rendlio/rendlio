@@ -103,7 +103,7 @@ features:
   - { id: F-LAY-col-default,     area: LAY, title: "default column width (defaultColWidth / baseColWidth)", milestone: M1,  fs: FS-03, fixtures: [LAY/col-default-base, LAY/col-default-explicit, LAY/printed-grid] }
   - { id: F-LAY-col-hidden,      area: LAY, title: "hidden columns & collapsed outline groups",         milestone: M1,  fs: FS-03, fixtures: [LAY/col-hidden-outline] }
   - { id: F-LAY-col-width,       area: LAY, title: "per-column widths (cols/col)",                      milestone: M1,  fs: FS-03, fixtures: [LAY/col-width-mdw, LAY/col-hidden-outline, LAY/printed-grid] }
-  - { id: F-LAY-comments-print,  area: LAY, title: "printed cell comments (cellComments ≠ none)",       milestone: M6,  fs: FS-03 }
+  - { id: F-LAY-comments-print,  area: LAY, title: "notes at the end of the sheet and as displayed",    milestone: M1,  fs: FS-03, fixtures: [LAY/notes-at-end, LAY/notes-as-displayed] }
   - { id: F-LAY-connector,       area: LAY, title: "DrawingML connector (xdr:cxnSp) drawn in its anchor rectangle", milestone: M1,  fs: FS-19, fixtures: [LAY/shapes-flagged, LAY/connectors, LAY/group-shapes, LAY/shape-rules, LAY/shape-looks] }
   - { id: F-LAY-drawing-links,   area: LAY, title: "links of pictures and shapes in the PDF",           milestone: M4,  fs: FS-03 }
   - { id: F-LAY-fit,             area: LAY, title: "fit-to-width/height",                               milestone: M1,  fs: FS-03, fixtures: [LAY/fit-to-width, LAY/drawing-frame-pages, LAY/printed-pages] }

@@ -1,0 +1,285 @@
+using System.Globalization;
+using System.IO.Compression;
+using Rendlio.Ir;
+using Rendlio.Model;
+using Rendlio.Ooxml;
+using Rendlio.Report;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// FS-03 §16 beyond the two workbooks Excel printed (<see cref="NotesFixtureTests"/>): what the report says of a note that
+/// is not printed as in Excel, and what a workbook made to hurt gets.
+/// </summary>
+public sealed class PrintedNotesTests
+{
+    /// <summary>The first font is Calibri here, and Aptos Narrow in the other workbook.</summary>
+    private static readonly byte[] Workbook = File.ReadAllBytes(RepoPaths.File("spec/fixtures/LAY/notes-as-displayed/input.xlsx"));
+
+    private static readonly NoteBox Plain = new(
+        Anchor(2, 1, 4, 5),
+        Printed: true,
+        Order: 1,
+        Rgba.White,
+        new NoteBoxLine(Rgba.Black, 0.75, null),
+        Rgba.Black,
+        Shadow: null,
+        HorizontalAlignment.Left,
+        VerticalAlignment.Top,
+        Constructs: []);
+
+    /// <summary>
+    /// §16.1: <c>Cell:</c> and <c>Note:</c> are bold in a new workbook alone, and regular in every other one, also where
+    /// its first font is bold and the texts are. Struck through they all are if that is, but the lines under it are not seen.
+    /// </summary>
+    /// <param name="look">What the first font states besides.</param>
+    /// <param name="weight">The weight of the texts.</param>
+    /// <param name="lines">How many lines there are through the four texts, or under them; the header has lines of its own.</param>
+    [Theory]
+    [InlineData("", 400, 0)]
+    [InlineData("<b/><u/>", 700, 0)]
+    [InlineData("<strike/>", 400, 4)]
+    public void The_words_before_the_notes_are_regular_and_the_texts_have_the_first_font(string look, int weight, int lines)
+    {
+        (LayoutResult ours, _) = Lay(WithFirstFont(look), NotePrinting.AtEnd, static sheet => sheet, Note("A1", "one"));
+
+        Texts(Last(ours)).Select(text => (text.Unicode, (int)ours.Ir.Fonts.Single(font => font.Id == text.FontId).Weight))
+            .ShouldBe([("Cell:", 400), ("A1", weight), ("Note:", 400), ("one", weight)]);
+        Last(ours).Ops.OfType<IrFillRectOp>().Count(static fill => fill.Rect is { H: < 2.0, Y: > 54.0 }).ShouldBe(lines);
+    }
+
+    /// <summary>§12: the header lies under the box of a note, and the footer over it, as the sheet's cells and the box do.</summary>
+    [Fact]
+    public void A_box_lies_over_the_header_and_the_cells_and_under_the_footer()
+    {
+        (LayoutResult ours, _) = Lay(
+            NotePrinting.AsDisplayed,
+            static sheet => sheet with
+            {
+                Print = sheet.Print! with { HeaderFooter = new HeaderFooter(null, null, null, null, "&Lheader", "&Lfooter", null, null, null, null) },
+            },
+            Note("A1", "note") with { Box = Plain });
+
+        IrOp[] ops = [.. ours.Ir.Pages[0].Ops];
+        int At(string text) => Array.FindIndex(ops, op => op is IrTextOp written && written.Unicode == text);
+        int box = Array.FindIndex(ops, static op => op is IrStrokePathOp);
+        int lastCell = Array.FindLastIndex(ops, static op => op is IrTextOp { Unicode: not ("note" or "footer") });
+
+        At("header").ShouldBeInRange(0, lastCell - 1);
+        lastCell.ShouldBeLessThan(box);
+        box.ShouldBeLessThan(At("note"));
+        At("note").ShouldBeLessThan(At("footer"));
+
+        // Outside the clip of the sheet: a box is cut by the paper alone.
+        ops.Take(box).Count(static op => op is IrSaveOp).ShouldBe(ops.Take(box).Count(static op => op is IrRestoreOp));
+    }
+
+    /// <summary>A sheet with a hundred thousand notes ends at the deadline, and not when all of them are divided into lines.</summary>
+    [Fact]
+    public void Every_note_asks_the_deadline_before_it_is_divided_into_lines()
+    {
+        LayoutFixtureRunResult parse = LayoutFixtureRun.Parse(Workbook);
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var stage = TextStage.Create(report);
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults with { Timeout = TimeSpan.FromTicks(1) }, CancellationToken.None);
+        LayoutInputs inputs = LayoutEngineRun.Inputs(parse, Workbook, stage) with { Governor = governor };
+        var fonts = new CellFonts(inputs.Styles, inputs.Fonts, inputs.NormalFace, inputs.NormalSizePt);
+        var text = new NoteText(inputs, fonts, report);
+
+        Should.Throw<ResourceLimitException>(() => text.Lines(RichText.Plain("a"), fonts.Normal, 100.0, 1.0, ReportLocation.ForSheet("sides")));
+    }
+
+    /// <summary>§16: Excel prints a threaded comment with names and the time of this computer, and never as displayed.</summary>
+    [Fact]
+    public void A_threaded_comment_is_reported_at_the_end_and_is_nothing_as_displayed()
+    {
+        SheetNote threaded = Note("B2", "[Threaded comment]") with { IsThreaded = true, Box = Plain };
+
+        (LayoutResult atEnd, CompatibilityReport said) = Lay(NotePrinting.AtEnd, threaded, Note("A1", "a note"));
+        FeatureEntry entry = said.Feature(Features.F_LAY_CommentsPrint, FeatureStatus.Unsupported).ShouldNotBeNull();
+        entry.Count.ShouldBe(1);
+        entry.Detail.ShouldBe(PageSetupResolver.ThreadedCommentDetail);
+        entry.Locations.ShouldHaveSingleItem().Ref.ShouldBe("B2");
+        said.Warnings.Count(static warning => warning.Code == LayoutWarnings.CellCommentsNotSupported).ShouldBe(1);
+        Texts(Last(atEnd)).Select(static text => text.Unicode).ShouldBe(["Cell:", "A1", "Note:", "a note"]);
+
+        (LayoutResult shown, CompatibilityReport silent) = Lay(NotePrinting.AsDisplayed, threaded);
+        silent.Feature(Features.F_LAY_CommentsPrint, FeatureStatus.Unsupported).ShouldBeNull();
+        silent.Warnings.ShouldNotContain(static warning => warning.Code == LayoutWarnings.CellCommentsNotSupported);
+        shown.Ir.Pages[0].Ops.OfType<IrStrokePathOp>().ShouldBeEmpty();
+    }
+
+    /// <summary>§16.2: a box whose place the file does not state is not printed, and one that states more than is drawn is reported.</summary>
+    [Fact]
+    public void A_box_that_is_not_drawn_as_in_Excel_is_said_at_its_cell()
+    {
+        (LayoutResult ours, CompatibilityReport said) = Lay(
+            NotePrinting.AsDisplayed,
+            Note("B2", "nowhere") with { Box = Plain with { Anchor = null } },
+            Note("C3", "an oval") with { Box = Plain with { Constructs = ["oval", "x:TextHAlign"] } },
+            Note("D4", "an oval that is not shown") with { Box = Plain with { Printed = false, Constructs = ["oval"] } });
+
+        FeatureEntry lost = said.Feature(Features.F_LAY_CommentsPrint, FeatureStatus.Unsupported).ShouldNotBeNull();
+        (lost.Count, lost.Detail).ShouldBe((1, PageSetupResolver.NoteWithoutPlaceDetail));
+        lost.Locations.ShouldHaveSingleItem().Ref.ShouldBe("B2");
+        FeatureEntry other = said.Feature(Features.F_LAY_CommentsPrint, FeatureStatus.Approximated).ShouldNotBeNull();
+        (other.Count, other.Detail).ShouldBe((1, PageSetupResolver.NoteBoxDetail + "oval, x:TextHAlign"));
+        other.Locations.ShouldHaveSingleItem().Ref.ShouldBe("C3");
+        said.Warnings.Single(static warning => warning.Code == LayoutWarnings.CellCommentsNotSupported).Message
+            .ShouldBe("cellComments='asDisplayed': not every note is printed as in Excel");
+        ours.Ir.Pages[0].Ops.OfType<IrStrokePathOp>().Count().ShouldBe(1);
+    }
+
+    /// <summary>§16.1: a sheet with nothing but a threaded comment prints nothing here, and says that it has no page.</summary>
+    [Fact]
+    public void A_sheet_has_pages_for_the_notes_that_are_printed_and_for_no_other()
+    {
+        static Sheet Empty(Sheet sheet) => sheet with { Rows = [] };
+        SheetNote note = Note("B2", "alone");
+
+        (LayoutResult ours, CompatibilityReport said) = Lay(NotePrinting.AtEnd, Empty, note);
+        ours.PageMaps[0].PageCount.ShouldBe(1);
+        said.Warnings.ShouldNotContain(static warning => warning.Code == LayoutWarnings.SheetHasNoPrintableContent);
+
+        (ours, said) = Lay(NotePrinting.AtEnd, Empty, note with { IsThreaded = true });
+        ours.PageMaps[0].PageCount.ShouldBe(0);
+        said.Warnings.ShouldContain(static warning => warning.Code == LayoutWarnings.SheetHasNoPrintableContent);
+        PrintSettingsInspection.PrintsNotes(Asking(Empty, NotePrinting.AtEnd, [note])).ShouldBeTrue();
+        PrintSettingsInspection.PrintsNotes(Asking(Empty, NotePrinting.None, [note])).ShouldBeFalse();
+        PrintSettingsInspection.PrintsNotes(Asking(Empty, NotePrinting.AsDisplayed, [note])).ShouldBeFalse();
+    }
+
+    /// <summary>
+    /// The pages of the notes count against the pages a document may have, before their lines are kept: a note may have as
+    /// many lines as letters.
+    /// </summary>
+    [Fact]
+    public void The_pages_of_the_notes_count_against_the_limit()
+    {
+        SheetNote[] notes = [.. Enumerable.Range(1, 40).Select(static row => Note($"A{row}", new string('\n', 32_000)))];
+
+        Should.Throw<ResourceLimitException>(() => Lay(NotePrinting.AtEnd, notes)).Kind.ShouldBe(LimitKind.Pages);
+    }
+
+    /// <summary>Numbers out of a file that was made to hurt: the pages come out, and none of their numbers is infinite.</summary>
+    [Theory]
+    [InlineData(1, 1, 300, 3_000, 0.75, 2.0)]
+    [InlineData(1, 1, 1, 1, 0.75, 2.0)]
+    [InlineData(4, 5, 2, 1, 0.75, 2.0)]
+    [InlineData(int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue, 0.75, 2.0)]
+    [InlineData(2, 1, 4, 5, 1_000_000.0, 1_000_000.0)]
+    [InlineData(2, 1, 4, 5, 0.0, -1_000_000.0)]
+    public void A_box_of_any_size_ends_in_a_page_of_finite_numbers(int left, int top, int right, int bottom, double width, double shadow)
+    {
+        NoteBox box = Plain with
+        {
+            Anchor = Anchor(left, top, right, bottom),
+            Line = new NoteBoxLine(Rgba.Black, width, [100.0, 1.0]),
+            Shadow = new NoteBoxShadow(Rgba.Black, shadow, shadow),
+        };
+
+        (LayoutResult ours, _) = Lay(
+            NotePrinting.AsDisplayed,
+            static sheet => sheet with { Print = sheet.Print! with { FitToPage = true, PageSetup = sheet.Print.PageSetup! with { FitToWidth = 1, FitToHeight = 1 } } },
+            Note("B2", string.Concat(Enumerable.Repeat("words ", 1_000))) with { Box = box });
+
+        ours.Ir.Pages.SelectMany(static page => page.Ops).ShouldAllBe(static op => IsFinite(op));
+    }
+
+    [Theory]
+    [InlineData(8.0, 8.0, 0.75, 0.75)]
+    [InlineData(0.7, 0.7, 11.0, 11.0)]
+    public void Margins_that_leave_no_room_leave_the_notes_a_line_a_page_at_least(double left, double right, double top, double bottom)
+    {
+        (LayoutResult ours, _) = Lay(
+            NotePrinting.AtEnd,
+            sheet => sheet with { Rows = [], Print = sheet.Print! with { PageMargins = sheet.Print.PageMargins! with { Left = left, Right = right, Top = top, Bottom = bottom } } },
+            Note("B2", "one"));
+
+        ours.PageMaps[0].PageCount.ShouldBeInRange(0, 2);
+        ours.Ir.Pages.SelectMany(static page => page.Ops).ShouldAllBe(static op => IsFinite(op));
+    }
+
+    private static bool IsFinite(IrOp op) => op switch
+    {
+        IrTextOp text => double.IsFinite(text.XPt) && double.IsFinite(text.YBaselinePt) && double.IsFinite(text.SizePt),
+        IrFillRectOp fill => double.IsFinite(fill.Rect.X + fill.Rect.Y + fill.Rect.W + fill.Rect.H),
+        IrClipRectOp clip => double.IsFinite(clip.Rect.X + clip.Rect.Y + clip.Rect.W + clip.Rect.H) && clip.Rect is { W: >= 0.0, H: >= 0.0 },
+        IrLineOp line => double.IsFinite(line.X1 + line.Y1 + line.X2 + line.Y2),
+        IrFillPathOp path => path.Path.All(static segment => segment.Args.All(double.IsFinite)),
+        IrStrokePathOp path => double.IsFinite(path.WidthPt) && path.Path.All(static segment => segment.Args.All(double.IsFinite)),
+        _ => true,
+    };
+
+    /// <summary>The last page of the first sheet, on which its notes stand.</summary>
+    private static IrPage Last(LayoutResult ours) => ours.Ir.Pages[ours.PageMaps[0].PageCount - 1];
+
+    private static IEnumerable<IrTextOp> Texts(IrPage page) =>
+        page.Ops.OfType<IrTextOp>().Where(static text => !text.Unicode.Contains('/', StringComparison.Ordinal));
+
+    private static DrawingAnchor Anchor(int left, int top, int right, int bottom) => new(
+        DrawingAnchorKind.TwoCell,
+        new DrawingAnchorCell(left, 0, top, 0),
+        new DrawingAnchorCell(right, 0, bottom, 0),
+        Position: null,
+        Extent: null);
+
+    private static SheetNote Note(string cell, string text) => new(
+        new CellRef(int.Parse(cell[1..], CultureInfo.InvariantCulture), cell[0] - 'A' + 1), RichText.Plain(text), IsThreaded: false, Box: null);
+
+    private static Sheet Asking(Func<Sheet, Sheet> change, NotePrinting mode, SheetNote[] notes)
+    {
+        Sheet sheet = LayoutFixtureRun.Parse(Workbook).Workbook.Sheets[0];
+        return change(Ask(sheet, mode, notes));
+    }
+
+    private static Sheet Ask(Sheet sheet, NotePrinting mode, SheetNote[] notes) => sheet with
+    {
+        Notes = notes,
+        Print = sheet.Print! with
+        {
+            PageSetup = sheet.Print.PageSetup! with
+            {
+                CellComments = mode switch { NotePrinting.AtEnd => "atEnd", NotePrinting.AsDisplayed => "asDisplayed", _ => null },
+            },
+        },
+    };
+
+    private static (LayoutResult Ours, CompatibilityReport Report) Lay(NotePrinting mode, params SheetNote[] notes) =>
+        Lay(mode, static sheet => sheet, notes);
+
+    /// <summary>The first sheet of the workbook with other notes, and what the report says of all its sheets.</summary>
+    private static (LayoutResult Ours, CompatibilityReport Report) Lay(NotePrinting mode, Func<Sheet, Sheet> change, params SheetNote[] notes) =>
+        Lay(Workbook, mode, change, notes);
+
+    private static (LayoutResult Ours, CompatibilityReport Report) Lay(
+        byte[] workbook, NotePrinting mode, Func<Sheet, Sheet> change, params SheetNote[] notes)
+    {
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        LayoutResult ours = PrintedGridFixtureTests.Lay(workbook, report, sheet => change(Ask(sheet, mode, notes)));
+        return (ours, LayoutReport.Seal(report));
+    }
+
+    /// <summary>The workbook, whose first font states something more.</summary>
+    private static byte[] WithFirstFont(string look)
+    {
+        using var copy = new MemoryStream();
+        copy.Write(Workbook);
+        using (var package = new ZipArchive(copy, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            ZipArchiveEntry part = package.GetEntry("xl/styles.xml").ShouldNotBeNull();
+            string styles;
+            using (var reader = new StreamReader(part.Open()))
+            {
+                styles = reader.ReadToEnd();
+            }
+
+            part.Delete();
+            int first = styles.IndexOf("<font>", StringComparison.Ordinal) + "<font>".Length;
+            using var writer = new StreamWriter(package.CreateEntry("xl/styles.xml").Open());
+            writer.Write(styles.Insert(first, look));
+        }
+
+        return copy.ToArray();
+    }
+}

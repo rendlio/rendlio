@@ -111,7 +111,7 @@ public sealed class PageSetupCultureInvarianceTests
                 Scale = 500,
                 BlackAndWhite = true,
                 Draft = true,
-                CellComments = "asDisplayed",
+                CellComments = "somethingElse",
                 Errors = "dash",
                 FirstPageNumber = 7,
                 UseFirstPageNumber = true,

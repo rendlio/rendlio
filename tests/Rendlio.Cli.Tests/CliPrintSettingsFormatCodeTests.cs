@@ -9,7 +9,7 @@ namespace Rendlio.Cli.Tests;
 
 /// <summary>
 /// FS-09 §5's print-settings classification and format-code pass read back out of the reports real
-/// runs wrote: <c>sheets diagnose --report</c> beside <c>sheets convert --report</c>, over the five
+/// runs wrote: <c>sheets diagnose --report</c> beside <c>sheets convert --report</c>, over the
 /// committed workbooks whose refusals only those two passes reach (RE-1458).
 /// </summary>
 /// <remarks>
@@ -70,14 +70,13 @@ public sealed class CliPrintSettingsFormatCodeTests : IDisposable
     public void Dispose() => Directory.Delete(_scratch, recursive: true);
 
     /// <summary>
-    /// Four committed workbooks that answered exit 0 from <c>diagnose</c> and exit 2 from
+    /// Three committed workbooks that answered exit 0 from <c>diagnose</c> and exit 2 from
     /// <c>convert</c> before RE-1458, with the <c>unsupported</c> ids and counts each README's
     /// <c>## Both verbs</c> section states — the same from either verb.
     /// </summary>
     public static TheoryData<string, string[]> Refusals => new()
     {
         { "LAY/hf-field-codes", [Row(Features.F_LAY_HfPath, 1)] },
-        { "PARSE/print-settings", [Row(Features.F_LAY_CommentsPrint, 1)] },
         {
             "NUM/cjk-era-detect",
             [Row(Features.F_NUM_LangModifier, 2)]
@@ -130,7 +129,6 @@ public sealed class CliPrintSettingsFormatCodeTests : IDisposable
     [Theory]
     [InlineData("NUM/cjk-era-detect")]
     [InlineData("LAY/hf-field-codes")]
-    [InlineData("PARSE/print-settings")]
     public void Two_diagnose_runs_produce_the_same_report_apart_from_its_timings(string fixture)
     {
         // FS-00 §3 R4, over the two passes RE-1458 added. The format-code pass publishes a code once

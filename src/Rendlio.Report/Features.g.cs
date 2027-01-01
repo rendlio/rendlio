@@ -188,7 +188,7 @@ public static class Features
     /// <summary>per-column widths (cols/col) (FS-03, milestone M1).</summary>
     public const string F_LAY_ColWidth = "F-LAY-col-width";
 
-    /// <summary>printed cell comments (cellComments ≠ none) (FS-03, milestone M6).</summary>
+    /// <summary>notes at the end of the sheet and as displayed (FS-03, milestone M1).</summary>
     public const string F_LAY_CommentsPrint = "F-LAY-comments-print";
 
     /// <summary>DrawingML connector (xdr:cxnSp) drawn in its anchor rectangle (FS-19, milestone M1).</summary>
@@ -989,7 +989,7 @@ public static class Features
         new(F_LAY_ColDefault, "M1"),
         new(F_LAY_ColHidden, "M1"),
         new(F_LAY_ColWidth, "M1"),
-        new(F_LAY_CommentsPrint, "M6"),
+        new(F_LAY_CommentsPrint, "M1"),
         new(F_LAY_Connector, "M1"),
         new(F_LAY_DrawingLinks, "M4"),
         new(F_LAY_Fit, "M1"),

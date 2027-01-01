@@ -18,6 +18,9 @@
 
     With -To only the pages up to that one are exported, for a sheet that has twenty thousand.
 
+    With -PdfOnly there is no sidecar. Asked for the pages of a sheet whose print area is whole columns, Excel does not
+    answer within minutes, although it has exported them at once.
+
 .EXAMPLE
     pwsh -File tools/oracle-probe/fs03-printed-grid.ps1 -Directory oracle-output/FS-03-printed-grid -Filter 'w-*'
 #>
@@ -27,6 +30,7 @@ param(
     [string[]] $Filter = @('*'),
     [switch] $Again,
     [switch] $NoPdf,
+    [switch] $PdfOnly,
     [int] $MaxRows = 80,
     [int] $Files = 25,
     [int] $To = 0
@@ -68,6 +72,7 @@ try {
                 $missing, $missing, $missing, $missing, 0))
             if (-not $NoPdf -and $To) { $book.ExportAsFixedFormat(0, $pdf, 0, $true, $false, 1, $To) }
             elseif (-not $NoPdf) { $book.ExportAsFixedFormat(0, $pdf, 0, $true, $false) }
+            if ($PdfOnly) { "exported $($file.Name)"; continue }
             $sheets = foreach ($sheet in $book.Worksheets) {
                 $used = $sheet.UsedRange
                 $lastColumn = [Math]::Min(60, $used.Column + $used.Columns.Count - 1)

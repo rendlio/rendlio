@@ -296,6 +296,21 @@ public static class LayoutProbe
                         placement.OriginYPt + (titleHeightPt * placement.ScaleFactor)));
                 }
             }
+
+            // §16.1's pages take their numbers behind the sheet's others and show no cell either.
+            if (sheet is { Notes: { } notes, Setup: { } setup })
+            {
+                PagePlacement placement = NoteList.Placement(setup);
+                probed.AddRange(notes.Pages.Select(_ => new ProbePage(
+                    ++number,
+                    sheet.Sheet.Index,
+                    sheet.Sheet.Name,
+                    ChartsheetGrid,
+                    placement.Slice,
+                    placement.ScaleFactor,
+                    placement.OriginXPt,
+                    placement.OriginYPt)));
+            }
         }
 
         return probed;

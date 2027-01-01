@@ -178,5 +178,5 @@ stay green if a construct is repaired and the workbook silently stops refusing.
 ## Expectation at this milestone
 
 No `expected.ir.json`: what this fixture is for never reaches the IR. The two hyperlinks do, and
-`LAY/links` holds that; comment printing is FS-03's `F-LAY-comments-print` at M6, and phonetic layout is
+`LAY/links` holds that; comment printing is FS-03 §16's `F-LAY-comments-print`, and phonetic layout is
 M5 — at which point this fixture gains an IR expectation or a sibling that has one.

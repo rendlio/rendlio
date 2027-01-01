@@ -72,6 +72,15 @@ namespace Rendlio.Layout;
 public static class PrintSettingsInspection
 {
     /// <summary>
+    /// Whether a note of a sheet is printed (FS-03 §16), as far as the file alone says it: a sheet without a cell then has
+    /// a page all the same.
+    /// </summary>
+    /// <param name="sheet">The sheet.</param>
+    /// <returns>Whether one is.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sheet"/> is <see langword="null"/>.</exception>
+    public static bool PrintsNotes(Sheet sheet) => PrintedNotes.AtEnd(sheet).Any() || PrintedNotes.Shown(sheet).Count > 0;
+
+    /// <summary>
     /// Classifies one sheet's print settings into the report, keeping nothing.
     /// </summary>
     /// <param name="sheet">The sheet, whose <see cref="Sheet.Print"/> is read.</param>

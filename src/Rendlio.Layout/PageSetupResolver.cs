@@ -104,9 +104,21 @@ internal static class PageSetupResolver
         "pageSetup/@blackAndWhite and @draft are honoured from M5; the page is drawn in full colour "
         + "with its drawings until then";
 
-    /// <summary>The detail an <c>F-LAY-comments-print</c> occurrence carries (§5.5).</summary>
+    /// <summary>The detail of an <c>F-LAY-comments-print</c> occurrence for a value the schema does not have (§5.5).</summary>
     internal const string CellCommentsDetail =
-        "pageSetup/@cellComments asks for printed comments, which are M6; no comment is drawn";
+        "pageSetup/@cellComments states a value that is none of none, atEnd and asDisplayed; no note is printed";
+
+    /// <summary>The detail for a threaded comment at the end of the sheet (§16.1).</summary>
+    internal const string ThreadedCommentDetail =
+        "A threaded comment is not printed. At the end of the sheet Excel prints those of the cells it prints, with the names "
+        + "of their writers and the local time of every answer (FS-03 §16.1)";
+
+    /// <summary>The detail for a note whose box does not say where it stands (§16.2).</summary>
+    internal const string NoteWithoutPlaceDetail =
+        "A note is shown on the sheet and its box states no place (x:Anchor); it is not printed";
+
+    /// <summary>The opening of the detail for a note whose box states something that is not drawn (§16.2).</summary>
+    internal const string NoteBoxDetail = "The box of a note is printed without what it states here (FS-03 §16.2): ";
 
     /// <summary>The detail an <c>F-LAY-background</c> occurrence carries (§10).</summary>
     internal const string BackgroundImageDetail =
@@ -186,7 +198,7 @@ internal static class PageSetupResolver
         // convert-mode report, so they cost nothing there and answer the question in diagnose mode.
         report.Add(Features.F_LAY_Margins, FeatureStatus.Rendered, location);
 
-        ReportDispositions(setup, report, location);
+        ReportDispositions(sheet, report, location);
         ReportBackground(sheet.Detections, report, location);
 
         return new ResolvedPageSetup(
@@ -374,7 +386,7 @@ internal static class PageSetupResolver
                 headerFooter.AlignWithMargins ?? true);
 
     /// <summary>§5.5's two reporting rows: <c>@blackAndWhite</c>/<c>@draft</c>, and <c>@cellComments</c>.</summary>
-    /// <param name="setup">The <c>pageSetup</c> carrier, or null.</param>
+    /// <param name="sheet">The sheet.</param>
     /// <param name="report">The run accumulator.</param>
     /// <param name="location">The sheet.</param>
     /// <remarks>
@@ -390,8 +402,9 @@ internal static class PageSetupResolver
     /// them, so the silence is structural rather than a branch that could rot.
     /// </para>
     /// </remarks>
-    private static void ReportDispositions(PageSetup? setup, ReportBuilder report, ReportLocation location)
+    private static void ReportDispositions(Sheet sheet, ReportBuilder report, ReportLocation location)
     {
+        PageSetup? setup = sheet.Print?.PageSetup;
         if (setup is null)
         {
             return;
@@ -410,16 +423,54 @@ internal static class PageSetupResolver
             ReportIgnoredPrintOption(DraftOption, report, location);
         }
 
-        // "@cellComments ≠ none": an absent attribute is the schema's `none` and asks for nothing,
-        // and every other value — including one outside ST_CellComments — asks for comments this
-        // milestone does not print. FS-01 already records a `skipped` occurrence on this same id
-        // when a comments PART is present (its own OPEN-25 splits the two readings); `unsupported`
-        // here is the half FS-03 §5.5 names in so many words.
-        if (setup.CellComments is { } comments
-            && !string.Equals(comments, CellCommentsNone, StringComparison.Ordinal))
+        ReportNotes(sheet, setup, report, location);
+    }
+
+    /// <summary>
+    /// §16: what is not printed of the notes the sheet asks for, or not as in Excel. One warning for the sheet and one
+    /// occurrence for each note; nothing where they all are, which the pages themselves record.
+    /// </summary>
+    private static void ReportNotes(Sheet sheet, PageSetup setup, ReportBuilder report, ReportLocation location)
+    {
+        bool whole = true;
+        if (setup is { Notes: NotePrinting.None, CellComments: not (null or CellCommentsNone) })
         {
-            Warn(report, LayoutWarnings.CellCommentsNotSupported, [comments], location);
-            report.Add(Features.F_LAY_CommentsPrint, FeatureStatus.Unsupported, location, CellCommentsDetail);
+            Say(FeatureStatus.Unsupported, location, CellCommentsDetail);
+        }
+
+        foreach (SheetNote note in sheet.Notes)
+        {
+            var cell = ReportLocation.ForCell(sheet.Name, note.Cell.ToA1());
+            if (note.IsThreaded)
+            {
+                // On the sheet itself Excel never shows one, so there nothing is missing.
+                if (setup.Notes == NotePrinting.AtEnd)
+                {
+                    Say(FeatureStatus.Unsupported, cell, ThreadedCommentDetail);
+                }
+            }
+            else if (setup is { Notes: NotePrinting.AsDisplayed, Draft: not true } && note.Box is { Printed: true } box)
+            {
+                if (box.Anchor is null)
+                {
+                    Say(FeatureStatus.Unsupported, cell, NoteWithoutPlaceDetail);
+                }
+                else if (box.Constructs.Count > 0)
+                {
+                    Say(FeatureStatus.Approximated, cell, NoteBoxDetail + string.Join(", ", box.Constructs));
+                }
+            }
+        }
+
+        if (!whole)
+        {
+            Warn(report, LayoutWarnings.CellCommentsNotSupported, [setup.CellComments], location);
+        }
+
+        void Say(FeatureStatus status, ReportLocation where, string detail)
+        {
+            whole = false;
+            report.Add(Features.F_LAY_CommentsPrint, status, where, detail);
         }
     }
 
