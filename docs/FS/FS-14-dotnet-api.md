@@ -152,6 +152,7 @@ What decides how a document looks comes from the options alone: `RENDLIO_CULTURE
 | `SheetsInvalidInputException` | the file is not a workbook that can be read, or has not got the sheet, page or range the options name, or has nothing to print; `Code` is the W-code of the first kind and `null` for the other two. | 3 |
 | `SheetsResourceLimitException` | a limit of FS-12 §5; `Code` is its W-code | 4 |
 | `OperationCanceledException` | the caller's token | 4 |
+| `SheetsConversionException` | with `Recalculate` `StrictV1` alone: a formula that cannot be calculated as Excel does it (FS-11 §3.3). `Report.Status` is `UnsupportedContent`, and the report names the formula | 2 |
 | `SheetsConversionException` | a fault in the engine; `InnerException` is the fault | 5 |
 
 The two `Sheets…` kinds derive from `SheetsConversionException`, and all three carry the report as far as it got.
