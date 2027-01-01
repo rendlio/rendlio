@@ -2,25 +2,25 @@
 
 <!-- Written by tools/real-workbooks/run.ps1 -Publish. Never edited by hand. -->
 
-**93.5 of 100.** That is how alike the pages of 56 real workbooks are to the pages Excel prints of them: the mean over the workbooks of the mean over all pages of each. Excel's own page against itself is 100, an empty sheet is 0, and a page that only one side prints is 0.
+**93.9 of 100.** That is how alike the pages of 56 real workbooks are to the pages Excel prints of them: the mean over the workbooks of the mean over all pages of each. Excel's own page against itself is 100, an empty sheet is 0, and a page that only one side prints is 0.
 
-**The hard ones: 82.0 of 100**, over 21 more workbooks of our own, each made to bring many of Excel's rarer sides together. They are measured in the same way, have this number to themselves and are in no other, so that the first one can be compared with every earlier one.
+**The hard ones: 83.6 of 100**, over 21 more workbooks of our own, each made to bring many of Excel's rarer sides together. They are measured in the same way, have this number to themselves and are in no other, so that the first one can be compared with every earlier one.
 
-Measured on 2026-12-31 with Rendlio Sheets 1.0.2 and Excel 16.0.20625, with the fonts the program brings along and without its formula library, so what a rule with a formula paints is missing here. State of the source: `af6d6e79250e11375c7fa4d554c44dd69411c9e7` ([what that is](schema.md#the-state)). How it is measured, and how to repeat it: [`tools/real-workbooks`](../../tools/real-workbooks/README.md).
+Measured on 2027-01-01 with Rendlio Sheets 1.0.2 and Excel 16.0.20625, with the fonts the program brings along and without its formula library, so what a rule with a formula paints is missing here. State of the source: `9411ab5a0121fab68734348b84ecc134c46c96d0` ([what that is](schema.md#the-state)). How it is measured, and how to repeat it: [`tools/real-workbooks`](../../tools/real-workbooks/README.md).
 
 | Workbooks | How many | Likeness | Every page alike | As many pages as Excel, on every sheet | Every number and word there |
 |---|--:|--:|--:|--:|--:|
-| Our own, made in Excel | 15 | 94.5 | 9 | 15 | 11 |
-| Public test workbooks with something on them | 41 | 93.2 | 19 | 41 | 23 |
-| **Together** | 56 | 93.5 | 28 | 56 | 34 |
-| **The hard ones, by themselves** | 21 | 82.0 | 1 | 17 | 2 |
+| Our own, made in Excel | 15 | 95.1 | 11 | 15 | 14 |
+| Public test workbooks with something on them | 41 | 93.5 | 19 | 41 | 23 |
+| **Together** | 56 | 93.9 | 30 | 56 | 37 |
+| **The hard ones, by themselves** | 21 | 83.6 | 1 | 17 | 2 |
 
 | Their pages | How many | Alike | Close | Different | Missing | Too many |
 |---|--:|--:|--:|--:|--:|--:|
-| Our own, made in Excel | 87 | 79 | 8 | 0 | 0 | 0 |
-| Public test workbooks with something on them | 11264 | 10755 | 437 | 72 | 0 | 0 |
-| **Together** | 11351 | 10834 | 445 | 72 | 0 | 0 |
-| **The hard ones, by themselves** | 360 | 136 | 165 | 55 | 3 | 1 |
+| Our own, made in Excel | 87 | 82 | 5 | 0 | 0 | 0 |
+| Public test workbooks with something on them | 11264 | 10755 | 438 | 71 | 0 | 0 |
+| **Together** | 11351 | 10837 | 443 | 71 | 0 | 0 |
+| **The hard ones, by themselves** | 360 | 145 | 163 | 48 | 3 | 1 |
 
 Alike: 90.0 or more and every word and number on the page. Close: 70.0 or more. Missing: Excel prints the page and we do not. Too many: the other way round. A word is there when the text of the PDF holds it, also when it is cut off on the page. Text that is turned is in no count of words, on either side. Of both, only the likeness knows.
 
@@ -31,12 +31,12 @@ Excel's templates belong to Microsoft, and private workbooks to their owners. Th
 | Workbooks | How many | Likeness | Every page alike | As many pages as Excel, on every sheet | Every number and word there |
 |---|--:|--:|--:|--:|--:|
 | Templates that come with Excel | 7 | 79.1 | 4 | 7 | 6 |
-| Templates from Excel's own gallery | 35 | 81.0 | 10 | 30 | 16 |
+| Templates from Excel's own gallery | 35 | 81.8 | 14 | 30 | 25 |
 
 | Their pages | How many | Alike | Close | Different | Missing | Too many |
 |---|--:|--:|--:|--:|--:|--:|
 | Templates that come with Excel | 16 | 10 | 2 | 4 | 0 | 0 |
-| Templates from Excel's own gallery | 263 | 120 | 98 | 34 | 8 | 3 |
+| Templates from Excel's own gallery | 263 | 126 | 95 | 31 | 8 | 3 |
 
 ## Where the first difference belongs
 
@@ -45,48 +45,48 @@ What a person names first who looks at both pages, counted over the workbooks of
 | Part | Workbooks |
 |---|--:|
 | column widths and row heights | 16 |
-| charts | 3 |
 | page breaks and page setup | 3 |
-| conditional formatting | 2 |
+| charts | 2 |
 | shapes and controls | 2 |
 | table and pivot styles | 2 |
+| conditional formatting | 1 |
 
 ## Our own workbooks, worst first
 
 | Workbook | Likeness | Pages: Excel, ours | Words: missing, extra | What is different first |
 |---|--:|--:|--:|---|
 | `project-plan` | 88.0 | 2, 2 | 0, 0 | The bars of the plan, the weekends and the red line for the day are missing (seen at 46.4, look again) |
-| `loan-plan-fr` | 91.3 | 5, 5 | 9, 10 | Every twelfth line has no blue band and is not bold (seen at 52.8, look again) |
 | `wall-plan` | 91.3 | 1, 1 | 0, 0 | nothing |
 | `profit-and-loss-de` | 92.7 | 3, 3 | 0, 0 | The columns are too narrow: the last letter of the longest line is cut off (seen at 57.8, look again) |
-| `survey` | 92.8 | 5, 5 | 30, 0 | The chart is empty: stacked bars are not drawn (seen at 47.9, look again) |
 | `time-sheet` | 93.3 | 2, 2 | 0, 0 | nothing |
-| `sales-report` | 93.8 | 11, 11 | 4, 24 | The pie chart is missing (seen at 53.6, look again) |
 | `meeting-minutes` | 94.0 | 2, 2 | 0, 0 | nothing |
+| `sales-report` | 94.4 | 11, 11 | 0, 0 | The pie chart is missing (seen at 53.6, look again) |
 | `registration-form` | 95.3 | 1, 1 | 57, 0 | The check boxes are missing (seen at 56.6, look again) |
 | `school-timetable-de` | 96.2 | 4, 4 | 0, 0 | nothing |
 | `technical-data-sheet` | 96.3 | 1, 1 | 0, 0 | nothing |
+| `survey` | 96.5 | 5, 5 | 0, 0 | nothing |
+| `loan-plan-fr` | 96.7 | 5, 5 | 0, 0 | nothing |
 | `stock-list` | 97.5 | 3, 3 | 0, 0 | nothing |
 | `invoice` | 98.1 | 1, 1 | 0, 0 | nothing |
 | `price-list` | 98.1 | 33, 33 | 0, 0 | nothing |
-| `yearly-budget` | 98.2 | 13, 13 | 0, 0 | nothing |
+| `yearly-budget` | 98.3 | 13, 13 | 0, 0 | nothing |
 
 ## The public test workbooks with something on them, worst first
 
 | Workbook | Likeness | Pages: Excel, ours | Words: missing, extra | What is different first |
 |---|--:|--:|--:|---|
 | `PUB-0111` 57181 | 69.2 | 84, 84 | 189, 84 | The columns are too narrow, and one more is on page 1 (seen at 33.9, look again) |
-| `PUB-0010` 45544 | 74.4 | 10, 10 | 67, 26 | The columns are too narrow, so the centred page begins further right (seen at 38.9, look again) |
-| `PUB-0006` 45540_classic_Footer | 78.7 | 11, 11 | 65, 24 | The columns are too narrow, so the centred page begins further right (seen at 36.6, look again) |
-| `PUB-0007` 45540_classic_Header | 79.2 | 11, 11 | 65, 24 | The columns are too narrow, so the centred page begins further right (seen at 37.2, look again) |
-| `PUB-0020` 47813 | 79.4 | 17, 17 | 0, 0 | The rows are too low, and one more line is on page 1 (seen at 53.2, look again) |
+| `PUB-0010` 45544 | 75.5 | 10, 10 | 10, 26 | The columns are too narrow, so the centred page begins further right (seen at 38.9, look again) |
+| `PUB-0020` 47813 | 79.5 | 17, 17 | 0, 0 | The rows are too low, and one more line is on page 1 (seen at 53.2, look again) |
+| `PUB-0006` 45540_classic_Footer | 81.1 | 11, 11 | 8, 24 | The columns are too narrow, so the centred page begins further right (seen at 36.6, look again) |
+| `PUB-0007` 45540_classic_Header | 81.5 | 11, 11 | 8, 24 | The columns are too narrow, so the centred page begins further right (seen at 37.2, look again) |
 | `PUB-0188` ExcelPivotTableSample | 83.1 | 3, 3 | 0, 0 | The pivot tables have no bands and no bold totals (seen at 79.9, look again) |
-| `PUB-0208` LIBRE_OFFICE-128382-0 | 85.7 | 5, 5 | 52, 41 | The second chart and the equation are missing, and the text of the turned cell is cut off (seen at 80.0, look again) |
+| `PUB-0208` LIBRE_OFFICE-128382-0 | 85.7 | 5, 5 | 48, 41 | The second chart and the equation are missing, and the text of the turned cell is cut off (seen at 80.0, look again) |
 | `PUB-0212` NumberFormatApproxTests | 85.7 | 8, 8 | 254, 285 | The row numbers and column letters are not printed (seen at 40.8, look again) |
-| `PUB-0238` WithChartSheet | 85.7 | 9, 9 | 10, 10 | The pivot tables have no bands and no bold totals (seen at 48.8, look again) |
 | `PUB-0261` bug66675 | 88.5 | 40, 40 | 0, 1 | The rows are too high, and the columns too narrow (seen at 58.0, look again) |
 | `PUB-0176` ConditionalFormattingSamples | 89.1 | 36, 36 | 21, 21 | The blue box with soft edges behind the title is missing (seen at 44.6, look again) |
-| `PUB-0210` NewStyleConditionalFormattings | 90.5 | 3, 3 | 0, 0 | The columns are too narrow, so one more of them stands on the first page (seen at 41.5, look again) |
+| `PUB-0238` WithChartSheet | 89.3 | 9, 9 | 4, 0 | The pivot tables have no bands and no bold totals (seen at 48.8, look again) |
+| `PUB-0210` NewStyleConditionalFormattings | 92.6 | 3, 3 | 0, 0 | The columns are too narrow, so one more of them stands on the first page (seen at 41.5, look again) |
 | `PUB-0213` NumberFormatTests | 94.3 | 14, 14 | 0, 0 | nothing |
 | `PUB-0148` 60512 | 95.0 | 4, 4 | 0, 0 | nothing |
 | `PUB-0008` 45540_form_Footer | 95.8 | 2, 2 | 0, 0 | nothing |
@@ -95,7 +95,7 @@ What a person names first who looks at both pages, counted over the workbooks of
 | `PUB-0191` Excel_file_with_trash_item | 96.4 | 30, 30 | 0, 0 | nothing |
 | `PUB-0172` AverageTaxRates | 96.9 | 3, 3 | 0, 0 | nothing |
 | `PUB-0175` CVLKRA-KYC_Download_File_Structure_V3.1 | 96.9 | 67, 67 | 8, 25 | The columns are too narrow (seen at 44.0, look again) |
-| `PUB-0181` DataTableCities | 97.2 | 4, 4 | 0, 0 | nothing |
+| `PUB-0181` DataTableCities | 97.3 | 4, 4 | 0, 0 | nothing |
 | `PUB-0289` no_drawing_patriarch | 97.3 | 3321, 3321 | 0, 0 | nothing |
 | `PUB-0117` 57523 | 97.4 | 27, 27 | 0, 0 | nothing |
 | `PUB-0226` Tables | 97.4 | 12, 12 | 0, 0 | nothing |
@@ -121,26 +121,26 @@ What a person names first who looks at both pages, counted over the workbooks of
 
 | Workbook | Likeness | Pages: Excel, ours | Words: missing, extra | What is different first |
 |---|--:|--:|--:|---|
-| `edge-site-report` | 45.1 | 7, 7 | 338, 12 | sheet 'Site', page 1: '2026' is on another page |
+| `edge-site-report` | 51.6 | 7, 7 | 333, 12 | sheet 'Site', page 1: '2026' is on another page |
 | `edge-controlling` | 58.6 | 3, 3 | 182, 0 | sheet 'Quarter', page 1: 'From' is missing |
-| `edge-weather-and-market` | 67.0 | 4, 4 | 445, 62 | sheet 'Weather', page 1: 'Wind' is on another page |
-| `edge-ferry-sales` | 68.9 | 30, 30 | 102, 66 | sheet 'Summary', page 1: 'Revenue' is on another page |
+| `edge-ferry-sales` | 70.9 | 30, 30 | 44, 28 | sheet 'Summary', page 1: 'Revenue' is on another page |
+| `edge-weather-and-market` | 74.5 | 4, 4 | 381, 8 | sheet 'Weather', page 1: 'Wind' is on another page |
 | `edge-machine-manual` | 76.9 | 14, 15 | 22, 170 | sheet 'Title', page 1: 'fills' is printed, and Excel does not print it |
-| `edge-inventory` | 79.5 | 7, 6 | 101, 29 | sheet 'Stock', page 1: from 'spars' on, words stand 4 pt too far left |
 | `edge-tender` | 80.6 | 70, 69 | 460, 204 | sheet 'Contents', page 1: '.................................' reads '...................................' |
-| `edge-annual-report` | 80.9 | 29, 28 | 198, 45 | sheet 'Contents', page 1: 'Balance....................................' reads 'Balance....................................' |
-| `edge-lab-protocol-1904` | 81.4 | 3, 3 | 9, 24 | sheet 'Protocol', page 1: from 'protocol' on, words stand 13 pt too far left |
+| `edge-inventory` | 80.7 | 7, 6 | 74, 31 | sheet 'Stock', page 1: from 'spars' on, words stand 4 pt too far left |
 | `edge-airport-handbook` | 82.1 | 10, 10 | 674, 553 | sheet 'Welcome', page 1: from 'go,' on, words stand 4 pt too far left |
-| `edge-waterworks-year` | 82.4 | 8, 8 | 178, 53 | sheet 'Report', page 1: from 'takes.' on, words stand 4 pt too far left |
 | `edge-bare-weighbridge` | 82.9 | 20, 20 | 1518, 0 | sheet 'Tickets, March', page 1: '9960' is missing |
+| `edge-lab-protocol-1904` | 83.2 | 3, 3 | 8, 7 | sheet 'Protocol', page 1: from 'protocol' on, words stand 13 pt too far left |
+| `edge-annual-report` | 84.6 | 29, 28 | 134, 9 | sheet 'Contents', page 1: 'Balance....................................' reads 'Balance....................................' |
 | `edge-customs-form` | 88.6 | 14, 14 | 8, 88 | sheet 'Declaration', page 1: from 'is' on, words stand 4 pt too far left |
-| `edge-risk-register` | 91.1 | 5, 5 | 5, 15 | sheet 'Register', page 1: from '24' on, words stand 4 pt too far left |
+| `edge-waterworks-year` | 88.6 | 8, 8 | 79, 22 | sheet 'Report', page 1: from 'takes.' on, words stand 4 pt too far left |
+| `edge-risk-register` | 91.4 | 5, 5 | 5, 7 | sheet 'Register', page 1: from '24' on, words stand 4 pt too far left |
 | `edge-last-cell` | 91.7 | 1, 1 | 0, 0 | nothing |
-| `edge-program-laboratory` | 92.3 | 11, 11 | 612, 74 | sheet 'Protocol', page 1: '200' is missing |
-| `edge-port-week` | 93.3 | 38, 38 | 40, 40 | sheet 'Berths', page 1: 'Nordlys' is on another page |
-| `edge-dashboard` | 93.4 | 14, 14 | 56, 13 | sheet 'Control room', page 1: 'Renewed:' is missing |
-| `edge-loan-and-cover` | 94.1 | 15, 15 | 17, 0 | sheet 'Claims by view', page 1: from 'North' on, words stand 33 pt too far right |
+| `edge-program-laboratory` | 92.4 | 11, 11 | 604, 80 | sheet 'Protocol', page 1: '200' is missing |
+| `edge-port-week` | 93.3 | 38, 38 | 41, 31 | sheet 'Berths', page 1: 'Nordlys' is on another page |
+| `edge-loan-and-cover` | 94.3 | 15, 15 | 3, 0 | sheet 'Claims by view', page 1: from 'North' on, words stand 33 pt too far right |
 | `edge-meter-round` | 95.6 | 48, 48 | 0, 0 | sheet 'Remarks', page 1: from 'frozen' on, words stand 5 pt too far left |
+| `edge-dashboard` | 95.8 | 14, 14 | 6, 3 | sheet 'Control room', page 1: 'Renewed:' is missing |
 | `edge-bank-ledger` | 96.4 | 8, 8 | 161, 157 | sheet 'Balance', page 1: from '45,120.75' on, words stand 18 pt too far right |
 
 ## Left out
@@ -162,7 +162,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 **`loan-plan-fr`**
 
 - Prêt: pages 1-4 alike (95.6 to 96.6)
-- Par année: page 1 close (71.6)
+- Par année: page 1 alike (98.6)
 
 **`meeting-minutes`**
 
@@ -190,7 +190,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`sales-report`**
 
-- Report: page 1 close (92.1)
+- Report: page 1 alike (97.9)
 - Data: pages 1-8 alike (98.6 to 98.8)
 - Pivot: pages 1-2 close (73.7 to 77.5)
 
@@ -208,7 +208,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`survey`**
 
-- Results: page 1 close (76.5)
+- Results: page 1 alike (95.0)
 - Answers: pages 1-4 alike (96.8 to 96.9)
 
 **`technical-data-sheet`**
@@ -226,7 +226,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`yearly-budget`**
 
-- Summary: page 1 alike (98.9)
+- Summary: page 1 alike (99.0)
 - January: page 1 alike (98.2)
 - February: page 1 alike (98.2)
 - March: page 1 alike (98.2)
@@ -244,9 +244,9 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 - Profile of Class: pages 1-3 alike (92.9 to 97.7)
 - Hires by Function: page 1 close (91.4)
-- Top Six Functions: page 1 close (74.4); page 2 different (19.0)
+- Top Six Functions: page 1 close (88.1); page 2 different (19.0)
 - Hires by Industry: page 1 close (95.5)
-- Top Five Industries: page 1 close (72.1)
+- Top Five Industries: page 1 close (84.4)
 - Hires by Location: page 1 close (90.3); page 2 different (44.1)
 - Job Source: page 1 close (93.2)
 
@@ -254,9 +254,9 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 - Profile of Class: pages 1-3 alike (93.0 to 99.0)
 - Hires by Function: page 1 close (91.4)
-- Top Six Functions: page 1 close (74.4); page 2 different (19.0)
+- Top Six Functions: page 1 close (88.1); page 2 different (19.0)
 - Hires by Industry: page 1 close (95.5)
-- Top Five Industries: page 1 close (72.1)
+- Top Five Industries: page 1 close (84.4)
 - Hires by Location: page 1 close (90.3); page 2 different (44.1)
 - Job Source: page 1 close (93.2)
 
@@ -272,9 +272,9 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 - Profile of Class: pages 1-2 close (71.9 to 92.6)
 - Hires by Function: page 1 close (91.4)
-- Top Six Functions: page 1 close (74.3); page 2 different (19.0)
+- Top Six Functions: page 1 close (72.9); page 2 different (19.0)
 - Hires by Industry: page 1 close (95.5)
-- Top Five Industries: page 1 close (72.1)
+- Top Five Industries: page 1 close (84.4)
 - Hires by Location: page 1 close (90.3); page 2 different (44.1)
 - Job Source: page 1 close (93.2)
 
@@ -286,7 +286,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 **`PUB-0020`**
 
 - Numbers: pages 1-15 close (74.7 to 87.7)
-- Chart: page 1 close (84.3)
+- Chart: page 1 close (84.8)
 - SomeJunk: page 1 close (86.8)
 
 **`PUB-0024`**
@@ -408,7 +408,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`PUB-0181`**
 
-- Formula: page 1 alike (98.9)
+- Formula: page 1 alike (99.3)
 - Table: pages 1-2 alike (98.4 to 98.5)
 - PivotTable: page 1 alike (92.9)
 
@@ -441,7 +441,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`PUB-0210`**
 
-- CF: pages 1-2 alike (98.4 to 98.7); page 3 close (74.4)
+- CF: pages 1-2 alike (98.4 to 98.7); page 3 close (80.6)
 
 **`PUB-0212`**
 
@@ -455,7 +455,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`PUB-0225`**
 
-- Profile: page 1 alike (93.6)
+- Profile: page 1 alike (95.6)
 - List: pages 1-2 alike (94.6 to 95.0)
 - Query: pages 1-243 alike (98.2 to 98.9)
 - dropdowns: pages 1-2 alike (99.3 to 99.4)
@@ -484,7 +484,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 - Sheet4: page 1 close (82.1)
 - Sheet3: page 1 alike (98.0)
 - Sheet2: page 1 alike (98.1)
-- Chart2: page 1 different (42.0)
+- Chart2: page 1 close (74.7)
 
 **`PUB-0255`**
 
@@ -545,23 +545,23 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 - Cover: page 1 alike (93.9)
 - Contents: page 1 close (97.9)
-- Key figures: page 1 close (70.4)
+- Key figures: page 1 alike (98.7)
 - Curve: page 1 alike (98.4)
-- Income: page 1 different (68.7)
-- Balance: page 1 close (75.6)
-- Cash flow: pages 1-2 close (76.1 to 81.5)
+- Income: page 1 different (68.8)
+- Balance: page 1 alike (96.9)
+- Cash flow: pages 1-2 close (76.8 to 81.5)
 - Equity: page 1 alike (91.7)
-- Segments: page 1 different (64.5)
+- Segments: page 1 close (77.1)
 - Regions: page 1 different (61.7)
-- Months: page 1 different (48.7)
+- Months: page 1 different (48.6)
 - Budget: page 1 alike (97.3)
-- People: page 1 different (60.3); page 2 missing
+- People: page 1 close (90.2); page 2 missing
 - Assets: pages 1-4 close (97.3 to 97.4)
-- Leases: page 1 close (93.6)
+- Leases: page 1 close (93.5)
 - Tax: pages 1-2 close (94.3)
 - Notes: pages 1-2 close (80.2 to 86.8)
 - Risks: page 1 close (95.5)
-- Five years: page 1 different (57.0)
+- Five years: page 1 close (71.4)
 - Ledger: pages 1-2 close (97.5 to 97.6)
 - Signatures: page 1 close (73.0)
 
@@ -595,13 +595,13 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`edge-dashboard`**
 
-- Control room: page 1 close (80.6)
-- Pivot: page 1 different (44.3)
+- Control room: page 1 close (95.1)
+- Pivot: page 1 different (63.4)
 - Trips: pages 1-12 alike (97.3 to 98.8)
 
 **`edge-ferry-sales`**
 
-- Summary: pages 1-2 different (43.2 to 58.0)
+- Summary: pages 1-2 close (79.0 to 82.0)
 - By route: pages 1-4 different (40.1 to 52.0)
 - Margin: pages 1-4 different (25.6 to 60.3); page 5 close (76.9); pages 6-8 different (41.4 to 49.5)
 - Price bands: page 1 different (53.5); page 2 close (72.0)
@@ -614,14 +614,14 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 - Stock: page 1 close (94.8)
 - Shelves: page 1 close (92.1)
-- Work: page 1 close (87.0); page 2 missing
+- Work: page 1 close (95.6); page 2 missing
 - Form: page 1 close (86.6)
 - Lists: pages 1-2 close (97.8 to 98.1)
 
 **`edge-lab-protocol-1904`**
 
 - Protocol: page 1 different (64.4)
-- Readings: pages 1-2 close (86.1 to 93.7)
+- Readings: pages 1-2 alike (91.4 to 93.7)
 
 **`edge-last-cell`**
 
@@ -633,7 +633,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 - Schedule: pages 1-5 alike (94.4 to 95.3)
 - Claims: page 1 alike (97.9)
 - Claims by view: page 1 close (96.6)
-- Life cover: page 1 close (96.0)
+- Life cover: page 1 alike (98.2)
 - North: page 1 alike (96.1)
 - South: page 1 alike (96.6)
 - West: page 1 alike (96.1)
@@ -662,7 +662,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 **`edge-port-week`**
 
 - Berths: pages 1-4 close (94.4 to 95.2)
-- Tide: page 1 alike (97.6); pages 2-3 close (89.8 to 98.3)
+- Tide: pages 1-2 alike (97.6 to 98.5); page 3 close (89.8)
 - Pilots: page 1 alike (95.1)
 - By-laws: pages 1-10 alike (93.4 to 99.6)
 - Cranes: pages 1-2 close (95.9 to 96.8); pages 3-4 alike (95.9 to 98.4); page 5 close (94.4); page 6 different (27.4); page 7 alike (98.0); page 8 close (88.4)
@@ -673,7 +673,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`edge-program-laboratory`**
 
-- Protocol: page 1 close (74.6)
+- Protocol: page 1 close (75.8)
 - Readings: pages 1-4 close (88.2 to 89.9)
 - Colours: pages 1-2 alike (96.4 to 97.4)
 - Signs: pages 1-2 close (96.5 to 99.0)
@@ -683,13 +683,13 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 - Register: pages 1-2 close (83.9 to 86.0); page 3 alike (91.5)
 - Load: page 1 close (97.4)
-- Signs: page 1 close (96.5)
+- Signs: page 1 alike (98.0)
 
 **`edge-site-report`**
 
-- Site: pages 1-2 different (23.6 to 31.5); page 3 close (82.1)
-- Lake level: page 1 different (34.6)
-- Upright: page 1 different (50.8)
+- Site: pages 1-2 different (23.6 to 32.2); page 3 close (82.1)
+- Lake level: page 1 different (57.1)
+- Upright: page 1 close (72.9)
 - The pit in the round: page 1 different (2.4)
 - Survey: page 1 alike (90.6)
 
@@ -715,13 +715,13 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`edge-waterworks-year`**
 
-- Report: pages 1-2 different (62.3 to 66.3); pages 3-4 close (74.8 to 76.0)
+- Report: page 1 close (82.0); page 2 different (69.4); pages 3-4 close (84.4 to 85.5)
 - Year's figures: pages 1-2 alike (95.1 to 97.1)
-- Levels: pages 1-2 close (90.3 to 96.9)
+- Levels: pages 1-2 alike (96.9 to 98.3)
 
 **`edge-weather-and-market`**
 
-- Weather: page 1 different (42.2)
-- Market: page 1 different (56.4)
+- Weather: page 1 different (64.9)
+- Market: page 1 different (63.5)
 - Quay: page 1 close (73.1)
 - Numbers: page 1 alike (96.4)
