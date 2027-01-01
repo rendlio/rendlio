@@ -365,7 +365,11 @@ internal sealed partial class ChartPlanBuilder
                     PlotFamily.Scatter => ReadOneScatterSeries(member, one, index, ordinalAxis: false, onCategories: true),
                     _ => ReadBarSeries(member, one, index, categoryCount),
                 };
-                series.Add(read with { Stated = one });
+                series.Add(read with
+                {
+                    Stated = one,
+                    HasZeroBars = member is { Family: PlotFamily.Bar, Stacked: false } && one.Values?.Points.Any(static point => point.NotAvailable) == true,
+                });
             }
 
             if (member.Stacked)
@@ -544,13 +548,12 @@ internal sealed partial class ChartPlanBuilder
             axis.Axes.Value,
             DivisionsIn(body, axis.Value, axis.Category, axis.Plots.Transposed),
             plotted.SelectMany(static group => group.All).SelectMany(OnValueAxis),
-            shares: plotted.All(static group => group.Plots.Percent),
-            blank: plotted.SelectMany(static group => group.All).Any(static one => one.Stated?.Values is { HasCache: true, PtCount: > 0 }));
+            shares: plotted.All(static group => group.Plots.Percent));
     }
 
     /// <summary>
     /// What one series puts on its value axis: its values, or its places in a stack — and a curve with everything it
-    /// passes through, not with its points alone (measured, FS-05 §3.6).
+    /// passes through, not with its points alone (measured, FS-05 §3.6), and a bar of <c>#N/A</c> as a zero (§6).
     /// </summary>
     private IEnumerable<double> OnValueAxis(PlottedSeries one)
     {
@@ -561,17 +564,12 @@ internal sealed partial class ChartPlanBuilder
                 : []);
         }
 
-        if (one.Line is null)
-        {
-            return one.Stack is { } stack ? stack.Segments.Select(static segment => segment.To) : one.Values.Plotted;
-        }
-
         SeriesValues drawn = one.Drawn;
         return one.Line is { Smooth: true, Stroke: not null }
             ? drawn.Plotted.Concat(CurveReach(
                 Runs(drawn, drawn.SlotCount, smooth: true, static slot => slot, static value => value),
                 static vertex => vertex.Y))
-            : drawn.Plotted;
+            : one.HasZeroBars ? drawn.Plotted.Append(0.0) : drawn.Plotted;
     }
 
     /// <summary>

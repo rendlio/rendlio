@@ -97,7 +97,7 @@ internal static partial class ChartFixtures
     /// <summary>§5 steps 1–8, one chart per case.</summary>
     internal const string AxisAutoscaleMatrix = "CHT/axis-autoscale-matrix";
 
-    /// <summary>§2's no-data series and §5 step 1's empty chart.</summary>
+    /// <summary>§2's no-data series and its chart without a series.</summary>
     internal const string NoCacheDetect = "CHT/no-cache-detect";
 
     /// <summary>§3.2's line family over §6's three blank rules, with §8's markers.</summary>

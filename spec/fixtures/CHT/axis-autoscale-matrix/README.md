@@ -14,7 +14,7 @@ golden that moves says **the ladder** moved — §3.1's own arithmetic is
 **One chart per sheet.** A `twoCellAnchor` below a three-row grid puts each frame whole on its own
 Letter page, so a case's ticks are read off one page and no case can be confused with its neighbour.
 The plot's margins are the ones desktop Excel leaves (FS-05 §4.9), stated sheet by sheet in
-`ChartFixtureCharts`. One is not: the margin under the plot of `NoData`, below.
+`ChartFixtureCharts`.
 
 ## The table §5 steps 1–8 produce
 
@@ -30,7 +30,7 @@ carries the tick labels and `ChartRenderFixtureTests.S4_…` asserts them off th
 | `Huge` | 1e6, 2.4e6, 1.8e6 | 0 | 3 000 000 | 500 000 | and six decades up |
 | `Explicit` | 20, 55, 80 | 10 | 90 | 40 | step 8's three overrides |
 | `Logarithmic` | 1, 10, 100 | 0 | 120 | 20 | step 8's `c:logBase` — **W4016**, `unsupported` |
-| `NoData` | *(a cache stating `ptCount 0`)* | 0 | 1 | 0.1 | step 1 |
+| `NoData` | *(a cache stating `ptCount 0`)* | 0 | 1.2 | 0.2 | step 1 |
 
 Every `rough` below is `span/10`, the divisor §5 step 5 measured. Step 7 moves nothing here: no case
 has more than ten divisions, and every plot is tall enough for those it has. No case is **far from
@@ -78,11 +78,12 @@ rather than leaving it to be noticed.
 
 **`NoData`.** The series' `c:numCache` states `ptCount 0` and holds no `c:pt`. That is a cache with
 no points, **not** a series with no cache: W4001 is not raised (`CHT/no-cache-detect` is where that
-lives) and §5 step 1 gives the axis `0 … 1` at `0.1`, going straight to step 8 — eleven ticks. Its
-`c:f` names the first row under the header, which is empty. **Desktop Excel labels this sheet otherwise:
-`0 … 1.2` every `0.2`** (build 16.0.20625, 30 December 2026). `0 … 1` at `0.1` is what it gives data that
-is all zeros. **It also leaves 12.9 pt under the plot, where 25.1 pt are left here:** no category of this
-sheet has a name, and Excel keeps a line for the names only when at least one of them is there.
+lives) and §5 step 1 takes the axis for `0 … 1`. Step 4 pads its upper end, `0.05 × 1`, to `[0, 1.05]`;
+`rough = 0.105`, `k = −1`, `f = 1.05 ≤ 2` → `u = 0.2`, snap `[0, 1.2]` at `d = 6`. That is how desktop
+Excel labels this sheet (build 16.0.20625, 30 December 2026), and not as it labels zeros, which are on
+`0 … 1` at `0.1`. Its `c:f` names the first row under the header, which is empty, and so is the cell of its
+one category: **no line is kept for names**, and 12.9 pt are left under the plot, where the other sheets
+leave 25.1 pt (§2).
 
 ## Expected report
 

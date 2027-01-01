@@ -96,7 +96,7 @@ internal static class Stacks
                 segments.Add(new StackSegment(slot, from, to));
             }
 
-            stacked.Add(one with { Stack = new SeriesStack(segments, slotCount, continuous: !bars) });
+            stacked.Add(one with { Stack = new SeriesStack(segments, slotCount, continuous: !bars || one.Values.BlanksAreZero) });
         }
 
         return stacked;

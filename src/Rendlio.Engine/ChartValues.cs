@@ -299,7 +299,10 @@ internal static class ChartValues
                 if (cells[i] is { Value: not ModelValue.Blank } cell)
                 {
                     string own = texts.FormatOf(cell);
-                    points.Add(new CachePoint(i, NumberOf(cell.Value), null, own == format ? null : own));
+                    points.Add(new CachePoint(i, NumberOf(cell.Value), null, own == format ? null : own)
+                    {
+                        NotAvailable = cell.Value is ModelValue.Error { Value: CellError.NA },
+                    });
                 }
             }
 

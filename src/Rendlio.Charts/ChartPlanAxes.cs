@@ -141,8 +141,9 @@ internal sealed partial class ChartPlanBuilder
             {
                 if (!slots.Transposed && slots.Count == 0)
                 {
-                    // An axis of no categories keeps the line its labels would stand on (measured).
-                    StandAlong(along, text.LineHeightPt);
+                    // An axis of no categories keeps the line its labels would stand on, and one over empty cells none
+                    // (measured).
+                    StandAlong(along, categories.AllBlank ? 0.0 : text.LineHeightPt);
                 }
 
                 continue;
@@ -224,7 +225,7 @@ internal sealed partial class ChartPlanBuilder
                     ? FitDates(plan.Axis, text, dates, laid, body with { H = shared })
                     : FitLabels(plan.Axis, text, names, each, width, body with { H = shared });
                 plan.Fit = fit;
-                StandAlong(plan, fit.HeightPt);
+                StandAlong(plan, names.AllBlank && slots.Dates is null ? 0.0 : fit.HeightPt);
 
                 // The first and the last label are kept inside the chart area: where one reaches past the plot
                 // by more than the plot's own distance from the edge, the plot gives way.

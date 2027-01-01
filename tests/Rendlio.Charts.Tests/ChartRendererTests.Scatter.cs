@@ -186,17 +186,24 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// FS-05 OPEN-39(l): §6's <c>zero</c> substitutes 0 for a blank y where the point has an x, and a
-    /// blank x stays a gap — it has no position to substitute at.
+    /// §6's <c>zero</c> puts 0 in the place of a blank y and of a blank x, and a point with neither stands at the
+    /// corner (measured). Points next to each other that stand there are one: nothing in the file pays for each of them.
     /// </summary>
     [Fact]
-    public void Zero_substitutes_a_blank_y_and_leaves_a_blank_x_a_gap()
+    public void Zero_substitutes_a_blank_x_and_a_blank_y()
     {
-        ChartSeries series = ScatterSeriesOf(0, [1, 2, null, 4, 5], [1, null, 3, 4, 5], null);
+        ChartSeries series = ScatterSeriesOf(0, [1010, 1020, null, 1040, null, null, null, 1050], [1030, null, 1030, 1040, null, null, null, 1050], null);
         ChartSpace chart = ScatterChart([ScatterPlotOf(ScatterStyle.Line, series)]) with { DispBlanksAs = DisplayBlanks.Zero };
 
-        // idx 1 (x 2, blank y) plots at y = 0; idx 2 (blank x) is no point, so the line breaks there.
-        SeriesPolylines(Plan(chart).ShouldNotBeNull()).Select(static op => op.Path.Count).ShouldBe([2, 2]);
+        IrStrokePathOp line = SeriesPolylines(Plan(chart).ShouldNotBeNull()).ShouldHaveSingleItem();
+
+        line.Path.Count.ShouldBe(6);
+        double left = line.Path[2].Args[0];
+        double foot = line.Path[1].Args[1];
+        line.Path[4].Args[0].ShouldBe(left, "the three with neither, as one");
+        line.Path[4].Args[1].ShouldBe(foot);
+        line.Path[0].Args[0].ShouldBeGreaterThan(left + 100.0, "the x axis begins at 0");
+        line.Path[2].Args[1].ShouldBeLessThan(foot - 50.0, "a point without an x keeps its y");
     }
 
     /// <summary>

@@ -1478,8 +1478,7 @@ public static class ChartReader
 
         /// <summary>
         /// Reads one <c>c:pt</c>. §6: a <c>c:v</c> that is not a finite invariant double in a
-        /// numeric cache is a <b>blank point</b> — which is what Excel's <c>#N/A</c> and
-        /// <c>#DIV/0!</c> cached error values are.
+        /// numeric cache is a <b>blank point</b> — which is what Excel's cached <c>#N/A</c> is.
         /// </summary>
         private CachePoint ReadPoint(XmlReader reader, bool numeric)
         {
@@ -1505,7 +1504,7 @@ public static class ChartReader
             });
 
             return numeric
-                ? new CachePoint(idx, ChartXml.Number(text), null, formatCode)
+                ? new CachePoint(idx, ChartXml.Number(text), null, formatCode) { NotAvailable = text?.Trim() == "#N/A" }
                 : new CachePoint(idx, null, text, formatCode);
         }
 

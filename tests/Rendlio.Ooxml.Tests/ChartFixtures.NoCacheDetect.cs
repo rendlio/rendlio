@@ -1,14 +1,13 @@
 namespace Rendlio.Ooxml.Tests;
 
 /// <summary>
-/// <c>CHT/no-cache-detect</c> — FS-05 §2's no-data series and §5 step 1's empty chart, one sheet each.
+/// <c>CHT/no-cache-detect</c> — FS-05 §2's no-data series and its chart without a series, one sheet each.
 /// </summary>
 /// <remarks>
 /// <b>The two cases look alike and are not.</b> A series whose <c>c:val</c> carries a <c>c:f</c> and
 /// no cache is §2's no-data series: it occupies a legend entry and a colour slot, plots nothing, and
-/// raises W4001. A chart with no <c>c:ser</c> at all has nothing to raise W4001 about — its axes
-/// take §5 step 1's empty default scale and its plot is empty. Keeping both in one fixture is what
-/// stops one being read as the other.
+/// raises W4001. A chart with no <c>c:ser</c> at all has nothing to raise W4001 about — its chart
+/// area is all there is. Keeping both in one fixture is what stops one being read as the other.
 /// </remarks>
 internal static partial class ChartFixtures
 {
@@ -24,7 +23,7 @@ internal static partial class ChartFixtures
     /// <summary>The sheet holding §2's no-data series beside a plotted one.</summary>
     internal const string NoCacheSheet = "NoCache";
 
-    /// <summary>The sheet holding §5 step 1's chart with no series at all.</summary>
+    /// <summary>The sheet holding the chart with no series at all.</summary>
     internal const string EmptyChartSheet = "Empty";
 
     /// <summary>The two sheets, one case each.</summary>

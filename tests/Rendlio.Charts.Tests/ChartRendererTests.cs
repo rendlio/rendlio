@@ -322,7 +322,7 @@ public sealed partial class ChartRendererTests : IDisposable
     }
 
     /// <summary>
-    /// A value-axis span that is not a finite number is drawn on §5 step 1's empty scale, and the
+    /// A value-axis span that is not a finite number is drawn on the scale of zeros, and the
     /// report is what says so — by either of the two routes that reach it.
     /// </summary>
     /// <remarks>
@@ -349,7 +349,7 @@ public sealed partial class ChartRendererTests : IDisposable
 
         ChartPlan plan = Plan(Chart(plot, axes)).ShouldNotBeNull();
 
-        // The empty scale is 0..1 by 0.1, so eleven ticks — not the int.MaxValue the saturated
+        // The scale of zeros is 0..1 by 0.1, so eleven ticks — not the int.MaxValue the saturated
         // count named, and not the 361 a bound taken from the frame would have formatted past
         // axisMax.
         plan.OpCount.ShouldBeLessThan(3 * 362);

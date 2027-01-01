@@ -187,11 +187,11 @@ internal static class ChartFixtureCharts
         Autoscale(6, "Logarithmic", 31.0, 25.1, new(0.0, 120.0, 20.0, Labels("0", "20", "40", "60", "80", "100", "120")), 3),
 
         // A cache stating ptCount 0 is a grid of one header row, so this frame sits three rows
-        // higher than the others' and its plot is §4 step 1's empty scale's.
-        new("NoData", "NoData 1", 7, Frame(50.4, 83.04), Inside(Frame(50.4, 83.04), 28.4, 40.8, 11.0, 25.1))
+        // higher than the others'. Its one category is an empty cell, so no line is kept for a name under the plot.
+        new("NoData", "NoData 1", 7, Frame(50.4, 83.04), Inside(Frame(50.4, 83.04), 28.4, 40.8, 11.0, 12.9))
         {
             Title = Plain("NoData"),
-            ValueAxis = new ValueAxisExpectation(0.0, 1.0, 0.1, ChartFixtureExpectations.EmptyChartLabels),
+            ValueAxis = new ValueAxisExpectation(0.0, 1.2, 0.2, ChartFixtureExpectations.EmptyChartLabels),
             Gridlines = true,
             Series = [new(ChartFixtureExpectations.AutoscaleSeriesName, Accent[0], 0)],
         },

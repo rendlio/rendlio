@@ -15,8 +15,8 @@ namespace Rendlio.Charts;
 /// <param name="Number">
 /// The point's value when the cache is numeric and <c>c:v</c> parsed as an invariant double, or
 /// <see langword="null"/> otherwise. <b>A <c>c:v</c> that does not parse is a blank point</b>
-/// (§6's "error cached values are treated as blank points"): Excel writes <c>#DIV/0!</c> and
-/// <c>#N/A</c> into a numeric cache, and neither is a number.
+/// (§6's "error cached values are treated as blank points"): Excel writes <c>#N/A</c> into a
+/// numeric cache, which is no number.
 /// </param>
 /// <param name="Text">
 /// The point's <c>c:v</c> verbatim when the cache is a string cache, or <see langword="null"/>
@@ -26,7 +26,14 @@ namespace Rendlio.Charts;
 /// <c>c:pt/@formatCode</c>, or <see langword="null"/> when the point declares none — in which case
 /// §2's cache-level <see cref="DataRef.FormatCode"/> is what FS-02 formats it with.
 /// </param>
-public sealed record CachePoint(int? Idx, double? Number, string? Text, string? FormatCode);
+public sealed record CachePoint(int? Idx, double? Number, string? Text, string? FormatCode)
+{
+    /// <summary>
+    /// Whether a numeric cache says <c>#N/A</c> here, the one error Excel keeps in it: a blank point whose bar counts as
+    /// a zero on its axis (§6).
+    /// </summary>
+    public bool NotAvailable { get; init; }
+}
 
 /// <summary>
 /// One <c>c:cat</c>, <c>c:val</c>, <c>c:xVal</c> or <c>c:yVal</c> — a reference whose cached

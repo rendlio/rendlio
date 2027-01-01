@@ -101,13 +101,19 @@ internal sealed class CategoryLabels
     /// <summary>A plot with no categories.</summary>
     internal static CategoryLabels None { get; } = new([], 0, 0, hasOuterLevels: false);
 
+    /// <summary>
+    /// Whether the chart names cells for its categories and every one of them is empty: no label is written then, and no
+    /// line is kept for one (measured).
+    /// </summary>
+    internal bool AllBlank { get; private init; }
+
     /// <summary>Whether these are the innermost of several levels of names, and the others are left out (§2).</summary>
     internal bool HasOuterLevels { get; }
 
     /// <summary>§2's <c>n</c>.</summary>
     internal int Count { get; }
 
-    /// <summary>The label for one slot: the cache's, or §2's <c>"1".."n"</c> fallback.</summary>
+    /// <summary>The label for one slot: the cache's, nothing for an empty cell, or §2's <c>"1".."n"</c> without a <c>c:cat</c>.</summary>
     /// <param name="slot">The slot, 0-based.</param>
     /// <returns>The label.</returns>
     internal string this[int slot] =>
@@ -115,11 +121,12 @@ internal sealed class CategoryLabels
 
     /// <summary>The same labels on an axis that goes on past the last category, for a scatter's points: nothing is written there (measured).</summary>
     /// <param name="count">How many slots the axis has to have.</param>
-    internal CategoryLabels Extended(int count) => count <= Count ? this : new CategoryLabels(_stated, count, _named, HasOuterLevels);
+    internal CategoryLabels Extended(int count) => count <= Count ? this : new CategoryLabels(_stated, count, _named, HasOuterLevels) { AllBlank = AllBlank };
 
     /// <summary>
     /// §2's category labels: strings from a <c>strCache</c>, numbers formatted per their
-    /// <c>formatCode</c>, and <c>"1".."n"</c> for every slot no cache names.
+    /// <c>formatCode</c>, nothing for a slot that cache does not name (measured), and <c>"1".."n"</c>
+    /// where there is no cache of categories at all.
     /// </summary>
     /// <param name="series">The plot's series, in document order.</param>
     /// <param name="count">§2's <c>n</c>.</param>
@@ -138,11 +145,6 @@ internal sealed class CategoryLabels
         int count,
         Func<double, string?, string> format)
     {
-        if (count <= 0)
-        {
-            return None;
-        }
-
         DataRef? categories = null;
         foreach (ChartSeries one in series)
         {
@@ -174,7 +176,10 @@ internal sealed class CategoryLabels
             }
         }
 
-        return new CategoryLabels(labels, count, count, categories?.MultiLevel == true);
+        return new CategoryLabels(labels, count, categories is null ? count : 0, categories?.MultiLevel == true)
+        {
+            AllBlank = categories is not null && labels.Values.All(static label => label.Length == 0),
+        };
     }
 
     /// <summary>
@@ -207,7 +212,7 @@ internal sealed class CategoryLabels
             widest = Math.Max(widest, measure(label));
         }
 
-        if (_stated.Count >= _named)
+        if (_named == 0)
         {
             return widest;
         }
@@ -225,7 +230,7 @@ internal sealed class CategoryLabels
     /// <summary>Whether something holds of every label: of those the file states, and of the longest ordinal in place of the rest.</summary>
     /// <param name="holds">What is asked of a label.</param>
     internal bool All(Func<string, bool> holds) =>
-        _stated.Values.All(holds) && (_stated.Count >= _named || holds(Ordinal(_named - 1)));
+        _stated.Values.All(holds) && (_named == 0 || holds(Ordinal(_named - 1)));
 
     /// <summary>§2's <c>"1".."n"</c> fallback label for one slot.</summary>
     private static string Ordinal(int slot) =>
@@ -311,6 +316,9 @@ internal sealed record PlottedSeries(
     /// <summary>What a line runs through: its values, or the tops of its stack.</summary>
     internal SeriesValues Drawn => Stack?.Tops ?? Values;
 
+    /// <summary>Whether one of its bars stands for <c>#N/A</c>, which the axis counts as a zero (§6).</summary>
+    internal bool HasZeroBars { get; init; }
+
     /// <summary>The series as the file states it, which its data labels are read from.</summary>
     internal ChartSeries? Stated { get; init; }
 
@@ -363,6 +371,8 @@ internal sealed record PointLook(Rgba? Color, bool? NoFill, LineStyle? Line)
 internal sealed class ScatterValues
 {
     private readonly (int Idx, double X, double Y)[] _points;
+    private readonly ValueRange? _allX;
+    private readonly ValueRange? _allY;
 
     /// <summary>Creates one series' points.</summary>
     /// <param name="points">The plotted points, ascending by <c>idx</c> and each <c>idx</c> once.</param>
@@ -372,20 +382,26 @@ internal sealed class ScatterValues
     /// §6's <c>zero</c> over an ordinal x: every <c>idx</c> below <paramref name="count"/> that
     /// <paramref name="points"/> does not hold plots at <c>(idx + 1, 0)</c>.
     /// </param>
+    /// <param name="allX">What its x numbers span, whether a y stands beside them or not.</param>
+    /// <param name="allY">The same of its y numbers.</param>
     internal ScatterValues(
         (int Idx, double X, double Y)[] points,
         long count,
         bool ordinal,
-        bool ordinalZeros)
+        bool ordinalZeros,
+        ValueRange? allX,
+        ValueRange? allY)
     {
         _points = points;
+        _allX = allX;
+        _allY = allY;
         Count = count;
         Ordinal = ordinal;
         OrdinalZeros = ordinalZeros;
     }
 
     /// <summary>An empty series, for one whose y cache is absent (§2's no-data series).</summary>
-    internal static ScatterValues None { get; } = new([], 0, false, false);
+    internal static ScatterValues None { get; } = new([], 0, false, false, null, null);
 
     /// <summary>§2's <c>n</c>: the larger of the two caches' declared counts.</summary>
     internal long Count { get; }
@@ -405,45 +421,16 @@ internal sealed class ScatterValues
     /// <summary>Whether §6's <c>zero</c> substitutes a point the explicit list does not hold.</summary>
     internal bool HasOrdinalZeros => OrdinalZeros && _points.Length < Count;
 
-    /// <summary>Every x §5 scales the horizontal axis to.</summary>
-    /// <remarks>
-    /// Under <see cref="OrdinalZeros"/> every <c>idx</c> below <see cref="Count"/> is plotted, held or
-    /// substituted, so the x values run exactly from 1 to <see cref="Count"/>: the two ends are all §5
-    /// needs, and yielding them alone keeps the scale's cost off the declared count.
-    /// </remarks>
-    internal IEnumerable<double> PlottedX
-    {
-        get
-        {
-            foreach ((int _, double x, double _) in _points)
-            {
-                yield return x;
-            }
+    /// <summary>
+    /// What §5 scales the horizontal axis to: the least and the greatest x, whether a y stands beside them or not. Excel
+    /// draws a sheet whose x column is filled in ahead of its y column over the whole of the x (measured).
+    /// </summary>
+    internal IEnumerable<double> PlottedX => _points.Any(static point => point.X == 0.0) ? Ends(_allX).Append(0.0) : Ends(_allX);
 
-            if (HasOrdinalZeros)
-            {
-                yield return 1.0;
-                yield return Count;
-            }
-        }
-    }
+    /// <summary>The same for the vertical axis. A zero that §6 substituted counts on both.</summary>
+    internal IEnumerable<double> PlottedY => HasOrdinalZeros || _points.Any(static point => point.Y == 0.0) ? Ends(_allY).Append(0.0) : Ends(_allY);
 
-    /// <summary>Every y §5 scales the vertical axis to: the points', plus a zero §6 substituted.</summary>
-    internal IEnumerable<double> PlottedY
-    {
-        get
-        {
-            foreach ((int _, double _, double y) in _points)
-            {
-                yield return y;
-            }
-
-            if (HasOrdinalZeros)
-            {
-                yield return 0.0;
-            }
-        }
-    }
+    private static IEnumerable<double> Ends(ValueRange? all) => all is { } range ? [range.Min, range.Max] : [];
 }
 
 /// <summary>§3.2's stroke for one line series.</summary>
@@ -671,10 +658,9 @@ internal static class PlottedData
     /// <para>
     /// <b>§6's three arms</b> (FS-05 <c>OPEN-39</c>(l)). <c>gap</c> and <c>span</c> plot exactly the
     /// points with both sides numeric and leave the joining to the painter. <c>zero</c> substitutes 0
-    /// for a blank y wherever the point has an x: over a numeric x that is every cached x with no y
-    /// beside it, held here; over an ordinal x it is every <c>idx</c> below <c>n</c>, carried as
-    /// <see cref="ScatterValues.OrdinalZeros"/>. A blank x has no position to substitute at, so it
-    /// stays a blank under every arm.
+    /// for a blank on either side (measured): over an ordinal x that is every <c>idx</c> below <c>n</c>, carried as
+    /// <see cref="ScatterValues.OrdinalZeros"/>; over a numeric x every point is held here, and points next to each
+    /// other with neither number, which all stand at zero and zero, are one.
     /// </para>
     /// </remarks>
     internal static ScatterValues ScatterPoints(
@@ -701,24 +687,47 @@ internal static class PlottedData
                 ordinal[at++] = (idx, idx + 1.0, y);
             }
 
-            return new ScatterValues(ordinal, count, ordinal: true, ordinalZeros: zero);
+            // The places of an ordinal x run from 1 to n, whichever of them has a y: its two ends are all §5 needs,
+            // and they alone keep the scale's cost off the declared count.
+            return new ScatterValues(
+                ordinal, count, ordinal: true, ordinalZeros: zero, count > 0 ? new ValueRange(1.0, count) : null, ValueRange.Of(ys.Values));
         }
 
         SortedDictionary<int, double> xs = Numbers(xValues!);
         var points = new List<(int Idx, double X, double Y)>(Math.Min(xs.Count, ys.Count));
-        foreach ((int idx, double x) in xs)
+        if (!zero)
         {
-            if (ys.TryGetValue(idx, out double y))
+            foreach ((int idx, double x) in xs)
             {
-                points.Add((idx, x, y));
+                if (ys.TryGetValue(idx, out double y))
+                {
+                    points.Add((idx, x, y));
+                }
             }
-            else if (zero)
+        }
+        else
+        {
+            long next = 0;
+            foreach (int idx in new SortedSet<int>([.. xs.Keys, .. ys.Keys]))
             {
-                points.Add((idx, x, 0.0));
+                Hole(idx);
+                points.Add((idx, xs.GetValueOrDefault(idx), ys.GetValueOrDefault(idx)));
+                next = idx + 1L;
+            }
+
+            Hole(count);
+
+            void Hole(long end)
+            {
+                if (next < end && next <= int.MaxValue)
+                {
+                    points.Add(((int)next, 0.0, 0.0));
+                }
             }
         }
 
-        return new ScatterValues([.. points], count, ordinal: false, ordinalZeros: false);
+        return new ScatterValues(
+            [.. points], count, ordinal: false, ordinalZeros: false, ValueRange.Of(xs.Values), ValueRange.Of(ys.Values));
     }
 
     /// <summary>

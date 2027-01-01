@@ -176,7 +176,7 @@ internal static class ChartFixtureExpectations
         { "Logarithmic", ["0", "20", "40", "60", "80", "100", "120"] },
 
         // Step 1: a cache that states ptCount 0 is a cache with no points.
-        { "NoData", ["0", "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "1"] },
+        { "NoData", ["0", "0.2", "0.4", "0.6", "0.8", "1", "1.2"] },
     };
 
     // ------------------------------------------------------ CHT/area-basic ---
@@ -231,9 +231,9 @@ internal static class ChartFixtureExpectations
     /// <summary>The name of the series §2 reads as no-data.</summary>
     internal const string NoCacheSeriesName = "forecast";
 
-    /// <summary>The value-axis labels of a chart with nothing to scale — §5 step 1's 0…1 at 0.1.</summary>
+    /// <summary>The value-axis labels of a chart without a number — §5 step 1's 0 … 1.2 by 0.2.</summary>
     internal static IReadOnlyList<string> EmptyChartLabels =>
-        ["0", "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "1"];
+        ["0", "0.2", "0.4", "0.6", "0.8", "1", "1.2"];
 
     // ------------------------------------------------- CHT/line-markers-gaps ---
 

@@ -146,13 +146,13 @@ internal static class ChartDefaults
 
     // ------------------------------------------------------------------ §5 ---
 
-    /// <summary>§5 step 1: <c>axisMin</c> when no series has plotted numeric data.</summary>
+    /// <summary>§5 steps 1 and 2: where an axis without a number, or of zeros alone, begins.</summary>
     internal const double EmptyAxisMin = 0.0;
 
-    /// <summary>§5 step 1: <c>axisMax</c> for the same case.</summary>
+    /// <summary>§5 steps 1 and 2: where it ends before step 4.</summary>
     internal const double EmptyAxisMax = 1.0;
 
-    /// <summary>§5 step 1: the major unit for the same case.</summary>
+    /// <summary>§5 step 2: the major unit of zeros where there is room for ten of it.</summary>
     /// <remarks>
     /// Measured: data that is all zeros gives 0 … 1 at unit 0.1 on all three families
     /// (the unpublished oracle-probe record FS-05-open-1-13 §8). It is also the unit the two
@@ -161,6 +161,9 @@ internal static class ChartDefaults
     /// report detail for the first of those, and the two numbers move together.
     /// </remarks>
     internal const double EmptyAxisUnit = 0.1;
+
+    /// <summary>§5: which part of a unit a tick may miss zero by and still be it: 0.2 − 6 × 0.2 and five units up is −2E-16.</summary>
+    internal const double ZeroTickTolerance = 1e-9;
 
     /// <summary>§5 step 5: the smallest unit an axis is given; below it the powers of ten run out of digits.</summary>
     internal const double LeastUnit = 1e-300;

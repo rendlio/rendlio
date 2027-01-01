@@ -376,16 +376,20 @@ public sealed partial class ChartRendererTests
         polygon.Path[2].Args[1].ShouldBe(baseline, "the substituted zero at slot 1 lies on the baseline");
     }
 
-    /// <summary>§6: <c>span</c> is a line and scatter rule, and an area treats it as <c>gap</c>.</summary>
+    /// <summary>§6: an area under <c>span</c> is the one under <c>zero</c>, down to the baseline and up again (measured).</summary>
     [Fact]
-    public void Blanks_as_span_are_a_gap_for_an_area()
+    public void Blanks_as_span_are_zeros_for_an_area()
     {
-        ChartSpace chart = Chart(AreaPlot(Sparse(0, "first", [12.0, 9.0, null, 8.0, 6.0])), Axes()) with
+        ChartSpace chart = Chart(AreaPlot(Sparse(0, "first", [1030.0, 1040.0, null, 1050.0, 1045.0])), Axes()) with
         {
             DispBlanksAs = DisplayBlanks.Span,
         };
 
-        Polygons(Plan(chart).ShouldNotBeNull()).Count.ShouldBe(2, "the blank splits the series");
+        IrFillPathOp polygon = Polygons(Plan(chart).ShouldNotBeNull()).ShouldHaveSingleItem();
+
+        polygon.Path.Count.ShouldBe(2 + 5 + 1);
+        polygon.Path[3].Args[1].ShouldBe(polygon.Path[0].Args[1], "the blank lies on the baseline");
+        ValueLabelsOf(Paint(chart))[0].ShouldBe("0", "and counts on the axis");
     }
 
     /// <summary>

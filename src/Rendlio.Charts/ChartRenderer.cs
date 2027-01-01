@@ -942,10 +942,9 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>§5 steps 1–8 over the values plotted on one value axis.</summary>
     /// <param name="axis">The axis, or <see langword="null"/> when the part declares none.</param>
     /// <param name="room">How many divisions the axis has room for, and digits beside each other.</param>
-    /// <param name="plotted">Every number the drawn series plot on it.</param>
+    /// <param name="plotted">Every number its series have for it; where there is none at all, §5 step 1 answers.</param>
     /// <param name="scatter">Whether it is one of a scatter's two.</param>
     /// <param name="shares">Whether what is plotted are shares of a whole, which end at the whole.</param>
-    /// <param name="blank">Whether the series have points, if only blank ones: 0 … 1 then stands in for their numbers (measured, §5 step 1).</param>
     /// <remarks>
     /// The scale steps 1–8 produce is held to what the frame can draw: see <see cref="DrawableTicks"/>, and FS-05
     /// <c>OPEN-32</c>(m) for why §5 needed a bound it does not state.
@@ -955,11 +954,10 @@ internal sealed partial class ChartPlanBuilder
         (int Most, double Digits) room,
         IEnumerable<double> plotted,
         bool scatter = false,
-        bool shares = false,
-        bool blank = false)
+        bool shares = false)
     {
         (ValueScale scale, bool spanNotFinite) = ValueScaleFactory.Create(
-            ValueRange.Of(plotted) ?? (blank ? new ValueRange(ChartDefaults.EmptyAxisMin, ChartDefaults.EmptyAxisMax) : null),
+            ValueRange.Of(plotted),
             axis?.Scaling,
             axis?.MajorUnit,
             room.Most,

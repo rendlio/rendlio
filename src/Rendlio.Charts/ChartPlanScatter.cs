@@ -617,10 +617,10 @@ internal sealed partial class ChartPlanBuilder
             yield break;
         }
 
-        bool span = Blanks == DisplayBlanks.Span;
+        bool joined = Blanks != DisplayBlanks.Gap;
         foreach ((int idx, double px, double py) in values.Points)
         {
-            if (!span && run.Count > 0 && idx != run[^1].Point + 1)
+            if (!joined && run.Count > 0 && idx != run[^1].Point + 1)
             {
                 if (run.Count >= 2)
                 {

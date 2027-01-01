@@ -20,16 +20,131 @@ namespace Rendlio.Charts.Tests;
 /// </remarks>
 public sealed class ValueScaleTests
 {
-    /// <summary>Step 1: no data at all.</summary>
-    [Fact]
-    public void Step_1_gives_an_axis_with_no_data_the_zero_to_one_scale()
+    /// <summary>
+    /// Step 1: an axis without a number is that of 0 … 1, padded like any other, and under a stated greatest value that
+    /// of the one below it. Each row is Excel's own axis over a column of empty cells.
+    /// </summary>
+    [Theory]
+    [InlineData(null, null, null, 0.0, 1.2, 0.2)]
+    [InlineData(null, null, 0.5, 0.0, 1.5, 0.5)]
+    [InlineData(null, null, 10.0, 0.0, 10.0, 10.0)]
+    [InlineData(0.0, 100.0, null, 0.0, 100.0, 10.0)]
+    [InlineData(null, 1.0, null, 0.0, 1.0, 0.1)]
+    [InlineData(null, 0.2, null, -1.0, 0.2, 0.2)]
+    [InlineData(null, 0.5, null, -0.7, 0.5, 0.2)]
+    [InlineData(null, 1.5, 0.5, 0.0, 1.5, 0.5)]
+    [InlineData(null, 0.0, null, -1.2, 0.0, 0.2)]
+    [InlineData(null, 7.0, 3.0, 4.0, 7.0, 3.0)]
+    [InlineData(null, 10.0, null, 8.4, 10.0, 0.2)]
+    [InlineData(null, 10.0, 0.25, 8.25, 10.0, 0.25)]
+    [InlineData(null, 10.0, 0.5, 8.0, 10.0, 0.5)]
+    [InlineData(null, 2500.0, null, 2498.4, 2500.0, 0.2)]
+    [InlineData(null, -0.5, 0.1, -1.7, -0.5, 0.1)]
+    [InlineData(null, -5.0, null, -6.2, -5.0, 0.2)]
+    [InlineData(null, -10.0, 0.5, -11.5, -10.0, 0.5)]
+    [InlineData(0.0, null, null, 0.0, 1.0, 0.1)]
+    [InlineData(0.3, null, null, 0.3, 0.6, 0.05)]
+    [InlineData(5.0, null, null, 5.0, 10.0, 0.5)]
+    [InlineData(150.0, null, null, 150.0, 310.0, 20.0)]
+    [InlineData(-10.0, null, null, -10.0, 0.0, 1.0)]
+    [InlineData(20.0, null, 7.0, 20.0, 27.0, 7.0)]
+    public void Step_1_gives_an_axis_without_a_number_the_one_excel_draws(
+        double? statedMin,
+        double? statedMax,
+        double? statedUnit,
+        double min,
+        double max,
+        double unit)
     {
-        ValueScale scale = ValueScaleFactory.Create(null, null, null).Scale;
+        ValueScale scale = ValueScaleFactory.Create(null, new AxisScaling(statedMin, statedMax, null, false), statedUnit).Scale;
 
-        scale.Min.ShouldBe(0.0);
-        scale.Max.ShouldBe(1.0);
-        scale.Unit.ShouldBe(0.1);
-        scale.TickCount.ShouldBe(11);
+        scale.Min.ShouldBe(min, 1e-9);
+        scale.Max.ShouldBe(max, 1e-9);
+        scale.Unit.ShouldBe(unit, 1e-9);
+    }
+
+    /// <summary>
+    /// Step 2's axis with nothing on it — zeros, or every number beyond the one end the file states — is as long as that
+    /// end is far from zero, and with a stated unit one of them long, a little more towards zero. Each row is Excel's.
+    /// </summary>
+    [Theory]
+    [InlineData(0.0, 0.0, 5.0, null, null, 5.0, 10.0, 0.5)]
+    [InlineData(0.0, 0.0, -3.0, null, null, -3.0, 0.0, 0.5)]
+    [InlineData(0.0, 0.0, null, 0.5, null, 0.0, 0.5, 0.05)]
+    [InlineData(0.0, 0.0, null, 10.0, null, 0.0, 10.0, 1.0)]
+    [InlineData(0.0, 0.0, null, 0.0, null, -1.0, 0.0, 0.1)]
+    [InlineData(0.0, 0.0, null, -30.0, null, -60.0, -30.0, 5.0)]
+    [InlineData(0.0, 0.0, null, null, 0.3, 0.0, 1.2, 0.3)]
+    [InlineData(0.0, 0.0, 20.0, null, 2.0, 20.0, 22.0, 2.0)]
+    [InlineData(3.0, 7.0, 10.0, null, null, 10.0, 20.0, 1.0)]
+    [InlineData(3.0, 7.0, null, 2.0, null, 0.0, 2.0, 0.2)]
+    [InlineData(3.0, 7.0, null, -3.0, null, -6.0, -3.0, 0.5)]
+    [InlineData(-7.0, -3.0, 0.0, null, null, 0.0, 1.0, 0.1)]
+    [InlineData(3.0, 7.0, null, 2.0, 0.33, 1.34, 2.0, 0.33)]
+    [InlineData(3.0, 7.0, null, 2.0, 0.34, -0.04, 2.0, 0.34)]
+    [InlineData(13.0, 17.0, null, 10.0, 1.0, 8.0, 10.0, 1.0)]
+    [InlineData(13.0, 17.0, null, 10.0, 2.0, 0.0, 10.0, 2.0)]
+    [InlineData(-17.0, -13.0, -10.0, null, 1.0, -10.0, -8.0, 1.0)]
+    [InlineData(3.0, 7.0, null, -10.0, 1.0, -11.0, -10.0, 1.0)]
+    public void Step_2_gives_an_axis_with_nothing_on_it_the_length_of_its_stated_end(
+        double dataMin,
+        double dataMax,
+        double? statedMin,
+        double? statedMax,
+        double? statedUnit,
+        double min,
+        double max,
+        double unit)
+    {
+        ValueScale scale = ValueScaleFactory.Create(
+            new ValueRange(dataMin, dataMax),
+            new AxisScaling(statedMin, statedMax, null, false),
+            statedUnit).Scale;
+
+        scale.Min.ShouldBe(min, 1e-9);
+        scale.Max.ShouldBe(max, 1e-9);
+        scale.Unit.ShouldBe(unit, 1e-9);
+    }
+
+    /// <summary>Step 7 is for an axis of zeros too: in a chart 90 pt high Excel cuts it twice.</summary>
+    [Theory]
+    [InlineData(10, 0.1)]
+    [InlineData(9, 0.2)]
+    [InlineData(4, 0.5)]
+    [InlineData(1, 1.0)]
+    public void Step_7_cuts_an_axis_of_zeros_into_as_many_parts_as_there_is_room_for(int room, double unit)
+    {
+        ValueScaleFactory.Create(new ValueRange(0.0, 0.0), null, null, maxDivisions: room).Scale.ShouldBe(new ValueScale(0.0, 1.0, unit, false));
+    }
+
+    /// <summary>The tick at zero is zero, also where the units are counted from an end and miss it in the last digits: no −2E-16.</summary>
+    [Fact]
+    public void A_tick_at_zero_is_zero()
+    {
+        ValueScale scale = ValueScaleFactory.Create(null, new AxisScaling(null, 0.2, null, false), null).Scale;
+
+        (scale.Min + (5 * scale.Unit)).ShouldNotBe(0.0);
+        scale.Tick(5).ShouldBe(0.0);
+    }
+
+    /// <summary>Whatever ends and unit a file states for an axis without a number or of zeros, its scale is one of finite numbers.</summary>
+    [Fact]
+    public void An_axis_with_nothing_on_it_is_finite_whatever_the_file_states()
+    {
+        double?[] ends = [null, 0.0, double.Epsilon, 1.0, 1e17, 1e308, double.MaxValue, -double.Epsilon, -1e17, -1e308, -double.MaxValue, double.NaN];
+        double?[] units = [null, double.Epsilon, 1e-300, 3.0, 1e308, double.MaxValue, -1.0];
+        ValueRange?[] data = [null, new ValueRange(0.0, 0.0)];
+
+        foreach ((ValueRange? range, double? low, double? high, double? unit) in
+            from range in data from low in ends from high in ends from unit in units select (range, low, high, unit))
+        {
+            ValueScale scale = ValueScaleFactory.Create(range, new AxisScaling(low, high, null, false), unit).Scale;
+
+            double.IsFinite(scale.Max - scale.Min).ShouldBeTrue($"{low} {high} {unit}");
+            double.IsFinite(scale.Unit).ShouldBeTrue($"{low} {high} {unit}");
+            scale.Unit.ShouldBeGreaterThan(0.0, $"{low} {high} {unit}");
+            scale.TickCount.ShouldBeGreaterThan(0, $"{low} {high} {unit}");
+        }
     }
 
     /// <summary>
@@ -58,8 +173,8 @@ public sealed class ValueScaleTests
     }
 
     /// <summary>
-    /// Step 2's <c>v = 0</c>: expanding to zero leaves no span at all, and §5 sends that case to
-    /// step 1.
+    /// Step 2's <c>v = 0</c>: expanding to zero leaves no span at all, and the axis is 0 … 1, which is
+    /// not padded.
     /// </summary>
     /// <remarks>
     /// The one arm of step 2 with no extent of its own, and the reason it cannot be left to the
@@ -67,7 +182,7 @@ public sealed class ValueScaleTests
     /// of the same matrix — data that is all zeros gives 0 … 1 at unit 0.1 on all three families.
     /// </remarks>
     [Fact]
-    public void Step_2_sends_a_single_zero_to_step_1s_empty_scale()
+    public void Step_2_gives_zeros_an_axis_of_0_to_1()
     {
         ValueScaleFactory.Create(new ValueRange(0.0, 0.0), null, null)
             .Scale.ShouldBe(new ValueScale(0.0, 1.0, 0.1, false));
@@ -417,7 +532,7 @@ public sealed class ValueScaleTests
     /// ended at exit 5, with the report that names the deviation never written. FS-05 OPEN-32(q).
     /// </remarks>
     [Fact]
-    public void A_span_that_is_not_a_finite_number_falls_back_to_step_1s_empty_scale()
+    public void A_span_that_is_not_a_finite_number_falls_back_to_the_scale_of_zeros()
     {
         // The cache route: two ordinary c:v values, no axis attribute anywhere.
         ScaleDecision cached = ValueScaleFactory.Create(new ValueRange(-1e308, 1e308), null, null);
@@ -434,7 +549,7 @@ public sealed class ValueScaleTests
         stated.SpanNotFinite.ShouldBeTrue();
         stated.Scale.ShouldBe(new ValueScale(0.0, 1.0, 0.1, false));
 
-        // c:orientation is about the axis's direction and survives: the empty scale is drawn the
+        // c:orientation is about the axis's direction and survives: the scale is drawn the
         // way round the file asked for.
         ValueScaleFactory.Create(
             new ValueRange(-1e308, 1e308),

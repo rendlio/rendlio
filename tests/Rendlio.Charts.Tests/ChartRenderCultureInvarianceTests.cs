@@ -47,7 +47,7 @@ public sealed class ChartRenderCultureInvarianceTests
         {
             ChartRenderFixtures.AxisAutoscaleMatrix,
             [.. ChartFixtureExpectations.EmptyChartLabels],
-            "the decimal point of 0.1 — the hostile culture's separator is ','"
+            "the decimal point of 0.2 — the hostile culture's separator is ','"
         },
         {
             ChartRenderFixtures.BarClusteredNegative,

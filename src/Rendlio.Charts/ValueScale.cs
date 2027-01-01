@@ -44,8 +44,12 @@ internal sealed record ValueScale(double Min, double Max, double Unit, bool MaxM
 
     /// <summary>The value at tick <paramref name="index"/>, counting from <see cref="Min"/>.</summary>
     /// <param name="index">The tick's index, 0 at <see cref="Min"/>.</param>
-    /// <returns>§5's <c>axisMin + i·u</c>.</returns>
-    internal double Tick(int index) => Min + (index * Unit);
+    /// <returns>§5's <c>axisMin + i·u</c>, and zero itself where that sum misses it in its last digits.</returns>
+    internal double Tick(int index)
+    {
+        double value = Min + (index * Unit);
+        return Math.Abs(value) < Unit * ChartDefaults.ZeroTickTolerance ? 0.0 : value;
+    }
 
     /// <summary>How many major ticks the axis carries, <see cref="Min"/> and <see cref="Max"/> included.</summary>
     /// <remarks>
@@ -98,8 +102,8 @@ internal sealed record ValueScale(double Min, double Max, double Unit, bool MaxM
 /// <summary>What FS-05 §5 steps 1–8 decided, and whether a documented fallback was taken to get there.</summary>
 /// <param name="Scale">The scale.</param>
 /// <param name="SpanNotFinite">
-/// Whether the bounds §5 arrived at named a span that is not a finite number, so that step 1's empty
-/// scale stands in their place — FS-05 <c>OPEN-32</c>(q). The factory reports nothing; this is what
+/// Whether the bounds §5 arrived at named a span that is not a finite number, so that the scale of
+/// zeros stands in their place — FS-05 <c>OPEN-32</c>(q). The factory reports nothing; this is what
 /// the caller reports from.
 /// </param>
 internal readonly record struct ScaleDecision(ValueScale Scale, bool SpanNotFinite);
@@ -128,8 +132,8 @@ internal static class ValueScaleFactory
     /// Runs §5 steps 1–8 over one axis's plotted data.
     /// </summary>
     /// <param name="data">
-    /// The union of plotted numeric values on this axis (§5's <c>dMin</c>/<c>dMax</c>), or
-    /// <see langword="null"/> when no series on it has any — §5 step 1.
+    /// The union of the numbers on this axis (§5's <c>dMin</c>/<c>dMax</c>), or <see langword="null"/>
+    /// when there is not one among its series' points — §5 step 1.
     /// </param>
     /// <param name="scaling">
     /// <c>c:scaling</c> as the file states it — step 8's <c>c:min</c>, <c>c:max</c> and
@@ -158,9 +162,38 @@ internal static class ValueScaleFactory
         double digits = double.PositiveInfinity)
     {
         bool maxMin = scaling?.MaxMin ?? false;
+        double? statedMin = scaling?.Min is { } low && double.IsFinite(low) ? low : null;
+        double? statedMax = scaling?.Max is { } high && double.IsFinite(high) ? high : null;
+        double? statedUnit = majorUnit is { } unit && double.IsFinite(unit) && unit > 0.0 ? unit : null;
 
-        ValueScale computed = Computed(data, scaling, maxDivisions, scatter, shares, digits, out bool spanNotFinite, out ValueRange padded);
-        ValueScale scale = Override(computed, padded, scaling, majorUnit, maxDivisions, digits);
+        // Step 1. Without a number the axis is that of 0 … 1; under a greatest value the file states that of the one below
+        // it, padded as 0 … 1 is; and over a least one there is nothing, as over zeros (measured).
+        ValueRange range = data ?? (statedMin, statedMax) switch
+        {
+            (null, { } top) => new ValueRange(top == 1.0 ? 0.0 : top - 1.0 - ChartDefaults.PadFraction, top),
+            ({ }, null) => new ValueRange(0.0, 0.0),
+            _ => new ValueRange(ChartDefaults.EmptyAxisMin, ChartDefaults.EmptyAxisMax),
+        };
+
+        bool spanNotFinite = false;
+        ValueScale computed;
+        ValueRange padded;
+        if (Bare(range, statedMin, statedMax, statedUnit) is { } bare)
+        {
+            if (!IsFiniteSpan(bare.Min, bare.Max))
+            {
+                return new ScaleDecision(Empty(maxMin), SpanNotFinite: true);
+            }
+
+            padded = bare;
+            computed = Cut(bare, maxDivisions, digits, maxMin);
+        }
+        else
+        {
+            computed = Computed(range, scaling, maxDivisions, scatter, shares, digits, out spanNotFinite, out padded);
+        }
+
+        ValueScale scale = Override(computed, padded, statedMin, statedMax, statedUnit, maxDivisions, digits);
 
         // Step 8's three overrides are the file's own numbers and each is tested for finiteness on
         // its own above — but a c:min of −1e308 beside a c:max of 1e308 is a pair of ordinary
@@ -175,7 +208,38 @@ internal static class ValueScaleFactory
         return new ScaleDecision(Empty(maxMin), SpanNotFinite: true);
     }
 
-    /// <summary>§5 step 1's scale: what an axis with nothing it can be scaled to is given.</summary>
+    /// <summary>
+    /// §5 step 2's axis with nothing on it: every number on the far side of the one end the file states, or nothing but
+    /// zeros. It is as long as that end is far from zero, 1 at zero, and is not padded (measured: 5 … 10 over a
+    /// <c>c:min</c> of 5, −6 … −3 under a <c>c:max</c> of −3). A stated unit makes it one unit long, 20 … 25 over 20 by 5;
+    /// towards zero half a unit more, 6 … 10 under 10 by 2, or down to zero where step 3 would take it there.
+    /// </summary>
+    /// <param name="range">The data.</param>
+    /// <param name="statedMin">The file's <c>c:min</c>.</param>
+    /// <param name="statedMax">The file's <c>c:max</c>.</param>
+    /// <param name="unit">The file's <c>c:majorUnit</c>.</param>
+    /// <returns>Its ends, or <see langword="null"/> for an axis with something on it or with both ends stated.</returns>
+    private static ValueRange? Bare(ValueRange range, double? statedMin, double? statedMax, double? unit)
+    {
+        return (statedMin, statedMax) switch
+        {
+            ({ } low, null) when range.Max <= low => new ValueRange(low, low + Length(low)),
+            (null, { } high) when range.Min >= high => new ValueRange(high - Length(high), high),
+            (null, null) when range is { Min: 0.0, Max: 0.0 } => new ValueRange(ChartDefaults.EmptyAxisMin, ChartDefaults.EmptyAxisMax),
+            _ => null,
+        };
+
+        double Length(double end)
+        {
+            double whole = end == 0.0 ? ChartDefaults.EmptyAxisMax : Math.Abs(end);
+            bool towardsZero = statedMax is null ? end < 0.0 : end > 0.0;
+            return unit is not { } one ? whole
+                : !towardsZero ? one
+                : one * ChartDefaults.ClearOfZeroFactor <= whole ? 1.5 * one : whole;
+        }
+    }
+
+    /// <summary>What an axis whose ends make no scale at all is given (<c>OPEN-32</c>(q)): zeros' 0 … 1 by 0.1.</summary>
     /// <param name="maxMin"><c>c:orientation</c>, which is about the axis's direction and not its extent.</param>
     /// <returns>The scale.</returns>
     internal static ValueScale Empty(bool maxMin) => new(
@@ -184,24 +248,24 @@ internal static class ValueScaleFactory
         ChartDefaults.EmptyAxisUnit,
         maxMin);
 
-    /// <summary>§5 steps 1–7: everything the plotted data decides, before step 8's overrides.</summary>
-    /// <param name="data">§5's <c>dMin</c>/<c>dMax</c>, or <see langword="null"/>.</param>
+    /// <summary>§5 steps 2–7: everything the plotted data decides, before step 8's overrides.</summary>
+    /// <param name="range">§5's <c>dMin</c>/<c>dMax</c>, or what step 1 puts in their place.</param>
     /// <param name="scaling">Step 8's: a stated end stands in the place of the data's own from step 2 on (measured).</param>
     /// <param name="maxDivisions">§5 step 7's ceiling.</param>
     /// <param name="scatter">Whether the axis is one of a scatter's two.</param>
     /// <param name="shares">Whether the data are shares of a whole.</param>
     /// <param name="digits">§5 step 7's room along the plot.</param>
     /// <param name="spanNotFinite">
-    /// Whether the bounds steps 2–4 arrived at name a span that is not a finite number, so that step
-    /// 1's empty scale was used in their place.
+    /// Whether the bounds steps 2–4 arrived at name a span that is not a finite number, so that
+    /// <see cref="Empty"/> was used in their place.
     /// </param>
     /// <param name="padded">
     /// The data bounds step 4 left — <c>dMin</c>/<c>dMax</c> after the include-zero and the pad — or
-    /// step 1's empty scale's bounds when steps 2–4 did not run. Step 8 recomputes around them.
+    /// 0 … 1 where they make no scale. Step 8 recomputes around them.
     /// </param>
     /// <returns>The computed scale.</returns>
     private static ValueScale Computed(
-        ValueRange? data,
+        ValueRange range,
         AxisScaling? scaling,
         int maxDivisions,
         bool scatter,
@@ -213,12 +277,6 @@ internal static class ValueScaleFactory
         bool maxMin = scaling?.MaxMin ?? false;
         spanNotFinite = false;
         padded = new ValueRange(ChartDefaults.EmptyAxisMin, ChartDefaults.EmptyAxisMax);
-
-        // Step 1. No data at all: the stated empty scale, and straight to step 8.
-        if (data is not { } range)
-        {
-            return Empty(maxMin);
-        }
 
         double min = range.Min;
         double max = range.Max;
@@ -233,9 +291,8 @@ internal static class ValueScaleFactory
         // carry reproduces none of the three.
         if (min == max)
         {
-            // v = 0 is the case the same measurement sends to step 1: min and max are both zero,
-            // so there is no span for steps 4–7 to walk and the empty scale is what §5 states for
-            // an axis with nothing to be scaled to. The later IsFiniteSpan guard would not catch it
+            // Zeros leave no span for steps 4–7 to walk. Bare answers them except where the file states both
+            // ends, which then stand as they are. The later IsFiniteSpan guard would not catch it
             // — zero is a perfectly finite span — and FirstUnit's own zero arm would leave step 6
             // snapping 0 to 0 for a scale with no extent at all.
             if (min == 0.0)
@@ -284,8 +341,8 @@ internal static class ValueScaleFactory
         // and their difference is not — as can step 4's pad at the top of the range. Measured before
         // this guard: the ladder walked ~920 rungs to an infinite unit, the division count went NaN,
         // and the walk back down called FloorLog10(∞), which throws by contract and ended the
-        // conversion at exit 5 with no report. FS-05 states no rule for it (OPEN-32(q)); step 1's
-        // empty scale is this module's own answer to "nothing this axis can be scaled to", and the
+        // conversion at exit 5 with no report. FS-05 states no rule for it (OPEN-32(q)); the scale
+        // of zeros is this module's own answer to "nothing this axis can be scaled to", and the
         // caller reports the fallback rather than swallowing it.
         if (!IsFiniteSpan(min, max))
         {
@@ -295,23 +352,26 @@ internal static class ValueScaleFactory
 
         // Numbers so small that a tenth of their span is none — 5e-324 is one a cache can state — are as good as
         // zeros, and have a zero's axis.
-        if ((max - min) / ChartDefaults.DivisionTarget < ChartDefaults.LeastUnit)
+        if ((max - min) / ChartDefaults.DivisionTarget >= ChartDefaults.LeastUnit)
         {
-            return Empty(maxMin);
+            padded = new ValueRange(min, max);
         }
 
-        padded = new ValueRange(min, max);
+        return Cut(padded, maxDivisions, digits, maxMin);
+    }
 
-        // Step 5. The unit ladder.
-        double span = max - min;
-
-        // Steps 6 and 7. Walk the ladder UP until the span is cut into no more parts than the axis has
-        // room for, then snap. It is the span that is counted and not what snapping makes of it: −3 … 86 is
-        // drawn from −10 to 100 in eleven divisions (measured). There is no walk down: step 5
-        // leaves u below 2.5 × rough, so span/u > 4 and hence d ≥ 5 before any snap widens it.
-        double unit = Fitted(FirstUnit(span), min, max, maxDivisions, digits);
-        (double snappedMin, double snappedMax) = Snap(min, max, unit);
-        return new ValueScale(snappedMin, snappedMax, unit, maxMin);
+    /// <summary>§5 steps 5–7: the unit for two ends, and the ends snapped to it.</summary>
+    /// <remarks>
+    /// The ladder is walked UP until the span is cut into no more parts than the axis has room for, and then the ends are
+    /// snapped. It is the span that is counted and not what snapping makes of it: −3 … 86 is drawn from −10 to 100 in
+    /// eleven divisions (measured). There is no walk down: step 5 leaves u below 2.5 × rough, so span/u &gt; 4 and hence
+    /// d ≥ 5 before any snap widens it.
+    /// </remarks>
+    private static ValueScale Cut(ValueRange padded, int maxDivisions, double digits, bool maxMin)
+    {
+        double unit = Fitted(FirstUnit(padded.Max - padded.Min), padded.Min, padded.Max, maxDivisions, digits);
+        (double min, double max) = Snap(padded.Min, padded.Max, unit);
+        return new ValueScale(min, max, unit, maxMin);
     }
 
     /// <summary>§5 step 7's count: into how many parts a unit cuts a span, the last of them begun counting whole.</summary>
@@ -481,8 +541,9 @@ internal static class ValueScaleFactory
     /// </summary>
     /// <param name="scale">Steps 1–7's scale.</param>
     /// <param name="padded">The data bounds step 4 left, which steps 5–7 snapped.</param>
-    /// <param name="scaling">The file's <c>c:min</c> and <c>c:max</c>.</param>
-    /// <param name="majorUnit">The file's <c>c:majorUnit</c>.</param>
+    /// <param name="explicitMin">The file's <c>c:min</c>.</param>
+    /// <param name="explicitMax">The file's <c>c:max</c>.</param>
+    /// <param name="explicitUnit">The file's <c>c:majorUnit</c>.</param>
     /// <param name="maxDivisions">§5 step 7's ceiling.</param>
     /// <param name="digits">§5 step 7's room along the plot.</param>
     /// <returns>The scale.</returns>
@@ -508,15 +569,12 @@ internal static class ValueScaleFactory
     private static ValueScale Override(
         ValueScale scale,
         ValueRange padded,
-        AxisScaling? scaling,
-        double? majorUnit,
+        double? explicitMin,
+        double? explicitMax,
+        double? explicitUnit,
         int maxDivisions,
         double digits)
     {
-        double? explicitMin = scaling?.Min is { } min && double.IsFinite(min) ? min : null;
-        double? explicitMax = scaling?.Max is { } max && double.IsFinite(max) ? max : null;
-        double? explicitUnit = majorUnit is { } unit && double.IsFinite(unit) && unit > 0.0 ? unit : null;
-
         if (explicitMin is null && explicitMax is null && explicitUnit is null)
         {
             return scale;
@@ -526,7 +584,7 @@ internal static class ValueScaleFactory
         double high = explicitMax ?? padded.Max;
 
         // A pair whose difference is not a finite number is no span to recompute around. It is
-        // returned as stated, and Create's own guard drops it whole for step 1's empty scale
+        // returned as stated, and Create's own guard drops it whole for the empty scale
         // (OPEN-32(q)) rather than this method walking a ladder towards an infinite unit.
         if (!IsFiniteSpan(low, high))
         {

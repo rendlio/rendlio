@@ -30,12 +30,11 @@ public sealed class Fs05Section5MeasuredScaleTests
     /// </remarks>
     public static TheoryData<double?, double?, double, double, double, string> MeasuredReadings => new()
     {
-        // §5 step 1: "No data → axisMin 0, axisMax 1, unit 0.1; go to step 8."
-        { null, null, 0.0, 1.0, 0.1, "step 1, no data at all" },
+        // §5 step 1: an axis without a number is that of 0 … 1, and steps 4 to 7 make 0 … 1.2 of it.
+        { null, null, 0.0, 1.2, 0.2, "step 1, no number at all" },
 
-        // §5 step 1's parenthetical: "Measured: data that is all zeros gives 0 … 1 at unit 0.1 on
-        // all three families" — and step 2's list ends "v = 0 → step 1's empty scale".
-        { 0.0, 0.0, 0.0, 1.0, 0.1, "step 1, data that is all zeros" },
+        // §5 step 2: data that is all zeros gives 0 … 1 at unit 0.1.
+        { 0.0, 0.0, 0.0, 1.0, 0.1, "step 2, data that is all zeros" },
 
         // §5 step 2: "Measured: v = 7 → 0 … 8 at unit 1".
         { 7.0, 7.0, 0.0, 8.0, 1.0, "step 2, a single 7" },
