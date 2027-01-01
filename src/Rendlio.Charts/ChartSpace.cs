@@ -149,6 +149,12 @@ public sealed record ChartSpace(
     /// </summary>
     public bool LabelsOverMax { get; init; } = true;
 
+    /// <summary>
+    /// <c>c16r3:dispNaAsBlank/@val</c>, and <see langword="false"/> when absent: whether a cell of <c>#N/A</c> is an empty
+    /// one. Where it is not, a line runs on over it (FS-05 §6).
+    /// </summary>
+    public bool NotAvailableAsBlank { get; init; }
+
     /// <summary>The pivot table a pivot chart stands for, and its field buttons; <see langword="null"/> for any other chart.</summary>
     public PivotChart? Pivot { get; init; }
 

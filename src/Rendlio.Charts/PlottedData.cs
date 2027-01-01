@@ -44,6 +44,9 @@ internal sealed class SeriesValues
     /// <summary>An empty series, for one whose cache is absent (§2's no-data series).</summary>
     internal static SeriesValues None { get; } = new([], 0, false);
 
+    /// <summary>Its points of <c>#N/A</c>, where a line runs on over them.</summary>
+    internal PassedPoints Passed { get; init; } = PassedPoints.None;
+
     /// <summary>§2's <c>n</c>.</summary>
     internal int SlotCount { get; }
 
@@ -74,6 +77,63 @@ internal sealed class SeriesValues
                 yield return 0.0;
             }
         }
+    }
+}
+
+/// <summary>
+/// The points of a line that hold <c>#N/A</c>, over which it runs on as if the cells were not there (FS-05 §6, measured).
+/// </summary>
+/// <param name="at">Which they are, in any order.</param>
+internal sealed class PassedPoints(IEnumerable<int> at)
+{
+    private readonly int[] _at = [.. at.Distinct().Order()];
+
+    /// <summary>A line without one.</summary>
+    internal static PassedPoints None { get; } = new([]);
+
+    /// <summary>How many there are.</summary>
+    internal int Count => _at.Length;
+
+    /// <summary>Whether a point is one of them.</summary>
+    /// <param name="point">The point.</param>
+    internal bool Has(long point) => First(point) is var i && i < _at.Length && _at[i] == point;
+
+    /// <summary>Whether nothing but such points stands between two others.</summary>
+    /// <param name="from">The one before them.</param>
+    /// <param name="to">The one after.</param>
+    internal bool Fill(int from, int to) => First(to) - First(from + 1L) == to - from - 1L;
+
+    /// <summary>The stretches from one point to another that such points leave, each with its two ends.</summary>
+    /// <param name="from">The first point.</param>
+    /// <param name="to">The last.</param>
+    internal IEnumerable<(long First, long Last)> Between(long from, long to)
+    {
+        for (int i = First(from); i < _at.Length && _at[i] <= to; i++)
+        {
+            if (_at[i] > from)
+            {
+                yield return (from, _at[i] - 1L);
+            }
+
+            from = _at[i] + 1L;
+        }
+
+        if (from <= to)
+        {
+            yield return (from, to);
+        }
+    }
+
+    /// <summary>Where the first of them stands that is not before a point.</summary>
+    private int First(long point)
+    {
+        if (point > int.MaxValue)
+        {
+            return _at.Length;
+        }
+
+        int i = Array.BinarySearch(_at, (int)point);
+        return i < 0 ? ~i : i;
     }
 }
 
@@ -421,6 +481,12 @@ internal sealed class ScatterValues
     /// <summary>Whether §6's <c>zero</c> substitutes a point the explicit list does not hold.</summary>
     internal bool HasOrdinalZeros => OrdinalZeros && _points.Length < Count;
 
+    /// <summary>Its points whose y is <c>#N/A</c>, where a line runs on over them.</summary>
+    internal PassedPoints Passed { get; init; } = PassedPoints.None;
+
+    /// <summary>Whether one of those is a zero on the axis, as under <c>zero</c> it is, though none is drawn (measured).</summary>
+    internal bool PassesZero { get; init; }
+
     /// <summary>
     /// What §5 scales the horizontal axis to: the least and the greatest x, whether a y stands beside them or not. Excel
     /// draws a sheet whose x column is filled in ahead of its y column over the whole of the x (measured).
@@ -428,7 +494,7 @@ internal sealed class ScatterValues
     internal IEnumerable<double> PlottedX => _points.Any(static point => point.X == 0.0) ? Ends(_allX).Append(0.0) : Ends(_allX);
 
     /// <summary>The same for the vertical axis. A zero that §6 substituted counts on both.</summary>
-    internal IEnumerable<double> PlottedY => HasOrdinalZeros || _points.Any(static point => point.Y == 0.0) ? Ends(_allY).Append(0.0) : Ends(_allY);
+    internal IEnumerable<double> PlottedY => PassesZero || HasOrdinalZeros || _points.Any(static point => point.Y == 0.0) ? Ends(_allY).Append(0.0) : Ends(_allY);
 
     private static IEnumerable<double> Ends(ValueRange? all) => all is { } range ? [range.Min, range.Max] : [];
 }
@@ -552,6 +618,7 @@ internal static class PlottedData
     /// <param name="values">The series' <c>c:val</c> cache, or <see langword="null"/>.</param>
     /// <param name="categoryCount">§2's <c>n</c>.</param>
     /// <param name="blanks">The chart's <c>c:dispBlanksAs</c>, already defaulted by the caller.</param>
+    /// <param name="passOver">Whether what is plotted is a line that runs on over <c>#N/A</c>.</param>
     /// <returns>The points, and §6's blank rule.</returns>
     /// <remarks>
     /// <para><b>A missing <c>idx</c> is a gap, and so is an error.</b> §2 makes a cache
@@ -572,7 +639,8 @@ internal static class PlottedData
     internal static SeriesValues Values(
         DataRef? values,
         int categoryCount,
-        DisplayBlanks blanks)
+        DisplayBlanks blanks,
+        bool passOver = false)
     {
         if (values is not { HasCache: true } cache || categoryCount <= 0)
         {
@@ -600,8 +668,17 @@ internal static class PlottedData
             ordered[at++] = (slot, value);
         }
 
-        return new SeriesValues(ordered, categoryCount, blanks == DisplayBlanks.Zero);
+        return new SeriesValues(ordered, categoryCount, blanks == DisplayBlanks.Zero)
+        {
+            Passed = passOver ? PassedOver(cache, points, categoryCount) : PassedPoints.None,
+        };
     }
+
+    /// <summary>The points of <c>#N/A</c> in a cache, but for one the cache states a number for as well.</summary>
+    private static PassedPoints PassedOver(DataRef cache, SortedDictionary<int, double> numbers, long count) => new(
+        from point in cache.Points
+        where point.NotAvailable && point.Idx is { } index && index >= 0 && index < count && !numbers.ContainsKey(index)
+        select point.Idx!.Value);
 
     /// <summary>How many categories one cache accounts for: its stated count, or its widest index.</summary>
     /// <remarks>
@@ -640,6 +717,7 @@ internal static class PlottedData
     /// Whether the plot's horizontal axis is a category or date axis, whose x is the ordinal
     /// <c>1 … n</c> whatever the cache holds — FS-05 <c>OPEN-39</c>(g).
     /// </param>
+    /// <param name="passOver">Whether the line runs on over a y of <c>#N/A</c>.</param>
     /// <returns>The points, and §6's blank rule; <see cref="ScatterValues.None"/> for no y cache.</returns>
     /// <remarks>
     /// <para>
@@ -667,7 +745,8 @@ internal static class PlottedData
         DataRef? xValues,
         DataRef? yValues,
         DisplayBlanks blanks,
-        bool ordinalAxis)
+        bool ordinalAxis,
+        bool passOver = false)
     {
         if (yValues is not { HasCache: true } yCache)
         {
@@ -677,6 +756,7 @@ internal static class PlottedData
         long count = Math.Max(Length(xValues), Length(yValues));
         SortedDictionary<int, double> ys = Numbers(yCache);
         bool zero = blanks == DisplayBlanks.Zero;
+        PassedPoints passed = passOver ? PassedOver(yCache, ys, count) : PassedPoints.None;
 
         if (ordinalAxis || !IsNumericX(xValues))
         {
@@ -690,7 +770,10 @@ internal static class PlottedData
             // The places of an ordinal x run from 1 to n, whichever of them has a y: its two ends are all §5 needs,
             // and they alone keep the scale's cost off the declared count.
             return new ScatterValues(
-                ordinal, count, ordinal: true, ordinalZeros: zero, count > 0 ? new ValueRange(1.0, count) : null, ValueRange.Of(ys.Values));
+                ordinal, count, ordinal: true, ordinalZeros: zero, count > 0 ? new ValueRange(1.0, count) : null, ValueRange.Of(ys.Values))
+            {
+                Passed = passed,
+            };
         }
 
         SortedDictionary<int, double> xs = Numbers(xValues!);
@@ -708,7 +791,7 @@ internal static class PlottedData
         else
         {
             long next = 0;
-            foreach (int idx in new SortedSet<int>([.. xs.Keys, .. ys.Keys]))
+            foreach (int idx in new SortedSet<int>([.. xs.Keys.Where(idx => !passed.Has(idx)), .. ys.Keys]))
             {
                 Hole(idx);
                 points.Add((idx, xs.GetValueOrDefault(idx), ys.GetValueOrDefault(idx)));
@@ -719,15 +802,19 @@ internal static class PlottedData
 
             void Hole(long end)
             {
-                if (next < end && next <= int.MaxValue)
+                foreach ((long first, _) in passed.Between(next, end - 1L))
                 {
-                    points.Add(((int)next, 0.0, 0.0));
+                    points.Add(((int)Math.Min(first, int.MaxValue), 0.0, 0.0));
                 }
             }
         }
 
         return new ScatterValues(
-            [.. points], count, ordinal: false, ordinalZeros: false, ValueRange.Of(xs.Values), ValueRange.Of(ys.Values));
+            [.. points], count, ordinal: false, ordinalZeros: false, ValueRange.Of(xs.Values), ValueRange.Of(ys.Values))
+        {
+            Passed = passed,
+            PassesZero = zero && passed.Count > 0,
+        };
     }
 
     /// <summary>

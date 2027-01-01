@@ -408,7 +408,7 @@ internal sealed partial class ChartPlanBuilder
             Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, NoCacheDetail);
         }
 
-        ScatterValues values = PlottedData.ScatterPoints(one.XValues, one.YValues, Blanks, ordinalAxis);
+        ScatterValues values = PlottedData.ScatterPoints(one.XValues, one.YValues, Blanks, ordinalAxis, passOver: !_chart.NotAvailableAsBlank);
 
         // §3.5's ordinal fallback, W4009 once per series. A series on a category x axis takes the
         // ordinals whatever its cache holds and the axis's own entry says so; W4009 is for x data
@@ -568,7 +568,7 @@ internal sealed partial class ChartPlanBuilder
                 cursor++;
             }
 
-            if (cursor < points.Count && points[cursor].Idx == idx)
+            if ((cursor < points.Count && points[cursor].Idx == idx) || values.Passed.Has(idx))
             {
                 continue;
             }
@@ -584,12 +584,12 @@ internal sealed partial class ChartPlanBuilder
     /// more.
     /// </summary>
     /// <remarks>
-    /// <c>gap</c> breaks the polyline wherever an <c>idx</c> between two plotted points is blank, and
-    /// a run of one draws no segment — its marker still draws, because §8's markers are per plotted
-    /// point. <c>span</c> joins the plotted neighbours across every blank, so a series is one run.
-    /// <c>zero</c> over a numeric x has its substitutions in the list and breaks only where an x is
-    /// blank; over an ordinal x every <c>idx</c> is plotted, so a series is one run, and a stretch of
-    /// substituted zeros is a straight line at <c>y(0)</c> (<see cref="AddZeros"/>, <c>OPEN-39</c>(l)).
+    /// <c>gap</c> breaks the polyline wherever an <c>idx</c> between two plotted points is blank, which one of
+    /// <c>#N/A</c> is not, and a run of one draws no segment — its marker still draws, because §8's markers are per
+    /// plotted point. <c>span</c> joins the plotted neighbours across every blank, so a series is one run.
+    /// <c>zero</c> makes one run of a series too: over a numeric x its substitutions are in the list; over an ordinal x
+    /// every <c>idx</c> is plotted, and a stretch of substituted zeros is a straight line at <c>y(0)</c>
+    /// (<see cref="AddZeros"/>, <c>OPEN-39</c>(l)).
     /// </remarks>
     private IEnumerable<List<LineVertex>> ScatterRuns(
         ScatterValues values,
@@ -603,12 +603,12 @@ internal sealed partial class ChartPlanBuilder
             long next = 0;
             foreach ((int idx, double px, double py) in values.Points)
             {
-                AddZeros(next, idx - 1L, smooth, Zero);
+                Zeros(next, idx - 1L);
                 run.Add(new LineVertex(idx, x(px), y(py)));
                 next = idx + 1L;
             }
 
-            AddZeros(next, values.Count - 1, smooth, Zero);
+            Zeros(next, values.Count - 1);
             if (run.Count >= 2)
             {
                 yield return run;
@@ -620,7 +620,7 @@ internal sealed partial class ChartPlanBuilder
         bool joined = Blanks != DisplayBlanks.Gap;
         foreach ((int idx, double px, double py) in values.Points)
         {
-            if (!joined && run.Count > 0 && idx != run[^1].Point + 1)
+            if (!joined && run.Count > 0 && !values.Passed.Fill(run[^1].Point, idx))
             {
                 if (run.Count >= 2)
                 {
@@ -636,6 +636,14 @@ internal sealed partial class ChartPlanBuilder
         if (run.Count >= 2)
         {
             yield return run;
+        }
+
+        void Zeros(long from, long to)
+        {
+            foreach ((long first, long last) in values.Passed.Between(from, to))
+            {
+                AddZeros(first, last, smooth, Zero);
+            }
         }
 
         void Zero(long idx) => run.Add(new LineVertex((int)Math.Min(idx, int.MaxValue), x(idx + 1.0), y(0.0)));

@@ -71,7 +71,7 @@ internal sealed partial class ChartPlanBuilder
         return new PlottedSeries(
             index,
             one.Name ?? PlottedData.FallbackName(index),
-            PlottedData.Values(one.Values, categoryCount, Blanks),
+            PlottedData.Values(one.Values, categoryCount, Blanks, passOver: !_chart.NotAvailableAsBlank),
             LineSeriesColor(index, one),
             Outline: null,
             hasCache)
@@ -382,7 +382,7 @@ internal sealed partial class ChartPlanBuilder
             }
 
             thinned |= drawn.BlanksAreZero
-                && substituted < drawn.SlotCount - drawn.Points.Count;
+                && substituted < drawn.SlotCount - drawn.Points.Count - drawn.Passed.Count;
         }
 
         if (clamped)
@@ -529,12 +529,12 @@ internal sealed partial class ChartPlanBuilder
             int next = 0;
             foreach ((int slot, double value) in values.Points)
             {
-                AddZeros(next, slot - 1, smooth, Zero);
+                Zeros(next, slot - 1);
                 run.Add(new LineVertex(slot, x(slot), y(value)));
                 next = slot + 1;
             }
 
-            AddZeros(next, categoryCount - 1, smooth, Zero);
+            Zeros(next, categoryCount - 1);
             if (run.Count >= 2)
             {
                 yield return run;
@@ -546,7 +546,7 @@ internal sealed partial class ChartPlanBuilder
         bool span = Blanks == DisplayBlanks.Span;
         foreach ((int slot, double value) in values.Points)
         {
-            if (!span && run.Count > 0 && slot != run[^1].Point + 1)
+            if (!span && run.Count > 0 && !values.Passed.Fill(run[^1].Point, slot))
             {
                 if (run.Count >= 2)
                 {
@@ -562,6 +562,14 @@ internal sealed partial class ChartPlanBuilder
         if (run.Count >= 2)
         {
             yield return run;
+        }
+
+        void Zeros(long from, long to)
+        {
+            foreach ((long first, long last) in values.Passed.Between(from, to))
+            {
+                AddZeros(first, last, smooth, Zero);
+            }
         }
 
         void Zero(long slot) => run.Add(new LineVertex((int)slot, x((int)slot), y(0.0)));
@@ -631,7 +639,10 @@ internal sealed partial class ChartPlanBuilder
                 continue;
             }
 
-            yield return (slot, 0.0, true);
+            if (!values.Passed.Has(slot))
+            {
+                yield return (slot, 0.0, true);
+            }
         }
 
         for (; at < points.Count; at++)

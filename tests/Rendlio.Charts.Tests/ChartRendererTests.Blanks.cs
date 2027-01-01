@@ -61,6 +61,82 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
+    /// §6: a line runs on over <c>#N/A</c> as if the cell were not there, whatever stands for an empty one, and draws no
+    /// marker at it; beside an empty cell it is broken as that says. Where the file states that <c>#N/A</c> is an empty
+    /// cell, it is one. Each row is Excel's line over the same twelve cells, and its markers.
+    /// </summary>
+    /// <param name="rule">The chart's <c>c:dispBlanksAs</c>.</param>
+    /// <param name="asBlank">Its <c>c16r3:dispNaAsBlank</c>, or null for a part without one.</param>
+    /// <param name="runs">The points each stroke goes through.</param>
+    [Theory]
+    [InlineData("gap", null, "1 2 4 | 9 10")]
+    [InlineData("gap", "0", "1 2 4 | 9 10")]
+    [InlineData("gap", "1", "1 2 | 9 10")]
+    [InlineData("zero", null, "1 2 4 5 6 8 9 10")]
+    [InlineData("zero", "0", "1 2 4 5 6 8 9 10")]
+    [InlineData("zero", "1", "0 1 2 3 4 5 6 7 8 9 10 11")]
+    [InlineData("span", null, "1 2 4 6 9 10")]
+    [InlineData("span", "1", "1 2 4 6 9 10")]
+    public void A_line_runs_on_over_NA(string rule, string? asBlank, string runs)
+    {
+        string[] cells = ["#N/A", "30", "40", "#N/A", "50", "", "45", "#N/A", "", "35", "20", "#N/A"];
+        string values = $"""
+            <c:numRef><c:numCache><c:ptCount val="12"/>{string.Concat(cells.Select(static (cell, at) => cell.Length == 0 ? string.Empty : $"<c:pt idx=\"{at}\"><c:v>{cell}</c:v></c:pt>"))}</c:numCache></c:numRef>
+            """;
+        string places = $"""
+            <c:numRef><c:numCache><c:ptCount val="12"/>{string.Concat(Enumerable.Range(0, 12).Select(static at => $"<c:pt idx=\"{at}\"><c:v>{at + 1}</c:v></c:pt>"))}</c:numCache></c:numRef>
+            """;
+        string extension = asBlank is null ? string.Empty : $"""
+            <c:extLst><c:ext uri="x" xmlns:c16r3="http://schemas.microsoft.com/office/drawing/2017/03/chart"><c16r3:dataDisplayOptions16><c16r3:dispNaAsBlank val="{asBlank}"/></c16r3:dataDisplayOptions16></c:ext></c:extLst>
+            """;
+
+        foreach (string family in new[] { "line", "scatter", "scatter of names" })
+        {
+            string series = $"""<c:varyColors val="0"/><c:ser><c:idx val="0"/><c:order val="0"/><c:marker><c:symbol val="circle"/><c:size val="5"/></c:marker>""";
+            string plot = family == "line"
+                ? $"""<c:lineChart><c:grouping val="standard"/>{series}<c:val>{values}</c:val><c:smooth val="0"/></c:ser><c:axId val="1"/><c:axId val="2"/></c:lineChart>"""
+                : $"""<c:scatterChart><c:scatterStyle val="lineMarker"/>{series}{(family == "scatter" ? $"<c:xVal>{places}</c:xVal>" : string.Empty)}<c:yVal>{values}</c:yVal><c:smooth val="0"/></c:ser><c:axId val="1"/><c:axId val="2"/></c:scatterChart>""";
+            string across = family == "line" ? "catAx" : "valAx";
+            ChartSpace chart = ChartRun.Model($"""
+                <c:chartSpace xmlns:c="{ChartParts.ChartNamespace}"><c:chart><c:autoTitleDeleted val="1"/><c:plotArea>{plot}
+                <c:{across}><c:axId val="1"/><c:delete val="0"/><c:axPos val="b"/><c:crossAx val="2"/></c:{across}>
+                <c:valAx><c:axId val="2"/><c:delete val="0"/><c:axPos val="l"/><c:crossAx val="1"/></c:valAx>
+                </c:plotArea><c:dispBlanksAs val="{rule}"/>{extension}</c:chart></c:chartSpace>
+                """).ShouldNotBeNull();
+
+            using var one = new ChartRendererTests();
+            IReadOnlyList<IrOp> ops = one.Paint(chart);
+            IrRect area = PlotRect(ops);
+            double end = family == "line" ? 12.5 : Number(ops.OfType<IrTextOp>().Where(op => op.YBaselinePt > area.Y + area.H).MaxBy(static op => op.XPt)!.Unicode)!.Value;
+            double start = family == "line" ? 0.5 : 0.0;
+            string PointAt(double x) => $"{Math.Round(start + ((x - area.X) / area.W * (end - start)), 6) - 1.0:0.###}";
+
+            string.Join(" | ", Polylines(ops, Accent1).Select(run => string.Join(' ', run.Path.Select(segment => PointAt(segment.Args[0]))))).ShouldBe(runs, family);
+            string.Join(' ', Circles(ops, Accent1).Select(static circle => Box(circle.Path).CentreX).Order().Select(PointAt)).ShouldBe(
+                rule == "gap" ? "1 2 4 6 9 10" : runs, $"the markers of the {family}");
+        }
+    }
+
+    /// <summary>§6: under <c>zero</c> an <c>#N/A</c> that a line runs on over counts on the axis all the same.</summary>
+    [Theory]
+    [InlineData(DisplayBlanks.Zero, "0", "1200")]
+    [InlineData(DisplayBlanks.Gap, "1020", "1055")]
+    public void An_NA_a_line_runs_on_over_is_a_zero_on_the_axis_where_blanks_are(DisplayBlanks blanks, string low, string high)
+    {
+        ChartSeries series = Sparse(0, "sales", [1030.0, null, 1050.0, 1045.0]);
+        DataRef values = series.Values! with { Points = [.. series.Values.Points, new CachePoint(1, null, null, null) { NotAvailable = true }] };
+        ChartSpace line = Chart(LinePlot(series with { Values = values, Marker = NoMarker() }), Axes()) with { DispBlanksAs = blanks };
+        ChartSpace scatter = ScatterChart([ScatterPlotOf(ScatterStyle.Line, ScatterSeriesOf(0, [1, 2, 3, 4], [], null) with { YValues = values })]) with { DispBlanksAs = blanks };
+
+        string[] labels = ValueLabelsOf(Paint(line));
+        (labels[0], labels[^1]).ShouldBe((low, high));
+        using var other = new ChartRendererTests();
+        IReadOnlyList<IrOp> ops = other.Paint(scatter);
+        labels = [.. LabelsBeside(ops, PlotRect(ops), right: false).Where(label => blanks == DisplayBlanks.Zero || label != "0")];
+        (labels[0], labels[^1]).ShouldBe((blanks == DisplayBlanks.Zero ? low : "1025", high));
+    }
+
+    /// <summary>
     /// §6: a stacked area runs through an empty cell at the height of what is under it, whatever the file says of blanks,
     /// so its axis begins at zero; stacked columns begin there only where the file shows blanks as zero.
     /// </summary>

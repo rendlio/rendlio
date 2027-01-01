@@ -238,6 +238,9 @@ public static class ChartReader
     /// <summary>The namespace Excel 2013 writes what it added to charts in.</summary>
     private const string Chart2012Namespace = "http://schemas.microsoft.com/office/drawing/2012/chart";
 
+    /// <summary>The namespace of what the Excel of Microsoft 365 added to them.</summary>
+    private const string Chart2017Namespace = "http://schemas.microsoft.com/office/drawing/2017/03/chart";
+
     /// <summary>Whether the workbook's <c>fileVersion/@lastEdited</c> is Excel 2007's <c>4</c> (FS-05 §4.9).</summary>
     internal static bool LastEditedByExcel2007(
         GuardedPackage package,
@@ -638,6 +641,7 @@ public static class ChartReader
                 Pivot = pivotTable is null ? null : (pivot ?? NoButtons) with { Table = pivotTable },
                 RotationY = _rotationY,
                 LabelsOverMax = _labelsOverMax,
+                NotAvailableAsBlank = _notAvailableAsBlank,
                 PlotsVisibleOnly = visibleOnly,
                 IsOfPivotTable = ofPivotTable,
             };
@@ -645,6 +649,9 @@ public static class ChartReader
 
         /// <summary>Whether a value outside a stated scale keeps its data label (<c>c:showDLblsOverMax</c>).</summary>
         private bool _labelsOverMax = true;
+
+        /// <summary>Whether <c>#N/A</c> is an empty cell (<c>c16r3:dispNaAsBlank</c>).</summary>
+        private bool _notAvailableAsBlank;
 
         private static PivotChart NoButtons { get; } =
             new(string.Empty, Filters: false, Categories: false, Values: false, Series: false, Visible: false);
@@ -730,6 +737,30 @@ public static class ChartReader
                     case "plotVisOnly":
                         visibleOnly = ChartXml.Flag(reader) ?? true;
                         return false;
+
+                    case "extLst":
+                        ChartXml.Children(reader, () =>
+                        {
+                            ChartXml.Children(reader, () =>
+                            {
+                                if (!Is2017(reader, "dataDisplayOptions16"))
+                                {
+                                    return false;
+                                }
+
+                                ChartXml.Children(reader, () =>
+                                {
+                                    _notAvailableAsBlank |= Is2017(reader, "dispNaAsBlank") && ChartXml.Flag(reader) == true;
+                                    return false;
+                                });
+
+                                return true;
+                            });
+
+                            return true;
+                        });
+
+                        return true;
 
                     default:
                         return false;
@@ -1146,6 +1177,9 @@ public static class ChartReader
 
         private static bool Is2012(XmlReader reader, string name) =>
             reader.NamespaceURI is Chart2012Namespace && Is(reader, name);
+
+        private static bool Is2017(XmlReader reader, string name) =>
+            reader.NamespaceURI is Chart2017Namespace && Is(reader, name);
 
         /// <summary>
         /// §2's series name: <c>c:tx/c:strRef/c:strCache/c:pt[0]</c>, or a literal <c>c:tx/c:v</c>.
