@@ -696,9 +696,12 @@ another build, and is the same to the pixel.
 
 A `pctN` is not `N/100`: `pct5` covers 3.1 % and `pct75` 87.5 %.
 
-**One place is not right yet.** A member that takes its group's pattern through `a:grpFill` and is turned inside the group
+**Two places are not right yet.** A member that takes its group's pattern through `a:grpFill` and is turned inside the group
 shows the pattern turned the other way in Excel, and the grid of such a pattern begins elsewhere in each member. Here it
-is upright on the paper's grid, and the turned member is `approximated`.
+is upright on the paper's grid, and the turned member is `approximated`. And Excel's grid begins as far before the corner
+of the paper as the sheet's cell A1 lies after it, as a chart's does (FS-05 §7.1; read off three shapes on three pages,
+2027-01-01, build 20625). That is the corner itself where A1 lies whole multiples of 6 pt from it, as on the sheets above,
+whose margins are 36 pt. Here it is the corner on every page, and the pattern stands up to half a tile beside Excel's.
 
 A name that is none of the fifty-four paints its foreground in one colour, with **W4203**. The schema has no such name.
 
