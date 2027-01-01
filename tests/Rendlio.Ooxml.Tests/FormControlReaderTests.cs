@@ -338,6 +338,14 @@ public sealed class FormControlReaderTests
         run.Only.Sheet.Drawings.Select(static frame => frame.Name).ShouldBe(["Second", "First", "_x0000_s1027"]);
     }
 
+    /// <summary>Those that only the legacy drawing states stand in the order of their <c>z-index</c>, and two with the same one as they are written.</summary>
+    [Fact]
+    public void Controls_of_the_legacy_drawing_alone_stand_by_their_z_index() =>
+        Run(
+            controls: string.Empty,
+            vml: Part(Shape(style: "z-index:5", id: 1025) + Shape(style: "z-index:2", id: 1026) + Shape(style: "z-index:2", id: 1027)))
+            .Only.Sheet.Drawings.Select(static frame => frame.Name).ShouldBe(["_x0000_s1026", "_x0000_s1027", "_x0000_s1025"]);
+
     /// <summary>A part is read once, however many controls name it and by however many relationships.</summary>
     [Fact]
     public void A_part_that_several_controls_share_is_read_once()

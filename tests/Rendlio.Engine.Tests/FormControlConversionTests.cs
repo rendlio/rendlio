@@ -72,7 +72,7 @@ public sealed class FormControlConversionTests
             + Anchored($"""<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="9" name="Group"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm>{Box}<a:chOff x="0" y="0"/><a:chExt cx="914400" cy="457200"/></a:xfrm></xdr:grpSpPr>{Shape(4, "444444")}{StandIn(1026)}{Shape(5, "666666")}</xdr:grpSp>""");
 
         using var scratch = new OutputDirectory();
-        string path = Write(scratch, Workbook(anchors, ("Checkbox", "#222222"), ("Radio", "#555555")));
+        string path = Write(scratch, Workbook(anchors, ("Checkbox", "#222222", string.Empty), ("Radio", "#555555", string.Empty)));
         using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: path);
 
         uint[] greys = [0x111111FFu, 0x222222FFu, 0x333333FFu, 0x444444FFu, 0x555555FFu, 0x666666FFu];
@@ -92,7 +92,7 @@ public sealed class FormControlConversionTests
     public void A_control_that_is_not_drawn_is_named()
     {
         using var scratch = new OutputDirectory();
-        string path = Write(scratch, Workbook(Anchored(StandIn(1025)), ("Edit", "#222222")));
+        string path = Write(scratch, Workbook(Anchored(StandIn(1025)), ("Edit", "#222222", string.Empty)));
         using ConversionRunResult run = ConversionRun.Run(path: path);
 
         foreach (CompatibilityReport report in (CompatibilityReport[])[run.Report, Diagnose(path)])
@@ -102,6 +102,57 @@ public sealed class FormControlConversionTests
             entry.Status.ShouldBe(FeatureStatus.Unsupported);
             entry.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("Control 1025");
         }
+    }
+
+    /// <summary>
+    /// A control in a group asks the workbook as any other does: the check box is ticked by its cell, which holds 1, and the
+    /// drop-down whose cells nobody can name is missing its entries, which both verbs say.
+    /// </summary>
+    [Fact]
+    public void A_control_in_a_group_asks_the_cells_too()
+    {
+        string group = Anchored($"""<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="9" name="Group"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm>{Box}<a:chOff x="0" y="0"/><a:chExt cx="914400" cy="457200"/></a:xfrm></xdr:grpSpPr>{StandIn(1025)}{StandIn(1026)}</xdr:grpSp>""");
+
+        using var scratch = new OutputDirectory();
+        string path = Write(scratch, Workbook(
+            group,
+            ("Checkbox", "#222222", "<x:FmlaLink>$A$1</x:FmlaLink>"),
+            ("Drop", "#222222", "<x:FmlaRange>NoSuchName</x:FmlaRange><x:Sel>1</x:Sel>")));
+        using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: path);
+
+        // The tick, and the arrow of the drop-down.
+        IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName))).Pages.ShouldHaveSingleItem()
+            .Ops.OfType<IrFillPathOp>().Count().ShouldBe(2);
+        foreach (CompatibilityReport report in (CompatibilityReport[])[run.Report, Diagnose(path)])
+        {
+            report.Features.Single(static entry => entry.Id == Features.F_LAY_FormControl && entry.Status == FeatureStatus.Unsupported)
+                .Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("Control 1026");
+        }
+    }
+
+    /// <summary>
+    /// A list at the very top of the page that is as high as its own line, 0.5 pt, has no room for a row, and is drawn like one a
+    /// hair lower or higher. NaN as a whole number is 0 on .NET 10 and the smallest there is on .NET 8.
+    /// </summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(6_349)]
+    [InlineData(6_350)]
+    [InlineData(6_351)]
+    public void A_list_as_low_as_its_line_is_drawn(int heightEmu)
+    {
+        string anchor = FormattableString.Invariant(
+            $"<xdr:twoCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>{heightEmu}</xdr:rowOff></xdr:to>");
+        const string client = "<x:Sel>2</x:Sel><x:Page>3</x:Page><x:ListItem>Oak</x:ListItem><x:ListItem>Larch</x:ListItem>";
+
+        using var scratch = new OutputDirectory();
+        string path = Write(scratch, Workbook(anchor + StandIn(1025) + Close, ("List", "#222222", client)));
+        using ConversionRunResult run = ConversionRun.Run(path: path);
+
+        // 1 for the font that stands in for Excel's own, and not 5.
+        run.Report.Result.ExitCode.ShouldBe(1);
+        run.Pdf.Length.ShouldBeGreaterThan(0);
+        run.Report.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_FormControl);
     }
 
     private const string Box = """<a:off x="0" y="0"/><a:ext cx="914400" cy="457200"/>""";
@@ -117,10 +168,10 @@ public sealed class FormControlConversionTests
         $"""<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="{id}" name="Control {id}" hidden="1"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm>{Box}</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp>""");
 
     /// <summary>One sheet with a value, a drawing, and the controls 1025 and on, stated as Excel 2007 does: in the legacy drawing and with a <c>control</c> each.</summary>
-    private static byte[] Workbook(string anchors, params (string Kind, string Fill)[] controls)
+    private static byte[] Workbook(string anchors, params (string Kind, string Fill, string Client)[] controls)
     {
         string shapes = string.Concat(controls.Select(static (one, at) => FormattableString.Invariant(
-            $"""<v:shape id="_x0000_s{1025 + at}" fillcolor="{one.Fill}" stroked="f"><x:ClientData ObjectType="{one.Kind}"/></v:shape>""")));
+            $"""<v:shape id="_x0000_s{1025 + at}" fillcolor="{one.Fill}" stroked="f"><x:ClientData ObjectType="{one.Kind}">{one.Client}</x:ClientData></v:shape>""")));
         string listed = string.Concat(controls.Select(static (_, at) => FormattableString.Invariant(
             $"""<control shapeId="{1025 + at}" r:id="rId9" name="Control {1025 + at}"><controlPr/></control>""")));
         return ZipBuilder.BuildStored(
