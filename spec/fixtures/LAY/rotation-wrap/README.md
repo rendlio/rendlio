@@ -15,7 +15,7 @@ child lands.
 
 | cell | states | text | what it pins |
 |---|---|---|---|
-| `A1` | `vertical="top"`, `wrapText="1"`, `textRotation="45"` | one long line | **OPEN-11's probe.** The soft fill is suppressed, so no soft break was owed and the cell earns no `F-LAY-wrap` entry *at all* — only `F-LAY-rotation` `unsupported`. Drawn whole, one op wider than `wIn` |
+| `A1` | `vertical="top"`, `wrapText="1"`, `textRotation="45"` | one long line | **OPEN-11's probe.** The soft fill is suppressed, and the report says so, because Excel divides the text: `F-LAY-wrap` `approximated`, and `F-LAY-rotation` `approximated` for what is cut off beside the cell. Drawn whole, one op wider than `wIn` |
 | `B1` | `vertical="top"`, `wrapText="1"` | the same text | the control: same wrap, same line, no rotation — so §8.5 step 2's fill **divides** it into three ops that each fit `wIn`, and it earns `F-LAY-wrap` `rendered` |
 
 The two cells differ in the rotation and in nothing else, which is what makes the difference between
@@ -101,10 +101,10 @@ cell; nothing in the package is out of contract.
 
 `tests/Rendlio.Layout.Tests/RotationFixtureTests.cs`:
 
-1. `F-LAY-wrap` carries exactly one row, `rendered`, count 1, and its one location is **`B1`** — so
-   the rotated cell was taken out of §8.5 and the unrotated one was not.
-2. `F-LAY-rotation` carries exactly one `rendered` row, count 1, and its one location is **`A1`** —
-   §8.6 step 5 drew the turn the rest of the section measured.
+1. `F-LAY-wrap` is `rendered` once, at **`B1`**, and `approximated` once, at **`A1`** — so the rotated
+   cell was taken out of §8.5 and the unrotated one was not.
+2. `F-LAY-rotation` carries exactly one row, `approximated`, count 1, and its one location is **`A1`**:
+   Excel prints slanted text on over the cells beside it, and here the cell's edge cuts it.
 3. **`W3017` once, count 1**, and it is the only `W3xxx` the workbook raises. One is the smallest
    count the row can carry, and it is the arm that separates "count the runs" from "count the cells"
    nowhere but on `LAY/rotation-45`. A faithfully wrapped cell owes no code, so `B1` adds none.

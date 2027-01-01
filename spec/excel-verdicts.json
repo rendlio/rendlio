@@ -1514,6 +1514,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/turned-cells/input.xlsx",
+      "sha256": "fdd05aec53cefee04d0ab382ce66edb5b1722d2b5b067a910777ebdc1bf5fd2a",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/turned-cells/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-turned-cells.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/LAY/unknown-preset/input.xlsx",
       "sha256": "6a18de94fdf9ff084f848be288585a123fb891c57f73ff7bfe5d1642d3dfb9bb",
       "verdict": "refuses-by-design",

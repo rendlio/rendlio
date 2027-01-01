@@ -23,17 +23,17 @@ family would add a W5003 to the report without moving either.
 ### Sheet `Stacked` — §8.6's own paragraph
 
 **No `cols` span at all**, so every column is §2.3's absence-path default: 52.08 pt, `wIn` = 49.08 pt.
-A narrow column is what makes §8.2's three edges visibly different for a block one cluster wide.
+§8.2's edges are far apart in it for a block one cluster wide.
 
 | cell | alignment | text | what it pins |
 |---|---|---|---|
-| `A1` | 255, `general`, top | `Text` | four clusters, one op each, pitch = `lineHeight`; the column at the left inner edge |
+| `A1` | 255, `general`, top | `Text` | four clusters, one op each, pitch = `lineHeight`; the column in the middle, where Excel prints stacked text that states no alignment |
 | `B1` | 255, `center`, top | `Text` | the column centred in `wIn` — §8.2 placing a block, not a line |
 | `C1` | 255, `right`, top | `Text` | the column against the right inner edge |
 | `D1` | 255, `general`, top | `e` + U+0301 + `x` | **three code units, two clusters** — the segmentation itself |
 | `A2` | 255, `general`, center | `Text` | §8.3 halving the slack for a block of `clusters × lineHeight` |
 | `B2` | 255, `general`, bottom | `Text` | §8.3 spending all of it |
-| `C2` | 255, `left`, top, `indent="2"` | `Text` | §8.4 moving the column inside its own inner edge |
+| `C2` | 255, `left`, top, `indent="2"` | `Text` | §8.4 moving the column down from its own upper edge, and not to the side |
 
 **Why `D1` is the cell that matters.** Every other cell here would be divided identically by a split
 on code units, on code points or on characters — `Text` is four of each. `e` + U+0301 is one grapheme
@@ -64,9 +64,7 @@ one line, and `B1`'s accounting span has to be visibly wider than the run it is 
 **`B1` is the DoD's case.** FS-06 §8's span table gives the two accounting kinds "full cell content
 width (cell inner rect minus FS-03 text insets and indent)" and says outright that the span arrives
 from the caller — every term of it is FS-03's §2 cell rect, §8.1 insets and §8.4 indent, and FS-06
-owns no notion of a cell at all. So the number under test is one this front computes and hands over,
-and the assertion reads it against the indent measured on the *other* sheet, off the stacked column
-`C2` moved. Two consumers of one indent, rather than a re-run of the expression that produced it.
+owns no notion of a cell at all. So the number under test is one this front computes and hands over.
 
 ## What this fixture does *not* exercise, and why
 
@@ -125,13 +123,13 @@ well-formed XML text. Nothing in the package is out of contract.
    one line height apart, and every baseline equal to `first + k × pitch` — the formula rather than
    an accumulation.
 2. Every cluster's *centre* is the same x and its advances differ, so the column lines up the middles
-   and not the left edges; the column's left is where §8.2's `left` rule put it.
+   and not the left edges; the column stands in the middle of the cell, where §8.2 puts it.
 3. `D1` draws two ops for three code units, the first carrying `e` + U+0301, and the run raises
    nothing beyond FS-06 §3's one metric substitution — so the claim rests on a mark that was drawn.
-4. §8.2's three edges, each against the box it measures from; §8.4's indent moves `C2`'s column
-   inside its own inner edge and leaves `A1`'s on it.
+4. §8.2's `general`, `center`, `right` and `left`, each against the box it measures from; `C2`'s indent
+   does not move its column to the side.
 5. §8.3's three placements: `centre − top` is half the slack and `bottom − top` is all of it, over a
-   block of `clusters × lineHeight`.
+   block of `clusters × lineHeight`, when the two units of `C2`'s indent are taken off.
 6. `CellContent.StackedHeightPt` — §3.2's seam, which the IR does not carry — is
    `clusters × lineHeight`, and `LineCount` is the cluster count, so a consumer multiplying either by
    the cell's line height gets one answer. `D1`'s is two pitches and not three.
@@ -169,13 +167,3 @@ drawing frames — is wired, and draws nothing here: this workbook anchors no fr
 offset and edge gap are FS-06 **OPEN-5** — named constants in one place, and the run that measures
 them regenerates this golden. It is not approximated in the report: a conversion that followed an FS
 whose own number is still to be measured is not a conversion that deviated from the FS.
-
-**§8.4's indent unit was the second such number and is one no longer.** FS-03 **OPEN-2** was resolved
-on the rig on **2026-11-28** — one indent unit is **3 ×** the space advance of the workbook's `Normal`
-font, where the provisional rule said 2 × the *cell* font's — and that run regenerated this golden.
-Seven numbers moved, every one of them by the same 4.9736 pt: `C2` carries `indent="2"`, so the rule
-gains one Normal space advance per unit, and Carlito's space at 11 pt is 2.4868 pt. Six moved right —
-the four cluster `xPt`s of `C2`'s column and the `x`/`xPt` of its `singleAccounting` rule — and the
-seventh, that rule's `w`, moved the other way, because §8 spans it `wIn − indent` and a wider indent
-narrows it. That opposed pair is the whole of the change: no other coordinate on either page moved.
-Record: the unpublished oracle-probe record FS-03-open-2-3-4-5 §2.

@@ -29,6 +29,7 @@ public sealed class TextReachTests
     [InlineData("A1", HorizontalAlignment.General, 45, 3)]
     [InlineData("A1", HorizontalAlignment.Center, 60, 2)]
     [InlineData("A1", HorizontalAlignment.General, 90, 1)]
+    [InlineData("A1", HorizontalAlignment.General, 180, 1)]
     [InlineData("A1", HorizontalAlignment.General, 120, 1)]
     [InlineData("C1", HorizontalAlignment.General, 135, 3)]
     [InlineData("A1", HorizontalAlignment.General, CellAlignment.StackedRotation, 1)]
@@ -73,6 +74,18 @@ public sealed class TextReachTests
             Of([RowOfHeight(1, rowHeightPt, TestSheets.Text(cell, Long + Long + Long))]),
             CellAlignment.Default with { Horizontal = horizontal, TextRotation = rotation }).ShouldBe(column);
 
+    [Theory]
+
+    // A column of half a character, narrower than one line of the text is high.
+    [InlineData(90, 1)]
+    [InlineData(135, 1)]
+    [InlineData(179, 1)]
+    [InlineData(180, 1)]
+    public void A_text_that_states_no_alignment_ends_at_its_cell_turned_straight_up_or_downwards(int rotation, int column) =>
+        LastColumn(
+            Of([RowOfHeight(1, 120, TestSheets.Text("A1", "Heading"))], columns: [ColumnsOfWidth(1, 12, 0.5)]),
+            CellAlignment.Default with { TextRotation = rotation }).ShouldBe(column);
+
     [Fact]
     public void A_text_on_one_line_is_counted_up_to_1024_characters_and_a_turned_one_whole()
     {
@@ -102,6 +115,8 @@ public sealed class TextReachTests
     [InlineData("123456789", HorizontalAlignment.Left, 0, 2)]
     [InlineData("12345678", HorizontalAlignment.Left, 0, 1)]
     [InlineData("12345678", HorizontalAlignment.Left, 1, 2)]
+    [InlineData("12345678", HorizontalAlignment.General, 0, 1)]
+    [InlineData("12345678", HorizontalAlignment.General, 1, 2)]
 
     // Centred, the same 9 digits stay in: (434 + 423 + 11) / 2 is the edge itself.
     [InlineData("123456789", HorizontalAlignment.Center, 0, 1)]

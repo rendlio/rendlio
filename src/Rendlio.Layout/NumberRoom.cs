@@ -130,7 +130,10 @@ internal readonly record struct NumberRoom(ExcelFont Font, double SizePt, double
         return width;
     }
 
-    /// <summary>How many characters of a <c>General</c> number the room holds, each as wide as a digit.</summary>
+    /// <summary>
+    /// How many characters of a <c>General</c> number the room holds, each as wide as a digit. An indent does not
+    /// count (measured).
+    /// </summary>
     /// <param name="negative">Whether a minus stands before them, which is not counted.</param>
     /// <param name="advancePt">As for <see cref="Holds"/>.</param>
     /// <returns>The count; 0 for a column that holds none.</returns>

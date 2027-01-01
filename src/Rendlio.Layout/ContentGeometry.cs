@@ -74,9 +74,8 @@ internal static class ContentGeometry
     /// </param>
     /// <returns>The indent, in the unit of the advance; zero for a zero count.</returns>
     /// <remarks>
-    /// Whether the indent applies at all is the caller's: §8.4 admits it for <c>left</c>,
-    /// <c>right</c> and <c>distributed</c> only, and that is an alignment question rather than a
-    /// measurement. One function for the page and for the range (<see cref="TextReach"/>), so that a cell is not
+    /// Whether the indent applies at all is the caller's: §8.4 admits it for some alignments only, and
+    /// that is an alignment question rather than a measurement. One function for the page and for the range (<see cref="TextReach"/>), so that a cell is not
     /// drawn past the columns that were counted for it.
     /// </remarks>
     internal static double Indent(int indentUnits, double spaceAdvance) =>

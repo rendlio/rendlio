@@ -68,7 +68,7 @@ public sealed class CellSpillTests
         // never." `general` is on the table through §8.2's classification, and §8.8's first
         // precondition makes its answer `left` every time it is reached: only text gets this far.
         SpillSides sides = CellSpill.SidesOf(
-            CellContentLayout.HorizontalRule.Of(alignment, ValueClass.Text));
+            CellContentLayout.HorizontalRule.Of(CellAlignment.Default with { Horizontal = alignment }, ValueClass.Text));
 
         sides.Left.ShouldBe(left);
         sides.Right.ShouldBe(right);

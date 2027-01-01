@@ -145,12 +145,11 @@ internal sealed class TextReach : ITextReach
         int width = WidthPx(own);
         double reach = alignment.Horizontal switch
         {
-            // Text turned downwards ends at its cell and runs to the left.
-            HorizontalAlignment.General when angle < 0 => width,
-            HorizontalAlignment.General => pad + text,
+            // Text turned downwards, or straight up, ends at its cell and runs to the left (§8.2).
+            HorizontalAlignment.General when angle is < 0 or 90 => width,
 
             // The indent counts as wide as at 100 %, however small the page is printed (measured).
-            HorizontalAlignment.Left =>
+            HorizontalAlignment.General or HorizontalAlignment.Left =>
                 pad + ContentGeometry.Indent(alignment.Indent, _spacePx) + text,
             HorizontalAlignment.Center => (width + text + pad - 1) / 2.0,
             HorizontalAlignment.CenterContinuous => (RunPx(sheet, row, cell) + text + pad - 1) / 2.0,

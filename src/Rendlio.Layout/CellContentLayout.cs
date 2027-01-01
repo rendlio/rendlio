@@ -299,16 +299,15 @@ internal readonly record struct CellLine(IReadOnlyList<StyledRun> Runs, StyledRu
 /// that "needed" is not "took" — the arm where no break was available is the deviation itself.
 /// </para>
 /// <para>
-/// <b>Two silences §8.6 leaves, and neither is answered by inference.</b> Step 3 anchors the
-/// <em>box</em> "per §8.2/§8.3 alignment (box, not baseline)" and says nothing about where a shorter
-/// line sits inside a multi-line block — FS-03 <b>OPEN-47</b>, implemented as §8.2's own edge rule
-/// against the block's own width, which is what the cell-local placement above already expresses
-/// relative to the block's leftmost extreme, so no second alignment arithmetic exists to disagree
-/// with the first. And neither this section nor FS-06 §8 says what an underline or a strikethrough
-/// does to an angled run — FS-03 <b>OPEN-45</b>, implemented as the rule turning with the block: its
-/// rect's four corners go through step 3's transform and it becomes the fourth <c>fillPath</c> that
-/// row names. Both readings are recorded in the FS with the probe that would close them; neither is
-/// a guess at Excel (CONTRIBUTING.md's first hard rule).
+/// <b>Lines and rules of a turned block.</b> Step 3 anchors the <em>box</em> "per §8.2/§8.3 alignment
+/// (box, not baseline)". A shorter line inside a multi-line block stands by §8.2's own edge rule against
+/// the block's own width, which is what the cell-local placement above already expresses relative to the
+/// block's leftmost extreme; at a right angle it is the vertical alignment that runs along the lines and
+/// sets them (both measured). Neither this section nor FS-06 §8 says what an underline or a
+/// strikethrough does to an angled run — FS-03 <b>OPEN-45</b>, implemented as the rule turning with the
+/// block: its rect's four corners go through step 3's transform and it becomes the fourth
+/// <c>fillPath</c> that row names. That reading is recorded in the FS with the probe that would close it;
+/// it is not a guess at Excel (CONTRIBUTING.md's first hard rule).
 /// </para>
 /// <para>
 /// <b>Rich text.</b> FS-02 §12 rule 3: the engine renders the concatenated characters, and layout
@@ -445,6 +444,28 @@ internal sealed class CellContentLayout
         "This text is indented and too long for its cell, and its number format has a fill ('*') with something behind it. "
         + "Excel prints what stands behind the fill at the end of the cells the text runs over; this release prints it "
         + "right behind the text.";
+
+    /// <summary>The detail every <c>F-LAY-rotation</c> <c>approximated</c> occurrence carries.</summary>
+    internal const string TurnedCutDetail =
+        "This cell is turned and does not fit its column. Excel prints it on over the cells beside it; this "
+        + "release cuts it at the edge of its own cell.";
+
+    /// <summary>The detail of <c>F-LAY-wrap</c> <c>approximated</c> for a turned cell.</summary>
+    internal const string TurnedWrapDetail =
+        "This cell is turned and its text wraps. Excel divides such a text into lines as long as the row is high, and at a "
+        + "right angle prints only the first ones where the column is too narrow for all. This release divides it at its "
+        + "line breaks alone and cuts what does not fit its cell.";
+
+    /// <summary>The detail every <c>F-LAY-indent</c> <c>approximated</c> occurrence carries.</summary>
+    internal const string LeftIndentDetail =
+        "This cell states an indent and an alignment that is no edge of the cell, such as centred. Excel moves its value by "
+        + "the indent, or breaks its lines earlier for it; this release prints it as without the indent.";
+
+    /// <summary>The detail every <c>F-NUM-fill-skip</c> <c>approximated</c> occurrence carries.</summary>
+    internal const string TurnedFillDetail =
+        "This value is turned, and its number format repeats a character to fill the cell. Excel repeats it for the "
+        + "height of the row, and at a slant the value then stands outside its own cell. This release repeats it only as "
+        + "far as the value stays inside, and for no more than 409.5 points.";
 
     /// <summary>
     /// The dictionary scripts Excel ends a line of between two words, by their UCD <c>Script</c> values (measured, FS-06
@@ -821,7 +842,7 @@ internal sealed class CellContentLayout
         double centerShiftPt = margins.CenterShiftPt;
         double innerTop = LayoutConstants.VerticalTextInsetPt;
         double innerHeight = ContentGeometry.InnerHeight(site.HeightPt);
-        var horizontal = HorizontalRule.Of(alignment.Horizontal, display.Class);
+        var horizontal = HorizontalRule.Of(alignment, display.Class);
 
         // FS-04 §5.10: an icon takes its box off the cell's left side, and the value has the rest — a
         // number that fits the cell but not beside the icon becomes `#`. Centred text, across a selection
@@ -848,7 +869,7 @@ internal sealed class CellContentLayout
         var inner = new InnerBox(innerLeft, innerWidth, innerTop, innerHeight);
         var advances = new CellAdvances(printed, font, display.ColorOverride);
 
-        // §8.4: applies to left, right and distributed only. One unit is three space advances of the
+        // §8.4: applies to the rows of §8.2 that take one. One unit is three space advances of the
         // WORKBOOK'S NORMAL font — measured on the rig for OPEN-2, and the font is the half of that
         // reading worth being careful about.
         // The cell's own advance is deliberately NOT used: nine cells across three families and
@@ -856,8 +877,9 @@ internal sealed class CellContentLayout
         // varying only the Normal style moved it (probe record §2). Excel counts the space in whole
         // pixels: 21 of the printer's for Calibri 11, so a unit is 63 of them, on a page that is printed
         // smaller too (measured at 100, 80 and 60 %, upright).
-        bool indented = horizontal.TakesIndent && alignment.Indent > 0;
+        bool indented = (horizontal.TakesIndent || alignment.IsStacked) && alignment.Indent > 0;
         double indentPt = indented ? ContentGeometry.Indent(alignment.Indent, SpaceAdvancePt(location)) / (upright ? site.Scale : 1.0) : 0.0;
+        bool leavesIndent = !horizontal.TakesIndent && upright && ContentGeometry.Indent(alignment.Indent, 1.0) > 0.0;
 
         // §8.1: a number that does not fit prints shorter or as hashes, and then the fill of whatever is left is expanded
         // (FS-02 §17). An upright one has to fit its column, a turned one the height of its row; a stacked one is
@@ -955,7 +977,7 @@ internal sealed class CellContentLayout
                 segments = stays ? segments
                     : inOnePiece ? room.Hashes([], typed && display.ShowsAtLeastOne, Advance, alignment.WrapText ? stepsPt : 0.0)
                     : room.Hashes(segments, typed && display.ShowsAtLeastOne, Advance);
-                centred = angle is null;
+                centred = true;
             }
             else if (angle is int slant
                 && Math.Abs(slant) != 90
@@ -963,11 +985,11 @@ internal sealed class CellContentLayout
                 && RotatedBlock.Of(
                     FixedWidth(segments, cell.Value, display, font, advances, printed)(font.SizePt),
                     metrics.LineHeightPt(font.SizePt) + (2 * LayoutConstants.VerticalTextInsetPt),
-                    slant).WidthPt > innerWidth - besidePt + LayoutConstants.Eps)
+                    slant).WidthPt > innerWidth - besidePt - indentPt + LayoutConstants.Eps)
             {
                 // A slanted value wider than its cell: Excel draws it over the cells beside it, §8.6
                 // step 4 cuts it. A word stays readable cut; a number that lost a digit is another one.
-                segments = SegmentFillResolver.HashFill(Math.Max(0.0, innerWidth - besidePt), advances.Of);
+                segments = SegmentFillResolver.HashFill(Math.Max(0.0, innerWidth - besidePt - indentPt), advances.Of);
                 record.Arm(CellRecordArm.SlantedHash).Add(Features.F_NUM_HashFill, FeatureStatus.Approximated, SlantedHashDetail);
             }
 
@@ -979,6 +1001,7 @@ internal sealed class CellContentLayout
                 innerWidth += takenPt - besidePt;
                 inner = new InnerBox(innerLeft, innerWidth, innerTop, innerHeight);
                 centerShiftPt = inLines ? 0.0 : room.HashShiftPt;
+                leavesIndent = false;
                 if (acrossTo is null)
                 {
                     horizontal = new HorizontalRule(HorizontalKind.Edge, ContentEdge.Center, TakesIndent: false, horizontal.Approximated);
@@ -986,6 +1009,11 @@ internal sealed class CellContentLayout
 
                 indentPt = 0.0;
             }
+        }
+
+        if (leavesIndent)
+        {
+            record.Arm(CellRecordArm.LeftIndent).Add(Features.F_LAY_Indent, FeatureStatus.Approximated, LeftIndentDetail);
         }
 
         bool filled = HasFill(segments);
@@ -999,10 +1027,25 @@ internal sealed class CellContentLayout
             fillRoom = null;
         }
 
+        double alongPt = innerWidth + (acrossPt - site.WidthPt ?? 0.0) - besidePt - indentPt;
+        if (angle is int slope && filled)
+        {
+            // At a slant no wider than leaves the turned value whole in its cell: it stands at the end of the fill.
+            // A range merged over thousands of rows is no longer filled than the highest single row.
+            double line = metrics.LineHeightPt(font.SizePt) * Math.Abs(DegreeTrig.Sin(slope));
+            alongPt = Math.Min(
+                LayoutConstants.MaxRowHeightPt,
+                Math.Abs(slope) == 90 ? innerHeight : Math.Min(alongPt, (alongPt - line) / DegreeTrig.Cos(slope)));
+            if (Math.Abs(slope) != 90 || alongPt < innerHeight)
+            {
+                record.Arm(CellRecordArm.TurnedFill).Add(Features.F_NUM_FillSkip, FeatureStatus.Approximated, TurnedFillDetail);
+            }
+        }
+
         // A display that §8.7 sizes down has no copies, and no copy makes a row higher (both measured).
         (segments, FillGap? gap) = Filled(
             segments,
-            Math.Max(0.0, innerWidth + (acrossPt - site.WidthPt ?? 0.0) - besidePt - indentPt),
+            Math.Max(0.0, alongPt),
             (shrinks && upright) || site.DisplayFill is not null ? 0 : repeats,
             advances.Of);
         if (inOnePiece && segments.Count > 1)
@@ -1173,6 +1216,11 @@ internal sealed class CellContentLayout
             allowedWidth = run - margins.LeftPt - margins.RightPt;
         }
 
+        // §8.6: at a right angle the lines of a block are set against each other by the cell's vertical alignment.
+        HorizontalRule across = angle is 90 or -90
+            ? new HorizontalRule(HorizontalKind.Edge, EdgeAlongTheRow(alignment.Vertical, angle.Value), TakesIndent: false, horizontal.Approximated)
+            : horizontal;
+
         bool loneUnitSpill = false;
 
         // §8.6 step 1's `wB = max line advance`. Kept beside the extremes rather than read off them
@@ -1207,11 +1255,11 @@ internal sealed class CellContentLayout
             double left;
             double right;
 
-            switch (horizontal.Kind)
+            switch (across.Kind)
             {
                 case HorizontalKind.Edge:
-                    left = ContentGeometry.HorizontalStart(horizontal.Edge, innerLeft, innerWidth, lineWidth - behindFillPt, indentPt)
-                        + (horizontal.Edge == ContentEdge.Center ? centerShiftPt : 0.0)
+                    left = ContentGeometry.HorizontalStart(across.Edge, innerLeft, innerWidth, lineWidth - behindFillPt, indentPt)
+                        + (across.Edge == ContentEdge.Center ? centerShiftPt : 0.0)
                         + fillShiftPt;
                     right = left + lineWidth;
                     pieces.Place(shaped, line, left, baseline, sizePt, placements);
@@ -1352,7 +1400,7 @@ internal sealed class CellContentLayout
         // FS-06 §8, over the placements §8.2 has just settled: each run's text ops, then its rules.
         ContentBox ruled = pieces.Decorated && upright
             ? UnderlinedBox(segments, display, filled, horizontal, new ContentBox(contentLeft, contentRight - contentLeft), site.WidthPt, margins, pixelPt, takenPt - besidePt, indentPt, advances)
-            : ContentSpanOf(horizontal, inner, indentPt);
+            : ContentSpanOf(across, inner, indentPt);
         if (ruled.WidthPt > 0.0
             && pieces.Decorations.Any(static line => line.Any(static run => run.Underline is UnderlineKind.SingleAccounting or UnderlineKind.DoubleAccounting)))
         {
@@ -1370,10 +1418,10 @@ internal sealed class CellContentLayout
         // §8.6 step 5, over exactly those ops. The block's left edge is `contentLeft` — under every
         // §8.2 row the widest line is the one that starts furthest left, so the extreme IS the
         // block's edge — and its top is §8.3's `blockTop`; together they take a cell-local point
-        // into the frame RotatedPlacement.Map expects. That is also OPEN-47's answer: a shorter
+        // into the frame RotatedPlacement.Map expects. That also places the lines of a block: a shorter
         // line's offset inside the block is whatever §8.2 already gave it against the inner box,
         // measured from the block's own edge, so there is no second alignment rule here to disagree
-        // with the first.
+        // with the first; at a right angle it is the vertical alignment's (`across`).
         IReadOnlyList<IrOp> content = ops;
         IrRect? turnedInk = null;
         if (turn is RotatedPlacement placement)
@@ -1387,8 +1435,6 @@ internal sealed class CellContentLayout
             turnedInk = TurnedExtremes(
                 placement,
                 DrawnBlock(ops, contentLeft, contentRight, blockTop, blockHeight));
-
-            record.Add(Features.F_LAY_Rotation, FeatureStatus.Rendered);
 
             // The count is the sheet's and the cadence is the sheet's; this pass runs per page,
             // so it hands the ledger a cell reference and the ledger decides (W3017, §16).
@@ -1447,6 +1493,10 @@ internal sealed class CellContentLayout
                 allowed) && !tooHigh && !endsInACopy;
 
         IrRect? clip = fits ? null : allowed;
+        if (angle is int leaning)
+        {
+            ReportTurned(fits ? [] : content, allowed, leaning, drawnLines, alignment.WrapText, record);
+        }
 
         // §4.2, and it is asked here rather than beside the `rendered` occurrence above because
         // it needs the rect: the walk ending at §4.2's own edge costs nothing while the text still
@@ -1480,6 +1530,44 @@ internal sealed class CellContentLayout
             IReadOnlyList<StyledRun> runs = pieces.Lines()[line].Runs;
             double fullPt = printed.WidthPt(runs);
             return fullPt > 0.0 ? widthPt * division.WidthPt(runs) / fullPt : widthPt;
+        }
+    }
+
+    /// <summary>§8.6's entries for one angled cell: drawn as Excel does, or cut where Excel goes on.</summary>
+    /// <param name="cut">The cell's ops where some of them leave the rect, else none.</param>
+    /// <param name="allowed">The rect the cell is clipped to.</param>
+    /// <param name="angle">The angle.</param>
+    /// <param name="lines">How many lines it has.</param>
+    /// <param name="wraps">Whether the cell states <c>wrapText</c>.</param>
+    /// <param name="record">The cell's record.</param>
+    private static void ReportTurned(IReadOnlyList<IrOp> cut, IrRect allowed, int angle, int lines, bool wraps, CellRecord record)
+    {
+        bool beside = false;
+        bool along = false;
+        foreach (IrFillPathOp run in cut.OfType<IrFillPathOp>())
+        {
+            if (PathBounds.TryMeasure([.. run.Path], out IrRect ink))
+            {
+                beside |= ink.X < allowed.X - LayoutConstants.Eps || ink.X + ink.W > allowed.X + allowed.W + LayoutConstants.Eps;
+                along |= ink.Y < allowed.Y - LayoutConstants.Eps || ink.Y + ink.H > allowed.Y + allowed.H + LayoutConstants.Eps;
+            }
+        }
+
+        // Of several lines at a right angle Excel prints those that have room in the column, the first ones; one line it
+        // prints whole, like everything at a slant (measured).
+        bool leavesLinesOut = lines > 1 && Math.Abs(angle) == 90;
+        if (beside && !leavesLinesOut)
+        {
+            record.Arm(CellRecordArm.TurnedCut).Add(Features.F_LAY_Rotation, FeatureStatus.Approximated, TurnedCutDetail);
+        }
+        else
+        {
+            record.Add(Features.F_LAY_Rotation, FeatureStatus.Rendered);
+        }
+
+        if (wraps && (along || (beside && leavesLinesOut)))
+        {
+            record.Arm(CellRecordArm.TurnedWrap).Add(Features.F_LAY_Wrap, FeatureStatus.Approximated, TurnedWrapDetail);
         }
     }
 
@@ -1599,11 +1687,9 @@ internal sealed class CellContentLayout
     /// wide.
     /// </para>
     /// <para>
-    /// <b><c>fill</c> takes the left inner edge</b>, which is where its own row starts packing
-    /// ("<c>k</c> whole copies, left-packed from the left inner edge"), and
-    /// <b><c>centerContinuous</c> centres in the run's union</b>, which is the box §8.2 centred its
-    /// lines in. Both are §8.2's rows read as they are written; neither row contemplates a turn, and
-    /// FS-03 <b>OPEN-47</b> records that with the block-internal question it belongs to.
+    /// <b><c>fill</c> takes the left inner edge, and the right one when the text is turned downwards</b>
+    /// (measured), and <b><c>centerContinuous</c> centres in the run's union</b>, which is the box §8.2
+    /// centred its lines in.
     /// </para>
     /// </remarks>
     private static double RotatedBoxLeft(
@@ -1614,13 +1700,24 @@ internal sealed class CellContentLayout
         double boxWidthPt,
         double indentPt) => horizontal.Kind switch
         {
-            HorizontalKind.Edge =>
+            HorizontalKind.Edge or HorizontalKind.Fill =>
                 ContentGeometry.HorizontalStart(horizontal.Edge, innerLeft, innerWidth, boxWidthPt, indentPt),
-            HorizontalKind.Fill => innerLeft,
             HorizontalKind.CenterContinuous =>
                 ContentGeometry.HorizontalStart(ContentEdge.Center, innerLeft, allowedWidth, boxWidthPt, indentPt: 0.0),
             _ => throw new InvalidOperationException("FS-03 §8.2 has three shapes of horizontal rule."),
         };
+
+    /// <summary>§8.6: where the lines of a block at a right angle stand flush, along the text.</summary>
+    /// <param name="vertical">The cell's vertical alignment: it is what runs along such a text (measured).</param>
+    /// <param name="angle">90, read upwards from the foot of the cell, or -90, read downwards from its head.</param>
+    /// <returns>The edge, <see cref="ContentEdge.Left"/> being where the text begins.</returns>
+    private static ContentEdge EdgeAlongTheRow(VerticalAlignment vertical, int angle) => vertical switch
+    {
+        VerticalAlignment.Center => ContentEdge.Center,
+        VerticalAlignment.Bottom => angle > 0 ? ContentEdge.Left : ContentEdge.Right,
+        VerticalAlignment.Top => angle > 0 ? ContentEdge.Right : ContentEdge.Left,
+        _ => ContentEdge.Left,
+    };
 
     /// <summary>
     /// The rect a turned or a stacked text is drawn in (§8.10): the inner box beside it and the whole cell above and below.
@@ -2054,16 +2151,21 @@ internal sealed class CellContentLayout
 
         double blockHeightPt = stack.Clusters.Count * stack.PitchPt;
 
-        double stackTopPt = ContentGeometry.BlockTop(vertical, inner.TopPt, inner.HeightPt, blockHeightPt);
-        double leftPt = ContentGeometry.HorizontalStart(
-            horizontal.Edge, inner.LeftPt, inner.WidthPt, blockWidthPt, indentPt);
+        // §8.4: an indent moves a stack along its letters, away from the edge §8.3 puts it at, and not to the side.
+        double stackTopPt = ContentGeometry.BlockTop(vertical, inner.TopPt, inner.HeightPt, blockHeightPt) + vertical switch
+        {
+            VerticalAlignment.Top => indentPt,
+            VerticalAlignment.Bottom => -indentPt,
+            _ => 0.0,
+        };
+        double leftPt = ContentGeometry.HorizontalStart(horizontal.Edge, inner.LeftPt, inner.WidthPt, blockWidthPt, indentPt: 0.0);
         double axisXPt = leftPt + (blockWidthPt / 2.0);
 
         // FS-06 §8 over §9's output: §8 draws "after the corresponding TextRun" and §9 emits "one
         // TextRun per cluster", so the two compose without a rule being invented for either. The
         // stack states one font and one size, so it asks for one decoration — the cell font's.
         RunDecoration decoration = CellFonts.Decoration(font, props: null);
-        ContentBox content = ContentSpanOf(horizontal, inner, indentPt);
+        ContentBox content = ContentSpanOf(horizontal, inner, indentPt: 0.0);
         IReadOnlyList<IrOp> painted = decoration.Draws
             ? _decorator.DecorateStack(
                 stack,
@@ -2213,9 +2315,8 @@ internal sealed class CellContentLayout
     /// <b>Every term is FS-03's, which is why FS-06 §8 takes it as an input.</b> The rect is §8.1's
     /// <c>wIn</c> — the cell width less the 1.5 pt inset each side — and the indent comes off the
     /// edge §8.2's own rows put it on: "left edge of inner box + indent" moves the box's left,
-    /// "right edge of inner box − indent" moves its right, and <c>center</c> ignores the indent
-    /// altogether (§8.4 admits it for <c>left</c>, <c>right</c> and <c>distributed</c> only, which
-    /// <see cref="HorizontalRule.TakesIndent"/> has already answered). Either way the width is
+    /// "right edge of inner box − indent" moves its right, and <c>center</c> takes none
+    /// (<see cref="HorizontalRule.TakesIndent"/> has already answered which rows do). Either way the width is
     /// <c>wIn − indentPt</c>, which is the same expression §8.5's fill and §8.7's search are given.
     /// </para>
     /// <para>
@@ -2820,15 +2921,17 @@ internal sealed class CellContentLayout
     /// </summary>
     internal readonly record struct HorizontalRule(HorizontalKind Kind, ContentEdge Edge, bool TakesIndent, bool Approximated)
     {
-        /// <summary>§8.2's rows, exhaustively, with FS-02 §17's classification for <c>general</c>.</summary>
-        internal static HorizontalRule Of(HorizontalAlignment alignment, ValueClass valueClass) => alignment switch
+        /// <summary>
+        /// §8.2's rows, exhaustively, with FS-02 §17's classification and §8.6's angle for <c>general</c>.
+        /// </summary>
+        internal static HorizontalRule Of(CellAlignment alignment, ValueClass valueClass) => alignment.Horizontal switch
         {
-            // general: text → left; numbers/dates/times → right; booleans and errors → center.
-            // No indent: §8.4 admits it for left, right and distributed, and general is none of them.
+            // general: text → left; numbers/dates/times → right; both by the angle where they are turned; booleans
+            // and errors → center.
             HorizontalAlignment.General => valueClass switch
             {
-                ValueClass.Text => new(HorizontalKind.Edge, ContentEdge.Left, TakesIndent: false, Approximated: false),
-                ValueClass.Number or ValueClass.Date => new(HorizontalKind.Edge, ContentEdge.Right, TakesIndent: false, Approximated: false),
+                ValueClass.Text => new(HorizontalKind.Edge, GeneralEdge(alignment.AngleDegrees, ContentEdge.Left), TakesIndent: true, Approximated: false),
+                ValueClass.Number or ValueClass.Date => new(HorizontalKind.Edge, GeneralEdge(alignment.AngleDegrees, ContentEdge.Right), TakesIndent: true, Approximated: false),
                 ValueClass.Boolean or ValueClass.Error => new(HorizontalKind.Edge, ContentEdge.Center, TakesIndent: false, Approximated: false),
                 _ => throw new ArgumentOutOfRangeException(
                     nameof(valueClass),
@@ -2838,14 +2941,18 @@ internal sealed class CellContentLayout
             HorizontalAlignment.Left => new(HorizontalKind.Edge, ContentEdge.Left, TakesIndent: true, Approximated: false),
             HorizontalAlignment.Center => new(HorizontalKind.Edge, ContentEdge.Center, TakesIndent: false, Approximated: false),
             HorizontalAlignment.Right => new(HorizontalKind.Edge, ContentEdge.Right, TakesIndent: true, Approximated: false),
-            HorizontalAlignment.Fill => new(HorizontalKind.Fill, ContentEdge.Left, TakesIndent: false, Approximated: false),
+            HorizontalAlignment.Fill => new(
+                HorizontalKind.Fill,
+                alignment.AngleDegrees < 0 ? ContentEdge.Right : ContentEdge.Left,
+                TakesIndent: false,
+                Approximated: false),
             HorizontalAlignment.CenterContinuous => new(HorizontalKind.CenterContinuous, ContentEdge.Center, TakesIndent: false, Approximated: false),
 
             // M4: rendered as left, approximated, W3010.
             //
             // The two differ on the indent, and which question that answers is worth stating,
             // because §8.2's fallback for both rows is the same words ("render as left") and `left`
-            // takes an indent. §8.4 admits the indent for "left, right, and distributed" — a list of
+            // takes an indent. §8.4 admits the indent for `left`, `right` and `distributed` — a list of
             // *stated* alignments, and the alignment these cells state is `justify` and
             // `distributed`, not `left`. So the indent follows what the workbook asked for and not
             // what this release draws instead: `distributed` is on §8.4's list and keeps its indent,
@@ -2860,6 +2967,22 @@ internal sealed class CellContentLayout
                 nameof(alignment),
                 alignment,
                 "FS-01 §6.8 defines eight horizontal values and FS-03 §8.2 has a row for each."),
+        };
+
+        /// <summary>
+        /// Where a text or a number stands that states no alignment: turned it is the angle that decides, and the
+        /// two exact right angles go the other way than the slants beside them (measured, §8.2).
+        /// </summary>
+        /// <param name="angle"><see cref="CellAlignment.AngleDegrees"/>: <see langword="null"/> for stacked text.</param>
+        /// <param name="upright">The edge of an upright one.</param>
+        private static ContentEdge GeneralEdge(int? angle, ContentEdge upright) => angle switch
+        {
+            null => ContentEdge.Center,
+            0 => upright,
+            90 => ContentEdge.Right,
+            -90 => ContentEdge.Left,
+            > 0 => ContentEdge.Left,
+            _ => ContentEdge.Right,
         };
     }
 

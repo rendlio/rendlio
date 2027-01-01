@@ -258,8 +258,7 @@ public sealed class RotationFixtureTests
     {
         // FS-03 OPEN-11's provisional, pinned from both sides. A1 states rotation 45 AND
         // `wrapText="1"` over a line far wider than its column; §8.6 step 1 says soft wrap is not
-        // applied to rotated text, so no soft break was owed it and it earns no `F-LAY-wrap` entry
-        // at all. B1 states the same text and the same wrap WITHOUT the rotation, and §8.5 step 2
+        // applied to rotated text. Excel applies it, so its `F-LAY-wrap` entry says that it was not. B1 states the same text and the same wrap WITHOUT the rotation, and §8.5 step 2
         // divides it — `rendered`, which is the entry a faithfully wrapped cell earns. The
         // difference between the two cells is the rotation and nothing else.
         //
@@ -270,13 +269,18 @@ public sealed class RotationFixtureTests
         // is `The_rotated_cell_is_drawn_whole_where_its_unrotated_control_is_divided`.
         LayoutEngineRunResult run = LayoutEngineRun.Layout(RotationFixtures.RotationWrap);
 
-        Statuses(run, Features.F_LAY_Wrap).ShouldBe([FeatureStatus.Rendered]);
+        Statuses(run, Features.F_LAY_Wrap).ShouldBe([FeatureStatus.Rendered, FeatureStatus.Approximated], ignoreOrder: true);
         FeatureEntry wrap = run.Feature(Features.F_LAY_Wrap, FeatureStatus.Rendered);
         wrap.Count.ShouldBe(1);
         wrap.Locations.Select(static location => location.Ref).ShouldBe(["B1"]);
+        FeatureEntry undivided = run.Feature(Features.F_LAY_Wrap, FeatureStatus.Approximated);
+        undivided.Detail.ShouldBe(CellContentLayout.TurnedWrapDetail);
+        undivided.Locations.Select(static location => location.Ref).ShouldBe(["A1"]);
 
-        // And the rotated cell is `rendered` at its own id now that step 5 draws it.
-        FeatureEntry rotation = run.Feature(Features.F_LAY_Rotation, FeatureStatus.Rendered);
+        // And the rotated cell is cut at its own edges where Excel prints on, which its own id says.
+        Statuses(run, Features.F_LAY_Rotation).ShouldBe([FeatureStatus.Approximated]);
+        FeatureEntry rotation = run.Feature(Features.F_LAY_Rotation, FeatureStatus.Approximated);
+        rotation.Detail.ShouldBe(CellContentLayout.TurnedCutDetail);
         rotation.Count.ShouldBe(1);
         rotation.Locations.Select(static location => location.Ref).ShouldBe(["A1"]);
 

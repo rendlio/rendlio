@@ -303,16 +303,14 @@ public sealed class RotationCellPassTests
         stacked.Content.StackedHeightPt.Value.ShouldBe(LongLine.Length * stacked.LineHeightPt, 1e-9);
         Entries(stacked, Features.F_LAY_Rotation).ShouldBeEmpty();
 
-        // The control: the same text and the same wrap at an ANGLE loses the wrap entry and earns
-        // the rotation one. The difference between the two cells is the value of `@textRotation`.
-        // `LongLine` carries no hard break, so the emptiness below is a statement about the SOFT
-        // fill alone and must not be read as a general rule about angled cells. One that step 1 DID
-        // divide still earns the entry — RotationFixtureTests
-        // .An_angled_cell_divided_by_a_hard_break_still_earns_the_wrap_entry is where that is held.
+        // The control: the same text and the same wrap at an ANGLE earns the rotation's entry, and the
+        // wrap's says that it was not divided. The difference between the two cells is the value of
+        // `@textRotation`. One that step 1 DID divide at a hard break earns the plain entry —
+        // RotationFixtureTests.An_angled_cell_divided_by_a_hard_break_still_earns_the_wrap_entry.
         Laid angled = Lay(TestSheets.Text("A1", LongLine), Rotated(HorizontalAlignment.General, wrapText: true));
 
-        Entries(angled, Features.F_LAY_Wrap).ShouldBeEmpty();
-        angled.Report.Feature(Features.F_LAY_Rotation, FeatureStatus.Rendered).ShouldNotBeNull();
+        Entries(angled, Features.F_LAY_Wrap).ShouldHaveSingleItem().Detail.ShouldBe(CellContentLayout.TurnedWrapDetail);
+        Entries(angled, Features.F_LAY_Rotation).ShouldHaveSingleItem().Detail.ShouldBe(CellContentLayout.TurnedCutDetail);
         angled.Content.RotatedHeightPt.ShouldNotBeNull();
     }
 
@@ -355,9 +353,8 @@ public sealed class RotationCellPassTests
         Entries(angled, Features.F_TXT_Linebreak).ShouldBeEmpty();
 
         // And what the cell IS owed, so the emptiness is not this pass falling silent about it: the
-        // clipping a reader might mistake for an unreported break is §8.6's, and it is recorded —
-        // `rendered` now that step 5 draws the turn it measured.
-        angled.Report.Feature(Features.F_LAY_Rotation, FeatureStatus.Rendered).ShouldNotBeNull();
+        // clipping a reader might mistake for an unreported break is §8.6's, and it is recorded.
+        angled.Report.Feature(Features.F_LAY_Rotation, FeatureStatus.Approximated).ShouldNotBeNull();
 
         // The control, and it carries the verdict. Same text, same `wrapText`, same box, angle
         // taken off — and the entry appears. Without this arm the assertion above would hold just

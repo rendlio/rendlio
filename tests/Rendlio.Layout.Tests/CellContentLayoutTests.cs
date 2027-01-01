@@ -726,17 +726,17 @@ public sealed class CellContentLayoutTests
     /// </para>
     /// </remarks>
     /// <param name="horizontal">The row of §8.2's table.</param>
-    /// <param name="direction">Which way the indent moves the block: +1, −1, or 0 for a row §8.4 omits.</param>
+    /// <param name="direction">Which way the indent moves the block: +1, −1, or 0 for a row that is left where it is.</param>
     [Theory]
     [InlineData(HorizontalAlignment.Left, 1)]
     [InlineData(HorizontalAlignment.Right, -1)]
     [InlineData(HorizontalAlignment.Distributed, 1)]
     [InlineData(HorizontalAlignment.Justify, 0)]
-    [InlineData(HorizontalAlignment.General, 0)]
+    [InlineData(HorizontalAlignment.General, 1)]
     [InlineData(HorizontalAlignment.Center, 0)]
     [InlineData(HorizontalAlignment.Fill, 0)]
     [InlineData(HorizontalAlignment.CenterContinuous, 0)]
-    public void Only_left_right_and_distributed_are_moved_by_a_stated_indent(
+    public void Only_text_at_an_edge_is_moved_by_a_stated_indent(
         HorizontalAlignment horizontal,
         int direction)
     {
@@ -750,12 +750,167 @@ public sealed class CellContentLayoutTests
 
         moved.ShouldBe(direction * unit, LayoutConstants.Eps);
 
-        // F-LAY-indent is recorded where an indent moved the block, so it follows the same list.
+        // Excel moves the others too, by rules this release does not follow, and the report says so.
         Status(
             TestSheets.Text("A1", IndentProbe),
             Indented(horizontal, IndentUnits),
             Features.F_LAY_Indent)
-            .ShouldBe(direction == 0 ? null : FeatureStatus.Rendered);
+            .ShouldBe(direction == 0 ? FeatureStatus.Approximated : FeatureStatus.Rendered);
+    }
+
+    [Theory]
+    [InlineData(90, false)]
+    [InlineData(180, false)]
+    [InlineData(45, true)]
+    [InlineData(135, true)]
+    [InlineData(89, true)]
+    [InlineData(10, true)]
+    public void A_filling_number_format_fills_a_turned_cell_along_the_text(int rotation, bool slanted)
+    {
+        // The dash fills: at a right angle the row of 150 points, as in Excel, and at a slant what keeps the number
+        // whole in its column of 77 points, with an entry.
+        var codes = new Dictionary<int, string> { [SkipFormatId] = "*-0" };
+        CellFormat format = Xf(numberFormatId: SkipFormatId) with { Alignment = CellAlignment.Default with { TextRotation = rotation } };
+        Sheet sheet = Of([RowOfHeight(1, 150.0, Number("A1", 1234))], columns: [TestSheets.ColumnsOfWidth(1, 1, 14)]);
+
+        IReadOnlyList<IrOp> ops = Ops(sheet, Table(format, codes));
+        IrRect drawn = CellOps.Bounds([.. ops.OfType<IrFillPathOp>()]);
+        FeatureEntry? entry = Report(sheet, Table(format, codes)).Feature(Features.F_NUM_FillSkip, FeatureStatus.Approximated);
+
+        if (slanted)
+        {
+            Math.Max(drawn.W, drawn.H).ShouldBeInRange(50.0, 77.0);
+            ops.OfType<IrClipRectOp>().ShouldHaveSingleItem("the page's own, and none for the cell");
+            entry.ShouldNotBeNull().Detail.ShouldBe(CellContentLayout.TurnedFillDetail);
+        }
+        else
+        {
+            drawn.H.ShouldBeInRange(138.0, 150.0);
+            entry.ShouldBeNull();
+        }
+    }
+
+    private const string LongHeading = "a heading that is longer than its row is high";
+
+    [Theory]
+    [InlineData(90, false, 8, LongHeading, null, FeatureStatus.Rendered)]
+    [InlineData(90, true, 8, LongHeading, FeatureStatus.Approximated, FeatureStatus.Rendered)]
+    [InlineData(45, false, 8, LongHeading, null, FeatureStatus.Approximated)]
+    [InlineData(0, true, 8, LongHeading, FeatureStatus.Rendered, null)]
+    [InlineData(90, false, 1, "Tally", null, FeatureStatus.Approximated)]
+    [InlineData(180, true, 1, "Tally", null, FeatureStatus.Approximated)]
+    [InlineData(90, true, 2, "one\ntwo\nthree", FeatureStatus.Approximated, FeatureStatus.Rendered)]
+    [InlineData(45, true, 2, "one\ntwo\nthree", FeatureStatus.Rendered, FeatureStatus.Approximated)]
+    public void What_a_turned_text_loses_at_the_edge_of_its_cell_is_reported_where_Excel_prints_it(
+        int rotation, bool wraps, int width, string text, FeatureStatus? wrap, FeatureStatus? turned)
+    {
+        // A row of 60 points cuts a long text at 90 degrees in Excel too, unless the cell wraps; a slanted one Excel
+        // prints on over the next column, and at 90 degrees one line in a column that is too narrow for it. Of several
+        // lines it prints there the first ones only. Upright the text is divided.
+        CellFormat format = Xf() with { Alignment = CellAlignment.Default with { TextRotation = rotation, WrapText = wraps } };
+        Sheet sheet = Of(
+            [RowOfHeight(1, 60.0, TestSheets.Text("A1", text))],
+            columns: [TestSheets.ColumnsOfWidth(1, 1, width)]);
+
+        CompatibilityReport report = Report(sheet, Table(format, numberFormats: null));
+
+        Said(Features.F_LAY_Wrap).ShouldBe(wrap);
+        Said(Features.F_LAY_Rotation).ShouldBe(turned);
+
+        // A text with line breaks of its own has an entry for them besides.
+        FeatureStatus? Said(string id) =>
+            report.Feature(id, FeatureStatus.Approximated)?.Status ?? report.Feature(id, FeatureStatus.Rendered)?.Status;
+    }
+
+    [Fact]
+    public void An_accounting_underline_of_a_turned_text_begins_where_the_text_does()
+    {
+        // Upwards from the foot of the cell, with the indent at the side.
+        CellFormat format = Xf() with { Alignment = CellAlignment.Default with { TextRotation = 90, Indent = IndentUnits } };
+        Sheet sheet = Of([RowOfHeight(1, 150.0, TestSheets.Text("A1", "heading"))], columns: [TestSheets.ColumnsOfWidth(1, 1, 20)]);
+
+        IReadOnlyList<IrRect> drawn =
+            [.. Ops(sheet, Decorated(format, UnderlineKind.SingleAccounting)).OfType<IrFillPathOp>().Select(static op => CellOps.Bounds([op]))];
+
+        drawn.Count.ShouldBe(2, "the letters and the line");
+        (drawn[1].Y + drawn[1].H).ShouldBe(drawn[0].Y + drawn[0].H, 1.5);
+    }
+
+    [Fact]
+    public void A_turned_fill_in_a_range_of_many_rows_is_as_long_as_one_row_can_be()
+    {
+        // A dash for each point of thirty thousand rows, again on each of their pages, would never end.
+        var codes = new Dictionary<int, string> { [SkipFormatId] = "*-0" };
+        CellFormat format = Xf(numberFormatId: SkipFormatId) with { Alignment = CellAlignment.Default with { TextRotation = 90, Vertical = VerticalAlignment.Top } };
+        Sheet sheet = Of([PlainRow(1, Number("A1", 1))]) with { Merges = [Range("A1", "A40")] };
+
+        CellOps.Bounds([Ops(sheet, Table(format, codes)).OfType<IrFillPathOp>().First()]).H.ShouldBeInRange(400.0, 409.5);
+        Report(sheet, Table(format, codes)).Feature(Features.F_NUM_FillSkip, FeatureStatus.Approximated)
+            .ShouldNotBeNull().Detail.ShouldBe(CellContentLayout.TurnedFillDetail);
+    }
+
+    [Fact]
+    public void A_slanted_fill_leaves_room_for_the_height_of_the_line()
+    {
+        // In a column of three characters a fill as long as the column is wide would push the digit out of it.
+        var codes = new Dictionary<int, string> { [SkipFormatId] = "*-0" };
+        CellFormat format = Xf(numberFormatId: SkipFormatId) with { Alignment = CellAlignment.Default with { TextRotation = 40 } };
+        Sheet sheet = Of([RowOfHeight(1, 60.0, Number("A1", 1))], columns: [TestSheets.ColumnsOfWidth(1, 1, 3)]);
+
+        Ops(sheet, Table(format, codes)).OfType<IrClipRectOp>().ShouldHaveSingleItem("the page's own, and none for the cell");
+        Report(sheet, Table(format, codes)).Feature(Features.F_NUM_HashFill, FeatureStatus.Approximated).ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(VerticalAlignment.Top, 1)]
+    [InlineData(VerticalAlignment.Center, 0)]
+    [InlineData(VerticalAlignment.Bottom, -1)]
+    public void An_indent_moves_stacked_text_along_its_letters(VerticalAlignment vertical, int direction)
+    {
+        // Measured, with a text, a number and TRUE, and under each horizontal alignment.
+        foreach (HorizontalAlignment horizontal in (HorizontalAlignment[])[HorizontalAlignment.General, HorizontalAlignment.Left, HorizontalAlignment.Center, HorizontalAlignment.Right])
+        {
+            IrTextOp First(int indent) => Ops(TestSheets.Text("A1", IndentProbe), Xf() with
+            {
+                Alignment = CellAlignment.Default with
+                {
+                    Horizontal = horizontal,
+                    Vertical = vertical,
+                    Indent = indent,
+                    TextRotation = CellAlignment.StackedRotation,
+                },
+            }).OfType<IrTextOp>().First();
+
+            First(IndentUnits).XPt.ShouldBe(First(indent: 0).XPt, 1e-9);
+            (First(IndentUnits).YBaselinePt - First(indent: 0).YBaselinePt)
+                .ShouldBe(direction * IndentUnits * 3 * 21 * PrintedGrid.PrinterPixelPt, 1e-9, horizontal.ToString());
+        }
+    }
+
+    [Fact]
+    public void A_centred_value_is_as_Excel_prints_it_where_the_indent_does_nothing()
+    {
+        // No indent, one that Excel keeps as 0, a turned value, and hashes: nothing to report.
+        CellFormat centred = Indented(HorizontalAlignment.Center, IndentUnits);
+        CellFormat turned = centred with { Alignment = centred.Alignment with { TextRotation = 90 } };
+
+        Status(TestSheets.Text("A1", IndentProbe), Indented(HorizontalAlignment.Center, 0), Features.F_LAY_Indent).ShouldBeNull();
+        Status(TestSheets.Text("A1", IndentProbe), Indented(HorizontalAlignment.Center, 256), Features.F_LAY_Indent).ShouldBeNull();
+        Status(TestSheets.Text("A1", IndentProbe), turned, Features.F_LAY_Indent).ShouldBeNull();
+        Status(new Cell(Ref("A1"), new ModelValue.Boolean(true), XfIndex: 0, Formula: null), centred, Features.F_LAY_Indent).ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(8, true)]
+    public void A_slanted_number_that_its_indent_pushes_out_of_its_column_is_hashed_and_not_cut(int indent, bool hashed)
+    {
+        // 77 points of column, 60 of them indent: the first digits would be cut off, and the rest read as another number.
+        CellFormat format = Xf() with { Alignment = CellAlignment.Default with { TextRotation = 135, Indent = indent } };
+        Sheet sheet = Of([RowOfHeight(1, 150.0, Number("A1", 1234))], columns: [TestSheets.ColumnsOfWidth(1, 1, 14)]);
+
+        Status(Report(sheet, Table(format, numberFormats: null)), Features.F_NUM_HashFill)
+            .ShouldBe(hashed ? FeatureStatus.Approximated : null);
     }
 
     [Fact]
@@ -1316,7 +1471,7 @@ public sealed class CellContentLayoutTests
         left.Rect.X.ShouldBeGreaterThan(right.Rect.X);
         (left.Rect.X - right.Rect.X).ShouldBe(NarrowRuleWidth - left.Rect.W, 1e-9);
 
-        // And a centred cell takes no indent at all (§8.4 admits left, right and distributed), so its
+        // And a centred cell takes no indent at all (§8.4), so its
         // box is the whole inner width.
         Rule(cell, Decorated(Indented(HorizontalAlignment.Center, IndentUnits), UnderlineKind.SingleAccounting))
             .Rect.W.ShouldBe(NarrowRuleWidth, 1e-9);
@@ -1550,6 +1705,39 @@ public sealed class CellContentLayoutTests
         }
 
         wrong.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// A number keeps the form it has in the column without an indent; where that form and the indent do not fit
+    /// together, Excel prints hashes. Stated <c>right</c> and stated nothing alike.
+    /// </summary>
+    /// <param name="width">The width of the column, in characters.</param>
+    /// <param name="indent">The indent.</param>
+    /// <param name="value">The number, under <c>General</c>.</param>
+    /// <param name="shown">What Excel prints.</param>
+    [Theory]
+    [InlineData(6, 1, 1234.5, "1235")]
+    [InlineData(6.7, 1, 1234.5, "######")]
+    [InlineData(7.4, 1, 1234.5, "######")]
+    [InlineData(8.1, 1, 1234.5, "1234.5")]
+    [InlineData(8.8, 2, 1234.5, "1234.5")]
+    [InlineData(9.5, 3, 1234.5, "#########")]
+    [InlineData(10.2, 3, 1234.5, "1234.5")]
+    [InlineData(9.5, 1, 0.3333333333, "0.333333")]
+    [InlineData(12.3, 1, 0.3333333333, "###########")]
+    [InlineData(13, 1, 0.3333333333, "0.333333333")]
+    [InlineData(7.4, 1, 12345678901, "1E+10")]
+    [InlineData(6.7, 1, -1234.5, "-1235")]
+    [InlineData(7.4, 1, -1234.5, "######")]
+    public void An_indented_number_is_not_shortened_for_its_indent(double width, int indent, double value, string shown)
+    {
+        foreach (HorizontalAlignment horizontal in (HorizontalAlignment[])[HorizontalAlignment.Right, HorizontalAlignment.General])
+        {
+            Sheet sheet = Of([PlainRow(1, Number("A1", value))], columns: [TestSheets.ColumnsOfWidth(1, 1, width)]);
+
+            Ops(sheet, Table(Indented(horizontal, indent), numberFormats: null)).OfType<IrTextOp>().Single().Unicode
+                .ShouldBe(shown, horizontal.ToString());
+        }
     }
 
     [Fact]

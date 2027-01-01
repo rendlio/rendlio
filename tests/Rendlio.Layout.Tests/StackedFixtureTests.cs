@@ -21,11 +21,9 @@ namespace Rendlio.Layout.Tests;
 /// <para>
 /// <b>Relationships rather than transcribed coordinates.</b> The pitch is asserted against FS-06
 /// §5's line height of the face the run really resolved to, the accounting span against the inner
-/// width and indent this workbook really produced, and the three edges against each other — so a
-/// change to Carlito's metrics, to the MDW calibration or to §8.4's indent unit moves the numbers
-/// and leaves the claims standing. What a transcribed constant would pin is the run that wrote it.
-/// That is not a hypothetical: §8.4's unit did move, on 2026-11-28, when OPEN-2 was measured — this
-/// file needed no edit and the golden beside it was regenerated.
+/// width this workbook really produced, and the three edges against each other — so a change to
+/// Carlito's metrics or to the MDW calibration moves the numbers and leaves the claims standing. What
+/// a transcribed constant would pin is the run that wrote it.
 /// </para>
 /// </remarks>
 public sealed class StackedFixtureTests
@@ -87,10 +85,8 @@ public sealed class StackedFixtureTests
             (stack[index].XPt + (advances[index] / 2.0)).ShouldBe(axis, 1e-9, $"cluster {index}");
         }
 
-        // The column's left edge is the axis less half the widest cluster, and it is where §8.2's
-        // `left` rule put it: the inner edge, since A1's text classifies to left under `general`.
-        double widest = advances.Max();
-        (axis - (widest / 2.0)).ShouldBe(StackedCellLeftPt(0) + InsetPt, 1e-9);
+        // The column stands where §8.2 puts stacked text that states no alignment: in the middle.
+        axis.ShouldBe(StackedCellLeftPt(0) + InsetPt + (StackedInnerWidthPt / 2.0), 1e-9);
     }
 
     [Fact]
@@ -115,34 +111,30 @@ public sealed class StackedFixtureTests
     }
 
     [Fact]
-    public void Section_8_2_places_the_column_and_section_8_4_indents_it()
+    public void Section_8_2_places_the_column_whatever_its_indent_is()
     {
-        // The column is a block, and §8.2 places a block. Each of the three edges is asserted against
-        // the box it measures from rather than against the other two, so a pass that shifted every
-        // cell by one inset would fail all three rather than none.
-        double left = ColumnLeft(page: 0, cell: 0);
+        // The column is a block, and §8.2 places a block. Each is asserted against the box it measures
+        // from rather than against the other two, so a pass that shifted every cell by one inset would
+        // fail all three rather than none. A1 states no alignment, B1 `center`.
+        double general = ColumnLeft(page: 0, cell: 0);
         double centre = ColumnLeft(page: 0, cell: 1);
         double right = ColumnLeft(page: 0, cell: 2);
         double width = ColumnWidth(page: 0, cell: 0);
 
-        left.ShouldBe(StackedCellLeftPt(0) + InsetPt, 1e-9);
+        general.ShouldBe(StackedCellLeftPt(0) + InsetPt + ((StackedInnerWidthPt - width) / 2.0), 1e-9);
         centre.ShouldBe(StackedCellLeftPt(1) + InsetPt + ((StackedInnerWidthPt - width) / 2.0), 1e-9);
         right.ShouldBe(StackedCellLeftPt(2) + InsetPt + StackedInnerWidthPt - width, 1e-9);
 
-        // §8.4 over the same rule: C2 states `left` with `indent="2"`, so its column starts inside
-        // its own inner edge where A1's — the same `left` rule with no indent — starts on it. Both
-        // are stated against the cell each is in, so the pair is about the indent and not about
-        // where §6.5 put the block.
-        (ColumnLeft(page: 0, cell: 6) - (StackedCellLeftPt(2) + InsetPt)).ShouldBeGreaterThan(0.0);
-        (left - (StackedCellLeftPt(0) + InsetPt)).ShouldBe(0.0, 1e-9, "A1 states no indent");
+        // C2 states `left` with `indent="2"`: §8.4 moves it down and not to the side.
+        ColumnLeft(page: 0, cell: 6).ShouldBe(StackedCellLeftPt(2) + InsetPt, 1e-9);
     }
 
     [Fact]
     public void Section_8_3_places_the_stack_top_centre_and_bottom_in_the_cell()
     {
         // The block §8.3 places is `clusters × lineHeight` tall. Read through the three vertical
-        // values on one row, so the only thing that differs between the three cells is the value.
-        double top = Cell(page: 0, cell: 6)[0].YBaselinePt;
+        // values on one row. The one at the top has an indent, which moves it down.
+        double top = Cell(page: 0, cell: 6)[0].YBaselinePt - IndentPt;
         double centre = Cell(page: 0, cell: 4)[0].YBaselinePt;
         double bottom = Cell(page: 0, cell: 5)[0].YBaselinePt;
 
@@ -224,15 +216,11 @@ public sealed class StackedFixtureTests
         IrTextOp text = ops[2].ShouldBeOfType<IrTextOp>();
         IrFillRectOp rule = ops[3].ShouldBeOfType<IrFillRectOp>();
 
-        // §8.4's indent is measured on the OTHER sheet, off the stacked column C2 moved — so this
-        // asserts that two different consumers of one indent agree about it, rather than re-running
-        // ContentGeometry.Indent against itself. This pair survives the multiplier moving — which
-        // it did, when FS-03 OPEN-2 was measured on 2026-11-28 — while a span that had quietly
-        // dropped the indent would not.
-        rule.Rect.X.ShouldBe(DecoratedCellLeftPt(1) + OnPaper.TextInsetPt + IndentPt(), 1e-9);
+        // §8.4's indent, against Excel's own unit and not against ContentGeometry.Indent again.
+        rule.Rect.X.ShouldBe(DecoratedCellLeftPt(1) + OnPaper.TextInsetPt + IndentPt, 1e-9);
 
         // It ends where a text on the right ends, and six printer pixels further (measured).
-        rule.Rect.W.ShouldBe(StackedFixtures.TwentyCharsPt - (2.0 * OnPaper.TextInsetPt) + 0.72 - IndentPt(), 1e-9);
+        rule.Rect.W.ShouldBe(StackedFixtures.TwentyCharsPt - (2.0 * OnPaper.TextInsetPt) + 0.72 - IndentPt, 1e-9);
 
         // Which is emphatically NOT the run's advance — that is what separates this kind from the
         // four that span `wRun`, and a span quietly defaulted to the run would pass every other
@@ -397,18 +385,9 @@ public sealed class StackedFixtureTests
         PageOriginXPt + (column * StackedFixtures.TwentyCharsPt);
 
     /// <summary>
-    /// §8.4's indent in points, read off the <c>Stacked</c> sheet: how far C2's column starts inside
-    /// its own inner edge.
+    /// §8.4's indent of two units, as Excel prints it: three spaces of Calibri 11 each, 21 printer pixels wide.
     /// </summary>
-    /// <remarks>
-    /// Measured rather than recomputed through <see cref="ContentGeometry.Indent"/>: a test that
-    /// re-ran the expression would pin the code against itself, which is worth avoiding whether or
-    /// not the multiplier is settled — and it is now, FS-03 OPEN-2 having been measured on
-    /// 2026-11-28. Both sheets state one family at one size, so the number this returns is the one
-    /// the other sheet's accounting span is owed.
-    /// </remarks>
-    private static double IndentPt() =>
-        ColumnLeft(page: 0, cell: 6) - (StackedCellLeftPt(2) + InsetPt);
+    private const double IndentPt = 2 * 3 * 21 * PrintedGrid.PrinterPixelPt;
 
     /// <summary>FS-06 §5's line height of the one face this workbook resolves to, at 11 pt.</summary>
     /// <remarks>

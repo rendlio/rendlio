@@ -40,6 +40,30 @@ internal enum CellRecordArm
     SlantedHash,
 
     /// <summary>
+    /// §8.6's turned <c>*</c> fill — <c>F-NUM-fill-skip</c> <c>approximated</c>, <b>OPEN-59</b>'s, for a drawing
+    /// that is filled for another length than in Excel.
+    /// </summary>
+    TurnedFill,
+
+    /// <summary>
+    /// §8.6 step 4's cut of a turned text — <c>F-LAY-rotation</c> <c>approximated</c>, <b>OPEN-59</b>'s, for a drawing
+    /// whose box is narrower than the turned ink.
+    /// </summary>
+    TurnedCut,
+
+    /// <summary>
+    /// §8.6 step 1's undivided text — <c>F-LAY-wrap</c> <c>approximated</c>, <b>OPEN-11</b>'s, for a drawing whose
+    /// box is too low for the turned line, or too narrow for all of its lines.
+    /// </summary>
+    TurnedWrap,
+
+    /// <summary>
+    /// §8.4's indent under an alignment that takes none here — <c>F-LAY-indent</c> <c>approximated</c>, for a
+    /// drawing that shows the value: hashes stand in the middle whatever the indent.
+    /// </summary>
+    LeftIndent,
+
+    /// <summary>
     /// §8.7 step 4's floor — <c>F-LAY-shrink</c> <c>approximated</c> with <b>W3011</b>, for a
     /// drawing whose box <c>ShrinkFit.Search</c> could not reach. Its complement is the
     /// <c>rendered</c> entry, which stays on the drawing's gate: a cell that fits on the drawing
