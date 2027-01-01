@@ -134,10 +134,10 @@ internal sealed record GeometryPathCommand(GeometryCommand Command, ImmutableArr
 /// <param name="ExtrusionOk"><c>@extrusionOk</c>, defaulted to <see langword="true"/>.</param>
 /// <param name="Commands">The commands, in document order.</param>
 /// <remarks>
-/// <b><c>ExtrusionOk</c> says where the line of a picture runs</b> that is cut to the path (FS-03 §14.2); FS-19 §6
+/// <b><c>ExtrusionOk</c> says where the line of a picture runs</b> that is cut to the path (FS-03 §14.5); FS-19 §6
 /// draws no 3-D. Its default is the one place the standard's prose and its own schema disagree: §20.1.9.15
 /// says "If this attribute is omitted then a value of 0, or false is assumed" while
-/// <c>CT_Path2D</c> declares <c>default="true"</c>. Excel goes by the schema (measured, FS-03 §14.2).
+/// <c>CT_Path2D</c> declares <c>default="true"</c>. Excel goes by the schema (measured, FS-03 §14.5).
 /// </remarks>
 internal sealed record GeometryPath(
     int Width,

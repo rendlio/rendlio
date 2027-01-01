@@ -54,7 +54,7 @@ internal static class SvgPictureArm
         + "place while the picture stays vector, or the whole picture replaced by the package's own "
         + "PNG fallback blip because its SVG carries a construct this release does not carry or is "
         + "not in the package or its frame is cropped, cut or turned, or a shape is filled with it — or another construct of its "
-        + "frame that layer 7 does not reproduce yet (FS-03 §14.2). W4105 names each SVG construct and the rule that "
+        + "frame that layer 7 does not reproduce yet (FS-03 §14.5). W4105 names each SVG construct and the rule that "
         + "fired; W3023 names each frame construct.";
 
     internal const string SkippedDetail =
@@ -82,7 +82,7 @@ internal static class SvgPictureArm
     internal const string FramedConstruct = "xdr:spPr";
 
     internal const string FramedReason =
-        "the picture has an outline, a line, a fill or an effect of its own, which FS-03 §14.2 draws round pixels";
+        "the picture has an outline, a line, a fill or an effect of its own, which FS-03 §14.5 draws round pixels";
 
     /// <summary>The construct a W4105 names when the picture is turned and something of it is clipped.</summary>
     internal const string TurnedConstruct = "a:xfrm/@rot";
@@ -232,7 +232,7 @@ internal static class SvgPictureArm
                 : PictureFramePainter.Raster(frame, box, fallback, sources, where, report);
             if (raster is { Decodes: true, Plan: null })
             {
-                // §14.2: an outline that encloses nothing, and no line around it.
+                // §14.5: an outline that encloses nothing, and no line around it.
                 report.Add(Features.F_IMG_Svg, FeatureStatus.Skipped, where, SkippedDetail);
                 return null;
             }

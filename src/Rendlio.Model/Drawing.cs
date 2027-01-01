@@ -293,7 +293,7 @@ public sealed record PictureConstructs(IReadOnlyList<string> Elements, PictureRe
 
 /// <summary>
 /// What a picture's own <c>xdr:spPr</c> and <c>xdr:style</c> make of it, and how it lies in its box
-/// (FS-03 §14.2). The theme's part is resolved, as it is for a shape.
+/// (FS-03 §14.5). The theme's part is resolved, as it is for a shape.
 /// </summary>
 /// <param name="Geometry">What it is cut to, or null for the rectangle of its box.</param>
 /// <param name="Fill">The fill behind it, or null.</param>

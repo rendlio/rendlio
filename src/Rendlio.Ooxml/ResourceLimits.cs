@@ -53,7 +53,7 @@ namespace Rendlio.Ooxml;
 /// <param name="MaxEditedPixels">
 /// Pixels of cropped, mirrored, turned, cut and recoloured pictures the layout stage writes again, and of the
 /// effects it paints, summed over the workbook without the first edit of each photograph and the first reading of
-/// each picture it paints with (W8115; FS-03 §14.1, §14.2).
+/// each picture it paints with (W8115; FS-03 §14.1, §14.5).
 /// </param>
 /// <param name="Timeout">Wall-clock timeout (W8109).</param>
 /// <param name="MaxMemoryBytes">Memory soft cap, or <see langword="null"/> for no cap (W8110).</param>

@@ -124,7 +124,7 @@ public static class SecurityWarnings
 
     /// <summary>
     /// The workbook's edited pictures and its shapes' effects have more pixels to write than the cap allows
-    /// (§5; FS-03 §14.1, §14.2; FS-19 §6). Raised by <c>Rendlio.Layout</c> before the work is done.
+    /// (§5; FS-03 §14.1, §14.5; FS-19 §6). Raised by <c>Rendlio.Layout</c> before the work is done.
     /// </summary>
     public const string EditedPixelsExceeded = "W8115";
 

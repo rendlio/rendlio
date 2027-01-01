@@ -28,7 +28,7 @@ namespace Rendlio.Layout;
 /// </para>
 /// <para>
 /// <b>Any other turn, and everything the picture's own <c>xdr:spPr</c> gives it</b> — an outline that cuts
-/// it, a line, a fill behind it, a shadow, a glow, soft edges — is drawn as §14.2 states, by the painter of
+/// it, a line, a fill behind it, a shadow, a glow, soft edges — is drawn as §14.5 states, by the painter of
 /// the shapes (<see cref="ShapeFramePainter.FramedPicture"/>): the same properties, read by the same reader.
 /// </para>
 /// <para>
@@ -57,13 +57,13 @@ namespace Rendlio.Layout;
 internal static class PictureFramePainter
 {
     private const string RenderedDetail =
-        "§14.1 and §14.2: the picture is drawn on every page it reaches, each time whole and clipped to that "
+        "§14.1 and §14.5: the picture is drawn on every page it reaches, each time whole and clipped to that "
         + "page's own part of the sheet; a cropped one is the window its a:srcRect leaves, a recoloured one has "
         + "the colours and the transparency its blip's effects give it, and a turned or framed one has the turn, "
         + "the outline, the fill, the line and the effects its xdr:spPr and its xdr:style state.";
 
     private const string FallbackDetail =
-        "§14.1 and §14.2: the picture carries a construct layer 7 does not reproduce exactly — an a:blip effect "
+        "§14.1 and §14.5: the picture carries a construct layer 7 does not reproduce exactly — an a:blip effect "
         + "with no stated rule, such as a duotone, an effect of its xdr:spPr with none, such as a blur or "
         + "a bevel, an outline that cannot be evaluated, or a fill or a line that a shape approximates too — so "
         + "the picture is drawn without that construct, or with the shape's approximation of it. W3023 names "
@@ -251,7 +251,7 @@ internal static class PictureFramePainter
         return drawn.Plan;
     }
 
-    /// <summary>One raster as its frame shows it: §14.1's rectangle, or §14.2's turned and framed picture.</summary>
+    /// <summary>One raster as its frame shows it: §14.1's rectangle, or §14.5's turned and framed picture.</summary>
     /// <param name="frame">The picture, whose crop leaves a pixel.</param>
     /// <param name="box">Where it lies.</param>
     /// <param name="image">The raster: the picture's own, or an SVG picture's fallback.</param>

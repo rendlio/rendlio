@@ -24,7 +24,7 @@ internal sealed record ShapeSampledOp(
 }
 
 /// <content>
-/// What the IR has no operator for: a picture in an outline (FS-19 §4.2, FS-03 §14.2), a pattern, some gradients
+/// What the IR has no operator for: a picture in an outline (FS-19 §4.2, FS-03 §14.5), a pattern, some gradients
 /// (§4) and the effects of §6. All are painted as pixels here and go to the page as an <c>image</c> op.
 /// </content>
 internal sealed partial class ShapeFramePainter
@@ -60,7 +60,7 @@ internal sealed partial class ShapeFramePainter
     private const int MostShadowPaths = 4;
 
     /// <summary>
-    /// FS-03 §14.2 for one picture that is turned, cut, framed or has an effect: its fill, itself in its outline,
+    /// FS-03 §14.5 for one picture that is turned, cut, framed or has an effect: its fill, itself in its outline,
     /// its line around the outline, and §6's effects.
     /// </summary>
     /// <param name="frame">The picture, whose crop leaves a pixel.</param>

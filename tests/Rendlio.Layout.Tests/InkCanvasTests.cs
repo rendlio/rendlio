@@ -7,7 +7,7 @@ using EngineTransform = Rendlio.Layout.ShapeTransform;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// The pixels FS-19 §6 and FS-03 §14.2 are painted with: how much of a pixel an outline covers, what lies over what, how a
+/// The pixels FS-19 §6 and FS-03 §14.5 are painted with: how much of a pixel an outline covers, what lies over what, how a
 /// mask is spread, grown and shrunk, and how fine a grid may be.
 /// </summary>
 public sealed class InkCanvasTests

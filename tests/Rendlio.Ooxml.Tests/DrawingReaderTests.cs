@@ -350,7 +350,7 @@ public sealed class DrawingReaderTests
     }
 
     /// <summary>
-    /// A picture's own <c>xdr:spPr</c> is a shape's (FS-03 §14.2): its outline, its fill, its line and its effects
+    /// A picture's own <c>xdr:spPr</c> is a shape's (FS-03 §14.5): its outline, its fill, its line and its effects
     /// are read as values. What of its blip no rule covers — an effect without one or stated twice, Office's
     /// artistic effects — is named once, in the order the markup states it.
     /// </summary>
@@ -389,7 +389,7 @@ public sealed class DrawingReaderTests
 
     /// <summary>
     /// A picture takes from its <c>xdr:style</c> what its <c>xdr:spPr</c> leaves out, as a shape does (FS-03
-    /// §14.2, measured): and its own empty <c>a:effectLst</c> takes the style's shadow away.
+    /// §14.5, measured): and its own empty <c>a:effectLst</c> takes the style's shadow away.
     /// </summary>
     [Fact]
     public void A_picture_takes_its_line_from_its_style()

@@ -164,7 +164,7 @@ assumed". That keeps the file a function of the attachment alone, which is what 
 `PresetGeometryAssetTests` holds it to mean anything. `@extrusionOk` is the one attribute whose default the
 standard's prose — "a value of 0, or false is assumed" — and its own `CT_Path2D` schema disagree about. The
 schema says `true`, and Excel goes by it: the line about a picture lies outside of a path that states nothing
-(FS-03 §14.2, measured 2026-12-31, 16.0 build 20625). So the reader takes `true` (ADR-021). For a shape
+(FS-03 §14.5, measured 2026-12-31, 16.0 build 20625). So the reader takes `true` (ADR-021). For a shape
 nothing depends on it: §6 draws no 3-D.
 
 **What is implemented.** RE-1162 phase 3 built the whole of this section as a pure library in
@@ -704,7 +704,7 @@ A name that is none of the fifty-four paints its foreground in one colour, with 
 ### 4.2 A shape filled with a picture
 
 Read on 2026-12-31 off Excel's own export (16.0 build 20625, `tools/oracle-probe/fs19-looks.py`, sheet "Fills" of
-`IMG/picture-looks`). A picture frame that carries the same elements prints them the same way (FS-03 §14.2), so the
+`IMG/picture-looks`). A picture frame that carries the same elements prints them the same way (FS-03 §14.5), so the
 sheet asks both.
 
 - **`a:stretch`** spreads the picture over the bounds of the *outline*, which for a callout with its tail outside is more
@@ -723,7 +723,7 @@ sheet asks both.
 - An SVG beside the raster (`asvg:svgBlip`) is not drawn as paths here: the raster is, with **W4105** and
   `F-IMG-svg` `approximated` (FS-01 §2.1.1).
 
-The pixels are painted here, once for each path the preset fills, and go to the page as one `image` op each: FS-03 §14.2 says how
+The pixels are painted here, once for each path the preset fills, and go to the page as one `image` op each: FS-03 §14.5 says how
 many and what they count against.
 
 ## 5. Lines
@@ -1524,7 +1524,7 @@ same code and draws neither (OPEN-37); a member stating no `a:xfrm/a:off` and `a
 child space, and is skipped with the same code rather than given one.
 
 **A picture standing in a group is a picture** (RE-1857): FS-03 §14.1's arm draws it — its crop, its
-mirrors and its turns, its outline and its effects (FS-03 §14.2), its SVG — over the box §9.1 maps it to, turned and mirrored by every
+mirrors and its turns, its outline and its effects (FS-03 §14.5), its SVG — over the box §9.1 maps it to, turned and mirrored by every
 group around it, and between the members it was written between. Its occurrence is its own, drawn or
 hidden: `F-IMG-picture` or `F-IMG-svg` under its own `objectId` at the group's cell, because it is a
 picture whatever holds it; the group's grade speaks for shapes.

@@ -996,62 +996,17 @@ On the page, the whole raster over that rectangle clipped to `frameRect` and the
 - **A photograph is cut and turned in its own coefficients, and stays as large as it was** (RE-1857). `Rendlio.Ir.JpegEdits` moves the quantized blocks of ITU-T T.81 without decoding them to samples: a quarter turn transposes them, a mirror changes the signs of the odd terms, a crop keeps the MCUs its window touches. So a turned or mirrored photograph decodes to exactly the moved samples. In a cropped one only the blocks the window's edge cuts through are coded again, with every hidden sample replaced by the nearest visible one: nothing that was cropped away is in the document (RE-1887), and those blocks alone differ from the source, by what one more quantization does. The new file is a baseline JPEG with optimal Huffman tables; it keeps the Adobe and ICC segments, which say what the samples mean, and no Exif or comment. A cropped photograph begins where its first MCU does, so up to one MCU of filling may lie before the picture; the arm then draws it under a clip of its own, over a rectangle that puts the window on `frameRect`. A photograph a baseline file cannot carry — a coefficient out of the 8-bit range, more than ten blocks in an MCU, a side past 65,535 with the filling — is written as a PNG like any other picture. A JPEG drawn whole and upright is copied verbatim as before (FS-07 §6 row 1).
   Measured 2026-12-29, 64-bit Windows: twenty photographs of 12 megapixels under a quarter turn, 51 MB as a workbook, convert at a peak of 469 MB into a PDF of 46 MB; written without loss they needed 1,979 MB and gave 557.
 - **A picture that has to be decoded to be drawn, and does not decode, is `unsupported`** with **W4103** (warn) once for the part: neither back-end is handed it, so both refuse the same picture. A broken picture that is drawn whole and upright is still the back-ends' to refuse (W7005, W7006), as FS-07 §6 states.
-- **Any other turn, and what the picture's own frame gives it** — an outline that cuts it, a line, a fill behind it, effects, a tile — is drawn since **RE-1945**, by the rules of §14.2.
-- **Any construct of this sub-section the arm cannot reproduce ships the documented fallback and is reported at the moment of decision** (FS-00 §3, FS-09): the **picture without the construct, in its own box**, plus one `F-IMG-picture` (FS-01 §2.1) occurrence at `approximated` whose `detail` states that fallback, and **W3023** (info) once per affected picture naming every construct it carries — so two losses on one picture are two names on one line, not one count. They are: every `a:blip` effect with no rule above (`a:duotone`, `a:alphaRepl` and the rest of `EG_Effect`; one stated twice, or with a value its rule does not cover; and an `a:clrChange` whose colours are not two plain `a:srgbClr`, or with `@useA="0"`), Office's artistic effects (`a14:imgProps`), and of the picture's own frame what §14.2 names. `xdr:spPr/a:extLst` — Office's hidden fill and line — is not a construct, and nor is an `a:stretch` with an empty `a:fillRect` (the paragraph above).
+- **Any other turn, and what the picture's own frame gives it** — an outline that cuts it, a line, a fill behind it, effects, a tile — is drawn since **RE-1945**, by the rules of §14.5.
+- **Any construct of this sub-section the arm cannot reproduce ships the documented fallback and is reported at the moment of decision** (FS-00 §3, FS-09): the **picture without the construct, in its own box**, plus one `F-IMG-picture` (FS-01 §2.1) occurrence at `approximated` whose `detail` states that fallback, and **W3023** (info) once per affected picture naming every construct it carries — so two losses on one picture are two names on one line, not one count. They are: every `a:blip` effect with no rule above (`a:duotone`, `a:alphaRepl` and the rest of `EG_Effect`; one stated twice, or with a value its rule does not cover; and an `a:clrChange` whose colours are not two plain `a:srgbClr`, or with `@useA="0"`), Office's artistic effects (`a14:imgProps`), and of the picture's own frame what §14.5 names. `xdr:spPr/a:extLst` — Office's hidden fill and line — is not a construct, and nor is an `a:stretch` with an empty `a:fillRect` (the paragraph above).
 - **`@hidden` and `fPrintsWithSheet="0"` are not approximations — they are faithful absences — and earn `skipped` rather than `approximated`**, as a crop that leaves no pixel visible does; neither draws anything. A picture whose anchor states no rectangle is `unsupported` — §14 defines nothing for it and the picture is not on the page; FS-19 §11 grades the same anchor `skipped` for a shape because its W4211 carries the loss, and this module mints no code for a picture's — and one whose rectangle has no area is `skipped`, FS-19 §11's grade for the same rectangle. A picture with no usable bytes is `unsupported` in the words FS-01 §2.1 owes its byte source.
 
-An SVG picture — one whose blip carries an `asvg:svgBlip` — is drawn through this same arm since **RE-1254**, by FS-01 §2.1.1's rules: the translator's paths when it carries the SVG (made once per part and frame size per sheet, in sheet points, and placed by §5.3's emission rule like every other layer), the PNG blip as one `image` op when it does not, nothing when there is neither; the per-page clip is this paragraph's, its paths are mirrored and turned by any angle and stay paths; a blip effect beside the paths takes the fallback and the W3023 above — the rules above are about samples — and its one occurrence is `F-IMG-svg` rather than `F-IMG-picture`. **A cropped SVG picture is drawn from its PNG blip, cut to the window**, with a W4105 naming `a:srcRect`: Excel's export draws every path of a cropped SVG under a clip, so what was cropped away stays in its PDF, and a path cannot be cut here. So is one with an outline, a line, a fill or an effect of its own (W4105 names `xdr:spPr`), which §14.2 draws round pixels, and one that is turned by no multiple of 90° while something in it stands out over its view box (W4105 names `a:xfrm/@rot`): an upright clip cannot cut that off.
+An SVG picture — one whose blip carries an `asvg:svgBlip` — is drawn through this same arm since **RE-1254**, by FS-01 §2.1.1's rules: the translator's paths when it carries the SVG (made once per part and frame size per sheet, in sheet points, and placed by §5.3's emission rule like every other layer), the PNG blip as one `image` op when it does not, nothing when there is neither; the per-page clip is this paragraph's, its paths are mirrored and turned by any angle and stay paths; a blip effect beside the paths takes the fallback and the W3023 above — the rules above are about samples — and its one occurrence is `F-IMG-svg` rather than `F-IMG-picture`. **A cropped SVG picture is drawn from its PNG blip, cut to the window**, with a W4105 naming `a:srcRect`: Excel's export draws every path of a cropped SVG under a clip, so what was cropped away stays in its PDF, and a path cannot be cut here. So is one with an outline, a line, a fill or an effect of its own (W4105 names `xdr:spPr`), which §14.5 draws round pixels, and one that is turned by no multiple of 90° while something in it stands out over its view box (W4105 names `a:xfrm/@rot`): an upright clip cannot cut that off.
 
 **A picture inside an `xdr:grpSp` is drawn through this same arm** (RE-1857), SVG or not: over the box FS-19 §9.1 maps its `a:off` and `a:ext` to, with its own turn and mirrors composed under every group's around it, and graded in its own row. A grouped picture whose `a:xfrm` states no `a:off` or no `a:ext` has no box and is `unsupported`, beside the W4211 a shape in its place would have.
 
-### 14.2 A picture's own frame
+**What of this section is implemented.** All four bullets are. The first three are `Rendlio.Layout.AnchorGeometry`, over `Rendlio.Ooxml.DrawingReader`'s frames; the fourth is `Rendlio.Layout.DrawingLayer`, which maps each frame onto the pages §6 cut and fills §12's layer 7 with them. `@editAs` is not even parsed, so no consumer can read it. **`DrawingReader` is no longer only this section's reader.** Since RE-1162 phase 2 it also takes the DrawingML FS-19 §1 lists into `DrawingFrame.Content` — geometry, `a:xfrm`, fills, `a:ln`, effect flags, `xdr:style`, `xdr:txBody` and a group's members — and reads `xdr:clientData/@fPrintsWithSheet`. **Nothing in this section's rectangle reads any of it**, and nothing in it changes: §14's rectangle is the anchor's, a frame's own `a:xfrm` still places nothing (FS-19 §3, **OPEN-1**), and `@fPrintsWithSheet` is FS-19 §10.2's to spend for a shape and §14.1's for a picture. Since RE-1248 the reader also takes §14.1's facts about an anchored picture's own content element onto `DrawingFrame` — the turn and mirrors of its `a:xfrm` (never its `a:off`, which places nothing, and since RE-1254 its `a:ext` for one reader alone, FS-09 §5's diagnose, which grades a two-cell picture in the extent it was authored at — a size, never a place), its `a:srcRect`, what §14.5 states of its frame, and the names of every construct without a rule — for the picture arm §14.1 describes. A picture in a group is read the same way, onto its `GroupMember`, and its `a:off` with it, because in a group it does place the picture.
 
-`xdr:spPr` and `xdr:style` of an `xdr:pic` are the two types a shape has (ECMA-376 Part 1 §20.1.2.2.35, §20.5.2.36), and
-Excel prints them as it prints a shape's: FS-19 §2 states the outlines, §4 the fills, §5 the lines and §6 the effects,
-and only what differs for a picture stands here. Read on 2026-12-31 off Excel's own export (16.0 build 20625,
-`tools/oracle-probe/fs19-looks.py`, sheets "Turned", "Cut", "Effects", "Fills" and "Parts" of `IMG/picture-looks`, whose Excel
-pages lie beside the workbook).
-
-- **A turn is a turn of the pixels about the middle of the frame**, by any angle and after the mirrors. Beside the
-  turned picture the page shows what is under it. In a group the group's own turn and mirrors come on top (FS-19 §9.1).
-- **The outline cuts the picture.** The picture is spread over the bounds of the *outline*, not of the frame: over
-  the box of a `wedgeRectCallout` with its tail. An open path cuts like a closed one. Only the paths that are filled
-  count: the pointer of a `borderCallout1` is a path with `fill="none"` and takes nothing of the picture.
-- **The line lies outside of the outline, whole**: a line of 6 pt begins at the edge of the picture and ends 6 pt
-  beyond it, and covers nothing of the picture. Its corners are those of a stroke along a path half its width outside
-  of the outline, and `@algn` changes nothing. `cap`, `dash` and `join` are FS-19 §5's. **Along a path that states
-  `extrusionOk="false"` the line lies on the edge instead,** half of it on either side, as a shape's does: the edges and
-  creases of `can`, `cube` and `smileyFace`, the pointer of a callout. A path that states nothing may be extruded, and its
-  line lies outside; a freeform's paths go by the same rule.
-- **The fill lies behind the picture** and is seen where the picture lets it through: at its transparent pixels, beside
-  a crop that reaches past the raster, and beside a stated `a:fillRect`.
-- **A stated `a:fillRect`** sets the picture in from each side by that share of the outline's bounds, or out over it
-  where the share is negative; the outline still cuts it.
-- **`a:tile`** lays the picture beside itself, by the rule of FS-19 §4.2.
-- **The style's line, fill and effect** (`a:lnRef`, `a:fillRef`, `a:effectRef`, each where its index is not zero) stand in for what
-  `xdr:spPr` does not state, as for a shape.
-- **The effects are FS-19 §6's**, cast by everything the picture prints: a transparent pixel casts no shadow and throws
-  no light, and the line and the fill count with it.
-
-**How it is drawn.** The display list turns no picture and clips to nothing but upright rectangles (FS-08 §3), so
-`ShapeFramePainter.FramedPicture` paints the pixels: the turned and cut picture is one `image` op whose payload is a PNG
-with an alpha channel, the shadow, the glow and the reflection another each, and the line and the fill are paths. The
-payload has as many pixels as the source has under it, or a whole multiple of them where that is fewer than 200 to the
-inch, and never more than 240 to the inch; an effect has fewer, because it has no edge. A picture that is not cut and
-not turned past a right angle keeps its own payload (§14.1), whatever its line and its effects. A frame that looks as an
-earlier one does at the same place of its sheet is not painted again: the logo of every sheet is one payload. Every pixel
-painted counts against `RENDLIO_MAX_EDITED_PIXELS` (FS-12 §5, W8115) before it is painted. Coordinates and pixels are a
-function of the file alone (FS-00 §3 R4): the arithmetic uses no function of the platform's.
-
-**What is reported.** All of this is `rendered`. `approximated` with a **W3023** that names it: `a:effectLst` where it holds an
-effect without a rule, `a:scene3d`, `a:sp3d`, and an outline that cannot be evaluated or is of a preset FS-19 does not
-know (the picture is then a rectangle). `approximated` with FS-19's own code: a fill or a line that a shape approximates too, a
-gradient among them. An outline that encloses nothing — `line` — shows no picture, as in Excel, and without a line or an
-effect that leaves nothing on the page the picture is `skipped`.
-
-**What of this section is implemented.** All four bullets are. The first three are `Rendlio.Layout.AnchorGeometry`, over `Rendlio.Ooxml.DrawingReader`'s frames; the fourth is `Rendlio.Layout.DrawingLayer`, which maps each frame onto the pages §6 cut and fills §12's layer 7 with them. `@editAs` is not even parsed, so no consumer can read it. **`DrawingReader` is no longer only this section's reader.** Since RE-1162 phase 2 it also takes the DrawingML FS-19 §1 lists into `DrawingFrame.Content` — geometry, `a:xfrm`, fills, `a:ln`, effect flags, `xdr:style`, `xdr:txBody` and a group's members — and reads `xdr:clientData/@fPrintsWithSheet`. **Nothing in this section's rectangle reads any of it**, and nothing in it changes: §14's rectangle is the anchor's, a frame's own `a:xfrm` still places nothing (FS-19 §3, **OPEN-1**), and `@fPrintsWithSheet` is FS-19 §10.2's to spend for a shape and §14.1's for a picture. Since RE-1248 the reader also takes §14.1's facts about an anchored picture's own content element onto `DrawingFrame` — the turn and mirrors of its `a:xfrm` (never its `a:off`, which places nothing, and since RE-1254 its `a:ext` for one reader alone, FS-09 §5's diagnose, which grades a two-cell picture in the extent it was authored at — a size, never a place), its `a:srcRect`, what §14.2 states of its frame, and the names of every construct without a rule — for the picture arm §14.1 describes. A picture in a group is read the same way, onto its `GroupMember`, and its `a:off` with it, because in a group it does place the picture.
-
-**Layer 7 draws now: FS-19's shapes, §14.1's pictures and FS-05's charts.** RE-1162 phase 4a put the autoshape, the connector and the group on the page through `Rendlio.Layout.ShapeFramePainter` — FS-19 §2's geometry, §3's transforms, §4's fills, §5's lines and §6's effects — so this section's fourth bullet is the *placement* of ink rather than a rectangle nothing fills. RE-1248 put the anchored picture there through `Rendlio.Layout.PictureFramePainter`, and a chart frame is FS-05's, each through its own arm of the same switch. Of §14.1's measured rules the picture arm implements the placement — the whole frame under a per-page clip — the crop, the mirrors and the quarter turns, the recolour and transparency effects with a rule, and the faithful absences, and every rule of §14.2; every other effect takes the documented fallback and is reported. A picture drawn whole and upright is decoded by the back-ends alone (FS-07 §6, §11); one that is cropped, mirrored, turned, cut or recoloured is decoded here as well.
+**Layer 7 draws now: FS-19's shapes, §14.1's pictures and FS-05's charts.** RE-1162 phase 4a put the autoshape, the connector and the group on the page through `Rendlio.Layout.ShapeFramePainter` — FS-19 §2's geometry, §3's transforms, §4's fills, §5's lines and §6's effects — so this section's fourth bullet is the *placement* of ink rather than a rectangle nothing fills. RE-1248 put the anchored picture there through `Rendlio.Layout.PictureFramePainter`, and a chart frame is FS-05's, each through its own arm of the same switch. Of §14.1's measured rules the picture arm implements the placement — the whole frame under a per-page clip — the crop, the mirrors and the quarter turns, the recolour and transparency effects with a rule, and the faithful absences, and every rule of §14.5; every other effect takes the documented fallback and is reported. A picture drawn whole and upright is decoded by the back-ends alone (FS-07 §6, §11); one that is cropped, mirrored, turned, cut or recoloured is decoded here as well.
 
 **The fourth bullet, as arithmetic.** A page's body slice begins at sheet offset `sliceOrigin` and is drawn at page offset `bodyOrigin` — §6.5's block origin plus §6.1's repeated title band where the page repeats one, since the slice is drawn after the band — so
 
@@ -1284,6 +1239,51 @@ A form control reaches this layer as a frame of the kind `FormControl` (FS-01 §
 | a field to write in or a dialog of Excel 5; a control without a place; a legacy drawing that cannot be read | `unsupported`: nothing is drawn |
 | a control that is hidden, set not to print, or shown by no shape of the legacy drawing | `skipped`: Excel prints nothing of it, and it makes no page |
 
+### 14.5 A picture's own frame
+
+`xdr:spPr` and `xdr:style` of an `xdr:pic` are the two types a shape has (ECMA-376 Part 1 §20.1.2.2.35, §20.5.2.36), and
+Excel prints them as it prints a shape's: FS-19 §2 states the outlines, §4 the fills, §5 the lines and §6 the effects,
+and only what differs for a picture stands here. Read on 2026-12-31 off Excel's own export (16.0 build 20625,
+`tools/oracle-probe/fs19-looks.py`, sheets "Turned", "Cut", "Effects", "Fills" and "Parts" of `IMG/picture-looks`, whose Excel
+pages lie beside the workbook).
+
+- **A turn is a turn of the pixels about the middle of the frame**, by any angle and after the mirrors. Beside the
+  turned picture the page shows what is under it. In a group the group's own turn and mirrors come on top (FS-19 §9.1).
+- **The outline cuts the picture.** The picture is spread over the bounds of the *outline*, not of the frame: over
+  the box of a `wedgeRectCallout` with its tail. An open path cuts like a closed one. Only the paths that are filled
+  count: the pointer of a `borderCallout1` is a path with `fill="none"` and takes nothing of the picture.
+- **The line lies outside of the outline, whole**: a line of 6 pt begins at the edge of the picture and ends 6 pt
+  beyond it, and covers nothing of the picture. Its corners are those of a stroke along a path half its width outside
+  of the outline, and `@algn` changes nothing. `cap`, `dash` and `join` are FS-19 §5's. **Along a path that states
+  `extrusionOk="false"` the line lies on the edge instead,** half of it on either side, as a shape's does: the edges and
+  creases of `can`, `cube` and `smileyFace`, the pointer of a callout. A path that states nothing may be extruded, and its
+  line lies outside; a freeform's paths go by the same rule.
+- **The fill lies behind the picture** and is seen where the picture lets it through: at its transparent pixels, beside
+  a crop that reaches past the raster, and beside a stated `a:fillRect`.
+- **A stated `a:fillRect`** sets the picture in from each side by that share of the outline's bounds, or out over it
+  where the share is negative; the outline still cuts it.
+- **`a:tile`** lays the picture beside itself, by the rule of FS-19 §4.2.
+- **The style's line, fill and effect** (`a:lnRef`, `a:fillRef`, `a:effectRef`, each where its index is not zero) stand in for what
+  `xdr:spPr` does not state, as for a shape.
+- **The effects are FS-19 §6's**, cast by everything the picture prints: a transparent pixel casts no shadow and throws
+  no light, and the line and the fill count with it.
+
+**How it is drawn.** The display list turns no picture and clips to nothing but upright rectangles (FS-08 §3), so
+`ShapeFramePainter.FramedPicture` paints the pixels: the turned and cut picture is one `image` op whose payload is a PNG
+with an alpha channel, the shadow, the glow and the reflection another each, and the line and the fill are paths. The
+payload has as many pixels as the source has under it, or a whole multiple of them where that is fewer than 200 to the
+inch, and never more than 240 to the inch; an effect has fewer, because it has no edge. A picture that is not cut and
+not turned past a right angle keeps its own payload (§14.1), whatever its line and its effects. A frame that looks as an
+earlier one does at the same place of its sheet is not painted again: the logo of every sheet is one payload. Every pixel
+painted counts against `RENDLIO_MAX_EDITED_PIXELS` (FS-12 §5, W8115) before it is painted. Coordinates and pixels are a
+function of the file alone (FS-00 §3 R4): the arithmetic uses no function of the platform's.
+
+**What is reported.** All of this is `rendered`. `approximated` with a **W3023** that names it: `a:effectLst` where it holds an
+effect without a rule, `a:scene3d`, `a:sp3d`, and an outline that cannot be evaluated or is of a preset FS-19 does not
+know (the picture is then a rectangle). `approximated` with FS-19's own code: a fill or a line that a shape approximates too, a
+gradient among them. An outline that encloses nothing — `line` — shows no picture, as in Excel, and without a line or an
+effect that leaves nothing on the page the picture is `skipped`.
+
 ---
 
 ## 15. Links
@@ -1412,7 +1412,7 @@ Severity `warn` rows above whose feature occurrence is `unsupported` participate
 
 All under `spec/fixtures/LAY/<id>/` with `input.xlsx`, `README.md`, and golden `expected.ir.json` (canonical serializer, FS-08 §6) unless marked *assertions* (targeted asserts instead of full golden).
 
-**§14.1's picture arm is asserted by fixtures under `IMG/`, and FS-01's table lists them.** `IMG/anchored-pictures` — the arm over all three anchor kinds, both faithful absences, a turned picture and one straddling a manual row break — and `IMG/picture-crop` — the crop arm over markup desktop Excel wrote: an inset, an outset, a crop under `@flipH` and a crop across a break — and `IMG/grouped-pictures` — ten groups desktop Excel wrote, a picture in each — and `IMG/picture-looks` — §14.2 over a hundred frames, held to Excel's pages of the same workbook — are FS-01's rows because `F-IMG-picture` is FS-01's id, and each golden is a **product** conversion's IR (FS-01's Fixtures preamble), which is the other reason none is a row here: every `LAY/` golden below is the run `LayoutEngineRun` writes, which reads no media table, so a picture in a `LAY/` workbook is graded there and draws nothing — `LAY/drawing-extent`'s two are the only such frames, one of them hidden, and a product conversion of that workbook draws the other.
+**§14.1's picture arm is asserted by fixtures under `IMG/`, and FS-01's table lists them.** `IMG/anchored-pictures` — the arm over all three anchor kinds, both faithful absences, a turned picture and one straddling a manual row break — and `IMG/picture-crop` — the crop arm over markup desktop Excel wrote: an inset, an outset, a crop under `@flipH` and a crop across a break — and `IMG/grouped-pictures` — ten groups desktop Excel wrote, a picture in each — and `IMG/picture-looks` — §14.5 over a hundred frames, held to Excel's pages of the same workbook — are FS-01's rows because `F-IMG-picture` is FS-01's id, and each golden is a **product** conversion's IR (FS-01's Fixtures preamble), which is the other reason none is a row here: every `LAY/` golden below is the run `LayoutEngineRun` writes, which reads no media table, so a picture in a `LAY/` workbook is graded there and draws nothing — `LAY/drawing-extent`'s two are the only such frames, one of them hidden, and a product conversion of that workbook draws the other.
 
 **The `LAY/` directories of shapes are not in this table, and that is not an omission.** They are **FS-19's** fixtures and are listed in FS-19's own Fixtures table, which is where their golden/*(assertions)* disposition is decided. `LayGoldenTests` reads both tables — it is a census over the *directory listing*, so it has to — and asserts the two are disjoint: a directory listed by both modules is an ownership question and a silent last-one-wins would hide it.
 

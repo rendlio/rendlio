@@ -6,7 +6,7 @@ namespace Rendlio.Engine.Tests;
 
 /// <summary>
 /// Every frame of <c>IMG/picture-looks</c>, <c>LAY/shape-looks</c>, <c>LAY/shape-outlines</c> and <c>LAY/shape-fills</c>
-/// against Excel's page of the same workbook: pictures that are turned, cut, framed and tiled (FS-03 §14.2, FS-19 §4.2),
+/// against Excel's page of the same workbook: pictures that are turned, cut, framed and tiled (FS-03 §14.5, FS-19 §4.2),
 /// shadows, glows, soft edges and reflections (FS-19 §6), arcs, corners and turns (§2.3, §5, §3), the outlines of sixty-six
 /// presets with the place of their text (§2.1, §7.1), and patterns and gradients in shapes, lines and groups (§4, §4.1, §9.1).
 /// </summary>

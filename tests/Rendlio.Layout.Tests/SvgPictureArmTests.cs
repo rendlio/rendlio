@@ -63,7 +63,7 @@ public sealed class SvgPictureArmTests
     }
 
     /// <summary>
-    /// FS-03 §14.2: a clip stays upright, so a picture turned aslant keeps none. It loses nothing by that where all of
+    /// FS-03 §14.5: a clip stays upright, so a picture turned aslant keeps none. It loses nothing by that where all of
     /// it lies inside its clips; where something stands out it cannot be drawn as paths.
     /// </summary>
     [Fact]

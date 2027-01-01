@@ -1,4 +1,4 @@
-"""FS-19 §2, §4, §5, §6, §9.1 and FS-03 §14.2: outlines, and pictures and shapes that are turned, cut, framed, filled and lit, as Excel prints them.
+"""FS-19 §2, §4, §5, §6, §9.1 and FS-03 §14.5: outlines, and pictures and shapes that are turned, cut, framed, filled and lit, as Excel prints them.
 
     python fs19-looks.py author <dir>      # every workbook into <dir>/in: the five of spec/fixtures and two that only ask
     python fs19-shapes.py export <dir>     # Excel's PDF of each, into <dir>/out (take a turn)
@@ -179,7 +179,7 @@ class Board(shapes.Page):
         self.absolute(box, self.group("group of " + name, box, (box[0], box[1], box[2] * across, box[3]), [make(box)], xfrm=xfrm))
 
 
-# ------------------------------------------------------------------------------------------------- pictures: FS-03 section 14.2
+# ------------------------------------------------------------------------------------------------- pictures: FS-03 section 14.5
 
 
 def picture_looks():

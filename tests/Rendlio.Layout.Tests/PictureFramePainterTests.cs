@@ -680,7 +680,7 @@ public sealed class PictureFramePainterTests : IDisposable
 
     /// <summary>
     /// Every turn is drawn and none is a construct: a whole number of quarter turns by moving the picture's own
-    /// pixels, any other by painting it (FS-03 §14.2).
+    /// pixels, any other by painting it (FS-03 §14.5).
     /// </summary>
     /// <param name="rotation">The <c>@rot</c>, in 60000ths of a degree.</param>
     /// <param name="painted">Whether its pixels are new ones.</param>

@@ -21,7 +21,7 @@ One workbook, two sheets, and the whole of §14.1's picture arm between them:
 | one part embedded by three pictures | sheet 1 | FS-08 §3: `images[]` holds the part once and the page names it three times |
 | a transparent pixel over a filled cell | sheet 1 | FS-07 §6 row 4's alpha arriving on a page from a workbook: the fill shows through |
 | `cNvPr/@hidden` and `clientData/@fPrintsWithSheet="0"` | sheet 1 | §14.1's two faithful absences: drawn by nothing, `skipped` |
-| a 30° `a:xfrm/@rot` | sheet 1 | §14.2: the picture's pixels turned about the middle of its frame (RE-1945), `rendered` |
+| a 30° `a:xfrm/@rot` | sheet 1 | §14.5: the picture's pixels turned about the middle of its frame (RE-1945), `rendered` |
 | an `a:srcRect` | sheet 1 | §14.1's crop, drawn (RE-1298), `rendered`; a quarter off a source two pixels wide leaves 1.5, which §14.1 rounds to both |
 | a picture across a manual row break | sheet 2 | §14.1's "whole frame under a per-page clip": the same rectangle on two pages, cut twice |
 

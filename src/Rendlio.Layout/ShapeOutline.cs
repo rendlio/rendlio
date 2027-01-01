@@ -16,7 +16,7 @@ namespace Rendlio.Layout;
 /// <param name="Stroke">The path's <c>@stroke</c>. A path with it set contributes to §5's stroke.</param>
 /// <param name="Extruded">
 /// The path's <c>@extrusionOk</c>. The line of a picture that is cut to the outline stands outside of a path with it
-/// set, and on the edge of one without (FS-03 §14.2).
+/// set, and on the edge of one without (FS-03 §14.5).
 /// </param>
 /// <remarks>
 /// <para>

@@ -12,7 +12,7 @@ the four lanes are unstaffed, so §11 records the recommendation and escalates u
 rather than counting silence as a yes. The documented fallback of FS-03 §14.1 stays in force
 meanwhile.
 
-**Since 2026-12-31 (RE-1945) no picture prints unturned any more.** Any turn is painted into the payload (FS-03 §14.2),
+**Since 2026-12-31 (RE-1945) no picture prints unturned any more.** Any turn is painted into the payload (FS-03 §14.5),
 which is §2.7's route taken past the quarter turns. What this document calls the fallback *in force* is the state of its own
 day; the field it proposes would save pixels and would move no page.
 

@@ -1,6 +1,6 @@
 # IMG/picture-looks
 
-**Exercises:** FS-03 §14.2, what a picture's own frame makes of it: a turn, a cut, a line, a fill, effects, tiles. FS-19 §4.2, a
+**Exercises:** FS-03 §14.5, what a picture's own frame makes of it: a turn, a cut, a line, a fill, effects, tiles. FS-19 §4.2, a
 shape filled with a picture, and §6, the effects, on pictures.
 
 **Registered under:** `F-IMG-picture` (FS-01) and `F-LAY-shape` (FS-19).
