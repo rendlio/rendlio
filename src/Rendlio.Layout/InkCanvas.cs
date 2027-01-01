@@ -218,10 +218,12 @@ internal static class InkCanvas
     /// <param name="layers">The layers, the lowest first. Each is spent by it.</param>
     /// <param name="grid">The grid.</param>
     /// <param name="governor">The run's governor, whose clock runs on.</param>
+    /// <param name="bare">What a pixel without ink holds in each colour. Nothing shows of it but where a viewer mixes neighbours.</param>
     /// <returns>The pixels.</returns>
-    internal static DecodedImage Paint(IReadOnlyList<InkLayer> layers, InkGrid grid, ResourceGovernor governor)
+    internal static DecodedImage Paint(IReadOnlyList<InkLayer> layers, InkGrid grid, ResourceGovernor governor, byte bare = 0)
     {
         byte[] rgb = new byte[grid.Pixels * 3];
+        rgb.AsSpan().Fill(bare);
         byte[] alpha = new byte[grid.Pixels];
         Rows(layers, grid, governor, (row, ink) =>
         {

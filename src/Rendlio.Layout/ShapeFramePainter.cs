@@ -169,6 +169,7 @@ internal sealed partial class ShapeFramePainter
         DegenerateGroup,
         NoChildSpace,
         DiagramSize,
+        DiagramPicture,
         PictureFill,
         PictureEffect,
         GroupSpan,
@@ -505,6 +506,12 @@ internal sealed partial class ShapeFramePainter
         // §10.1: a frame without height or width has an outline and nothing inside it.
         bool flat = box.W <= 0.0 || box.H <= 0.0;
         bool outlined = Outline(geometry, box, adjusts, out ImmutableArray<ShapeSubpath> local, where);
+        if (_frame.InBlackAndWhite)
+        {
+            // Excel darkens and lightens no face of a shape there, so that a cube is white on all sides (measured).
+            local = [.. local.Select(static path => path.Fill == GeometryPathFill.None ? path : path with { Fill = GeometryPathFill.Norm })];
+        }
+
         int first = _ops.Count;
         if (outlined)
         {
@@ -829,6 +836,11 @@ internal sealed partial class ShapeFramePainter
     private void Diagram(DiagramContent diagram, IrRect box, ReportLocation where)
     {
         Note(Rule.Diagram, FeatureStatus.Approximated);
+        if (_frame.InBlackAndWhite && diagram.Members.Any(static member => member.Content is ShapeContent { Fill: ShapeFill.Blip }))
+        {
+            Note(Rule.DiagramPicture, FeatureStatus.Approximated);
+        }
+
         Frame(diagram.Fill, line: null, diagram.Effects);
 
         (double left, double top, double right, double bottom) = Reach(diagram);
@@ -1984,6 +1996,10 @@ internal sealed partial class ShapeFramePainter
         Rule.DiagramSize =>
             "The finished drawing of the diagram reaches far out of its frame, so it was made for a frame of "
             + "another size. It is drawn as it stands, where Excel lays the diagram out anew for the frame.",
+        Rule.DiagramPicture =>
+            "On a sheet in black and white a picture that fills a shape of a diagram is drawn grey. Excel does so "
+            + "where the diagram's layout keeps the shape for a picture, and leaves every other one white; the "
+            + "layout is not read.",
         Rule.PictureFill =>
             "The picture of an a:blipFill cannot be read: its a:blip names no part of the file, or one whose bytes "
             + "are no picture that can be drawn. So the shape is drawn without its fill.",

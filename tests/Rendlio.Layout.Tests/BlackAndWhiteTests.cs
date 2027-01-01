@@ -5,6 +5,7 @@ using Rendlio.Report;
 using static Rendlio.Layout.Tests.TestSheets;
 using ModelShapeFill = Rendlio.Model.ShapeFill;
 using ModelShapeLine = Rendlio.Model.ShapeLine;
+using ModelShapeTransform = Rendlio.Model.ShapeTransform;
 
 namespace Rendlio.Layout.Tests;
 
@@ -54,16 +55,12 @@ public sealed class BlackAndWhiteTests
     [Fact]
     public void A_header_picture_is_grey_and_its_section_keeps_its_colours()
     {
-        var media = new Dictionary<string, MediaImage>(StringComparer.OrdinalIgnoreCase)
-        {
-            [Logo] = new MediaImage(Logo, "png", PngEncoder.Encode(new DecodedImage(1, 1, [255, 0, 0], Alpha: null)), 1, 1, HasAlpha: false),
-        };
         Sheet sheet = Asked("&C&KFF0000red&G", blackAndWhite: true) with
         {
             HeaderPictures = [new HeaderFooterPicture("CH", 20.0, 20.0, PictureSource.Embedded, Logo)],
         };
 
-        LayoutResult laid = Lay(sheet, media);
+        LayoutResult laid = Lay(sheet, OneRedPixel());
 
         laid.Ir.Pages.ShouldHaveSingleItem().OutsideTheBodyClip().OfType<IrTextOp>().ShouldHaveSingleItem().Rgba.ShouldBe(Red.Value);
         PngDecoder.Decode(laid.Ir.Images.ShouldHaveSingleItem().Bytes.ToArray(), 100).Rgb.ShouldBe([0x36, 0x36, 0x36]);
@@ -119,6 +116,137 @@ public sealed class BlackAndWhiteTests
         paragraph.Runs.Select(static run => run.RunProperties!.NonSolidFill).ShouldBe([null, null, "noFill"]);
         paragraph.EndProperties!.Color.ShouldBe(ShapeColor.Of(Rgba.Black));
         printed.Members[1].Content.ShouldBeOfType<GroupContent>().Members[0].Content.ShouldBeOfType<ConnectorContent>().Line.ShouldBe(black);
+    }
+
+    /// <summary>A shadow is black and a glow white, each as strong as it was, whatever casts them.</summary>
+    [Fact]
+    public void A_shadow_is_black_and_a_glow_is_white()
+    {
+        var half = ShapeColor.Of(new Rgba(0xFF000080));
+        var shadow = new ShapeShadow(half, 50_800, 50_800, 2_700_000);
+        ShapeEffects red = ShapeEffects.None with { Shadow = shadow, InnerShadow = shadow, Glow = new ShapeGlow(half, 63_500) };
+        ShapeShadow black = shadow with { Color = ShapeColor.Of(new Rgba(0x00000080)) };
+        ShapeEffects printed = ShapeEffects.None with { Shadow = black, InnerShadow = black, Glow = new ShapeGlow(ShapeColor.Of(new Rgba(0xFFFFFF80)), 63_500) };
+
+        Content(Shape(null, null, null) with { Effects = red }).Effects.ShouldBe(printed);
+        Content(new ConnectorContent(null, null, null, null, red, null, null, null)).Effects.ShouldBe(printed);
+        Content(new DiagramContent(null, null, red, [])).Effects.ShouldBe(printed);
+        Content(Picture(new PictureLook(Effects: red))).Constructs.ShouldNotBeNull().Look.ShouldNotBeNull().Effects.ShouldBe(printed);
+        Content(Shape(null, null, null)).Effects.ShouldBe(ShapeEffects.None);
+    }
+
+    /// <summary>What a picture stands on is no fill of a shape: it is the grey of its colour. The line around it is black.</summary>
+    [Fact]
+    public void A_picture_stands_on_a_grey_and_in_a_black_line()
+    {
+        var half = ShapeColor.Of(new Rgba(0xFF000080));
+        var green = ShapeColor.Of(new Rgba(0x00B050FF));
+        var grey = ShapeColor.Of(new Rgba(0x36363680));
+        var lighter = ShapeColor.Of(new Rgba(0x848484FF));
+        ModelShapeLine line = ModelShapeLine.Empty with { Width = 12_700, Fill = new ModelShapeFill.Solid(ShapeColor.Of(Red)) };
+
+        foreach ((ModelShapeFill? fill, ModelShapeFill? printed) in new (ModelShapeFill?, ModelShapeFill?)[]
+        {
+            (new ModelShapeFill.Solid(half), new ModelShapeFill.Solid(grey)),
+            (Gradient(half, green), Gradient(grey, lighter)),
+            (new ModelShapeFill.Pattern("wdUpDiag", green, half), new ModelShapeFill.Pattern("wdUpDiag", lighter, grey)),
+            (ModelShapeFill.Nothing, ModelShapeFill.Nothing),
+            (null, null),
+        })
+        {
+            PictureContent picture = Picture(new PictureLook(Fill: fill, Line: line));
+            var look = new PictureLook(Fill: printed, Line: line with { Fill = new ModelShapeFill.Solid(ShapeColor.Of(Rgba.Black)) });
+
+            PrintedDrawings.InBlackAndWhite(Frame(Shape(null, null, null)) with { Constructs = picture.Constructs }).Constructs.ShouldNotBeNull().Look.ShouldBe(look);
+            Content(new GroupContent(null, null, ShapeEffects.None, [Member(picture)]))
+                .Members[0].Content.ShouldBeOfType<PictureContent>().Constructs.ShouldNotBeNull().Look.ShouldBe(look);
+        }
+
+        static ModelShapeFill.Gradient Gradient(ShapeColor first, ShapeColor last) =>
+            new([new GradientStopEntry(0, first), new GradientStopEntry(100_000, last)], null, RotateWithShape: true, TileRect: null);
+    }
+
+    /// <summary>A cube and a can have a lighter and a darker side. On such a sheet all sides are white, as Excel prints them.</summary>
+    /// <param name="preset">The shape.</param>
+    /// <param name="blackAndWhite">Whether the sheet asks for black and white.</param>
+    [Theory]
+    [InlineData("cube", true)]
+    [InlineData("cube", false)]
+    [InlineData("can", true)]
+    [InlineData("can", false)]
+    public void A_solid_shape_is_white_on_every_side(string preset, bool blackAndWhite)
+    {
+        ShapeContent solid = Shape(new ModelShapeFill.Solid(ShapeColor.Of(Red)), null, null) with { Geometry = new ShapeGeometry.Preset(preset, []) };
+
+        uint[] sides =
+        [
+            .. Lay(Asked(string.Empty, blackAndWhite) with { Drawings = [Frame(solid)] })
+                .Ir.Pages.ShouldHaveSingleItem().Ops.OfType<IrFillPathOp>().Select(static op => op.Rgba).Distinct(),
+        ];
+
+        if (blackAndWhite)
+        {
+            sides.ShouldBe([Rgba.White.Value]);
+        }
+        else
+        {
+            sides.Length.ShouldBeGreaterThan(1);
+        }
+    }
+
+    /// <summary>
+    /// A diagram prints as shapes do, but for the picture in a shape of it, which is grey: the report says that Excel
+    /// leaves some white. On another sheet of the workbook the same picture keeps its colours.
+    /// </summary>
+    /// <param name="pictured">Whether a shape of the diagram is filled with a picture.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_diagram_is_white_and_its_picture_grey(bool pictured)
+    {
+        var red = new ModelShapeFill.Solid(ShapeColor.Of(Red));
+        ModelShapeLine line = ModelShapeLine.Empty with { Width = 12_700, Fill = red };
+        TextRunProperties yellow = TextRunProperties.Inherited with { Color = ShapeColor.Of(Rgba.FromRgb(255, 255, 0)) };
+        var words = new TextBody(BodyProperties.Default, [new TextParagraph(null, [new TextRun.Text("a", yellow)], null)]);
+        ModelShapeFill second = pictured ? new ModelShapeFill.Blip(Logo, BlipFillMode.Stretch) : red;
+        var diagram = new DiagramContent(red, line, ShapeEffects.None, [At(0, Shape(red, line, words)), At(635_000, Shape(second, line, words))]);
+
+        DiagramContent printed = Content(diagram);
+        var white = new ModelShapeFill.Solid(ShapeColor.Of(Rgba.White));
+        ModelShapeLine black = line with { Fill = new ModelShapeFill.Solid(ShapeColor.Of(Rgba.Black)) };
+        (printed.Fill, printed.Line).ShouldBe((white, black));
+        ShapeContent[] shapes = [.. printed.Members.Select(static member => member.Content.ShouldBeOfType<ShapeContent>())];
+        shapes.Select(static shape => shape.Fill).ShouldBe([white, pictured ? second : white]);
+        shapes.ShouldAllBe(shape => shape.Line == black && shape.Text!.Paragraphs[0].Runs[0].RunProperties!.Color == ShapeColor.Of(Rgba.Black));
+
+        // The two sheets share the workbook's pictures, whichever of them asks for the picture first.
+        DrawingFrame frame = Frame(diagram) with { Kind = DrawingFrameKind.GraphicFrame, Graphic = GraphicFrameContent.SmartArt };
+        foreach (bool greyFirst in new[] { true, false })
+        {
+            var report = new ReportBuilder(LayoutEngineRun.Messages);
+            LayoutResult laid = Lay(
+                Asked(string.Empty, greyFirst) with { Drawings = [frame] },
+                OneRedPixel(),
+                report,
+                next: Asked(string.Empty, !greyFirst) with { Name = "Next", Drawings = [frame] });
+
+            byte[][] colours =
+            [
+                .. laid.Ir.Pages.Select(page => page.Ops.OfType<IrImageOp>().ToArray()).Where(static ops => ops.Length > 0).Select(ops =>
+                    PngDecoder.Decode(laid.Ir.Images.Single(image => image.Id == ops.ShouldHaveSingleItem().ImageId).Bytes.ToArray(), 1_000_000).Rgb[..3].ToArray()),
+            ];
+            byte[][] asked = [[0x36, 0x36, 0x36], [0xFF, 0x00, 0x00]];
+            colours.ShouldBe(!pictured ? [] : greyFirst ? asked : [.. asked.Reverse()]);
+
+            string?[] said = [.. CfRun.Seal(report).Features.Where(static entry => entry.Id == Features.F_LAY_Smartart).Select(static entry => entry.Detail)];
+            said.ShouldAllBe(static detail => detail != null);
+            said.Any(static detail => detail!.Contains("black and white", StringComparison.Ordinal)).ShouldBe(pictured && greyFirst);
+        }
+
+        static GroupMember At(long x, ShapeContent shape) => Member(shape with
+        {
+            Transform = ModelShapeTransform.Empty with { Offset = new EmuVector(x, 0), Extent = new EmuVector(635_000, 635_000) },
+        });
     }
 
     /// <summary>An embedded object stands in a white box with a black edge, and one that has neither gets none.</summary>
@@ -248,6 +376,14 @@ public sealed class BlackAndWhiteTests
     private static ShapeContent Shape(ModelShapeFill? fill, ModelShapeLine? line, TextBody? text) =>
         new(new ShapeGeometry.Preset("rect", []), null, fill, line, ShapeEffects.None, StyleReferences: null, text);
 
+    private static PictureContent Picture(PictureLook look) =>
+        new(null, null, new PictureConstructs([]) { Look = look }, PictureSource.None, null);
+
+    private static Dictionary<string, MediaImage> OneRedPixel() => new(StringComparer.OrdinalIgnoreCase)
+    {
+        [Logo] = new MediaImage(Logo, "png", PngEncoder.Encode(new DecodedImage(1, 1, [255, 0, 0], Alpha: null)), 1, 1, HasAlpha: false),
+    };
+
     private static GroupMember Member(DrawingContent content) =>
         new(DrawingFrameKind.Shape, GraphicFrameContent.None, "Member", Hidden: false, content, ChartPartName: null, ImagePartName: null, PictureSource.None);
 
@@ -267,7 +403,8 @@ public sealed class BlackAndWhiteTests
         Sheet sheet,
         IReadOnlyDictionary<string, MediaImage>? media = null,
         ReportBuilder? report = null,
-        CellFormat? format = null)
+        CellFormat? format = null,
+        Sheet? next = null)
     {
         report ??= new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create(report);
@@ -283,7 +420,7 @@ public sealed class BlackAndWhiteTests
             "0.0.0",
             new string('0', 64),
             Governor: governor);
-        var workbook = new WorkbookModel(DateSystem.Date1900, [sheet], [], null, WorkbookDetections.None);
+        var workbook = new WorkbookModel(DateSystem.Date1900, next is null ? [sheet] : [sheet, next], [], null, WorkbookDetections.None);
         return new LayoutEngine(inputs).Layout(media is null ? workbook : workbook with { Media = media }, LayoutEngineRun.Options, report);
     }
 }

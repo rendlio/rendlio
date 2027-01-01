@@ -284,6 +284,7 @@ internal sealed class PictureEdits
     /// <param name="source">A <c>jpeg</c> or <c>png</c> payload.</param>
     /// <param name="window">The pixels to keep.</param>
     /// <param name="recolour">What the blip's effects make of them, or <see langword="null"/>.</param>
+    /// <param name="isGrey">Whether all of it is then made grey (<see cref="PictureEdit.IsGrey"/>).</param>
     /// <param name="governor">The run's governor.</param>
     /// <param name="firstRefusal">As in <see cref="Make"/>.</param>
     /// <returns>The samples, or <see langword="null"/> when the source does not decode.</returns>
@@ -298,6 +299,7 @@ internal sealed class PictureEdits
         MediaImage source,
         PixelWindow window,
         PictureRecolour? recolour,
+        bool isGrey,
         ResourceGovernor? governor,
         out bool firstRefusal)
     {
@@ -322,7 +324,7 @@ internal sealed class PictureEdits
             return null;
         }
 
-        return new PictureSamples(this, source, window, recolour, governor);
+        return new PictureSamples(this, source, new PictureEdit(window, ImageOrientation.Upright, recolour, isGrey), governor);
     }
 
     /// <summary>Whether a part can be read, found out by reading it for the first time.</summary>
@@ -409,6 +411,12 @@ internal sealed class PictureEdits
         if (edit.Recolour is { } recolour)
         {
             made = RecolouredSamples.Of(made, recolour);
+        }
+
+        if (edit.IsGrey)
+        {
+            // Never the part's own samples: an edit that makes them grey does not keep them whole, so these are a copy.
+            RecolouredSamples.MakeGrey(made);
         }
 
         if (across != made.Width || down != made.Height)
@@ -591,31 +599,27 @@ internal sealed class PictureEdits
 /// </summary>
 /// <param name="edits">What reads them.</param>
 /// <param name="source">The part, which decodes.</param>
-/// <param name="window">The pixels that are shown.</param>
-/// <param name="recolour">What the effects make of them, or <see langword="null"/>.</param>
+/// <param name="edit">The pixels that are shown, upright, and what is made of their colours.</param>
 /// <param name="governor">The run's governor.</param>
 internal sealed class PictureSamples(
     PictureEdits edits,
     MediaImage source,
-    PixelWindow window,
-    PictureRecolour? recolour,
+    PictureEdit edit,
     ResourceGovernor governor)
 {
-    private readonly PictureEdit _edit = new(window, ImageOrientation.Upright, recolour);
-
     /// <summary>How many columns are shown.</summary>
-    internal int Width => window.Width;
+    internal int Width => edit.Window.Width;
 
     /// <summary>How many rows are shown.</summary>
-    internal int Height => window.Height;
+    internal int Height => edit.Window.Height;
 
     /// <summary>The part, the window and the colours: samples of one name are the same.</summary>
-    internal string Name { get; } = source.PartName + new PictureEdit(window, ImageOrientation.Upright, recolour).Key();
+    internal string Name { get; } = source.PartName + edit.Key();
 
     /// <summary>The samples themselves, or fewer, each the mean of the block it stands for.</summary>
     /// <param name="across">The columns to leave: <see cref="Width"/> for all of them, and never more.</param>
     /// <param name="down">The rows to leave.</param>
     /// <returns>The pixels, which others are painted with too: nothing may write over them.</returns>
     /// <exception cref="ResourceLimitException">As in <see cref="PictureEdits.Make"/>.</exception>
-    internal DecodedImage Reduced(int across, int down) => edits.Reduced(this, source, _edit, across, down, governor);
+    internal DecodedImage Reduced(int across, int down) => edits.Reduced(this, source, edit, across, down, governor);
 }

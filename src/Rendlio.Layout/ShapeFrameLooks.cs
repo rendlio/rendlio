@@ -286,7 +286,8 @@ internal sealed partial class ShapeFramePainter
                 bounds.H * ((double)WholePercentage - insets.Top - insets.Bottom) / WholePercentage)
             : bounds;
         var window = PictureWindow.Of(spread, crop, image);
-        PictureSamples? pixels = Pictures.Images.Edits.Samples(image, window.Window, recolour, Pictures.Governor, out bool firstRefusal);
+        PictureSamples? pixels = Pictures.Images.Edits.Samples(
+            image, window.Window, recolour, _frame.InBlackAndWhite, Pictures.Governor, out bool firstRefusal);
         if (firstRefusal)
         {
             PictureFramePainter.WarnRefused(image, _report);
@@ -568,8 +569,11 @@ internal sealed partial class ShapeFramePainter
 
         var grid = InkGrid.Over(ink, density, MostPicturePixels, op.Source.Corner);
         using IDisposable working = Pictures.Images.Edits.Working(grid.Pixels, Governor);
-        return Painted(InkCanvas.Paint(Layers([op], ShapeTransform.Identity, grid), grid, Governor), grid, ink);
+        return Painted(InkCanvas.Paint(Layers([op], ShapeTransform.Identity, grid), grid, Governor, Bare), grid, ink);
     }
+
+    /// <summary>Black beside white shows as a grey seam, and white is what such a sheet is filled with.</summary>
+    private byte Bare => _frame.InBlackAndWhite ? byte.MaxValue : byte.MinValue;
 
     private ShapePictureOp? Softened(List<ShapePaintOp> drawn, double radius)
     {
@@ -580,7 +584,7 @@ internal sealed partial class ShapeFramePainter
 
         var grid = InkGrid.Over(ink, SharpDensity * Scale, MostPicturePixels);
         using IDisposable working = Pictures.Images.Edits.Working(grid.Pixels, Governor);
-        DecodedImage painted = InkCanvas.Paint(Layers(drawn, ShapeTransform.Identity, grid), grid, Governor);
+        DecodedImage painted = InkCanvas.Paint(Layers(drawn, ShapeTransform.Identity, grid), grid, Governor, Bare);
         byte[] alpha = painted.Alpha!;
         float[] edge = InkCanvas.Shrunk(
             InkCanvas.Mask(Layers(drawn, ShapeTransform.Identity, grid), grid, Governor, any: true),
@@ -739,7 +743,7 @@ internal sealed partial class ShapeFramePainter
         IrRect reach = Grown(Bounds(ink, move), blur);
         var grid = InkGrid.Over(reach, Math.Clamp(10.0 / Math.Max(blur, 0.1), 1.0, SharpDensity) * Scale, MostEffectPixels);
         using IDisposable working = Pictures.Images.Edits.Working(grid.Pixels, Governor);
-        DecodedImage copy = InkCanvas.Paint(Layers(painted, move, grid), grid, Governor);
+        DecodedImage copy = InkCanvas.Paint(Layers(painted, move, grid), grid, Governor, Bare);
         copy = InkCanvas.Blurred(copy, grid, ShadowSpread * blur * grid.PerPoint);
         Governor.Checkpoint(PipelineStage.Layout);
 

@@ -120,6 +120,20 @@ public sealed class ShapeFrameLooksTests
         Pixel(ops[0], 13.0, 64.0).A.ShouldBe((byte)0);
     }
 
+    /// <summary>Beside the white shapes of a sheet in black and white lies white and not black, which a viewer would mix into a seam.</summary>
+    /// <param name="blackAndWhite">Whether the sheet asks for it.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_lies_beside_a_white_shape_is_white(bool blackAndWhite)
+    {
+        byte beside = blackAndWhite ? (byte)255 : (byte)0;
+
+        ShapePaintOp soft = Painted(ShapeEffects.None with { SoftEdge = 127_000 }, lined: false, blackAndWhite, "ellipse").ShouldHaveSingleItem();
+
+        Pixel(soft, 10.1, 20.1).ShouldBe((beside, beside, beside, (byte)0));
+    }
+
     private static (byte R, byte G, byte B, byte A) Pixel(ShapePaintOp op, double x, double y)
     {
         ShapePictureOp picture = op.ShouldBeOfType<ShapePictureOp>();
@@ -130,7 +144,7 @@ public sealed class ShapeFrameLooksTests
         return (image.Rgb[at * 3], image.Rgb[(at * 3) + 1], image.Rgb[(at * 3) + 2], image.Alpha is { } alpha ? alpha[at] : (byte)255);
     }
 
-    private static ShapePaintOp[] Painted(ShapeEffects effects, bool lined = true)
+    private static ShapePaintOp[] Painted(ShapeEffects effects, bool lined = true, bool blackAndWhite = false, string preset = "rect")
     {
         var report = new ReportBuilder(LayoutStageMessages.Messages);
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
@@ -146,7 +160,7 @@ public sealed class ShapeFrameLooksTests
             ImagePartName: null,
             PictureSource.None,
             new ShapeContent(
-                new ShapeGeometry.Preset("rect", []),
+                new ShapeGeometry.Preset(preset, []),
                 null,
                 blue,
                 lined ? ModelShapeLine.Empty with { Width = 25_400, Fill = blue } : ModelShapeLine.Empty,
@@ -158,7 +172,7 @@ public sealed class ShapeFrameLooksTests
         return
         [
             .. ShapeFramePainter.Plan(
-                    frame,
+                    blackAndWhite ? PrintedDrawings.InBlackAndWhite(frame) : frame,
                     Frame,
                     new ReportLocation("Sheet1", "A1", "Box"),
                     report,

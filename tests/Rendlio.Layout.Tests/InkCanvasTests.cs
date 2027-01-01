@@ -127,6 +127,19 @@ public sealed class InkCanvasTests
         Pixel(painted, 18, 5).A.ShouldBe((byte)0);
     }
 
+    /// <summary>What lies under no ink is black, or what the caller asks for, and shows in neither.</summary>
+    [Fact]
+    public void A_pixel_without_ink_holds_what_is_asked_for()
+    {
+        using ResourceGovernor governor = Governor();
+
+        Pixel(InkCanvas.Paint([new InkLayer(Outline((0, 0), (10, 0), (10, 10), (0, 10)), Rgba.White)], Unit, governor), 15, 5)
+            .ShouldBe(((byte)0, (byte)0, (byte)0, (byte)0));
+        DecodedImage white = InkCanvas.Paint([new InkLayer(Outline((0, 0), (10, 0), (10, 10), (0, 10)), Rgba.Black)], Unit, governor, bare: 255);
+        Pixel(white, 15, 5).ShouldBe(((byte)255, (byte)255, (byte)255, (byte)0));
+        Pixel(white, 5, 5).ShouldBe(((byte)0, (byte)0, (byte)0, (byte)255));
+    }
+
     /// <summary>Spreading keeps the ink there is, and has the width of the curve that is asked for.</summary>
     [Theory]
     [InlineData(0.6)]

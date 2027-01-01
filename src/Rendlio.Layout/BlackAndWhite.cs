@@ -6,8 +6,8 @@ namespace Rendlio.Layout;
 /// <summary>What a colour becomes on a sheet that prints in black and white (FS-03 §5.5).</summary>
 /// <remarks>
 /// Excel does not turn such a page into greys as a printer would. What is written and every line is black, also what
-/// was white before, a fill of a shape is white, and only pictures and charts are grey
-/// (<see cref="Rgba.ToGrey"/>). A colour that is seen through stays so.
+/// was white before, a fill of a shape is white, and only pictures, charts and what stands behind a picture or a form
+/// control are grey (<see cref="Rgba.ToGrey"/>). A colour that is seen through stays so.
 /// </remarks>
 internal static class BlackAndWhite
 {

@@ -1606,7 +1606,8 @@ it stands, one to one from the corner of the frame.
 **Every diagram is `approximated`**, because Excel's own layout for the printed size is not computed: a text can be
 a point or two larger or smaller there and break elsewhere, and where the two sides of a frame print at different
 scales Excel follows both and this module one. A drawing that is not scaled and reaches out of its frame by more
-than 15 % says that instead. What a member's own markup adds, an outline that is not drawn, an effect, is counted
+than 15 % says that instead, and one with a picture in a shape, on a sheet in black and white, which pictures Excel
+leaves white there (FS-03 §5.5). What a member's own markup adds, an outline that is not drawn, an effect, is counted
 against the diagram's one occurrence, as in a group (§9.3).
 
 **Without a finished drawing nothing is drawn** and FS-03 §14 reports the frame `unsupported`: the data name none,

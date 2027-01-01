@@ -346,8 +346,10 @@ Scale application: pagination runs in unscaled "sheet space" against inflated bu
 | Gridlines (§7) | as ever, and also where a fill would hide them | none |
 | Headings (§7) | as ever, a filter's blue numbers too | the letters of the columns alone; the numbers and the lines are left out and their room stays |
 | Header and footer (§11) | a section that is one text in one look on one line, without a picture, is black. Every other keeps its colours: a code that changes the look after the first text is enough, one before it or one that states the look there is does nothing. Pictures are grey | as ever |
-| Shapes, text boxes, lines, groups (FS-19) | a fill of any kind is white and a line black, both as opaque as they were; no fill stays none; the text is black, its bullets and one filled with a gradient too | none |
-| Pictures, and SVG ones | grey, as opaque as they were; a photograph stays one (§14.1) | none |
+| Shapes, text boxes, lines, groups (FS-19) | a fill of any kind is white and a line black, both as opaque as they were, and so is every side of a cube or a can; no fill stays none; the text is black, its bullets and one filled with a gradient too | none |
+| Their shadows and glows (FS-19 §6), measured on 1 January 2027 | a shadow, one inside the shape too, is black and a glow white, whatever their colour and as strong as they were; a soft edge and a reflection are those of what prints | none |
+| Diagrams (FS-19 §9.4), measured on 1 January 2027 | as shapes, but for those that the diagram's layout keeps for a picture: the picture in one is grey, and so is the colour of an empty one | none |
+| Pictures, and SVG ones | grey, as opaque as they were; a photograph stays one (§14.1). What a picture stands on is the grey of its colour and not white, its own line is black, measured on 1 January 2027 | none |
 | Embedded objects (§14.3) | the picture grey, the box white, its line black | none |
 | Charts (FS-05) | FS-05 §7.1 | none |
 | Slicers and timelines (§14.2) | printed in their colours | none |
@@ -357,6 +359,9 @@ Scale application: pagination runs in unscaled "sheet space" against inflated bu
 - **A chartsheet** follows `@blackAndWhite` and not `@draft`: its chart prints in draft too.
 - **Grey** is `(2126·R + 7152·G + 722·B + 5000) div 10000` over the three sRGB bytes as they stand.
 - **What a draft leaves out is no loss:** its drawings, data bars, sparklines and check boxes in cells are `skipped` in the report — a shape is `rendered` with a sentence of its own, as one set not to print is (FS-19 §10.2) —, a picture's bytes are not read, and a chart is not drawn. They still count for the printed extent (§4.2), and links of cells stay links.
+- **Which shape of a diagram its layout keeps for a picture** stands in a part that is not read. Every picture in a
+  diagram is therefore grey here, and the report says so (`F-LAY-smartart`): one in any other shape Excel leaves white.
+  An empty shape kept for a picture is white here and not grey.
 - **`@bwMode`**, by which DrawingML says what an object does in black and white, changes nothing in Excel's print of a shape. A picture that says `hidden` there is missing on Excel's page and is drawn here.
 
 Three silences in §5.1–§5.5 that this table and its neighbours do not settle are recorded as **OPEN-16** (explicit paper dimensions that are half-stated or unreadable), **OPEN-17** (an enumerated print attribute outside its declared set) and **OPEN-18** (a `pageMargins` present with only some of its six attributes). Each names the fallback that ships meanwhile; none is an inferred Excel behaviour.

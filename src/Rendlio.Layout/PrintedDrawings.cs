@@ -41,6 +41,7 @@ internal static class PrintedDrawings
         {
             InBlackAndWhite = true,
             Content = InBlackAndWhite(frame.Content),
+            Constructs = InBlackAndWhite(frame.Constructs),
             Box = InBlackAndWhite(frame.Box, isGrey: frame.Kind == DrawingFrameKind.FormControl),
             Control = frame.Control is { } control ? control with { Text = Black(control.Text) } : null,
         };
@@ -52,6 +53,7 @@ internal static class PrintedDrawings
         {
             Fill = Filled(shape.Fill, Rgba.White),
             Line = Black(shape.Line),
+            Effects = InBlackAndWhite(shape.Effects),
             StyleReferences = Black(shape.StyleReferences),
             Text = Black(shape.Text),
         },
@@ -59,20 +61,57 @@ internal static class PrintedDrawings
         {
             Fill = Filled(connector.Fill, Rgba.White),
             Line = Black(connector.Line),
+            Effects = InBlackAndWhite(connector.Effects),
         },
         GroupContent group => group with
         {
             Fill = Filled(group.Fill, Rgba.White),
-            Members =
-            [
-                .. group.Members.Select(static member => member with
-                {
-                    Content = InBlackAndWhite(member.Content),
-                    Embedded = member.Embedded is { } held ? InBlackAndWhite(held) : null,
-                }),
-            ],
+            Members = InBlackAndWhite(group.Members),
         },
+        DiagramContent diagram => diagram with
+        {
+            Fill = Filled(diagram.Fill, Rgba.White),
+            Line = Black(diagram.Line),
+            Effects = InBlackAndWhite(diagram.Effects),
+            Members = [.. diagram.Members.Zip(InBlackAndWhite(diagram.Members), WithItsPicture)],
+        },
+        PictureContent picture => picture with { Constructs = InBlackAndWhite(picture.Constructs) },
         _ => content,
+    };
+
+    /// <summary>
+    /// The picture that fills a shape of a diagram stays, and is drawn grey, as Excel prints it where the diagram's layout
+    /// keeps the shape for a picture. One in any other shape it leaves white (measured). The finished drawing does not
+    /// tell the two apart, which the report says.
+    /// </summary>
+    private static GroupMember WithItsPicture(GroupMember member, GroupMember printed) =>
+        member.Content is ShapeContent { Fill: ShapeFill.Blip picture } && printed.Content is ShapeContent shape
+            ? printed with { Content = shape with { Fill = picture } }
+            : printed;
+
+    private static GroupMember[] InBlackAndWhite(IReadOnlyList<GroupMember> members) =>
+    [
+        .. members.Select(static member => member with
+        {
+            Content = InBlackAndWhite(member.Content),
+            Embedded = member.Embedded is { } held ? InBlackAndWhite(held) : null,
+        }),
+    ];
+
+    /// <summary>What a picture stands on is the grey of its colour, and not white as in a shape; its line is black (measured).</summary>
+    private static PictureConstructs? InBlackAndWhite(PictureConstructs? constructs) => constructs?.Look is not { } look
+        ? constructs
+        : constructs with
+        {
+            Look = look with { Fill = Grey(look.Fill), Line = Black(look.Line), Effects = InBlackAndWhite(look.Effects) },
+        };
+
+    /// <summary>A shadow is black and a glow white, and so seen only where it covers something (measured).</summary>
+    private static ShapeEffects InBlackAndWhite(ShapeEffects effects) => effects with
+    {
+        Shadow = effects.Shadow is { } shadow ? shadow with { Color = Black(shadow.Color) } : null,
+        InnerShadow = effects.InnerShadow is { } inner ? inner with { Color = Black(inner.Color) } : null,
+        Glow = effects.Glow is { } glow ? glow with { Color = glow.Color is { } color ? Tinted(color, Rgba.White) : null } : null,
     };
 
     private static LegacyBox? InBlackAndWhite(LegacyBox? box, bool isGrey) => box is null
@@ -106,6 +145,18 @@ internal static class PrintedDrawings
             : pattern with { Foreground = Tinted(front, paint), Background = Tinted(back, paint) },
         _ => new ShapeFill.Solid(ShapeColor.Of(paint)),
     };
+
+    /// <summary>A fill in the greys of its colours.</summary>
+    private static ShapeFill? Grey(ShapeFill? fill) => fill switch
+    {
+        ShapeFill.Solid solid => solid with { Color = Grey(solid.Color) },
+        ShapeFill.Gradient gradient => gradient with { Stops = [.. gradient.Stops.Select(static stop => stop with { Color = Grey(stop.Color) })] },
+        ShapeFill.Pattern pattern => pattern with { Foreground = Grey(pattern.Foreground), Background = Grey(pattern.Background) },
+        _ => fill,
+    };
+
+    private static ShapeColor? Grey(ShapeColor? color) =>
+        color is null or { IsPlaceholder: true } ? color : ShapeColor.Of(color.Color.ToGrey());
 
     private static ShapeColor Tinted(ShapeColor color, Rgba paint) => ShapeColor.Of(Tinted(paint, color.Color.A));
 
