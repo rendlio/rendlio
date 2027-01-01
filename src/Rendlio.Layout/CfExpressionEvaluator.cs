@@ -302,7 +302,7 @@ public interface ICfExpressionEvaluator
 /// <remarks>
 /// <para><b>This is what a null evaluator means, and it is a state rather than a stub.</b> FS-04
 /// §5.11 lists "the engine is unavailable" first among W2502's causes, and a caller that composed
-/// none — a test, FS-03 §13.1's probe host, a diagnose path that renders nothing — is in exactly
+/// none — a test, FS-03 §13.1's probe host — is in exactly
 /// that state. Folding it here rather than at each call site is what keeps <c>{reason}</c>
 /// non-empty on every path: there is one refusal shape and no arm that forgets to name a cause.</para>
 /// <para><b>Not the same detail as a run whose engine failed to load.</b> That run has an engine

@@ -141,7 +141,7 @@ internal static class GuardedParseBattery
         var graph = OpcPartGraph.Build(package, governor, builder);
         DetectOnlyParts.Report(graph, builder);
         MediaParts.Report(graph, builder);
-        ChartParts.Report(package, graph, governor, builder);
+        ChartParts.DetectParts(package, graph, governor, builder).ReportUnfinished(builder);
 
         WorkbookParts loaded = WorkbookReader.ReadWithParts(package, graph, governor, builder);
         WorkbookModel workbook = loaded.Workbook;

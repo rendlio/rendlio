@@ -207,22 +207,22 @@ public sealed class DamagedWorkbookTests
         run.Report.Result.ExitCode.ShouldBe(0);
     }
 
-    /// <summary>The exit code of a whole run over the bytes, up to and including MODEL.</summary>
+    /// <summary>The exit code of a run that only reads the bytes, up to and including MODEL.</summary>
     /// <remarks>
-    /// The diagnose pipeline rather than a conversion: both make the same two stages out of one
-    /// loader, no later stage reads the file, and a test that lays a page out for every byte takes a
-    /// minute.
+    /// No later stage reads the file, and a test that lays a page out for every byte takes a minute.
     /// </remarks>
     private static int ExitCodeOf(byte[] workbook) => ConversionEngine.Convert(
         new ConversionRequest
         {
             Input = new InputInfo(new string('0', 64), workbook.Length, "input.xlsx"),
-            Mode = ReportMode.Diagnose,
             Options = ConversionRun.Options(),
         },
-        WorkbookInspection.For(
-            governor => GuardedPackage.Open(new MemoryStream(workbook, writable: false), governor),
-            RecalcEngineSources.None),
+        (context, _) =>
+        {
+            using var package = GuardedPackage.Open(new MemoryStream(workbook, writable: false), context.Governor);
+            WorkbookLoading.Load(package, context.Governor, context.Report);
+            return OutputFixtures.Envelope();
+        },
         static _ => { }).ExitCode;
 
     /// <summary>The display list of a run: all of it but "meta", where the checksum of the input stands.</summary>

@@ -446,6 +446,7 @@ internal static class ConvertCommand
     /// <param name="diagnostics">Where every human line goes (FS-10 §1: stderr).</param>
     /// <param name="outcome">The run, as <see cref="OutputProtocol"/> classified it.</param>
     /// <param name="host">The host, for the sentence a container gets (<see cref="ContainerHint"/>).</param>
+    /// <param name="verb">The command that ran: <c>diagnose</c> has neither of the two limit flags.</param>
     /// <remarks>
     /// <para>
     /// The <em>what</em> is the report's own entry for the cause, so the CLI and the report cannot
@@ -473,7 +474,8 @@ internal static class ConvertCommand
     /// every other row is one to one.
     /// </para>
     /// </remarks>
-    internal static void Describe(TextWriter diagnostics, ConversionOutcome outcome, CliHost host)
+    internal static void Describe(
+        TextWriter diagnostics, ConversionOutcome outcome, CliHost host, string verb = CliGrammar.Convert)
     {
         if (outcome.Failure is ConversionRefusedException refusal)
         {
@@ -523,7 +525,7 @@ internal static class ConvertCommand
             (ReportStatus.ResourceLimit, SecurityWarnings.Cancelled) => Remedy.Cancelled,
             (ReportStatus.ResourceLimit, SecurityWarnings.PagesExceeded or SecurityWarnings.UsedRangeCellsExceeded)
                 when named.Any(static warning => warning.Location is { Sheet: not null }) => Remedy.Range,
-            (ReportStatus.ResourceLimit, _) => Remedy.Limit,
+            (ReportStatus.ResourceLimit, _) => verb == CliGrammar.Convert ? Remedy.Limit : Remedy.Variable,
             _ => Remedy.Bug,
         });
     }
@@ -636,6 +638,10 @@ internal static class ConvertCommand
             "The limit is named above. Raise it with that limit's RENDLIO_MAX_* variable, or with "
             + ResourceLimits.MaxMemoryFlag + " / " + ResourceLimits.TimeoutFlag
             + ", or convert a smaller workbook.";
+
+        /// <summary><see cref="Limit"/> for a command without the two flags.</summary>
+        internal const string Variable =
+            "The limit is named above. Raise it with that limit's RENDLIO_* variable.";
 
         /// <summary>
         /// Exit 4 where a range asks for more pages, or for more cells on them, than the limits allow. Most often

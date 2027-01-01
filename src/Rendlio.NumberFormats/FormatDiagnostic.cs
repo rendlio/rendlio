@@ -143,7 +143,7 @@ public enum DiagnosticKind
 /// (§5 "Caching vs diagnostics").</para>
 /// <para><b>Arguments travel unformatted.</b> <paramref name="MessageArgs"/> holds each template
 /// hole's <i>value</i>, not a string this module rendered — W2104's <c>{lcid}</c> is the
-/// <see cref="int"/>, W2105's <c>{value}</c> the <see cref="double"/>. The report's message table
+/// <see cref="int"/>. Never what a cell holds: no report quotes that (FS-09 §5). The report's message table
 /// formats under the invariant culture on purpose, and a pre-stringified argument silently
 /// disables the format specifiers the table publishes: <see cref="string"/> is not
 /// <see cref="IFormattable"/>, so <c>0x{lcid:X4}</c> would print <c>0x409</c> rather than

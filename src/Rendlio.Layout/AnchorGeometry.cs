@@ -117,11 +117,8 @@ internal static class AnchorGeometry
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="anchor"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// FS-09 §5's diagnose is the caller: it cuts no page, so it builds no
-    /// <see cref="SheetAxisMetrics"/> to hand <see cref="Rect"/>, and whether an anchor states a
-    /// rectangle at all is a fact about the markup that no metric changes. <c>AnchorGeometryTests</c>
-    /// holds the two members to one answer on every anchor <see cref="Rect"/> refuses and on one it
-    /// accepts per kind.
+    /// Whether an anchor states a rectangle at all is a fact about the markup that no metric changes.
+    /// <c>AnchorGeometryTests</c> holds this member and <see cref="Rect"/> to one answer.
     /// </remarks>
     internal static bool StatesRectangle(DrawingAnchor anchor)
     {

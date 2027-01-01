@@ -54,20 +54,18 @@ internal sealed class ImageTable
     /// <see cref="WorkbookModel.Media"/>: the payloads FS-01 §2.1's images module admitted, by part
     /// name. A frame whose part is not here has no bytes layer 7 can draw.
     /// </param>
-    /// <param name="draws">Whether anything is drawn from the table; a diagnose only asks what would be.</param>
     /// <exception cref="ArgumentNullException"><paramref name="media"/> is <see langword="null"/>.</exception>
-    internal ImageTable(IReadOnlyDictionary<string, MediaImage> media, bool draws = true)
+    internal ImageTable(IReadOnlyDictionary<string, MediaImage> media)
     {
         ArgumentNullException.ThrowIfNull(media);
         Media = media;
-        Edits = new PictureEdits(draws);
     }
 
     /// <summary>The admitted media this table draws from.</summary>
     internal IReadOnlyDictionary<string, MediaImage> Media { get; }
 
     /// <summary>The edited payloads this document's pictures share: one per part and edit.</summary>
-    internal PictureEdits Edits { get; }
+    internal PictureEdits Edits { get; } = new();
 
     /// <summary>What the frames of this document were painted as whose pixels were made here, for the next one like them.</summary>
     internal Dictionary<FrameLook, ImmutableArray<ShapePaintOp>> Looks { get; } = [];

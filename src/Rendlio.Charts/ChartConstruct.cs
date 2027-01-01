@@ -9,7 +9,7 @@ namespace Rendlio.Charts;
 /// rejects anything but a literal <c>Features.*</c> constant at a <c>ReportBuilder.Add</c> call
 /// site — locals and method results included — so a stage that carried ids around as strings could
 /// not report them. The pass therefore yields these tokens and
-/// <see cref="ChartParts.Report(Rendlio.Ooxml.GuardedPackage, Rendlio.Ooxml.OpcPartGraph, Rendlio.Ooxml.ResourceGovernor, Rendlio.Report.ReportBuilder)"/>
+/// <see cref="ChartParts.Add"/>
 /// maps each one to its constant in a switch whose arms are constants. That is not a workaround: it
 /// is what makes a renamed or deleted registry row a red build rather than a runtime surprise,
 /// which is the whole point of FS-00 §7's generated constants.</para>

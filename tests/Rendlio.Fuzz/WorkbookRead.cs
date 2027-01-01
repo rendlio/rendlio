@@ -107,7 +107,7 @@ internal static class WorkbookRead
         _ = CachedValues.ReportOffMode(intake.Workbook, report);
         _ = WorkbookReader.WithPrintAreas(intake.Workbook, new NamedCells(intake.Workbook), report);
         Staleness.Detect(package, graph, governor, report, intake.Workbook);
-        detections.Report(report, ChartParts.NotRenderedDetail);
+        detections.Report(report, intake.Workbook.Sheets, intake.Workbook.Sheets.Select(static sheet => sheet.Index).ToHashSet());
     }
 
     private static byte[] Bytes(Stream input)

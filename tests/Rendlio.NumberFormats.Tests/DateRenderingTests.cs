@@ -106,8 +106,7 @@ public sealed class DateRenderingTests
     // ---- §10.1 rules 1, 6 and 7: the serials with no date, and the one that renders signed ----
 
     /// <summary>
-    /// Rule 6's cases, each hashing with W2111 and each carrying the value that caused it so the
-    /// report can name it. The bound is FS-01 §4.4's, and Excel's.
+    /// Rule 6's cases, each hashing with W2111 and none carrying the value that caused it. The bound is FS-01 §4.4's, and Excel's.
     /// </summary>
     /// <remarks>
     /// A negative serial under 1904 is <b>not</b> one of these any more — rule 7 renders it — but a
@@ -134,7 +133,7 @@ public sealed class DateRenderingTests
         diagnostic.Code.ShouldBe(NumberFormatWarnings.DateSerialOutOfRange);
         diagnostic.Kind.ShouldBe(DiagnosticKind.DateSerialOutOfRange);
         diagnostic.Status.ShouldBeNull();
-        diagnostic.MessageArgs.ShouldBe(new object?[] { value });
+        diagnostic.MessageArgs.ShouldBeEmpty();
     }
 
     /// <summary>
@@ -418,10 +417,7 @@ public sealed class DateRenderingTests
         past.Segments.ShouldBe([new OutFill('#')]);
         FormatDiagnostic rule6 = past.Diagnostics.ShouldHaveSingleItem();
         rule6.Code.ShouldBe(NumberFormatWarnings.DateSerialOutOfRange);
-
-        // W2111 names the value the workbook carried, sign and all — not the magnitude rule 7
-        // handed the decomposer.
-        rule6.MessageArgs.ShouldBe(new object?[] { -2_957_004d });
+        rule6.MessageArgs.ShouldBeEmpty();
     }
 
     /// <summary>
@@ -1047,19 +1043,15 @@ public sealed class DateRenderingTests
         under1904.Segments.ShouldBe([new OutFill('#')]);
         FormatDiagnostic rule6 = under1904.Diagnostics.ShouldHaveSingleItem();
         rule6.Code.ShouldBe(NumberFormatWarnings.DateSerialOutOfRange);
-
-        // The cell's own value, sign and all — W2111 names what the workbook carried, not the
-        // magnitude rule 7 handed the decomposer.
-        rule6.MessageArgs.ShouldBe(new object?[] { value });
+        rule6.MessageArgs.ShouldBeEmpty();
     }
 
     /// <summary>
     /// Every diagnostic this renderer raises, formatted through the table the report adapter will
     /// build — with the arguments the emitter really supplies rather than a placeholder count's
     /// worth of them. <c>NumberFormatWarningsTests</c> formats each published row against synthetic
-    /// arguments, which says the templates are well formed and nothing about the call sites: a
-    /// W2111 emitted with no argument throws <see cref="FormatException"/> in the adapter, at
-    /// conversion time, and nothing in this module would have moved.
+    /// arguments, which says the templates are well formed and nothing about the call sites. And none of
+    /// them says what the cell holds (FS-09 §5).
     /// </summary>
     [Fact]
     public void Every_diagnostic_this_renderer_emits_formats_with_the_arguments_it_supplies()
@@ -1084,11 +1076,13 @@ public sealed class DateRenderingTests
             messages.Add(table.Format(diagnostic.Code, diagnostic.MessageArgs));
         }
 
-        // Both wordings reached, and W2111's hole really filled: an argument that never arrived
-        // would have thrown above, and one that is ignored would read the same for two values.
-        messages.ShouldContain("Negative date/time value, which the workbook's date system does not have; cell hashed");
-        messages.ShouldContain(static message => message.Contains("2958466", StringComparison.Ordinal));
-        messages.ShouldContain(static message => message.Contains("2957004", StringComparison.Ordinal));
+        // Both wordings reached, whatever the value is.
+        messages.Distinct().ShouldBe(
+        [
+            .. NumberFormatWarnings.Rows
+                .Where(static row => row.Code is NumberFormatWarnings.NegativeDateUnder1900 or NumberFormatWarnings.DateSerialOutOfRange)
+                .Select(static row => row.Template),
+        ]);
     }
 
     /// <summary>

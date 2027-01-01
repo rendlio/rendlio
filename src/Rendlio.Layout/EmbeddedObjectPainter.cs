@@ -80,15 +80,6 @@ internal static class EmbeddedObjectPainter
         return picture is null && frame.Box is null ? null : new EmbeddedObjectPlan(rect, frame.Box, picture);
     }
 
-    /// <summary>FS-09 §5's diagnose reading of <see cref="Plan"/>: the same occurrence, without a page.</summary>
-    /// <param name="frame">The object, not hidden and with a place.</param>
-    /// <param name="where">Its location.</param>
-    /// <param name="sources">Where its picture comes from.</param>
-    /// <param name="report">The run accumulator.</param>
-    /// <remarks>Nothing that is graded reads the size of the box, so any will do.</remarks>
-    internal static void Grade(DrawingFrame frame, ReportLocation where, PictureSources sources, ReportBuilder report) =>
-        _ = Plan(frame, ShapeFramePainter.UnstatedBox, where, sources, report);
-
     /// <summary>The occurrence an object owes when no rectangle was planned for it.</summary>
     /// <param name="frame">The object.</param>
     /// <param name="where">Its location.</param>

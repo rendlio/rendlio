@@ -133,13 +133,11 @@ internal enum ShapeTextRule
 
     /// <summary>
     /// §7.4: lines that do not fit, in place of a font that may be lower or narrower than they are, drawn and not left out.
-    /// A diagnose cannot give it: it resolves no face.
     /// </summary>
     Uncounted,
 
     /// <summary>
-    /// §7.2: a line that ends between two syllables of Korean — OPEN-53. A diagnose cannot give it either: it
-    /// divides no text into lines.
+    /// §7.2: a line that ends between two syllables of Korean — OPEN-53.
     /// </summary>
     Korean,
 
@@ -180,17 +178,13 @@ internal readonly record struct ParagraphBullet(string? Text);
 
 /// <summary>
 /// FS-19 §7's decisions that are decided from the markup alone — what a body is, how far it turns,
-/// how a run's own properties read, and which rules it fires — shared by a conversion and by a
-/// diagnose, which grades a body without shaping it (FS-09 §5).
+/// how a run's own properties read, and which rules it fires.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Everything here reads the model and nothing else.</b> No face is resolved and nothing is
-/// shaped, which is what lets <c>ShapeFramePainter.Grade</c> give a diagnose the same
-/// <c>F-LAY-textbox</c> grade and the same W4209 rows a conversion gives. What it cannot give
-/// is §7.5's <c>unsupported</c> for a face with no outlines, which needs FS-06 §1's resolution (FS-09
-/// §5 states that narrowing), and the two rules that need the lines, <see cref="ShapeTextRule.Uncounted"/>
-/// and <see cref="ShapeTextRule.Korean"/>.
+/// <b>Everything here reads the model and nothing else.</b> No face is resolved and nothing is shaped. What
+/// needs either — §7.5's <c>unsupported</c> for a face with no outlines, <see cref="ShapeTextRule.Uncounted"/>
+/// and <see cref="ShapeTextRule.Korean"/> — is the layout's to say.
 /// </para>
 /// <para>
 /// Pure: functions of their arguments, no culture, no clock (FS-00 §3 R4).

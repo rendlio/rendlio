@@ -125,14 +125,7 @@ stage is optional.
 
 Add `expected.ir.json` when the layout front lands, if the IR is worth pinning here too.
 
-## Both verbs
+## As a whole run
 
-The two verbs answer this workbook differently, and the difference is the fixture's design rather
-than FS-09 §4's ladder disagreeing with itself. `rendlio sheets convert` is refused by FS-10 §2's
-pre-flight — no sheet here carries printable content — so it answers `invalid-input`, **exit 3**,
-without ever reading the ladder. `rendlio sheets diagnose` has no such pre-flight and reads the
-ladder normally: the dialog sheet and the macro sheet are `unsupported` (FS-01 §4.9), and so is the
-chartsheet, which has no chart to print (FS-03 OPEN-64), so it answers **exit 2**.
-
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` asks for the difference over this workbook
-by name, so it cannot be mistaken for the silence RE-1458 closed.
+No sheet here has anything to print, so `convert` and `diagnose` both end with **exit 3** (FS-10 §2), and the
+report names the chart, dialog and macro sheets as `unsupported`.

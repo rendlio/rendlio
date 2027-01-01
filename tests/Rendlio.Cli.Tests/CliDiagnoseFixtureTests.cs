@@ -20,8 +20,8 @@ public sealed class CliDiagnoseFixtureTests : IDisposable
     private const string Fixture = "PARSE/cli-diagnose";
     private const string Source = "PARSE/workbook-sheets";
 
-    private static readonly int UnsupportedContent = ReportStatus.UnsupportedContent.ToExitCode();
-    private static readonly int InvalidUsage = ReportStatus.InvalidInput.ToExitCode();
+    /// <summary>Nothing in this workbook has printable content, so it ends as a conversion of it does.</summary>
+    private static readonly int NothingToPrint = ReportStatus.InvalidInput.ToExitCode();
 
     private readonly string _scratch;
     private readonly string _input;
@@ -53,15 +53,21 @@ public sealed class CliDiagnoseFixtureTests : IDisposable
     }
 
     [Fact]
-    public void The_run_exits_2_with_the_ladders_status()
+    public void The_run_exits_as_a_conversion_does_and_says_the_same_sentence()
     {
         var run = CliRun.Of("sheets", "diagnose", _input);
+        var conversion = CliRun.Of("sheets", "convert", _input, "-o", Path.Combine(_scratch, "out.pdf"));
 
-        run.ExitCode.ShouldBe(UnsupportedContent);
+        run.ExitCode.ShouldBe(NothingToPrint);
+        conversion.ExitCode.ShouldBe(run.ExitCode);
+
+        string refusal = run.Diagnostics.Split('\n')[0];
+        refusal.ShouldContain("no sheet has printable content");
+        conversion.Diagnostics.Split('\n')[0].ShouldBe(refusal);
 
         JsonElement report = Report("report.json");
         report.GetProperty("result").GetProperty("status").GetString()
-            .ShouldBe(ReportStatus.UnsupportedContent.ToToken());
+            .ShouldBe(ReportStatus.InvalidInput.ToToken());
         report.GetProperty("result").GetProperty("exitCode").GetInt32().ShouldBe(run.ExitCode);
     }
 
@@ -73,7 +79,7 @@ public sealed class CliDiagnoseFixtureTests : IDisposable
         report.GetProperty("mode").GetString().ShouldBe(ReportMode.Diagnose.ToToken());
         report.GetProperty("pages").GetProperty("count").GetInt32().ShouldBe(
             0,
-            "FS-09 §5: a diagnose run paginates nothing.");
+            "FS-09 §5: a diagnose run writes no page.");
     }
 
     [Fact]
@@ -83,9 +89,11 @@ public sealed class CliDiagnoseFixtureTests : IDisposable
         // observable difference between the two report modes.
         IReadOnlyList<string> rendered = Ids(Report("report.json"), FeatureStatus.Rendered);
 
-        rendered.ShouldContain(Features.F_PARSE_Diagnose);
         rendered.ShouldContain(Features.F_PARSE_Worksheet);
         rendered.ShouldContain(Features.F_PARSE_Workbook);
+
+        // The run ended before it had looked at everything, and does not claim that it has.
+        rendered.ShouldNotContain(Features.F_PARSE_Diagnose);
     }
 
     [Fact]
@@ -94,7 +102,6 @@ public sealed class CliDiagnoseFixtureTests : IDisposable
         JsonElement report = Report("report.json");
         IReadOnlyList<string> unsupported = Ids(report, FeatureStatus.Unsupported);
 
-        unsupported.ShouldNotBeEmpty("exit 2 means the report lists unsupported entries (FS-09 §4).");
         unsupported.ShouldBe(
             [Features.F_LAY_Chartsheet, Features.F_PARSE_Workbook],
             ignoreOrder: true,
@@ -111,17 +118,16 @@ public sealed class CliDiagnoseFixtureTests : IDisposable
         sheets.Select(static sheet => sheet.GetProperty("name").GetString())
             .ShouldBe(["Alpha", "Beta", "Gamma", "Chart", "Dialog", "Macro4"]);
 
-        // FS-09 OPEN-6: `printed` is a visible worksheet carrying at least one row, and every sheet
-        // part in this workbook is a stub.
+        // Every sheet part in this workbook is a stub.
         sheets.ShouldAllBe(sheet => !sheet.GetProperty("printed").GetBoolean());
     }
 
     [Fact]
     public void Every_sheet_row_says_whether_the_workbook_hides_it()
     {
-        // FS-09 §2's `hidden` is a fact about the file, "`@state` of `hidden` or `veryHidden`", and
-        // a run that paginates nothing can still state it (FS-09 OPEN-6). RE-1489: a diagnose used
-        // to write `false` on every row. The expected column is PARSE/workbook-sheets' README
+        // FS-09 §2's `hidden` is a fact about the file, "`@state` of `hidden` or `veryHidden`".
+        // RE-1489: a diagnose used to write `false` on every row. The expected column is
+        // PARSE/workbook-sheets' README
         // `@state` column, which covers every value the attribute can take: absent on `Alpha`,
         // `hidden` on `Beta`, `veryHidden` on `Gamma`, and an explicit `visible` on the three sheets
         // that are not worksheets. Read out of the file the binary wrote, because this is the field
@@ -147,7 +153,7 @@ public sealed class CliDiagnoseFixtureTests : IDisposable
     public void Nothing_is_written_when_no_report_is_asked_for()
     {
         // FS-10 §3: "writes no file unless --report" — and never a document, whatever is asked for.
-        CliRun.Of("sheets", "diagnose", _input).ExitCode.ShouldBe(UnsupportedContent);
+        CliRun.Of("sheets", "diagnose", _input).ExitCode.ShouldBe(NothingToPrint);
 
         Scratch().ShouldBe(
             ["input.xlsx"],
@@ -167,7 +173,7 @@ public sealed class CliDiagnoseFixtureTests : IDisposable
     {
         var run = CliRun.Of("sheets", "diagnose", _input, "--report", CliGrammar.StreamToken);
 
-        run.ExitCode.ShouldBe(UnsupportedContent);
+        run.ExitCode.ShouldBe(NothingToPrint);
         Scratch().ShouldBe(["input.xlsx"]);
 
         // The same document, on the stream FS-10 §2's row sends it to. The report is written first
@@ -186,7 +192,7 @@ public sealed class CliDiagnoseFixtureTests : IDisposable
     {
         var run = CliRun.Of("sheets", "diagnose", _input, "-o", Path.Combine(_scratch, "out.pdf"));
 
-        run.ExitCode.ShouldBe(InvalidUsage);
+        run.ExitCode.ShouldBe(NothingToPrint);
 
         // The folded reason, because this binary writes through AsciiWriter — see
         // DiagnoseCommandTests, which pins the constant against the stub CLI's own string and
@@ -236,7 +242,7 @@ public sealed class CliDiagnoseFixtureTests : IDisposable
             "--report",
             Path.Combine(_scratch, "culture.json"));
 
-        run.ExitCode.ShouldBe(UnsupportedContent);
+        run.ExitCode.ShouldBe(NothingToPrint);
         Read("culture.json").GetProperty("options").GetProperty("culture").GetString().ShouldBe("de-DE");
     }
 
@@ -274,17 +280,18 @@ public sealed class CliDiagnoseFixtureTests : IDisposable
         string[] lines = run.Diagnostics.Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
         lines[^1].ShouldBe(
-            $"  exit {UnsupportedContent} | full report: {reportPath} | docs: {HumanSummary.DocsLink}");
+            $"  exit {NothingToPrint} | full report: {reportPath} | docs: {HumanSummary.DocsLink}");
 
         // The headline, up to the one component that legitimately varies. The engine version is
         // read back off the report rather than retyped, so this asserts the two agree.
         string version = Read("summary.json").GetProperty("engine").GetProperty("version").GetString()!;
 
-        lines[0].ShouldStartWith(
+        string headline = lines.Single(static line => line.StartsWith(EngineInfo.Name, StringComparison.Ordinal));
+        headline.ShouldStartWith(
             $"{EngineInfo.Name} {version} diagnose input.xlsx (6 sheets, ",
             Case.Sensitive,
             "the headline names the build, the input's file NAME (never its path) and the sheets.");
-        lines[0].ShouldEndWith(" ms)");
+        headline.ShouldEndWith(" ms)");
     }
 
     /// <summary>Runs the command with <c>--report</c> and returns the report it wrote.</summary>

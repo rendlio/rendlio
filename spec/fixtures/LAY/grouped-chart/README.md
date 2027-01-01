@@ -40,12 +40,6 @@ Read off Excel's own PDF, in points on the page (left, top, right, bottom); ours
 columns and a report without a chart that is not drawn. There is no golden: what is inside the four frames is
 FS-05's, and would move this directory whenever a chart does.
 
-## Both verbs
-
-`rendlio sheets convert` draws the four charts and answers **exit 0**. `rendlio sheets diagnose` lays nothing
-out, so it offers no chart to its painter and keeps FS-05 §12's sentence for each: **exit 2**.
-`DiagnoseConvertRungTests` reads the difference off the two reports.
-
 ## Excel verdict
 
 `opens`. Excel 16.0.20625 opened these bytes without a prompt and printed one page, the one read above.

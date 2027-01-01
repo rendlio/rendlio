@@ -87,14 +87,6 @@ FS-05, and the run ends at exit 1 for its font: Aptos Narrow has no metric-compa
 (W5001, `warn`). No golden IR; `CHT/line-markers-gaps` has a curve in one, and
 `ChartRendererTests.A_smoothed_series_is_one_curve_through_its_points` holds the rule.
 
-## Both verbs
-
-`rendlio sheets diagnose` over these bytes answers **exit 2** where a conversion answers **exit 1**, and
-the difference is stated rather than accidental (FS-09 §5): a diagnose runs no LAYOUT, so it offers no
-chart part to a renderer and each keeps FS-05 §12's sentence — **W4021**, one per part, and every
-construct `unsupported` — which is FS-05 Open 32 (l)'s documented fallback.
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` reads that difference off the two reports.
-
 ## Do not re-pack this file
 
 Re-saving through anything but desktop Excel destroys the provenance and moves the SHA-256

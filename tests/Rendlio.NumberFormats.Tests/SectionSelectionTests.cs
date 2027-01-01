@@ -399,19 +399,16 @@ public sealed class SectionSelectionTests
     }
 
     [Fact]
-    public void The_no_match_diagnostic_carries_the_value_and_the_code_the_template_prints()
+    public void The_no_match_diagnostic_carries_the_code_the_template_prints_and_not_the_value()
     {
-        // §1 consequence 3: the hole VALUES, unformatted and in the published order. The double
-        // travels as a double because the report's message table formats under the invariant culture
-        // on purpose, and the code travels because the template quotes it.
+        // The code travels because the template quotes it, and the value does not: no report quotes what a
+        // cell holds (FS-09 §5).
         FormatDiagnostic diagnostic = Render("[<5]\"low\";[<10]\"mid\"", 12)
             .Diagnostics.ShouldHaveSingleItem();
 
-        diagnostic.MessageArgs.Count.ShouldBe(2);
-        diagnostic.MessageArgs[0].ShouldBe(12d);
-        diagnostic.MessageArgs[1].ShouldBe("[<5]\"low\";[<10]\"mid\"");
+        diagnostic.MessageArgs.ShouldBe(["[<5]\"low\";[<10]\"mid\""]);
 
-        // And the pair renders the wording FS-02 publishes, through the real report table — §1
+        // And it renders the wording FS-02 publishes, through the real report table — §1
         // consequence 2's adapter, built here from the published rows exactly as a referencing
         // project would build it.
         var table = WarningMessageTable.Create(
@@ -421,7 +418,7 @@ public sealed class SectionSelectionTests
         ]);
 
         table.Format(diagnostic.Code, diagnostic.MessageArgs)
-            .ShouldBe("Value 12 matched no conditional section in '[<5]\"low\";[<10]\"mid\"'; cell hashed");
+            .ShouldBe("No condition of the number format '[<5]\"low\";[<10]\"mid\"' takes the value of the cell; the cell shows #");
     }
 
     [Fact]

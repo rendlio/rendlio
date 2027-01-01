@@ -184,9 +184,8 @@ resolution itself is `tests/Rendlio.Ooxml.Tests/DrawingMlColorsTests.cs`'.
 
 ## Expectation at this milestone
 
-**Two verbs, two answers, and this package holds both.** §12's detection pass reports what a part
-*carries*: through it — and so through `rendlio sheets diagnose` — the package gives eight W4021s and the
-whole registry at `unsupported`, exit 2. A **conversion** draws the families of §3.1 to §3.5 and leaves
+**What a conversion draws, it does not call missing.** §12's detection pass reads what a part *carries*. A
+conversion, and a `diagnose` with it, draws the families of §3.1 to §3.5 and leaves
 §12's sentence to the parts it draws nothing for, which here is one:
 
 | part | what `convert` does with it | what its report rows say |

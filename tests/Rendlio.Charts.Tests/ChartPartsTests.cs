@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Xml;
 using Rendlio.Ooxml;
@@ -667,36 +668,32 @@ public sealed class ChartPartsTests
     }
 
     /// <summary>
-    /// A chart is <c>skipped</c> when every sheet it stands on was left out, and missing as soon as one of
-    /// them prints (FS-05 §12).
+    /// A chart is <c>skipped</c> when no sheet it stands on was asked for, and missing as soon as one of them
+    /// was (FS-05 §12). The first stands on both sheets, the second on the second sheet alone, the fourth on
+    /// none, so nothing says that it would not have printed.
     /// </summary>
-    /// <remarks>
-    /// The first chart is on a drawing that both sheets share, the second on a drawing of the second sheet
-    /// alone, the third on both drawings. The fourth hangs on the second sheet without a drawing, so nothing
-    /// says that it stands there, and it is never called left out.
-    /// </remarks>
     [Theory]
-    [InlineData("", "")]
+    [InlineData("0 1", "")]
     [InlineData("1", "")]
-    [InlineData("2", "2")]
-    [InlineData("1 2", "1 2 3")]
-    public void A_chart_is_left_out_only_with_every_sheet_it_stands_on(string leftOut, string skipped)
+    [InlineData("0", "2")]
+    [InlineData("", "1 2 3")]
+    public void A_chart_is_missing_only_from_a_sheet_that_was_asked_for(string asked, string skipped)
     {
-        CompatibilityReport report = ChartRun.LeftOut(
-            Names(leftOut, "xl/worksheets/sheet").ToHashSet(StringComparer.Ordinal),
-            Package(
-                [("rId1", "drawing", "../drawings/drawing1.xml")],
-                [
-                    ("rId1", "drawing", "../drawings/drawing1.xml"),
-                    ("rId2", "drawing", "../drawings/drawing2.xml"),
-                    ("rId3", "chart", "../charts/chart4.xml"),
-                ],
-                [("rId1", "chart", "../charts/chart1.xml"), ("rId2", "chart", "../charts/chart3.xml")],
-                [("rId1", "chart", "../charts/chart2.xml"), ("rId2", "chart", "../charts/chart3.xml")])).Report;
+        CompatibilityReport report = ChartRun.On(
+            [Charts("1 3"), Charts("1 2 3")],
+            asked.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Select(static index => int.Parse(index, CultureInfo.InvariantCulture))
+                .ToHashSet(),
+            Package());
 
-        string[] expected = Names(skipped, "xl/charts/chart");
+        string[] expected = Charts(skipped);
+        string[] missing = [.. Charts("1 2 3 4").Except(expected)];
         Of(FeatureStatus.Skipped).ShouldBe(expected, ignoreOrder: true);
-        Of(FeatureStatus.Unsupported).ShouldBe(Names("1 2 3 4", "xl/charts/chart").Except(expected), ignoreOrder: true);
+        Of(FeatureStatus.Unsupported).ShouldBe(missing, ignoreOrder: true);
+        report.Warnings
+            .Where(static warning => warning.Code == ChartWarnings.ChartNotRendered)
+            .Select(static warning => warning.Location?.ObjectId)
+            .ShouldBe(missing, ignoreOrder: true);
 
         string[] Of(FeatureStatus status) =>
         [
@@ -706,38 +703,8 @@ public sealed class ChartPartsTests
                 .Select(static location => location.ObjectId!),
         ];
 
-        static string[] Names(string numbers, string before) =>
-            [.. numbers.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(number => $"{before}{number}.xml")];
-    }
-
-    /// <summary>
-    /// A file of twenty kilobytes can name one drawing thousands of times, and one chart on it as often.
-    /// The stage reads each list by itself: the pairs of the two would be nine million here, and took
-    /// gigabytes for a file of 119 KB.
-    /// </summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_drawing_and_a_chart_named_thousands_of_times_cost_no_pairs(bool leftOut)
-    {
-        const int Times = 3_000;
-        (string Name, string Content)[] parts = Package(
-            Repeated("drawing", "../drawings/drawing1.xml"),
-            [],
-            Repeated("chart", "../charts/chart1.xml"),
-            []);
-
-        (CompatibilityReport report, long allocated) = ChartRun.LeftOut(
-            leftOut ? new HashSet<string>(StringComparer.Ordinal) { "xl/worksheets/sheet1.xml" } : [],
-            parts);
-
-        allocated.ShouldBeLessThan(4_000_000);
-        FeatureEntry entry = report.Features.Where(static entry => entry.Id == Features.F_CHT_Pie).ShouldHaveSingleItem();
-        entry.Count.ShouldBe(1);
-        entry.Status.ShouldBe(leftOut ? FeatureStatus.Skipped : FeatureStatus.Unsupported);
-
-        static (string Id, string Kind, string Target)[] Repeated(string kind, string target) =>
-            [.. Enumerable.Range(1, Times).Select(number => ($"rId{number}", kind, target))];
+        static string[] Charts(string numbers) =>
+            [.. numbers.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(static number => $"xl/charts/chart{number}.xml")];
     }
 
     [Fact]
@@ -760,44 +727,31 @@ public sealed class ChartPartsTests
         Should.Throw<ArgumentNullException>(() => ChartParts.Detect(reader, null!))
             .ParamName.ShouldBe("governor");
 
-        Should.Throw<ArgumentNullException>(() => ChartParts.Report(null!, graph, governor, builder))
+        Should.Throw<ArgumentNullException>(() => ChartParts.DetectParts(null!, graph, governor, builder))
             .ParamName.ShouldBe("package");
-        Should.Throw<ArgumentNullException>(() => ChartParts.Report(package, null!, governor, builder))
+        Should.Throw<ArgumentNullException>(() => ChartParts.DetectParts(package, null!, governor, builder))
             .ParamName.ShouldBe("graph");
-        Should.Throw<ArgumentNullException>(() => ChartParts.Report(package, graph, null!, builder))
+        Should.Throw<ArgumentNullException>(() => ChartParts.DetectParts(package, graph, null!, builder))
             .ParamName.ShouldBe("governor");
-        Should.Throw<ArgumentNullException>(() => ChartParts.Report(package, graph, governor, null!))
+        Should.Throw<ArgumentNullException>(() => ChartParts.DetectParts(package, graph, governor, null!))
             .ParamName.ShouldBe("report");
     }
 
-    /// <summary>Two sheets, two drawings and four pie charts, with the relationships a test gives them.</summary>
-    private static (string Name, string Content)[] Package(
-        (string Id, string Kind, string Target)[] sheet1,
-        (string Id, string Kind, string Target)[] sheet2,
-        (string Id, string Kind, string Target)[] drawing1,
-        (string Id, string Kind, string Target)[] drawing2)
-    {
-        const string Sheet = """<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>""";
-        return
-        [
-            ("[Content_Types].xml", """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>"""),
-            ("_rels/.rels", ChartRun.Rels(("rId1", "officeDocument", "xl/workbook.xml"))),
-            ("xl/workbook.xml", """<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="A" sheetId="1" r:id="rId1"/><sheet name="B" sheetId="2" r:id="rId2"/></sheets></workbook>"""),
-            ("xl/_rels/workbook.xml.rels", ChartRun.Rels(
-                ("rId1", "worksheet", "worksheets/sheet1.xml"),
-                ("rId2", "worksheet", "worksheets/sheet2.xml"))),
-            ("xl/worksheets/sheet1.xml", Sheet),
-            ("xl/worksheets/_rels/sheet1.xml.rels", ChartRun.Rels(sheet1)),
-            ("xl/worksheets/sheet2.xml", Sheet),
-            ("xl/worksheets/_rels/sheet2.xml.rels", ChartRun.Rels(sheet2)),
-            ("xl/drawings/drawing1.xml", "<wsDr/>"),
-            ("xl/drawings/_rels/drawing1.xml.rels", ChartRun.Rels(drawing1)),
-            ("xl/drawings/drawing2.xml", "<wsDr/>"),
-            ("xl/drawings/_rels/drawing2.xml.rels", ChartRun.Rels(drawing2)),
-            .. Enumerable.Range(1, 4).Select(static number =>
-                ($"xl/charts/chart{number}.xml", Plot("<c:pieChart><c:ser/></c:pieChart>"))),
-        ];
-    }
+    /// <summary>One sheet whose drawing holds four pie charts.</summary>
+    private static (string Name, string Content)[] Package() =>
+    [
+        ("[Content_Types].xml", """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>"""),
+        ("_rels/.rels", ChartRun.Rels(("rId1", "officeDocument", "xl/workbook.xml"))),
+        ("xl/workbook.xml", """<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="A" sheetId="1" r:id="rId1"/></sheets></workbook>"""),
+        ("xl/_rels/workbook.xml.rels", ChartRun.Rels(("rId1", "worksheet", "worksheets/sheet1.xml"))),
+        ("xl/worksheets/sheet1.xml", """<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>"""),
+        ("xl/worksheets/_rels/sheet1.xml.rels", ChartRun.Rels(("rId1", "drawing", "../drawings/drawing1.xml"))),
+        ("xl/drawings/drawing1.xml", "<wsDr/>"),
+        ("xl/drawings/_rels/drawing1.xml.rels", ChartRun.Rels(
+            [.. Enumerable.Range(1, 4).Select(static number => ($"rId{number}", "chart", $"../charts/chart{number}.xml"))])),
+        .. Enumerable.Range(1, 4).Select(static number =>
+            ($"xl/charts/chart{number}.xml", Plot("<c:pieChart><c:ser/></c:pieChart>"))),
+    ];
 
     /// <summary>A whole chart part whose <c>c:plotArea</c> holds <paramref name="plot"/>.</summary>
     private static string Plot(string plot) => Chart("<c:plotArea><c:layout/>" + plot + "</c:plotArea>");

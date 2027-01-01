@@ -49,12 +49,10 @@ namespace Rendlio.Engine;
 /// completed build.
 /// </param>
 /// <param name="ChartDetections">
-/// FS-05 §12's pass over the same parts, as a ledger rather than as report entries. A pipeline that
-/// draws charts consumes the parts a painter planned and reports the rest after LAYOUT; a pipeline
-/// that named no <c>deferredChartDetail</c> is handed one already settled, because
-/// <c>WorkbookLoading.Load</c> reported it before returning. See <see cref="ChartDetectionLedger"/>.
+/// FS-05 §12's pass over the same parts, as a ledger rather than as report entries: the pipeline
+/// consumes the parts a painter planned and reports the rest after LAYOUT. See
+/// <see cref="ChartDetectionLedger"/>.
 /// </param>
-/// <param name="Chartsheets">The part name of every chart sheet, by the sheet's index.</param>
 public sealed record LoadedWorkbook(
     WorkbookModel Workbook,
     StyleTable Styles,
@@ -62,8 +60,7 @@ public sealed record LoadedWorkbook(
     IReadOnlyDictionary<string, ChartSpace> Charts,
     FormulaReport Formulas,
     string WorkbookPart,
-    ChartDetectionLedger ChartDetections,
-    IReadOnlyDictionary<int, string> Chartsheets);
+    ChartDetectionLedger ChartDetections);
 
 /// <summary>
 /// FS-00 §3 stages 1 and 2 — PARSE and MODEL — as the one call every pipeline makes to get from
@@ -102,10 +99,8 @@ public sealed record LoadedWorkbook(
 /// </para>
 /// <para>
 /// <b>What it does not do.</b> Nothing after MODEL: no selection, no pagination, no document, and
-/// no entry for the <em>command</em> that ran — FS-09 §5's diagnose entry and FS-01 §4.9's
-/// unrendered-sheet pass both belong to the pipeline, because what they say depends on which
-/// command asked. Everything it does record is a fact about the workbook that holds whichever
-/// command is running.
+/// no entry that depends on which sheets were asked for — FS-01 §4.9's unrendered-sheet pass belongs to
+/// the pipeline. Everything it does record is a fact about the workbook.
 /// </para>
 /// </remarks>
 public static class WorkbookLoading
@@ -210,21 +205,9 @@ public static class WorkbookLoading
         }
         catch
         {
-            // Open 14's property, kept rather than promised. The intake below throws on a malformed
-            // required part (W1004) and FS-12 §10.4 publishes the report anyway, so a workbook whose
-            // sheets do not parse still has to carry its chart rows — which is exactly what the
-            // detection staying ahead of the intake buys, and what holding its sentence back would
-            // otherwise give away. ChartDetectionLedger.Report is idempotent, so the caller that
-            // deferred cannot double an entry afterwards.
-            //
-            // It carries the DEFERRING CALLER'S text, not §12's own: idempotency answers "how many
-            // times", and what a throw puts at stake is "which sentence". The caller that deferred
-            // reports after this call returns, so on this path it never runs at all — publishing
-            // the generic detail here would tell a `diagnose` user that a family `convert` draws
-            // has not landed, which FS-05 OPEN-32(l) settles the other way for every occurrence of
-            // that verb. A caller that deferred nothing gets §12's own sentence, which is the one
-            // the success path would have given it.
-            detections.Report(report, deferredChartDetail ?? ChartParts.NotRenderedDetail);
+            // FS-05 Open 14: the intake below throws on a malformed required part (W1004) and FS-12 §10.4
+            // publishes the report anyway, so a workbook whose sheets do not parse still names its charts.
+            detections.ReportUnfinished(report);
             throw;
         }
     }
@@ -294,8 +277,7 @@ public static class WorkbookLoading
         // the PNG it transcodes to (RE-1253) — under FS-12 §11.2's pre-decode bounds guard and §11
         // item 3's registration of every decode it makes.
         // The picture's own F-IMG-picture sentence is not written at this stage at all: layer 7's
-        // picture arm writes it when it decides (FS-19 §11, RE-1248) — a conversion over the
-        // sheets it lays out, a diagnose over every sheet — and it reads this table to decide.
+        // picture arm writes it when it decides (FS-19 §11, RE-1248), and it reads this table to decide.
         //
         // Deliberately NOT inside FS-01 §3.1's composed intake, and MediaNormalisation's own
         // remarks carry the argument: §3.1's second, report-free form serves FS-13 §3 step 4's
@@ -326,15 +308,6 @@ public static class WorkbookLoading
         // file, so that a damaged one never ends as a success because the damage missed the pages.
         package.CheckUnreadParts(report);
 
-        // A caller that did not defer gets exactly what this stage did before the split: §12's
-        // sentence for every chart part, at the moment stages 1–2 finish. A caller that deferred
-        // owns the timing instead — it will settle which charts a painter drew and report the rest,
-        // in the words it named.
-        if (deferredChartDetail is null)
-        {
-            detections.Report(report, ChartParts.NotRenderedDetail);
-        }
-
         return new LoadedWorkbook(
             workbook,
             intake.Styles,
@@ -342,7 +315,6 @@ public static class WorkbookLoading
             chartModels,
             formulas,
             intake.WorkbookPart,
-            detections,
-            intake.Chartsheets);
+            detections);
     }
 }

@@ -45,7 +45,7 @@
 
     <!-- Declared rather than inherited through Rendlio.Charts: FS-05 §12's end-to-end assertions
          open the committed fixture with GuardedPackage, build the FS-01 §2 part graph and hand both
-         to ChartParts.Report, so types from the front are named directly here. -->
+         to ChartParts.DetectParts, so types from the front are named directly here. -->
     <ProjectReference Include="..\..\src\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
 
     <!-- And declared for the same reason: §1-§2's model read resolves an a:schemeClr against a

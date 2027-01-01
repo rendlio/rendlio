@@ -177,18 +177,6 @@ public sealed class LinkLayerTests
         entry.Detail.ShouldBe(HyperlinkDetails.AddressNotWorkedOut);
     }
 
-    [Fact]
-    public void A_sheet_with_more_links_than_that_says_so_in_a_diagnose_as_well()
-    {
-        Sheet sheet = TestSheets.Of() with { Hyperlinks = [.. Enumerable.Repeat(Link("A1", "a"), LinkLayer.MaxAreas + 1)] };
-        var report = new ReportBuilder(LayoutEngineRun.Messages);
-        LinkLayer.Classify(sheet, Workbook(sheet), report);
-
-        IReadOnlyList<FeatureEntry> features = LayoutReport.Seal(report).Features;
-        features.Single(static entry => entry.Status == FeatureStatus.Rendered).Count.ShouldBe(LinkLayer.MaxAreas);
-        features.Single(static entry => entry.Status == FeatureStatus.Approximated).Count.ShouldBe(1);
-    }
-
     [Theory]
     [InlineData("HYPERLINK")]
     [InlineData("HYPERLINK(")]

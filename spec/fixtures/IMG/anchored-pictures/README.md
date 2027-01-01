@@ -182,8 +182,7 @@ pass-through payload.
   under any culture, every part is where this README says, the JPEG is `PDF/image-jpeg-passthrough`'s,
   and the reader puts §14.1's facts on the frames: the turn on `Turned JPEG`, the crop on
   `Cropped PNG`, nothing on the five ordinary pictures.
-- `tests/Rendlio.Layout.Tests/DrawingLayerClassifyTests` — the diagnose grade over this workbook
-  agrees with layer 7's, row for row.
+
 
 ## Expectation at this milestone
 

@@ -21,9 +21,8 @@ namespace Rendlio.Charts;
 /// <b>The ordering property Open 14 records is kept, and it is kept here rather than promised.</b>
 /// §12's rows have to survive a workbook whose sheets do not parse — the intake throws on a
 /// malformed required part, and the report FS-12 §10.4 publishes anyway must still carry the chart
-/// sentences. <c>Rendlio.Engine.WorkbookLoading</c> therefore reports this ledger from its own
-/// failure path before rethrowing, and <see cref="Report"/> is idempotent so the later call on the
-/// success path cannot double an entry.
+/// sentences. A run that ends before LAYOUT has settled which charts are drawn, in the intake or after
+/// it, therefore names them through <see cref="ReportUnfinished"/> before the exception travels on.
 /// </para>
 /// <para>
 /// <b>A consumed part is silent, not re-worded.</b> <see cref="Consume"/> is what a painter calls
@@ -37,19 +36,6 @@ public sealed class ChartDetectionLedger
     private readonly List<Entry> _entries = [];
     private readonly Dictionary<string, int> _byPart = new(StringComparer.Ordinal);
 
-    /// <summary>The drawings each chart hangs on, by part name, once for each relationship.</summary>
-    /// <remarks>
-    /// Never joined with <see cref="Sheets"/>. A small file can name one drawing twenty thousand times and
-    /// one chart on it as often, and the pairs of the two would be four hundred million.
-    /// </remarks>
-    internal ILookup<string, string> Drawings { get; init; } = None;
-
-    /// <summary>The sheets each drawing belongs to, by part name, once for each relationship.</summary>
-    internal ILookup<string, string> Sheets { get; init; } = None;
-
-    private static ILookup<string, string> None { get; } =
-        Array.Empty<string>().ToLookup(static name => name, OpcPartName.Comparer);
-
     /// <summary>How many chart parts the detection pass reached.</summary>
     public int Count => _entries.Count;
 
@@ -61,8 +47,7 @@ public sealed class ChartDetectionLedger
     /// <exception cref="ArgumentException"><paramref name="partName"/> is null or empty.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="detection"/> is null.</exception>
     /// <remarks>
-    /// A part recorded twice keeps its first reading, which is the same de-duplication
-    /// <c>ChartParts.Report</c> applied before this type existed: one part is one chart however many
+    /// A part recorded twice keeps its first reading: one part is one chart however many
     /// arrows reach it.
     /// </remarks>
     internal void Record(string partName, ChartDetection detection)
@@ -103,49 +88,65 @@ public sealed class ChartDetectionLedger
     }
 
     /// <summary>
-    /// Writes §12's sentence — W4020 where the part was malformed, then W4021, then one occurrence
-    /// per construct — for every part no plan consumed.
+    /// Writes §12's sentence for every part no plan consumed: W4020 where the part was malformed, W4021,
+    /// and one occurrence per construct.
     /// </summary>
     /// <param name="report">The run accumulator.</param>
-    /// <param name="detail">
-    /// The <c>detail</c> every occurrence carries. FS-05 <c>OPEN-32</c> is why it is a parameter: a
-    /// <c>diagnose</c> run reaches no LAYOUT stage, so it cannot know what a <c>convert</c> would
-    /// have drawn, and its sentence says so. One shared detail for every row, because the reason is
-    /// the same one for all of them and <see cref="ReportBuilder.Add"/> keeps only the first non-null
-    /// detail per (id, status); what differs between the rows is the id, which is the thing a reader
-    /// filters on.
+    /// <param name="sheets">The sheets of the workbook.</param>
+    /// <param name="printed">
+    /// The indexes of the sheets this run was asked for. A chart that stands on none of them, or is hidden
+    /// or set not to print wherever it stands on them, is <c>skipped</c> without a W4021: nothing that
+    /// belongs on a page is missing.
     /// </param>
-    /// <param name="leftOut">
-    /// The part names of the chart sheets the run was not asked to print, or <see langword="null"/> for
-    /// none. A chart that stands on nothing else is <c>skipped</c>: nothing that would have printed is
-    /// missing.
-    /// </param>
-    /// <param name="sheets">
-    /// The sheets as they were read, or <see langword="null"/> when they were not. A chart that is hidden or
-    /// set not to print wherever it stands on them is <c>skipped</c>, without a W4021: Excel prints none.
-    /// </param>
-    /// <exception cref="ArgumentNullException">
-    /// <paramref name="report"/> or <paramref name="detail"/> is null.
-    /// </exception>
-    /// <remarks>
-    /// <b>Idempotent, deliberately.</b> Called once on the success path and once from the loader's
-    /// failure path, and a part reported by either is settled for both — so a run that threw halfway
-    /// still carries its chart rows exactly once.
-    /// </remarks>
-    public void Report(
-        ReportBuilder report,
-        string detail,
-        IReadOnlySet<string>? leftOut = null,
-        IReadOnlyList<Sheet>? sheets = null)
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <remarks>A part is reported once: a second call, here or to <see cref="ReportUnfinished"/>, adds nothing.</remarks>
+    public void Report(ReportBuilder report, IReadOnlyList<Sheet> sheets, IReadOnlySet<int> printed)
     {
         ArgumentNullException.ThrowIfNull(report);
-        ArgumentNullException.ThrowIfNull(detail);
+        ArgumentNullException.ThrowIfNull(sheets);
+        ArgumentNullException.ThrowIfNull(printed);
 
-        HashSet<string> notAsked = LeftOutDrawings(leftOut);
-        HashSet<string> unprinted = Unprinted(sheets ?? []);
+        HashSet<string> unprinted = Unprinted(sheets, printed);
+        foreach ((string part, ChartDetection detection) in Unsettled(report))
+        {
+            bool skipped = unprinted.Contains(part);
+            if (!skipped)
+            {
+                report.Warn(
+                    ChartWarnings.ChartNotRendered,
+                    ChartWarnings.Severity(ChartWarnings.ChartNotRendered),
+                    [part, detection.TypeList],
+                    ReportLocation.ForObject(null, part));
+            }
 
-        // The report keeps one sentence for all that is skipped, so it has to be true of each.
-        string absent = unprinted.Count > 0 ? ChartParts.NotPrintedDetail : ChartParts.LeftOutDetail;
+            Add(
+                report,
+                part,
+                detection,
+                skipped ? FeatureStatus.Skipped : FeatureStatus.Unsupported,
+                skipped ? ChartParts.NotPrintedDetail : ChartParts.NotRenderedDetail);
+        }
+    }
+
+    /// <summary>
+    /// Names the charts of a run that ended before it knew which of them it draws: <c>skipped</c>, and no
+    /// W4021, because nobody can say that they would not have been drawn.
+    /// </summary>
+    /// <param name="report">The run accumulator.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="report"/> is null.</exception>
+    public void ReportUnfinished(ReportBuilder report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+
+        foreach ((string part, ChartDetection detection) in Unsettled(report))
+        {
+            Add(report, part, detection, FeatureStatus.Skipped, ChartParts.RunEndedDetail);
+        }
+    }
+
+    /// <summary>The parts nothing has spoken for, each settled and its W4020 written as it is handed out.</summary>
+    private IEnumerable<(string Part, ChartDetection Detection)> Unsettled(ReportBuilder report)
+    {
         for (int index = 0; index < _entries.Count; index++)
         {
             Entry entry = _entries[index];
@@ -155,48 +156,40 @@ public sealed class ChartDetectionLedger
             }
 
             _entries[index] = entry with { Settled = true };
-            var where = ReportLocation.ForObject(null, entry.PartName);
-
             if (entry.Detection.Failure is { } failure)
             {
                 report.Warn(
                     ChartWarnings.ChartXmlMalformed,
                     ChartWarnings.Severity(ChartWarnings.ChartXmlMalformed),
                     [failure],
-                    where);
+                    ReportLocation.ForObject(null, entry.PartName));
             }
 
-            bool prints = !unprinted.Contains(entry.PartName);
-            if (prints)
-            {
-                report.Warn(
-                    ChartWarnings.ChartNotRendered,
-                    ChartWarnings.Severity(ChartWarnings.ChartNotRendered),
-                    [entry.PartName, entry.Detection.TypeList],
-                    where);
-            }
-
-            bool asked = prints && !StandsOnlyOn(notAsked, entry.PartName);
-            foreach (ChartConstruct construct in entry.Detection.Constructs)
-            {
-                ChartParts.Add(
-                    report,
-                    where,
-                    construct,
-                    asked ? FeatureStatus.Unsupported : FeatureStatus.Skipped,
-                    asked ? detail : absent);
-            }
+            yield return (entry.PartName, entry.Detection);
         }
     }
 
-    /// <summary>The charts that stand on a sheet and print nowhere on it (FS-03 OPEN-50), by part name.</summary>
-    private static HashSet<string> Unprinted(IReadOnlyList<Sheet> sheets)
+    private static void Add(
+        ReportBuilder report, string part, ChartDetection detection, FeatureStatus status, string detail)
+    {
+        foreach (ChartConstruct construct in detection.Constructs)
+        {
+            ChartParts.Add(report, ReportLocation.ForObject(null, part), construct, status, detail);
+        }
+    }
+
+    /// <summary>The charts that stand on a sheet and that no asked-for sheet prints (FS-03 OPEN-50), by part name.</summary>
+    private static HashSet<string> Unprinted(IReadOnlyList<Sheet> sheets, IReadOnlySet<int> asked)
     {
         var unprinted = new HashSet<string>(OpcPartName.Comparer);
         var printed = new HashSet<string>(OpcPartName.Comparer);
-        foreach (DrawingFrame frame in sheets.SelectMany(static sheet => sheet.Drawings))
+        foreach (Sheet sheet in sheets)
         {
-            Visit(frame.ChartPartName, frame.Content, !frame.Hidden && frame.PrintsWithSheet);
+            foreach (DrawingFrame frame in sheet.Drawings)
+            {
+                bool prints = asked.Contains(sheet.Index) && !frame.Hidden && frame.PrintsWithSheet;
+                Visit(frame.ChartPartName, frame.Content, prints);
+            }
         }
 
         unprinted.ExceptWith(printed);
@@ -214,25 +207,6 @@ public sealed class ChartDetectionLedger
                 Visit(member.ChartPartName, member.Content, prints && !member.Hidden);
             }
         }
-    }
-
-    /// <summary>The drawings that belong to sheets of <paramref name="leftOut"/> and to no other.</summary>
-    private HashSet<string> LeftOutDrawings(IReadOnlySet<string>? leftOut) =>
-        leftOut is null or { Count: 0 }
-            ? []
-            : Sheets
-                .Where(drawing => drawing.All(leftOut.Contains))
-                .Select(static drawing => drawing.Key)
-                .ToHashSet(OpcPartName.Comparer);
-
-    /// <summary>
-    /// Whether the drawings the chart hangs on are all among <paramref name="drawings"/>. A chart that
-    /// hangs on no sheet's drawing stands on none.
-    /// </summary>
-    private bool StandsOnlyOn(HashSet<string> drawings, string chart)
-    {
-        IEnumerable<string> own = Drawings[chart].Where(Sheets.Contains);
-        return drawings.Count > 0 && own.Any() && own.All(drawings.Contains);
     }
 
     /// <summary>One part's reading, and whether anything has spoken for it yet.</summary>

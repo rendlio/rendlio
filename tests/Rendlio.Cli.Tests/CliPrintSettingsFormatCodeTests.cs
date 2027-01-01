@@ -12,35 +12,14 @@ namespace Rendlio.Cli.Tests;
 /// runs wrote: <c>sheets diagnose --report</c> beside <c>sheets convert --report</c>, over the
 /// committed workbooks whose refusals only those two passes reach (RE-1458).
 /// </summary>
-/// <remarks>
-/// <para><b>Why here rather than beside the passes.</b> <c>Rendlio.Layout.Tests</c> asks
-/// <c>PrintSettingsInspection</c> and <c>NumberFormatInspection</c> directly, and
-/// <c>Rendlio.Engine.Tests</c>' <c>DiagnoseConvertRungTests</c> drives both verbs through
-/// <c>ConversionEngine</c> over every committed workbook — but what that sweep compares is the exit-2
-/// <em>rung</em>, a yes or a no, so two verbs that had each lost the same id would still agree there.
-/// RE-1458's acceptance sentence is stronger: <c>sheets diagnose</c> on each of these workbooks exits
-/// 2 <em>with the same <c>unsupported</c> ids</em> as <c>sheets convert</c>. This class is that
-/// sentence as the two commands a user runs, with the ids and the counts each fixture's README
-/// states.</para>
-/// <para><b>And the two properties the passes have to keep now that a diagnose runs them.</b>
-/// FS-00 §3 R4's determinism, over passes whose cadence is a set kept for one run — a set that
-/// outlived its run would make the second report of the same bytes say less than the first. And
-/// FS-09 §5's privacy rule, which the format-code pass keeps by construction rather than by
-/// filtering: FS-02 has two diagnostic channels, and the occurrence one quotes the cell's value —
-/// W2105's "Value {0} matched no conditional section", W2111's "Date/time value {0} is outside the
-/// renderable serial range". The pass compiles a code and formats no value, so neither can reach a
-/// diagnose, and
-/// <see cref="A_value_a_conversion_quotes_never_reaches_the_diagnose_while_the_codes_own_token_does"/>
-/// holds that against a probe whose conversion quotes both.</para>
-/// </remarks>
 public sealed class CliPrintSettingsFormatCodeTests : IDisposable
 {
     /// <summary>The package the privacy probe is one edit of: one worksheet, three text cells in <c>A1:A3</c>.</summary>
     private const string ProbeBase = "PDF/workbook-to-pdf";
 
     /// <summary>
-    /// The probe's two values, each spelled as FS-02's message table spells a value it quotes, and
-    /// each long enough, and punctuated, that a report cannot carry it for a legitimate reason.
+    /// The probe's two values, each long enough, and punctuated, that a report cannot carry it for a
+    /// legitimate reason.
     /// </summary>
     private const string UnmatchedValue = "918273.645";
 
@@ -50,12 +29,6 @@ public sealed class CliPrintSettingsFormatCodeTests : IDisposable
     private const string DroppedToken = "[ENG]";
 
     private static readonly int UnsupportedContent = ReportStatus.UnsupportedContent.ToExitCode();
-
-    /// <summary>
-    /// FS-06's two text readings, which FS-09 §5 rules outside a diagnose (OPEN-6): a conversion may
-    /// add them beside the refusals compared here, and a diagnose never does.
-    /// </summary>
-    private static readonly string[] TextReadings = [Features.F_TXT_Cjk, Features.F_TXT_Rtl];
 
     private readonly string _scratch;
 
@@ -94,36 +67,15 @@ public sealed class CliPrintSettingsFormatCodeTests : IDisposable
         JsonElement diagnosed = Run("diagnose", fixture, out int diagnoseExit);
         JsonElement converted = Run("convert", fixture, out int convertExit);
 
-        diagnoseExit.ShouldBe(
-            UnsupportedContent,
-            $"{fixture}: FS-09 §4's exit 2 is 'this file contains content Rendlio Sheets would not "
-            + "fully render', and before RE-1458 a diagnose of these bytes answered 0.");
-        convertExit.ShouldBe(UnsupportedContent, $"{fixture}: the conversion's own rung moved.");
+        diagnoseExit.ShouldBe(UnsupportedContent, fixture);
+        convertExit.ShouldBe(UnsupportedContent, fixture);
 
-        // The refusals themselves, from each verb, at the counts the README states. Sorted, so a
-        // failure prints the two lists side by side whatever order the report wrote them in.
-        Unsupported(diagnosed).ShouldBe(
-            refusals,
-            Case.Sensitive,
-            $"{fixture}: the diagnose names exactly the refusals its README states, and no text "
-            + "reading — FS-09 §5 rules F-TXT-cjk and F-TXT-rtl outside a diagnose.");
-        Unsupported(converted, except: TextReadings).ShouldBe(
-            refusals,
-            Case.Sensitive,
-            $"{fixture}: the conversion names the same refusals at the same counts, beside whatever "
-            + "text readings this host's fonts decide.");
-
-        // And in the same sentences: every FS-02 or FS-03 code the diagnose raised, the conversion
-        // raised as often. Not the converse — §4.2's W3021 and every §6 entry are statements about
-        // pages, which only a conversion makes.
-        Dictionary<string, int> fromConvert = Codes(converted);
-        foreach ((string code, int count) in Codes(diagnosed))
-        {
-            fromConvert.GetValueOrDefault(code).ShouldBe(
-                count,
-                $"{fixture}: the diagnose raised {code} {count} time(s); a pass that runs the "
-                + "conversion's own call raises it exactly as often as the conversion does.");
-        }
+        // And the refusals themselves, not only that there are some: two commands that had each lost the same
+        // id would still agree with each other. Beside them stand the two readings of the text that depend on
+        // the fonts of this computer.
+        string[] readings = [Features.F_TXT_Cjk, Features.F_TXT_Rtl];
+        Unsupported(diagnosed, readings).ShouldBe(refusals, Case.Sensitive, fixture);
+        Unsupported(converted, readings).ShouldBe(refusals, Case.Sensitive, fixture);
     }
 
     [Theory]
@@ -131,11 +83,8 @@ public sealed class CliPrintSettingsFormatCodeTests : IDisposable
     [InlineData("LAY/hf-field-codes")]
     public void Two_diagnose_runs_produce_the_same_report_apart_from_its_timings(string fixture)
     {
-        // FS-00 §3 R4, over the two passes RE-1458 added. The format-code pass publishes a code once
-        // per run and the header/footer pass once per slot, and both cadences are sets: one kept
-        // past its run — a static, a cache keyed on the workbook — would leave the second report of
-        // the same bytes without the rows the first one carried. Same exception as
-        // CliShapeGradingTests' row: the timings block, and nothing else.
+        // FS-00 §3 R4: a format code is published once per run and a header once per slot, and a set kept past its
+        // run would leave the second report of the same bytes without the rows the first one carried.
         JsonNode first = Diagnosed(fixture, "first.json");
         JsonNode second = Diagnosed(fixture, "second.json");
 
@@ -150,11 +99,11 @@ public sealed class CliPrintSettingsFormatCodeTests : IDisposable
         // Not vacuous: the passes refused something in the first run, so the comparison covered it.
         (first["features"]?.AsArray() ?? [])
             .Where(static entry => entry?["status"]?.GetValue<string>() == FeatureStatus.Unsupported.ToToken())
-            .ShouldNotBeEmpty($"{fixture}: a diagnose of this workbook refuses what RE-1458's passes read.");
+            .ShouldNotBeEmpty($"{fixture}: a diagnose of this workbook refuses nothing.");
     }
 
     [Fact]
-    public void A_value_a_conversion_quotes_never_reaches_the_diagnose_while_the_codes_own_token_does()
+    public void Neither_command_quotes_a_value_whose_format_has_no_answer_for_it_and_both_quote_the_format()
     {
         string input = PrivacyProbe();
 
@@ -173,43 +122,27 @@ public sealed class CliPrintSettingsFormatCodeTests : IDisposable
         JsonElement diagnosed = ReportAt(diagnoseReport, "diagnose", diagnose);
         JsonElement converted = ReportAt(convertReport, "convert", convert);
 
-        // Not vacuous, asserted first: the conversion of these bytes DOES quote both values, through
-        // FS-02's occurrence channel — so the probe reaches the two templates that carry a value,
-        // and a diagnose that formatted these cells would have the same two sentences to publish.
-        Warnings(converted, NumberFormatWarnings.NoConditionalSectionMatched)
-            .ShouldHaveSingleItem("the value matches neither of the code's two conditional sections")
-            .GetProperty("message").GetString().ShouldNotBeNull().ShouldContain(UnmatchedValue);
-        Warnings(converted, NumberFormatWarnings.DateSerialOutOfRange)
-            .ShouldHaveSingleItem("the serial is past the 1900 date system's last renderable day")
-            .GetProperty("message").GetString().ShouldNotBeNull().ShouldContain(OutOfRangeSerial);
-
-        // The control FS-09 §5 asks of a leak test: a markup token the report still quotes. The dropped
-        // code's modifier is a producer's characters in styles.xml, compiled by the pass and quoted
-        // by the code that exists to say it was not understood — in both surfaces, so a fix that
-        // dropped every workbook-derived string could not pass the sweep below as compliance.
-        diagnose.ExitCode.ShouldBe(UnsupportedContent, "the dropped modifier is the probe's one refusal.");
-        Warnings(diagnosed, NumberFormatWarnings.UnsupportedModifier)
-            .ShouldHaveSingleItem()
-            .GetProperty("message").GetString().ShouldNotBeNull().ShouldContain(DroppedToken);
-        diagnose.Diagnostics.ShouldContain(DroppedToken, Case.Sensitive);
-
-        // FS-02's occurrence channel does not reach a diagnose at all — not merely its values.
-        foreach (string code in (string[])[
-            NumberFormatWarnings.NoConditionalSectionMatched,
-            NumberFormatWarnings.NegativeDateUnder1900,
-            NumberFormatWarnings.DateSerialOutOfRange])
+        foreach ((JsonElement report, CliRun run) in ((JsonElement, CliRun)[])[(diagnosed, diagnose), (converted, convert)])
         {
-            Warnings(diagnosed, code).ShouldBeEmpty(
-                $"{code} is a reading of a value under a code, and a diagnose formats no value.");
-        }
+            // Not vacuous, asserted first: both values were met, and a sentence stands for each.
+            run.ExitCode.ShouldBe(UnsupportedContent, "the dropped modifier is the probe's one refusal.");
+            Warnings(report, NumberFormatWarnings.DateSerialOutOfRange).ShouldHaveSingleItem();
+            Warnings(report, NumberFormatWarnings.NoConditionalSectionMatched).ShouldHaveSingleItem()
+                .GetProperty("message").GetString().ShouldNotBeNull().ShouldContain("[<5]\"low\";[<10]\"mid\"");
 
-        // And the sweep: every string the document carries, decoded, and the block printed on the
-        // way past it.
-        string published = string.Join('\n', Strings(diagnosed));
-        foreach (string value in (string[])[UnmatchedValue, OutOfRangeSerial])
-        {
-            published.ShouldNotContain(value, Case.Sensitive, "a cell's value reached the diagnose report.");
-            diagnose.Diagnostics.ShouldNotContain(value, Case.Sensitive, "a cell's value reached the summary.");
+            // The control: what a producer wrote into styles.xml is quoted, so a fix that dropped every string
+            // of the workbook could not pass the sweep below.
+            Warnings(report, NumberFormatWarnings.UnsupportedModifier)
+                .ShouldHaveSingleItem()
+                .GetProperty("message").GetString().ShouldNotBeNull().ShouldContain(DroppedToken);
+            run.Diagnostics.ShouldContain(DroppedToken, Case.Sensitive);
+
+            string published = string.Join('\n', Strings(report));
+            foreach (string value in (string[])[UnmatchedValue, OutOfRangeSerial])
+            {
+                published.ShouldNotContain(value, Case.Sensitive, "a cell's value reached the report.");
+                run.Diagnostics.ShouldNotContain(value, Case.Sensitive, "a cell's value reached the summary.");
+            }
         }
     }
 
@@ -217,28 +150,16 @@ public sealed class CliPrintSettingsFormatCodeTests : IDisposable
     private static string Row(string featureId, int count) => $"{featureId} x{count}";
 
     /// <summary>A report's <c>unsupported</c> rows, spelled by <see cref="Row"/>, in ordinal order.</summary>
-    private static string[] Unsupported(JsonElement report, string[]? except = null) =>
+    private static string[] Unsupported(JsonElement report, string[] except) =>
     [
         .. report.GetProperty("features").EnumerateArray()
             .Where(static entry => entry.GetProperty("status").GetString() == FeatureStatus.Unsupported.ToToken())
-            .Where(entry => except?.Contains(entry.GetProperty("id").GetString(), StringComparer.Ordinal) != true)
+            .Where(entry => !except.Contains(entry.GetProperty("id").GetString(), StringComparer.Ordinal))
             .Select(static entry => Row(
                 entry.GetProperty("id").GetString() ?? string.Empty,
                 entry.GetProperty("count").GetInt32()))
             .Order(StringComparer.Ordinal),
     ];
-
-    /// <summary>
-    /// How often a report raised each of FS-02's and FS-03's codes — <c>W21xx</c> and <c>W30xx</c>,
-    /// the two modules RE-1458's passes run.
-    /// </summary>
-    private static Dictionary<string, int> Codes(JsonElement report) =>
-        report.GetProperty("warnings").EnumerateArray()
-            .Select(static warning => warning.GetProperty("code").GetString() ?? string.Empty)
-            .Where(static code => code.StartsWith("W21", StringComparison.Ordinal)
-                || code.StartsWith("W30", StringComparison.Ordinal))
-            .GroupBy(static code => code, StringComparer.Ordinal)
-            .ToDictionary(static group => group.Key, static group => group.Count(), StringComparer.Ordinal);
 
     /// <summary>Runs one verb over a fixture with <c>--report</c> and reads the report back.</summary>
     /// <param name="verb"><c>diagnose</c> or <c>convert</c>.</param>

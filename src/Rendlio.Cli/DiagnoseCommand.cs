@@ -10,30 +10,22 @@ namespace Rendlio.Cli;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>It never writes a document, anywhere.</b> The pipeline it runs
-/// (<see cref="WorkbookInspection"/>) puts nothing into the output scope it is handed, so the FS-12
-/// §10 commit promotes nothing; and the command refuses <c>-o</c> outright rather than accepting
+/// <b>It never writes a document, anywhere.</b> The pipeline it runs (<see cref="WorkbookInspection"/>)
+/// is the conversion with its document dropped: it puts nothing into the output scope it is handed, so
+/// the FS-12 §10 commit promotes nothing; and the command refuses <c>-o</c> outright rather than accepting
 /// and ignoring it. The only file it can create is the one <c>--report</c> names.
 /// </para>
 /// <para>
-/// <b>Its exit code is the conversion ladder's.</b> FS-09 §4 gives diagnose the same six codes, in
-/// which exit 2 means "this file contains content Rendlio Sheets would not fully render" — so it
-/// is read off the report the run produced and never composed here.
+/// <b>Its exit code is the conversion's.</b> FS-09 §4 gives diagnose the same six codes, read off the
+/// report the run produced and never composed here.
 /// </para>
 /// </remarks>
 public static class DiagnoseCommand
 {
-    /// <summary>The refusal FS-10 §3 implies for an output flag, in the stub CLI's own words.</summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The printed bytes still differ, deliberately.</b> This binary folds <c>§</c> to
-    /// <c>section </c> on the way out (<see cref="AsciiWriter"/>) and the stub does not, so stderr
-    /// reads <c>(FS-10 section 3)</c> here and <c>(FS-10 §3)</c> there. No conformance row turns on
-    /// it — T13 asks for "usage/message on stderr; no output; no report required", and standing
-    /// assertion 1 exempts it — and folding is what keeps the line legible on a Windows console.
-    /// </para>
-    /// </remarks>
-    public const string OutputRefusal = "diagnose never writes documents (FS-10 §3)";
+    /// <summary>The refusal FS-10 §3 implies for an output flag.</summary>
+    public const string OutputRefusal =
+        "'" + CliGrammar.Diagnose + "' checks a workbook and never writes a document; '"
+        + CliGrammar.Convert + "' takes '" + CliGrammar.OutputOption + "'";
 
     /// <summary>
     /// Runs <c>diagnose</c>.
@@ -259,6 +251,12 @@ public static class DiagnoseCommand
                 $"the report could not be written to '{reportPath}': {failure.Message}",
                 Remedy: ConvertCommand.Remedy.Destination
                     + ContainerHint.For(failure is UnauthorizedAccessException, host)));
+        }
+
+        if (outcome.Failure is not null && outcome.Status != ReportStatus.Error)
+        {
+            // FS-10 §4's message and remedy, in the words the conversion of this workbook ends with.
+            ConvertCommand.Describe(diagnostics, outcome, host, CliGrammar.Diagnose);
         }
 
         if (emitted is not null)

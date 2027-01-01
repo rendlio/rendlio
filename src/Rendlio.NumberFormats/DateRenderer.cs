@@ -261,6 +261,6 @@ internal static class DateRenderer
                         DiagnosticKind.DateSerialOutOfRange,
                         NumberFormatWarnings.DateSerialOutOfRange,
                         Status: null,
-                        [value]),
+                        MessageArgs: []),
             ]);
 }

@@ -203,10 +203,7 @@ public enum PictureSource
 /// <b>An anchored picture's <c>a:off</c> is not carried and its <c>a:ext</c> places nothing, and that is
 /// FS-03 §14 rather than an omission.</b> A top-level picture's rectangle is its anchor's, and §14.1
 /// measured the element as the <em>unrotated</em> box that a rotation then turns about its centre — so
-/// the box's own numbers place nothing a renderer may use. The extent has one reader there, and it reads a size rather than a place: FS-09 §5's diagnose, which
-/// measures no grid and so grades a two-cell picture in "the frame's own <c>a:xfrm/a:ext</c>, the
-/// extent it was authored at" — the box it takes from <see cref="ShapeTransform.Extent"/> for a shape.
-/// What the element decides for a conversion is the turn and the mirrors.
+/// the box's own numbers place nothing a renderer may use. What the element decides is the turn and the mirrors.
 /// </para>
 /// <para>
 /// <b>The model's units, not a renderer's.</b> Like <see cref="ShapeTransform"/>, the angle stays in

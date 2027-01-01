@@ -13,7 +13,7 @@ namespace Rendlio.Cli.Tests;
 /// <para><b>Why here rather than beside the stage.</b> <c>MediaPartsTests</c> and
 /// <c>ImageFixtureTests</c> both drive <c>MediaParts.Report</c> through
 /// <c>Rendlio.Ooxml.Tests</c>' own pipeline replica, which calls the stage directly. Neither
-/// crosses <c>WorkbookInspection</c> — where the shipping pipeline calls it — so the whole suite
+/// crosses <c>WorkbookLoading</c> — where the shipping pipeline calls it — so the whole suite
 /// stayed green with the stage present, correct, and reachable by nothing a user runs. This class
 /// is the assertion that it is <em>wired</em>: CLI → <c>ConversionEngine</c> →
 /// <c>WorkbookInspection</c> → <c>MediaParts</c>, end to end.</para>
@@ -151,13 +151,10 @@ public sealed class CliImageFlaggingTests : IDisposable
             "W4101's sentence is a claim about work that was done.");
 
         // Non-vacuity: the report really is populated, and the codes above are the only thing
-        // these packages say. A stray W1xxx would mean the parse found something else to complain
-        // about and the counts above were measuring the wrong thing.
+        // the reading of these packages says. A stray W1xxx would mean the parse found something
+        // else to complain about and the counts above were measuring the wrong thing.
         Warnings(report, code).Count.ShouldBe(parts.Length);
-        report.GetProperty("warnings").EnumerateArray()
-            .Select(static warning => warning.GetProperty("code").GetString())
-            .Distinct(StringComparer.Ordinal)
-            .ShouldBe([code]);
+        ReadingCodes(report).ShouldBe([code]);
     }
 
     [Fact]
@@ -166,14 +163,14 @@ public sealed class CliImageFlaggingTests : IDisposable
         // FS-01 §2.1's raster row since RE-1253, wired end to end: CLI → ConversionEngine →
         // WorkbookInspection → WorkbookLoading → the images module. W4101 (info) once per part,
         // each naming its part and the format transcoded; F-IMG-transcode `rendered` once per part,
-        // which a diagnose keeps (FS-09 §3); and no W4103 — the run is exit 0.
+        // which a diagnose keeps (FS-09 §3); and no W4103. What makes the run an exit 1 is the font
+        // of its cells, which is not bundled.
         string[] parts = ["xl/media/image1.bmp", "xl/media/image2.gif", "xl/media/image3.tif"];
         string[] codecs = ["bmp", "gif", "tiff"];
 
         JsonElement report = Diagnose("IMG/raster-transcode", out int exitCode);
 
-        exitCode.ShouldBe(ReportStatus.Success.ToExitCode());
-        report.GetProperty("result").GetProperty("status").GetString().ShouldBe(ReportStatus.Success.ToToken());
+        exitCode.ShouldBe(ReportStatus.Warnings.ToExitCode());
 
         IReadOnlyList<JsonElement> warnings = Warnings(report, ParseWarnings.ImageTranscoded);
         warnings.Select(static warning => warning.GetProperty("location").GetProperty("objectId").GetString())
@@ -190,12 +187,18 @@ public sealed class CliImageFlaggingTests : IDisposable
             .Select(static location => location.GetProperty("objectId").GetString())
             .ShouldBe(parts);
 
-        // Nothing else: no W4103 beside the transcode, and no other code at all.
-        report.GetProperty("warnings").EnumerateArray()
-            .Select(static warning => warning.GetProperty("code").GetString())
-            .Distinct(StringComparer.Ordinal)
-            .ShouldBe([ParseWarnings.ImageTranscoded]);
+        // Nothing else: no W4103 beside the transcode, and no other code of the reading.
+        ReadingCodes(report).ShouldBe([ParseWarnings.ImageTranscoded]);
     }
+
+    /// <summary>The codes a report carries, each once, without those of the fonts (W5xxx).</summary>
+    private static string[] ReadingCodes(JsonElement report) =>
+    [
+        .. report.GetProperty("warnings").EnumerateArray()
+            .Select(static warning => warning.GetProperty("code").GetString()!)
+            .Where(static code => !code.StartsWith("W5", StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal),
+    ];
 
     private static IReadOnlyList<JsonElement> Warnings(JsonElement report, string code) =>
     [

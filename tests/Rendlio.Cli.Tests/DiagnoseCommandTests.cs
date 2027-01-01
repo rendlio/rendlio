@@ -214,7 +214,7 @@ public sealed class DiagnoseCommandTests
             "diagnose",
             Workbook);
 
-        run.ExitCode.ShouldBe(ReportStatus.UnsupportedContent.ToExitCode());
+        run.Diagnostics.ShouldContain("no sheet has printable content", Case.Sensitive, "the run read the workbook.");
     }
 
     [Fact]

@@ -45,13 +45,3 @@ Then review the diff, re-probe the workbook and refresh `spec/excel-verdicts.jso
 
 Excel refuses eight of the twelve codes, each measured alone: `A1`, `A2`, `A4`, `A5`, `A6`, `A10`, `A11`
 and `A12`. A version Excel opens would be another fixture.
-
-## Both verbs
-
-`rendlio sheets diagnose` answers **exit 2** over these bytes, with the one FS-02 id at the count the
-conversion reports: `F-NUM-lang-modifier` 1. It is decided while a code is compiled, so it needs no value formatted and no page.
-
-`F-TXT-cjk` is reported by `convert` only (FS-09 §5): whether a face covers the characters is a fact about
-the host's fonts, not about the file.
-
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` drives both verbs over it.

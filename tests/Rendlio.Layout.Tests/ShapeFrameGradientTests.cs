@@ -1020,55 +1020,6 @@ public sealed class ShapeFrameGradientTests
         dropped.ShouldBe(control);
     }
 
-    [Fact]
-    public void A_diagnose_bands_a_two_cell_frame_in_its_authored_box_so_only_W4202s_number_can_differ_from_a_conversion()
-    {
-        // FS-09 §5 and FS-19 §11: a diagnose grades a two-cell frame in its own a:xfrm/a:ext — the
-        // extent it was authored at — where a conversion bands it over FS-03 §14's frameRect, and
-        // W4202's count is then the one number the two verbs can disagree on, never whether W4202
-        // is raised or the grade. A donut authored at 100 × 50 under a 30° gradient reaches 52 bands
-        // of that box (A_page_of_bands_passes_IrValidator); laid into a square frameRect, the circle
-        // it becomes spans the square's colour band from 18.3 to 118.3 of 136.6, bands 8 to 55: 48.
-        DrawingFrame frame = new(
-            DrawingFrameKind.Shape,
-            GraphicFrameContent.None,
-            new DrawingAnchor(DrawingAnchorKind.TwoCell, From: null, To: null, Position: null, Extent: null),
-            FrameName,
-            Hidden: false,
-            ChartPartName: null,
-            ImagePartName: null,
-            PictureSource.None,
-            new ShapeContent(
-                new ShapeGeometry.Preset("donut", []),
-                new ModelShapeTransform(new EmuVector(0, 0), new EmuVector(1270000, 635000), null, null, null, null, null),
-                Linear(1800000),
-                Line: null,
-                ShapeEffects.None,
-                StyleReferences: null,
-                Text: null),
-            PrintsWithSheet: true);
-
-        var diagnosed = new ReportBuilder(LayoutStageMessages.Messages);
-        ShapeFramePainter.Grade(frame, Where, TestPictures.None, diagnosed);
-
-        var converted = new ReportBuilder(LayoutStageMessages.Messages);
-        using var text = ShapeTextStage.Create(converted);
-        ShapeFramePainter.Plan(frame, new IrRect(0.0, 0.0, 100.0, 100.0), Where, converted, text.Layout, TestPictures.None)
-            .ShouldNotBeNull()
-            .Paint(new FrameTransform(0.0, 0.0, 1.0), new IrRect(0.0, 0.0, 100.0, 100.0))
-            .OfType<IrFillPathOp>()
-            .Count()
-            .ShouldBe(48, "what the conversion draws is what its W4202 counts");
-
-        CompatibilityReport graded = LayoutReport.Seal(diagnosed);
-        graded.Warnings.ShouldHaveSingleItem().Message.ShouldBe("Gradient fill banded into 52 strips");
-        graded.Feature(Features.F_LAY_Shape, FeatureStatus.Approximated).ShouldNotBeNull();
-
-        CompatibilityReport painted = LayoutReport.Seal(converted);
-        painted.Warnings.ShouldHaveSingleItem().Message.ShouldBe("Gradient fill banded into 48 strips");
-        painted.Feature(Features.F_LAY_Shape, FeatureStatus.Approximated).ShouldNotBeNull();
-    }
-
     /// <summary>A fresh report accumulator.</summary>
     private static ReportBuilder Report() => new(LayoutStageMessages.Messages);
 

@@ -75,15 +75,6 @@ namespace Rendlio.Layout;
 /// shape whose fill and line both resolve to nothing at all.
 /// </para>
 /// <para>
-/// <b>A diagnose asks this layer for the same decisions without a page</b> (<see cref="Classify"/>,
-/// RE-1434). FS-19 §11 moves a kind out of the pre-render emitter once this layer draws it, and
-/// FS-09 §5's diagnose runs no LAYOUT stage — so without <see cref="Classify"/> a kind this layer
-/// took over would be reported by a conversion and by nothing in a diagnose. That is also why the
-/// type is public, for one member and for RE-1395's reason: FS-09 §5's pipeline lives in
-/// <c>Rendlio.Engine</c>, and no <c>src/</c> assembly opens its internals to another. Everything a
-/// page needs — <see cref="Plan"/>, the page walk, the plan a painter returns — stays internal.
-/// </para>
-/// <para>
 /// Pure over (sheet, pages, painter): no clock, no culture, no randomness (FS-00 §3 R3/R4). Frames
 /// are walked in <c>Sheet.Drawings</c> order, which is the drawing part's document order.
 /// </para>

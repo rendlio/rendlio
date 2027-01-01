@@ -176,7 +176,7 @@ rendlio sheets convert book.xlsm -o book.pdf --format pdfa --report report.json
 mkdir pages && rendlio sheets convert deck.xlsx -o pages/ --format png --dpi 150
 cat in.xlsx | rendlio sheets convert - -o - > out.pdf      # bash; in PowerShell use file paths
 
-rendlio sheets diagnose report.xlsx --report report.json   # report only, nothing rendered
+rendlio sheets diagnose report.xlsx --report report.json   # the report of a conversion, no document
 rendlio sheets fonts list                                  # the resolved font table
 rendlio sheets version
 ```

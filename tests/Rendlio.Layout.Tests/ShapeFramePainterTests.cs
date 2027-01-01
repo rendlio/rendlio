@@ -543,18 +543,15 @@ public sealed class ShapeFramePainterTests
 
     /// <summary>
     /// §10.1: a level line in a group that a quarter turn stands upright. The anchor has lost its width, and the
-    /// group's own box its height, so both verbs find the line and report its ends.
+    /// group's own box its height, and the line and its ends are drawn all the same.
     /// </summary>
     [Fact]
-    public void Both_verbs_find_the_side_that_a_turned_group_has_lost()
+    public void The_side_that_a_turned_group_has_lost_is_found()
     {
         DrawingFrame turned = GroupFrame(ChildSpace() with { Rotation = 5_400_000 }, ConnectorMember()) with
         {
             Anchor = new DrawingAnchor(DrawingAnchorKind.OneCell, From: null, To: null, new EmuVector(0, 0), new EmuVector(0, FrameWidthEmu)),
         };
-
-        var graded = new ReportBuilder(LayoutStageMessages.Messages);
-        ShapeFramePainter.Grade(turned, Where, TestPictures.None, graded);
 
         var planned = new ReportBuilder(LayoutStageMessages.Messages);
         using var text = ShapeTextStage.Create(planned);
@@ -563,8 +560,6 @@ public sealed class ShapeFramePainterTests
             .ShouldNotBeNull();
         Heads(plan.Paint(new FrameTransform(0.0, 0.0, 1.0), Frame)).Count.ShouldBe(2);
 
-        LayoutReport.Seal(graded).Warnings.Select(static warning => warning.Code)
-            .ShouldBe([ShapeWarnings.ArrowheadApproximated]);
         LayoutReport.Seal(planned).Warnings.Select(static warning => warning.Code)
             .ShouldBe([ShapeWarnings.ArrowheadApproximated]);
     }

@@ -45,10 +45,3 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Text.Tests --filter FullyQual
 
 Desktop Excel opens this workbook. The row in [`spec/excel-verdicts.json`](../../../excel-verdicts.json) pins
 that to these exact bytes.
-
-## Both verbs
-
-`rendlio sheets diagnose` over these bytes answers **exit 0** where `rendlio sheets convert` without the folder
-answers **exit 2**, for the reason `TXT/cjk-detect` gives: `F-TXT-cjk` is a fact about the fonts of this run and
-not about the file, and FS-09 §5 rules it outside a diagnose (FS-09 **OPEN-6**).
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` reads that off the two reports.

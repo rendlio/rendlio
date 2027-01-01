@@ -168,17 +168,3 @@ ordinary two-sheet workbook with an area chart and an area-and-line combo.
 - `Area_S3_S4_…` — the legend's two squares and chart 1's −20 … 60 ladder.
 - `The_combo_draws_its_area_and_then_its_line_over_it` — §1's combo: the polygon, then the
   polyline's five vertices, and no W40xx.
-
-## Both verbs
-
-`rendlio sheets diagnose` over these bytes answers **exit 2** where the conversion above answers
-**exit 0**, and the difference is stated rather than accidental (FS-09 §5). A diagnose runs no
-LAYOUT, so it offers neither chart part to a renderer and each keeps FS-05 §12's sentence: **W4021**
-twice, one per part, and the constructs §12's pass keys on reported `unsupported` — `F-CHT-area`,
-`F-CHT-axis-category`, `F-CHT-axis-value`, `F-CHT-gridlines`, `F-CHT-series-colors` and
-`F-CHT-title` twice each, `F-CHT-legend` once (only chart 1 states a legend) and `F-CHT-line` once
-(only chart 2 has a line plot) — with a detail that names the verb rather than implying a render.
-That is FS-05 Open 32 (l)'s documented fallback for a verb that runs no LAYOUT, and it is why FS-09
-§4 makes a diagnose's exit 2 a statement about the file and not a forecast of a conversion's exit.
-
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` reads that difference off the two reports.

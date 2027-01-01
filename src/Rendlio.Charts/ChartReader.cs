@@ -25,7 +25,7 @@ namespace Rendlio.Charts;
 /// <c>c:gapWidth</c> is 150 and an absent <c>c:overlap</c> is 0, ECMA's rather than the −27 Excel
 /// writes (the unpublished oracle-probe record FS-05-open-1-13 §4). And nothing here reports:
 /// the constructs a chart part carries are §12's sentence, raised by
-/// <see cref="ChartParts.Report"/>, and a second entry from this read would say the same thing
+/// <see cref="ChartDetectionLedger.Report"/>, and a second entry from this read would say the same thing
 /// twice.</para>
 /// <para><b>Why the part is read twice, and why that is not a factoring mistake.</b> §12's pass
 /// dispatches on every ChartML element <em>wherever it sits</em> and reads element names only, but
@@ -78,7 +78,7 @@ public static class ChartReader
     /// Reads every chart part the graph found into a model, and reports nothing.
     /// </summary>
     /// <remarks>
-    /// FS-05 §12's sentences for the same parts are <see cref="ChartParts.Report"/>'s, raised
+    /// FS-05 §12's sentences for the same parts are <see cref="ChartDetectionLedger"/>'s, read
     /// earlier in the run — see this type's remarks for why the two are scheduled apart. A caller
     /// that runs this one alone gets the models and a report with no chart entry in it.
     /// </remarks>

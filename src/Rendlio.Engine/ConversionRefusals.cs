@@ -247,8 +247,8 @@ public sealed class NoPrintableContentException : ConversionRefusedException
         : base(
             "no sheet has printable content, so this workbook paginates to no pages and there is "
             + "no document to write",
-            "Check --sheets and the workbook's print areas; the report lists W3021 for each sheet "
-            + "that printed nothing.")
+            "Check the workbook's print areas and its hidden sheets; the report lists W3021 for each "
+            + "sheet that printed nothing. '--sheets' prints a hidden sheet by its name.")
     {
     }
 }

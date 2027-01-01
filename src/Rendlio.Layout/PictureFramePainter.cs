@@ -49,7 +49,7 @@ namespace Rendlio.Layout;
 /// <para>
 /// <b>Once per (sheet, picture), whatever pages hold it.</b> Every entry is written when the plan is
 /// made (FS-00 §3 R2) and <see cref="PictureFramePlan.Paint"/>, which runs once per page, writes none.
-/// A diagnose asks the same question without a page through <see cref="Grade"/>. No other stage
+/// No other stage
 /// reports a picture (FS-19 §11). An SVG picture's one sentence is <c>F-IMG-svg</c>, written by
 /// <see cref="SvgPictureArm"/> whichever of its two payloads is drawn (RE-1254).
 /// </para>
@@ -122,53 +122,12 @@ internal static class PictureFramePainter
     {
         ArgumentNullException.ThrowIfNull(frame);
 
-        return PlanIn(frame, PictureBox.Anchored(frame, rect), extentKnown: true, where, sources, report);
-    }
-
-    /// <summary>
-    /// FS-09 §5's diagnose reading of <see cref="Plan"/>:
-    /// the same occurrence and the same W3023, decided without a page.
-    /// </summary>
-    /// <param name="frame">
-    /// The frame — a picture, not hidden, and anchored by a rectangle its markup does not collapse;
-    /// <see cref="DrawingLayer.Classify"/> settles all three first.
-    /// </param>
-    /// <param name="where">FS-09 §2's location for the frame.</param>
-    /// <param name="sources">Where the picture's payloads come from.</param>
-    /// <param name="report">The run accumulator.</param>
-    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
-    /// <remarks>
-    /// <para>
-    /// Nothing §14.1 grades reads a box, so the two verbs cannot disagree about a raster picture this
-    /// method reaches: a picture that has to be cropped or turned is decoded here too, because whether
-    /// it decodes is its grade.
-    /// </para>
-    /// <para>
-    /// <b>An SVG picture is graded in the box FS-09 §5 gives every frame</b>
-    /// (<see cref="ShapeFramePainter.StatedBox"/>), or in its one-point square when the picture states
-    /// no extent, whose aspect cannot be judged. The stroke-width grade reads the
-    /// box's proportions and the path-segment limit its size, so the two verbs differ over an SVG
-    /// picture only where a two-cell anchor's span disagrees with the extent the picture was authored
-    /// at, or where the picture states no extent at all.
-    /// </para>
-    /// </remarks>
-    internal static void Grade(
-        DrawingFrame frame,
-        ReportLocation where,
-        PictureSources sources,
-        ReportBuilder report)
-    {
-        ArgumentNullException.ThrowIfNull(frame);
-
-        IrRect? stated = ShapeFramePainter.StatedBox(frame);
-        var box = PictureBox.Of(stated ?? ShapeFramePainter.UnstatedBox, frame.Transform, ShapeTransform.Identity);
-        _ = PlanIn(frame, box, stated is not null, where, sources, report);
+        return PlanIn(frame, PictureBox.Anchored(frame, rect), where, sources, report);
     }
 
     /// <summary>Plans one picture in a box that is already known.</summary>
     /// <param name="frame">The picture; anchored, or a group's member read as one.</param>
     /// <param name="box">Where it lies on the sheet.</param>
-    /// <param name="extentKnown">Whether the box's proportions are the picture's own (FS-09 §5).</param>
     /// <param name="where">Its location.</param>
     /// <param name="sources">Where its payloads come from.</param>
     /// <param name="report">The run accumulator.</param>
@@ -177,7 +136,6 @@ internal static class PictureFramePainter
     internal static IChartFramePlan? PlanIn(
         DrawingFrame frame,
         PictureBox box,
-        bool extentKnown,
         ReportLocation where,
         PictureSources sources,
         ReportBuilder report)
@@ -189,7 +147,7 @@ internal static class PictureFramePainter
 
         if (SvgPictureArm.Owns(frame))
         {
-            return SvgPictureArm.Plan(frame, box, extentKnown, where, sources, report);
+            return SvgPictureArm.Plan(frame, box, where, sources, report);
         }
 
         // §14.1: "not painted at all" — on any page, so before the bytes are asked about.

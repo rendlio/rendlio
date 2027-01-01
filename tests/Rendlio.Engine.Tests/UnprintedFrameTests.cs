@@ -53,14 +53,12 @@ public sealed class UnprintedFrameTests
     {
         byte[] workbook = Workbook(kind, (1, 1), client, cells: true, hidden);
 
-        // What a conversion says of a chart that prints is the painter's, and no diagnose paints.
-        Column(Diagnose(workbook)).ShouldBe([prints ? FeatureStatus.Unsupported : FeatureStatus.Skipped]);
-        Column(Convert(workbook)).Contains(FeatureStatus.Skipped).ShouldBe(!prints);
+        Column(Diagnose(workbook)).ShouldBe([prints ? FeatureStatus.Rendered : FeatureStatus.Skipped]);
+        Column(Convert(workbook)).ShouldBe(prints ? [] : [FeatureStatus.Skipped]);
 
-        FeatureStatus[] Column(CompatibilityReport report)
+        static FeatureStatus[] Column(CompatibilityReport report)
         {
-            report.Warnings.Any(static warning => warning.Code == "W4021").ShouldBe(report.Features.Any(static entry =>
-                entry.Id == Features.F_CHT_ColumnClustered && entry.Status == FeatureStatus.Unsupported));
+            report.Warnings.ShouldNotContain(static warning => warning.Code == "W4021");
             return [.. report.Features.Where(static entry => entry.Id == Features.F_CHT_ColumnClustered).Select(static entry => entry.Status)];
         }
     }

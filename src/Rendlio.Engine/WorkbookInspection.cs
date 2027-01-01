@@ -1,21 +1,12 @@
-using Rendlio.Charts;
-using Rendlio.Layout;
-using Rendlio.Model;
-using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
-using Rendlio.Report;
 using IRecalcEngine = Rendlio.Recalc.IRecalcEngine;
 
 namespace Rendlio.Engine;
 
 /// <summary>
-/// The FS-09 §5 diagnose pipeline: FS-00 §3 stages 1–2 — <see cref="WorkbookLoading.Load"/> — and,
-/// on top of them, the four passes that are the whole of what stage 4 owes a run which renders
-/// nothing — FS-04 §3's rule <em>collection</em>, FS-04 §9.6's sparkline
-/// <em>classification</em>, FS-03 §5's print-settings classification and FS-02's format-code
-/// diagnostics — beside the one decision of stage 5 that needs no page: FS-19 §2–§6's grade for
-/// every drawing frame layer 7 draws. It writes no document, so it is a
-/// <see cref="ConversionPipeline"/> that never touches the scope it is handed.
+/// The FS-09 §5 diagnose pipeline: the conversion itself, over the sheets a conversion prints, with the
+/// document dropped. Its report therefore says what the conversion's says, and ends with the same exit
+/// code, because both come from one run of the same stages.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -201,69 +192,49 @@ namespace Rendlio.Engine;
 /// </remarks>
 public static class WorkbookInspection
 {
-    /// <summary>
-    /// The pipeline for a workbook on disk.
-    /// </summary>
+    /// <summary>The pipeline for a workbook on disk.</summary>
     /// <param name="path">The container's path.</param>
     /// <returns>A pipeline for <see cref="ConversionEngine.Convert"/>.</returns>
     /// <exception cref="ArgumentException"><paramref name="path"/> is null or empty.</exception>
     /// <remarks>
-    /// The path is a parameter of the pipeline rather than of
-    /// <see cref="ConversionRequest"/> on purpose: FS-10 §7.1 keeps stream endpoints out of the
-    /// options echo, and the request carries no paths at all.
+    /// The path is a parameter of the pipeline rather than of <see cref="ConversionRequest"/>,
+    /// because FS-10 §7.1 keeps stream endpoints out of the options echo and the request carries
+    /// no paths at all.
     /// </remarks>
     public static ConversionPipeline ForFile(string path) => ForFile(path, engineFactory: null);
 
     /// <summary>
     /// <see cref="ForFile(string)"/> with FS-11 §2.7's engine source named, for the reason
-    /// <see cref="WorkbookConversion"/>'s own four-argument <c>ForFile</c> gives:
-    /// <c>artifacts/native/</c> is absent on a fresh checkout and present in CI, so a suite
-    /// inside <c>rendlio.sln</c> that let the default composition decide would return a verdict that
-    /// turns on whether a container build had run.
+    /// <see cref="WorkbookConversion.ForFile(string, ConversionDestination, Func{IRecalcEngine})"/> gives.
     /// </summary>
     /// <param name="path">The container's path.</param>
-    /// <param name="engineFactory">
-    /// FS-11 §4's engine. <see langword="null"/> is the shipped composition — the native adapter,
-    /// probed for under §5.3's layout — and is what the public overload passes.
-    /// </param>
+    /// <param name="engineFactory">FS-11 §4's engine. <see langword="null"/> is the shipped composition.</param>
     /// <returns>A pipeline for <see cref="ConversionEngine.Convert"/>.</returns>
-    /// <exception cref="ArgumentException"><paramref name="path"/> is null or empty.</exception>
     internal static ConversionPipeline ForFile(string path, Func<IRecalcEngine?>? engineFactory)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         return For(governor => GuardedPackage.Open(path, governor), engineFactory);
     }
 
-    /// <summary>
-    /// The pipeline for a container a caller opens itself.
-    /// </summary>
+    /// <summary>The pipeline for a container a caller opens itself — FS-14's library path.</summary>
     /// <param name="open">
-    /// Opens the container under the run's governor. Called once, and its result is disposed by
-    /// the pipeline.
+    /// Opens the container under the run's governor. Called once, and its result is disposed by the
+    /// pipeline.
     /// </param>
     /// <returns>A pipeline for <see cref="ConversionEngine.Convert"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="open"/> is null.</exception>
     public static ConversionPipeline For(Func<ResourceGovernor, GuardedPackage> open) =>
         For(open, engineFactory: null);
 
-    /// <summary>
-    /// <see cref="For(Func{ResourceGovernor, GuardedPackage})"/> with FS-11 §2.7's engine source
-    /// named — see <see cref="ForFile(string, Func{IRecalcEngine})"/> for why a suite has to be able
-    /// to name it.
-    /// </summary>
+    /// <summary><see cref="For(Func{ResourceGovernor, GuardedPackage})"/> with FS-11 §2.7's engine source named.</summary>
     /// <param name="open">Opens the container under the run's governor.</param>
-    /// <param name="engineFactory">
-    /// FS-11 §4's engine. <see langword="null"/> is the shipped composition.
-    /// </param>
+    /// <param name="engineFactory">FS-11 §4's engine. <see langword="null"/> is the shipped composition.</param>
     /// <returns>A pipeline for <see cref="ConversionEngine.Convert"/>.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="open"/> is null.</exception>
     internal static ConversionPipeline For(
         Func<ResourceGovernor, GuardedPackage> open,
         Func<IRecalcEngine?>? engineFactory)
     {
         ArgumentNullException.ThrowIfNull(open);
-        return (context, _) => Inspect(context, open, engineFactory);
-    }
 
     /// <summary>
     /// Whether a sheet is one this run would have printed, as far as a run that never paginates can

@@ -238,7 +238,7 @@ public sealed class NumberFormatEngine : INumberFormatEngine
         SectionSelection selection = SectionSelector.Select(value.Number, format);
         if (selection.Kind == SelectionKind.None)
         {
-            return NoConditionalSectionMatched(value.Number, format);
+            return NoConditionalSectionMatched(format);
         }
 
         if (selection.Section is not FormatSection section)
@@ -320,7 +320,7 @@ public sealed class NumberFormatEngine : INumberFormatEngine
     /// applied, so none was a date section — and the diagnostic is per-occurrence rather than
     /// compile-time because the value is what decides it (§5's carrier table).</para>
     /// </remarks>
-    private static FormatResult NoConditionalSectionMatched(double value, CompiledFormat format) =>
+    private static FormatResult NoConditionalSectionMatched(CompiledFormat format) =>
         new(
             [new OutFill(SectionSelector.NoMatchFill)],
             ColorOverride: null,
@@ -333,9 +333,9 @@ public sealed class NumberFormatEngine : INumberFormatEngine
                     // §6 rule 4 grades no NUM feature: the code rendered no occurrence of one, and
                     // the W2105 warning is this path's whole report entry (§1 consequence 1).
                     Status: null,
-                    // §1 consequence 3: the hole values, unformatted and in the order the published
-                    // template prints them — the double, then the code the workbook wrote.
-                    [value, format.FormatCode]),
+                    // The code the workbook wrote, and not the value: no report quotes what a cell holds
+                    // (FS-09 §5).
+                    [format.FormatCode]),
             ]);
 
     /// <summary>

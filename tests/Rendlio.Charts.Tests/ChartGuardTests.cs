@@ -120,7 +120,7 @@ public sealed class ChartGuardTests
     [Fact]
     public void A_chart_relationship_whose_target_is_not_in_the_package_is_skipped()
     {
-        // `part.Part is not { } entry` in ChartParts.Report is the other half of the guard whose
+        // `part.Part is not { } entry` in ChartParts.DetectParts is the other half of the guard whose
         // `seen` half One_chart_part_two_graphic_frames_embed_is_one_chart pins. A `chart`
         // relationship pointing at a part the container does not hold is a REGISTERED type with an
         // unresolved target, so FS-01 §2's walk records a GraphPart with a null `Part` and reads

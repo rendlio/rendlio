@@ -63,8 +63,7 @@ namespace Rendlio.Ooxml;
 /// <see cref="DrawingFrame.Source"/>. Layer 7 now draws a picture, so FS-19 §11's rule moves the
 /// whole kind out: <c>Rendlio.Layout.PictureFramePainter</c> records every picture's occurrence at
 /// the moment it decides — drawn, approximated, not printed, hidden or byteless, the last in the
-/// same three wordings this pass used to choose between — and a diagnose reaches the same decision
-/// through <c>DrawingLayer.Classify</c>, so neither verb loses the sentence. FS-01 §2.1's
+/// same three wordings this pass used to choose between. FS-01 §2.1's
 /// <b>W4106</b> for a dangling <c>@r:embed</c> is unchanged and is still the images module's.</para>
 /// </remarks>
 public static class DrawingFrames
@@ -145,8 +144,7 @@ public static class DrawingFrames
                 // draws, a text box's or an autoshape's (§7), and RE-1248 for a picture, whose
                 // `F-IMG-picture` `Rendlio.Layout.PictureFramePainter` records for every picture,
                 // the hidden and the byteless included. Reporting any of them here too would double
-                // it, and a diagnose, which runs no layer 7, takes the same rows from the painters'
-                // own grades (FS-09 §5).
+                // it.
                 break;
 
             case DrawingFrameKind.GraphicFrame when frame.Content is DiagramContent:

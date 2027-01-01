@@ -29,10 +29,6 @@ namespace Rendlio.Ooxml;
 /// location may not be, and a graph that reports no workbook part is unreachable on a completed
 /// build (<see cref="OpcPartGraph.Workbook"/>).
 /// </param>
-/// <param name="Chartsheets">
-/// The part name of every chart sheet by <see cref="Sheet.Index"/>: which chart stands on which one is
-/// a fact of the package (FS-05 §12), and which one is printed a fact of the run.
-/// </param>
 public sealed record WorkbookIntake(
     WorkbookModel Workbook,
     StyleTable Styles,
@@ -184,10 +180,6 @@ public static class WorkbookIntakeReader
                 _ => sheet,
             });
         }
-
-        var chartsheets = sheets
-            .Where(static sheet => sheet.Kind == SheetKind.Chartsheet)
-            .ToDictionary(static sheet => sheet.Index, sheet => read.SheetParts[sheet.Index].Name);
 
         return new WorkbookIntake(
             SlicerReader.Read(

@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json.Nodes;
+using Rendlio.Report;
 
 namespace Rendlio.Cli.Tests;
 
@@ -152,18 +153,14 @@ public sealed class ChartsheetPageCliTests
     }
 
     [Fact]
-    public void A_diagnose_reads_the_chartsheet_printed_and_reaches_the_chart_behind_its_drawing()
+    public void A_diagnose_names_the_chartsheet_and_its_chart_as_drawn()
     {
-        // FS-09 §5 and OPEN-6 (a): a diagnose cuts no page, and reads a chartsheet whose drawing holds
-        // a chart frame as printed — the same answer the conversion above gives. FS-03 §4.3's
-        // F-LAY-chartsheet `rendered` is a diagnose's to publish (FS-09 §3 keeps `rendered` out of a
-        // conversion's report). And the chart's own ids are there at all only because FS-01 §2.1's
-        // chartsheet relationship row walks the chartsheet's .rels to its drawing and the chart behind
-        // it: without the row a chart hung off a chartsheet reached no front, on either verb.
+        // FS-03 §4.3's F-LAY-chartsheet `rendered` is a diagnose's to publish (FS-09 §3 keeps `rendered` out
+        // of a conversion's report), and so are the ids of the chart it draws.
         using var report = new ReportFile(Prefix);
         var run = CliRun.Of(["sheets", CliGrammar.Diagnose, Input, CliGrammar.ReportOption, report.Path]);
 
-        run.ExitCode.ShouldBe(UnsupportedContent, run.Diagnostics);
+        run.ExitCode.ShouldBe(ReportStatus.Warnings.ToExitCode(), run.Diagnostics);
 
         JsonNode json = report.Read();
         Rows(json).Select(static row => (row.Name, row.Printed)).ShouldBe([("Data", true), ("Chart", true)]);
@@ -172,10 +169,10 @@ public sealed class ChartsheetPageCliTests
         chartsheet["status"]!.GetValue<string>().ShouldBe("rendered");
         chartsheet["locations"]!.AsArray().Single()!["sheet"]!.GetValue<string>().ShouldBe("Chart");
 
-        Feature(json, "F-CHT-column-clustered")["status"]!.GetValue<string>().ShouldBe("unsupported");
+        Feature(json, "F-CHT-column-clustered")["status"]!.GetValue<string>().ShouldBe("rendered");
         json["warnings"]!.AsArray()
             .Select(static warning => warning!["code"]!.GetValue<string>())
-            .ShouldContain("W4021");
+            .ShouldNotContain("W4021");
     }
 
     [Fact]

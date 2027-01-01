@@ -86,10 +86,7 @@ internal sealed partial class ShapeFramePainter
     private readonly DrawingFrame _frame;
     private readonly ReportLocation _where;
 
-    /// <summary>
-    /// §7's layout, or <see langword="null"/> for <see cref="Grade"/> — a diagnose grades a body from
-    /// its markup and lays none of it out.
-    /// </summary>
+    /// <summary>§7's layout, or <see langword="null"/> for a frame that is skipped before its text is asked about.</summary>
     private readonly ShapeTextLayout? _text;
 
     private readonly ImmutableArray<ShapePaintOp>.Builder _ops =
@@ -412,12 +409,6 @@ internal sealed partial class ShapeFramePainter
         TurnedBox.Turn(transform.Rotation, transform.FlipHorizontal, transform.FlipVertical);
 
     /// <summary>
-    /// The box FS-09 §5 grades a frame in whose markup states no size (<see cref="StatedBox"/> answers
-    /// <see langword="null"/>): one point by one point, FS-00 §6's unit.
-    /// </summary>
-    internal static readonly IrRect UnstatedBox = new(0.0, 0.0, 1.0, 1.0);
-
-    /// <summary>
     /// Records FS-19 §10.2's two flags and §11's "a frame this module skips entirely" for a frame
     /// nothing will be planned for.
     /// </summary>
@@ -450,7 +441,7 @@ internal sealed partial class ShapeFramePainter
         ArgumentNullException.ThrowIfNull(where);
         ArgumentNullException.ThrowIfNull(report);
 
-        var painter = new ShapeFramePainter(report, frame, where, text: null, pictures: null, extentKnown: false);
+        var painter = new ShapeFramePainter(report, frame, where, text: null, pictures: null);
 
         string detail = reason switch
         {

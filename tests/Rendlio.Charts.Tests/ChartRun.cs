@@ -58,10 +58,9 @@ internal sealed record ChartModelRun(IReadOnlyDictionary<string, ChartSpace> Cha
 }
 
 /// <summary>
-/// Drives FS-05 §12's stage the way <c>Rendlio.Engine.WorkbookInspection</c> drives it: open the
-/// container under a governor, build the part graph, hand both to
-/// <see cref="ChartParts.Report(GuardedPackage, OpcPartGraph, ResourceGovernor, ReportBuilder)"/>,
-/// seal the report.
+/// Drives FS-05 §12's stage the way <c>Rendlio.Engine.WorkbookLoading</c> drives it: open the container
+/// under a governor, build the part graph, hand both to <see cref="ChartParts.DetectParts"/>, and report
+/// every part as one that nothing drew.
 /// </summary>
 /// <remarks>
 /// The message table is FS-01's composed with FS-05's, which is the subset of
@@ -73,6 +72,8 @@ internal static class ChartRun
 {
     internal static WarningMessageTable Messages { get; } =
         ParseWarnings.Messages.Combine(ChartWarnings.Messages);
+
+    private static readonly HashSet<int> NoSheets = [];
 
     /// <summary>Runs the stage over a committed fixture workbook.</summary>
     /// <param name="fixture">The fixture id, forward-slashed.</param>
@@ -94,11 +95,11 @@ internal static class ChartRun
         var graph = OpcPartGraph.Build(package, governor, builder);
 
         // Both halves of FS-01 §2.1's chart-sourced-image boundary, in the order
-        // WorkbookInspection runs them. MediaParts is here rather than left out because the
+        // WorkbookLoading runs them. MediaParts is here rather than left out because the
         // boundary is an ABSENCE — no F-IMG-* entry for a picture fill reached from a chart — and a
         // run that never called the stage that could have produced one would assert nothing.
         MediaParts.Report(graph, builder);
-        ChartParts.Report(package, graph, governor, builder);
+        ChartParts.DetectParts(package, graph, governor, builder).Report(builder, [], NoSheets);
 
         byte[] bytes = System.IO.File.ReadAllBytes(path);
         return new ChartRunResult(builder.Build(Envelope(bytes)), graph);
@@ -130,20 +131,22 @@ internal static class ChartRun
         var graph = OpcPartGraph.Build(package, governor, builder);
 
         MediaParts.Report(graph, builder);
-        ChartParts.Report(package, graph, governor, builder);
+        ChartParts.DetectParts(package, graph, governor, builder).Report(builder, [], NoSheets);
 
         return new ChartRunResult(builder.Build(Envelope(container)), graph);
     }
 
     /// <summary>
-    /// Runs the chart stage alone over a package assembled in memory, as a conversion does that was not
-    /// asked to print some of the sheets.
+    /// Runs the chart stage over a package assembled in memory whose charts stand on sheets, of which only
+    /// some were asked for.
     /// </summary>
-    /// <param name="leftOut">The part names of those sheets.</param>
+    /// <param name="charts">For each sheet the part names of the charts on it.</param>
+    /// <param name="asked">The indexes of the sheets that were asked for.</param>
     /// <param name="parts">Part name and content, in the order they enter the container.</param>
-    /// <returns>The report, and the bytes the stage allocated, without those of the part graph.</returns>
-    internal static (CompatibilityReport Report, long Allocated) LeftOut(
-        IReadOnlySet<string> leftOut,
+    /// <returns>The report.</returns>
+    internal static CompatibilityReport On(
+        IReadOnlyList<IReadOnlyList<string>> charts,
+        IReadOnlySet<int> asked,
         params (string Name, string Content)[] parts)
     {
         byte[] container = Zip(parts);
@@ -154,13 +157,42 @@ internal static class ChartRun
         using var package = GuardedPackage.Open(stream, governor);
         var graph = OpcPartGraph.Build(package, governor, builder);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
         ChartParts.DetectParts(package, graph, governor, builder)
-            .Report(builder, ChartParts.NotRenderedDetail, leftOut);
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-        return (builder.Build(Envelope(container)), allocated);
+            .Report(builder, [.. charts.Select(static (on, index) => SheetWith(index, on))], asked);
+        return builder.Build(Envelope(container));
     }
+
+    private static Sheet SheetWith(int index, IReadOnlyList<string> charts) => new(
+        index,
+        SheetId: index + 1,
+        Name: $"Sheet{index + 1}",
+        SheetKind.Worksheet,
+        SheetVisibility.Visible,
+        RightToLeft: false,
+        SheetFormat.Unspecified,
+        Columns: [],
+        Rows: [],
+        Merges: [],
+        Hyperlinks: [],
+        ConditionalFormatting: [],
+        ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
+        Print: null,
+        SheetDetections.None,
+        Drawings:
+        [
+            .. charts.Select(static chart => new DrawingFrame(
+                DrawingFrameKind.GraphicFrame,
+                GraphicFrameContent.Chart,
+                new DrawingAnchor(DrawingAnchorKind.Absolute, null, null, new EmuVector(0, 0), new EmuVector(1, 1)),
+                Name: null,
+                Hidden: false,
+                chart,
+                ImagePartName: null,
+                PictureSource.None,
+                Content: null,
+                PrintsWithSheet: true)),
+        ]);
 
     /// <summary>A relationship type in the <c>officeDocument</c> family.</summary>
     /// <param name="kind">The last segment, such as <c>drawing</c> or <c>chart</c>.</param>
@@ -251,7 +283,7 @@ internal static class ChartRun
 
         var graph = OpcPartGraph.Build(package, governor, builder);
 
-        ChartParts.Report(package, graph, governor, builder);
+        ChartParts.DetectParts(package, graph, governor, builder).Report(builder, [], NoSheets);
 
         IReadOnlyDictionary<string, ChartSpace> charts =
             ChartReader.Read(package, graph, governor, builder, theme);
@@ -305,7 +337,7 @@ internal static class ChartRun
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
         using var stream = new MemoryStream(container, writable: false);
         using var package = GuardedPackage.Open(stream, governor);
-        ChartParts.Report(package, OpcPartGraph.Build(package, governor, builder), governor, builder);
+        ChartParts.DetectParts(package, OpcPartGraph.Build(package, governor, builder), governor, builder).Report(builder, [], NoSheets);
 
         return builder.Build(Envelope(container));
     }

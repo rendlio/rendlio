@@ -73,7 +73,6 @@ public sealed class SheetTables
     /// <param name="sheet">The sheet.</param>
     /// <param name="styles">The workbook's styles.</param>
     /// <param name="report">The report accumulator; W2003, W2004 and an entry for <see cref="TextDetail"/> land here.</param>
-    /// <remarks>Facts about the file: a conversion asks for each sheet it prints, a diagnose for every sheet (FS-09 §5).</remarks>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     public static void Classify(Sheet sheet, StyleTable styles, ReportBuilder report)
     {

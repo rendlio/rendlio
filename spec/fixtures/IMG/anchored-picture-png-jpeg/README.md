@@ -29,8 +29,8 @@ RE-1248 closed the loss itself, and the entry moved with it:
 |---|---|---|
 | what the report said before RE-1157 | `F-IMG-transcode` `unsupported`, W4103, exit 2 | **nothing at all**, exit 0 |
 | from RE-1157 | unchanged | `F-IMG-picture` `unsupported`, no warning, exit 2 |
-| since RE-1248 | the same rows, its per-frame `F-IMG-picture` `unsupported` now written by the picture arm | `F-IMG-picture` `rendered` ×2, no warning; a diagnose exits 0 |
-| since RE-1253 | W4101 ×3 (info), `F-IMG-transcode` and `F-IMG-picture` `rendered` ×3 each — the three rasters transcoded to PNG and drawn; a diagnose exits 0 | unchanged |
+| since RE-1248 | the same rows, its per-frame `F-IMG-picture` `unsupported` now written by the picture arm | `F-IMG-picture` `rendered` ×2, no warning |
+| since RE-1253 | W4101 ×3 (info), `F-IMG-transcode` and `F-IMG-picture` `rendered` ×3 each — the three rasters transcoded to PNG and drawn | unchanged |
 
 ## The package
 
@@ -107,8 +107,7 @@ the whole command over the committed bytes, not a stage:
 - Locations `(Logos, A1, "Logo PNG")` and `(Logos, C1, "Logo JPEG")`. All three of FS-09 §2's
   components, which is the reason the occurrence is recorded from the model rather than from the
   part graph: a part-graph stage could only have said `xl/media/image1.png`.
-- Nothing `approximated` or `unsupported`, so the diagnose exits **0**; a conversion of the same
-  bytes carries no picture row at all, because FS-09 §3 drops `rendered` from it.
+- Nothing `approximated` or `unsupported` but the font of the cells, which is not bundled (exit **1**); a conversion carries no picture row at all, because FS-09 §3 drops `rendered` from it.
 - **Neither codec row fires.** `F-IMG-transcode` and `F-IMG-metafile` are absent. A closure of
   OPEN-38 (b) that had widened `F-IMG-transcode` onto pass-through payloads would satisfy the count
   assertion above and fail this one.

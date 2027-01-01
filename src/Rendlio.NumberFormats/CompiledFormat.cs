@@ -219,8 +219,7 @@ public sealed record FormatSection(
 /// <para><b><paramref name="FormatCode"/> is carried because a per-occurrence diagnostic needs
 /// it.</b> §5's declaration of this record does not list it, and every compile-time diagnostic can
 /// fill its own <c>'{code}'</c> hole from <c>Compile</c>'s argument — but W2105 rides on
-/// <see cref="FormatResult"/> (§5's carrier table), its published template is
-/// <c>Value {value} matched no conditional section in '{code}'; cell hashed</c>, and
+/// <see cref="FormatResult"/> (§5's carrier table), its published template quotes the code, and
 /// <see cref="INumberFormatEngine.Format"/> receives only a value and this program. Without the
 /// code here the module could not supply the hole's value, and §1 consequence 3 requires the hole
 /// values to travel from this module unformatted. So the field is the smallest addition that lets

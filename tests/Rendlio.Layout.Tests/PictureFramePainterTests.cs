@@ -22,12 +22,6 @@ namespace Rendlio.Layout.Tests;
 /// pre-render emitter until RE-1248 took pictures out of it (FS-19 §11), and are pinned here now —
 /// the arm that writes them.
 /// </para>
-/// <para>
-/// <b>Each case is asked both ways.</b> A conversion asks <see cref="PictureFramePainter.Plan"/> and
-/// a diagnose asks <see cref="PictureFramePainter.Grade"/> (FS-09 §5), and the two must write the
-/// same rows; <see cref="Grade_writes_what_Plan_writes"/> holds them equal over every disposition,
-/// so the cases below can each assert through one of them.
-/// </para>
 /// </remarks>
 public sealed class PictureFramePainterTests : IDisposable
 {
@@ -573,16 +567,13 @@ public sealed class PictureFramePainterTests : IDisposable
 
     /// <summary>
     /// A run its host cancelled stops at the picture it is cutting — a PNG written again or a photograph
-    /// that stays one, drawn or only graded — and what the edit had registered is given back.
+    /// that stays one — and what the edit had registered is given back.
     /// </summary>
     /// <param name="photograph">Whether the picture is a JPEG.</param>
-    /// <param name="writes">Whether its payload is drawn; otherwise the run is a diagnose.</param>
     [Theory]
-    [InlineData(false, true)]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    [InlineData(true, false)]
-    public void A_cancelled_run_stops_at_the_picture_it_is_cutting(bool photograph, bool writes)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_cancelled_run_stops_at_the_picture_it_is_cutting(bool photograph)
     {
         MediaImage image = photograph
             ? new MediaImage(JpegPart, "jpeg", Photograph(), 32, 32, HasAlpha: false)
@@ -590,11 +581,11 @@ public sealed class PictureFramePainterTests : IDisposable
         var edit = new PictureEdit(new PixelWindow(3, 0, 20, 32), new ImageOrientation(Mirrored: false, 1));
         using var cancellation = new CancellationTokenSource();
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, cancellation.Token);
-        new PictureEdits(writes).Make(image, edit, governor, out _).ShouldNotBeNull();
+        new PictureEdits().Make(image, edit, governor, out _).ShouldNotBeNull();
 
         cancellation.Cancel();
 
-        Should.Throw<OperationCanceledException>(() => new PictureEdits(writes).Make(image, edit, governor, out _));
+        Should.Throw<OperationCanceledException>(() => new PictureEdits().Make(image, edit, governor, out _));
         governor.TrackedNativeBytes.ShouldBe(0);
     }
 
@@ -996,8 +987,8 @@ public sealed class PictureFramePainterTests : IDisposable
     public void Two_byteless_pictures_aggregate_into_one_entry_whose_detail_is_the_first()
     {
         ReportBuilder builder = LayoutReport.Builder();
-        PictureFramePainter.Grade(Picture(PictureSource.Embedded, "xl/media/image9.bmp"), Where, Sources(new ImageTable(Media())), builder);
-        PictureFramePainter.Grade(Picture(PictureSource.Dangling, part: null), new ReportLocation("Sheet1", "D2", Name), Sources(new ImageTable(Media())), builder);
+        _ = PictureFramePainter.Plan(Picture(PictureSource.Embedded, "xl/media/image9.bmp"), SheetRect, Where, Sources(new ImageTable(Media())), builder);
+        _ = PictureFramePainter.Plan(Picture(PictureSource.Dangling, part: null), SheetRect, new ReportLocation("Sheet1", "D2", Name), Sources(new ImageTable(Media())), builder);
 
         FeatureEntry entry = LayoutReport.Seal(builder).Features.ShouldHaveSingleItem();
         entry.Status.ShouldBe(FeatureStatus.Unsupported);
@@ -1058,10 +1049,6 @@ public sealed class PictureFramePainterTests : IDisposable
         Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(frame, SheetRect, null!, sources, builder));
         Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(frame, SheetRect, Where, null!, builder));
         Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(frame, SheetRect, Where, sources, null!));
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(null!, Where, sources, builder));
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(frame, null!, sources, builder));
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(frame, Where, null!, builder));
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(frame, Where, sources, null!));
         Should.Throw<ArgumentNullException>(() => PictureFramePainter.Skip(null!, Where, builder, ShapeFrameSkip.Hidden));
         Should.Throw<ArgumentNullException>(() => PictureFramePainter.Skip(frame, null!, builder, ShapeFrameSkip.Hidden));
         Should.Throw<ArgumentNullException>(() => PictureFramePainter.Skip(frame, Where, null!, ShapeFrameSkip.Hidden));
@@ -1204,11 +1191,11 @@ public sealed class PictureFramePainterTests : IDisposable
         Content: null,
         PrintsWithSheet: true);
 
-    /// <summary>One frame graded the diagnose's way, over a table admitting both parts.</summary>
+    /// <summary>What the report says of one frame, over a table admitting both parts.</summary>
     private CompatibilityReport Graded(DrawingFrame frame)
     {
         ReportBuilder builder = LayoutReport.Builder();
-        PictureFramePainter.Grade(frame, Where, Sources(new ImageTable(Media(PngPart, JpegPart))), builder);
+        _ = PictureFramePainter.Plan(frame, SheetRect, Where, Sources(new ImageTable(Media(PngPart, JpegPart))), builder);
         return LayoutReport.Seal(builder);
     }
 

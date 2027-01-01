@@ -49,13 +49,6 @@ with `en-US` settings, on 2026-12-30. `spec/excel-strings/number-formats.tsv` ho
 The bundled fonts have no Chinese, Japanese, Korean, Arabic or Thai letters: without a font that has them the page
 shows boxes, and the report names the cell (W5004).
 
-## Both verbs
-
-`rendlio sheets diagnose` over these bytes answers **exit 0** where `rendlio sheets convert` answers **exit 2**, and
-that is stated rather than accidental (FS-09 §5, FS-09 **OPEN-6**). `F-TXT-cjk` and `F-TXT-rtl` are this workbook's
-only `unsupported` ids: which face covers a character is a fact about the host's fonts, and which cells a run shapes
-one about the layout. A diagnose has neither. `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` asserts it.
-
 ## Provenance
 
 `input.xlsx` is written by `tests/Rendlio.Harness/NumFixtures.cs`, the same bytes on every machine;

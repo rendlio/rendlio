@@ -243,7 +243,7 @@ public sealed class ChartFixtureTests
         // FS-05 §12: "A part two graphic frames embed is one chart and is reported once." The graph
         // is keyed by RELATIONSHIP — OpcPartGraph.Parts is every relationship the walk followed —
         // so a chart part two frames embed arrives at the stage twice, and the `seen` set in
-        // ChartParts.Report is the only thing that collapses it. Without this arm the committed
+        // ChartParts.DetectParts is the only thing that collapses it. Without this arm the committed
         // fixture cannot say so: its eight parts are embedded once each, so deleting that guard
         // reddens nothing while every count and every W4021 sentence for a shared part doubles.
         //

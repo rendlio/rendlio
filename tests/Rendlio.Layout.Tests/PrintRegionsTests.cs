@@ -804,7 +804,7 @@ public sealed class PrintRegionsTests
         // (OPEN-64) and says so once, `unsupported`.
         UnrenderedSheets.Report([chart], new HashSet<int> { chart.Index }, builder);
         SheetPrintRegions regions = Run(chart, builder);
-        Chartsheets.Classify(chart, builder);
+        Chartsheets.Decide(chart, PageSetupResolver.Resolve(chart, builder), builder).ShouldBeNull();
 
         regions.Printed.ShouldBeFalse();
 

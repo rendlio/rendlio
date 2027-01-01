@@ -441,7 +441,7 @@ Paint order, in FS-03 §12's layers: background fill, base or CF-claimed (layer 
   | 16 rules | rules that were refused, passed over at a cell |
 
   The sheet has **five look-ups for each evaluation the third cap allows**, 50,000,000, and never fewer than 1,000. Past them the whole rule list is skipped, with the third cap's W2512 and no second one, and no cell's rules are looked for any more. The most a sheet of 360 public workbooks spends is 4,618, and a sheet of 5,000 rows with 5,400 rules, one to each row and 400 down the columns, 14,500,000.
-- **Where each is metered.** The rule count at collection, before a cell is looked at. A rule's statistics domain once per rule, immediately before that rule's first match — measured from the rule's ranges and the sheet's used range (§4), so the cap is decided without the walk it exists to prevent, and ahead of the buffering the bullet above licenses. The evaluations as a running count of the (rule, cell) pairs the sheet evaluates, so the third cap is a budget for the sheet: once it is spent, the next cell's first rule passes it again and the whole priority order is skipped. **An engine evaluation of a (rule, cell) pair is one of those pairs and costs one unit**, whether the rule is an `expression` one (§5.11), a `cellIs` one with a computed operand (§5.1) or neither — there is no second meter for the engine, because the cap is stated per sheet and a second budget would be a second limits mechanism, which is the argument the bullet above already makes about FS-03's caller. Preparing a rule's formula, preflighting it and resolving its `formula` cfvos are **per-rule** work done before the walk and cost this cap nothing, for the same reason the statistics domain is measured off the ranges rather than off the walk: a cap on a walk has to be decidable before it. A rule refused at preflight never enters the walk and spends nothing at all. **A `diagnose` run spends the rule count and neither of the other two** — FS-09 §5 scopes it to §3's collection and §9.6's classification, with no walk after either, so there is no first match to meter a statistics domain at and no `(rule, cell)` pair to charge. The classification spends nothing here whichever verb runs it, for §9.7's reason.
+- **Where each is metered.** The rule count at collection, before a cell is looked at. A rule's statistics domain once per rule, immediately before that rule's first match — measured from the rule's ranges and the sheet's used range (§4), so the cap is decided without the walk it exists to prevent, and ahead of the buffering the bullet above licenses. The evaluations as a running count of the (rule, cell) pairs the sheet evaluates, so the third cap is a budget for the sheet: once it is spent, the next cell's first rule passes it again and the whole priority order is skipped. **An engine evaluation of a (rule, cell) pair is one of those pairs and costs one unit**, whether the rule is an `expression` one (§5.11), a `cellIs` one with a computed operand (§5.1) or neither — there is no second meter for the engine, because the cap is stated per sheet and a second budget would be a second limits mechanism, which is the argument the bullet above already makes about FS-03's caller. Preparing a rule's formula, preflighting it and resolving its `formula` cfvos are **per-rule** work done before the walk and cost this cap nothing, for the same reason the statistics domain is measured off the ranges rather than off the walk: a cap on a walk has to be decidable before it. A rule refused at preflight never enters the walk and spends nothing at all.
 - **Cadence of the report — Open 29.** W2512 once per cap passed, naming the measured quantity, the configured cap and the variable that raises it (FS-12 §10.4). One `skipped` occurrence per rule the breach takes out of the run, under the feature its own type is registered against. A rule cut *before any cell* is reported `skipped` and not by its type; a rule cut *mid-sheet* keeps the occurrence its type already earned and gains a `skipped` one, because it ran for the cells before the breach and not for the cells after. §8 states neither cadence, and Open 29 records both — together with the conflict between this section's "exit code ≥ 2" and FS-09 §4's ladder.
 
 ## 9. Sparklines
@@ -765,16 +765,8 @@ whole of what the report owes a reader here, which is what FS-00 §7 registers a
 sparkline drawing nothing because every value is empty (§9.3), or because its axis runs nowhere (§9.4), is
 still `approximated` and still counted — the reader learns the file states a sparkline and the page shows none.
 
-**Both verbs run this pass.** Every status above is decided from the group's attributes and its
-cached values alone, with no rectangle and no page in it, so one sheet earns the same occurrences
-whichever verb ran it (FS-09 §5). *Which* sheets each runs it over is not this section's decision
-and is the one thing that differs: a conversion takes FS-03 §4.3's selection, and `diagnose`, which
-has no `--sheets` to narrow it, takes every sheet in the workbook. That parity is not a convenience:
-FS-09 §4 makes exit 2 "this file contains content Rendlio Sheets would not fully render", so a
-workbook whose only unsupported construct is one of the refusals above has to reach that rung from
-either verb, and a status this section gives on one verb and withholds on the other would be two
-verbs disagreeing about one file — the silence FS-00 §7 calls a defect. A `diagnose` discards what
-the pass plans rather than what it reports: there is no page for §9.7's layer to draw on.
+**Every status above is decided from the group's attributes and its cached values alone,** with no rectangle
+and no page in it, for the sheets that are printed.
 
 ### 9.7 Paint order and limits
 
@@ -790,8 +782,7 @@ A cell that shows a sparkline belongs to the printed block although it is empty 
 included: the longest range Excel takes, which a file states in twelve characters. One that goes past
 that is `unsupported`, before a cell of its range is read, and the ones after it that still fit are
 drawn. The number is the format's own and not a row an operator can raise (FS-12 §5): every cell is a
-mark on the page. It is counted where §9.6's status is decided, so a `diagnose` answers as a conversion
-does. §8's caps are about rules and do not extend to this section.
+mark on the page. It is counted where §9.6's status is decided. §8's caps are about rules and do not extend to this section.
 
 ## Feature registry entries
 

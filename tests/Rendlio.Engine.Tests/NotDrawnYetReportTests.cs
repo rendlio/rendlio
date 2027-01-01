@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using Rendlio.Charts;
 using Rendlio.Report;
 
 namespace Rendlio.Engine.Tests;
@@ -41,16 +42,7 @@ public sealed class NotDrawnYetReportTests
         report.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_Chartsheet);
         FeatureEntry chart = Of(report, Features.F_CHT_ColumnClustered);
         chart.Status.ShouldBe(FeatureStatus.Skipped);
-        chart.Detail.ShouldNotBeNull().ShouldContain("outside the print selection");
-    }
-
-    [Fact]
-    public void A_diagnose_names_the_chart_of_a_chart_sheet_as_well()
-    {
-        CompatibilityReport report = Diagnose(Workbook());
-
-        report.Result.ExitCode.ShouldBe(2);
-        Of(report, Features.F_CHT_ColumnClustered).Status.ShouldBe(FeatureStatus.Unsupported);
+        chart.Detail.ShouldNotBeNull().ShouldBe(ChartParts.NotPrintedDetail);
     }
 
     [Fact]

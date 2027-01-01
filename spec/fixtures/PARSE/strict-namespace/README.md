@@ -15,8 +15,7 @@ and prints this one like any other. Until RE-1954 it was refused here (W1008).
 
 ## Expected outcome
 
-Exit 0, no warning, one `F-PARSE-strict-ooxml` occurrence, `rendered`, at `xl/workbook.xml`. That is the parse,
-and a diagnose; a conversion adds W5001 and exits 1, because without a style part the font is Aptos Narrow
+Exit 0, no warning, one `F-PARSE-strict-ooxml` occurrence, `rendered`, at `xl/workbook.xml`. That is the parse; either command adds W5001 and exits 1, because without a style part the font is Aptos Narrow
 (FS-01 §6.4), which is not bundled.
 
 ## Excel verdict

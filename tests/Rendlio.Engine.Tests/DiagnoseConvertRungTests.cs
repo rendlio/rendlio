@@ -1,63 +1,17 @@
-using System.IO.Compression;
+using System.Text.Json;
+using Rendlio.Ooxml;
 using Rendlio.Report;
 
 namespace Rendlio.Engine.Tests;
 
 /// <summary>
-/// FS-09 §4's exit-2 rung read from both verbs over <b>every</b> committed workbook fixture:
-/// <c>diagnose</c> reaches <c>unsupported-content</c> exactly when <c>convert</c> does, except in the
-/// three cases of FS-09 §5 that a committed workbook shows, each read off the two reports (RE-1458).
+/// FS-09 §5: <c>diagnose</c> says of a workbook what <c>convert</c> says of it, and ends with the same exit
+/// code. Asked of every committed workbook, so that no fixture has to be named here.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>What it is for.</b> FS-09 §4 gives <c>diagnose</c>'s exit 2 one meaning — "this file contains
-/// content Rendlio Sheets would not fully render" — so a file a conversion refuses at that rung and a
-/// diagnose calls clean is two verdicts for one file, which is the silence FS-00 §7 calls a defect.
-/// Eight committed fixtures were exactly that on <c>657d9d750</c>, over nine registered ids raised
-/// only by stage-3/4 code FS-09 §5 never ran, and <b>nothing in the tree could see it</b>: the eight
-/// READMEs did not mention <c>diagnose</c> and no suite drove both verbs over one workbook. This
-/// sweep is what makes the next one red instead of quiet — the shape RE-1395 pinned its sparkline
-/// pass in, widened from one fixture to the whole corpus of committed inputs.
-/// </para>
-/// <para>
-/// <b>Why the whole set and not a list.</b> A named list would cover the fixtures whose authors
-/// thought about <c>diagnose</c>, which is precisely the set that was never the problem: every one of
-/// the eight belonged to a front — print settings, format codes, text shaping — whose fixtures were
-/// written against <c>convert</c> alone. A fixture added tomorrow for a fifth such front is covered
-/// here on the day it lands, without anyone remembering to add it.
-/// </para>
-/// <para>
-/// <b>Only the rung, deliberately.</b> The two verbs do not produce the same report and are not
-/// asked to: <c>diagnose</c> keeps <c>rendered</c> entries FS-09 §3 drops from a conversion, counts a
-/// header/footer string once per slot §11.3 can select where a conversion counts the slots its pages
-/// selected, and runs over every sheet where a conversion runs over §4.3's selection. What FS-09 §4
-/// makes a contract is the verdict, so the verdict is what this compares. The rung below it —
-/// <c>warnings</c>/1, which a diagnose still under-reports for the layout ids that need a page — is
-/// out of this sweep's scope and named in RE-1458.
-/// </para>
-/// <para>
-/// <b>The conversions are real conversions.</b> Each fixture is converted to a PDF in a scratch
-/// directory that is deleted immediately, because FS-09 §4's verdict is a property of the run that
-/// wrote the document and a pipeline stopped early would answer for a run nobody makes. That is what
-/// this class costs, and the cost is the point. <see cref="WorkbookInspectionTests"/> asks the same
-/// question of the handful of workbooks its own rows name; what this adds is that nobody has to have
-/// named the workbook.
-/// </para>
-/// <para>
-/// <b>Both verbs are given no formula engine</b> — <see cref="RecalcEngineSources.None"/>, FS-11
-/// §2.7 (g) case 1 — because this assembly's rule is to state the source or assert something true
-/// in both worlds, and a CF expression rule is exactly what reads one way on a checkout carrying no
-/// shim and another on a runner that downloaded it. Stating it makes the sweep the same assertion on
-/// every box; the two verbs then agree with each other by construction of the source, which is the
-/// equality this class is about.
-/// </para>
-/// <para>
-/// <b>And the committed fixtures are not the whole of it.</b> FS-09 §5 states where the two verbs
-/// part and why, and the shapes it argues about are mostly ones no committed workbook carries — a
-/// header string §11.3 cannot select, a format code only a blank cell names. Those are pinned by
-/// <see cref="A_one_edit_probe_reaches_the_rung_FS09_section_5_states_for_it"/>, each probe one edit
-/// to a committed package, so the sentences §5 writes about them are measured rather than argued.
-/// </para>
+/// Each workbook is converted to a PDF in a scratch directory, because the verdict is a property of the run
+/// that wrote the document. Both runs are given no formula engine (<see cref="RecalcEngineSources.None"/>),
+/// so that the answer is the same on a checkout that carries the native library and on one that does not.
 /// </remarks>
 public sealed class DiagnoseConvertRungTests
 {
@@ -199,34 +153,19 @@ public sealed class DiagnoseConvertRungTests
     {
         get
         {
-            var data = new TheoryData<string>();
-            foreach (string fixture in CommittedWorkbooks())
-            {
-                data.Add(fixture);
-            }
-
-            return data;
-        }
-    }
-
-    /// <summary>The names of <see cref="Probes"/>, in ordinal order.</summary>
-    public static TheoryData<string> ProbeNames
-    {
-        get
-        {
-            var data = new TheoryData<string>();
-            foreach (string name in Probes.Keys.Order(StringComparer.Ordinal))
-            {
-                data.Add(name);
-            }
-
-            return data;
+            string root = Path.Combine(RepoPaths.Root, "spec", "fixtures");
+            return
+            [
+                .. Directory.EnumerateFiles(root, "input.xlsx", SearchOption.AllDirectories)
+                    .Select(path => Path.GetRelativePath(root, Path.GetDirectoryName(path)!).Replace(Path.DirectorySeparatorChar, '/'))
+                    .Order(StringComparer.Ordinal),
+            ];
         }
     }
 
     [Theory]
     [MemberData(nameof(Workbooks))]
-    public void The_two_verbs_agree_on_the_exit_2_rung(string fixture)
+    public void Both_commands_say_the_same_of_a_workbook(string fixture)
     {
         string input = Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx");
 
@@ -285,220 +224,54 @@ public sealed class DiagnoseConvertRungTests
         CaseOf(fixture, diagnosed, converted).ToString().ShouldBe(expected);
     }
 
+    /// <summary>A limit that ends the conversion ends the diagnose: here in the middle of the page layout.</summary>
     [Fact]
-    public void A_chart_of_which_the_conversion_says_nothing_is_not_a_drawn_one()
+    public void Both_commands_end_at_the_same_limit()
     {
-        const string Fixture = "CHT/column-clustered-basic";
-        string input = Path.Combine(RepoPaths.Fixture(Fixture), "input.xlsx");
-        ConversionOutcome diagnosed = Diagnose(input);
-        ConversionOutcome converted = Convert(input);
-        string one = Unsupported(diagnosed)[0];
+        string input = Path.Combine(RepoPaths.Fixture("LAY/manual-breaks"), "input.xlsx");
+        ResourceLimits limits = ResourceLimits.Defaults with { MaxPages = 1 };
 
-        // Every word on the chart gone, and one of its features alone: dropped in silence, both times.
-        CaseOf(Fixture, diagnosed, Without(converted, id => id.StartsWith("F-CHT-", StringComparison.Ordinal))).ShouldBe(Parting.None);
-        CaseOf(Fixture, diagnosed, Without(converted, id => id == one)).ShouldBe(Parting.None, one);
+        ConversionOutcome diagnosed = Diagnose(input, limits);
 
-        static ConversionOutcome Without(ConversionOutcome run, Func<string, bool> gone) =>
-            run with { Report = run.Report with { Features = [.. run.Report.Features.Where(feature => !gone(feature.Id))] } };
+        diagnosed.ExitCode.ShouldBe(ReportStatus.ResourceLimit.ToExitCode());
+        diagnosed.FailureCode.ShouldBe(SecurityWarnings.PagesExceeded);
+        Said(diagnosed).ShouldBe(Said(Convert(input, limits)));
     }
 
-    [Fact]
-    public void Another_workbook_that_ends_in_nothing_to_print_is_none_of_the_cases()
+    /// <summary>What a report says to a reader, without what only one of the two commands has: its rendered entries, its pages and its times.</summary>
+    private static string Said(ConversionOutcome outcome)
     {
-        string input = Path.Combine(RepoPaths.Fixture("PARSE/workbook-sheets"), "input.xlsx");
-
-        CaseOf("PARSE/some-other-workbook", Diagnose(input), Convert(input)).ShouldBe(Parting.None);
+        CompatibilityReport report = outcome.Report;
+        return JsonSerializer.Serialize(
+            new
+            {
+                outcome.ExitCode,
+                Features = report.Features.Where(static entry => entry.Status != FeatureStatus.Rendered),
+                report.Warnings,
+                report.Fonts,
+                report.Formulas,
+                Sheets = report.Sheets.Select(static sheet => new { sheet.Name, sheet.Index, sheet.Printed, sheet.Hidden }),
+            },
+            Indented);
     }
 
-    /// <summary>FS-09 §4's exit-2 rung for one run.</summary>
-    private static bool Refused(ConversionOutcome run) => run.Status == ReportStatus.UnsupportedContent;
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
-    /// <summary>The feature ids one run could not render at all.</summary>
-    private static string[] Unsupported(ConversionOutcome run) => Ids(run, static status => status == FeatureStatus.Unsupported);
-
-    /// <summary>The feature ids one run says it drew, right or nearly.</summary>
-    private static string[] Drawn(ConversionOutcome run) => Ids(run, static status => status is FeatureStatus.Rendered or FeatureStatus.Approximated);
-
-    private static string[] Ids(ConversionOutcome run, Func<FeatureStatus, bool> wanted) =>
-        [.. run.Report.Features.Where(feature => wanted(feature.Status)).Select(feature => feature.Id).Distinct()];
-
-    /// <summary>Which case of FS-09 §5 two runs of one workbook show, when their rungs differ.</summary>
-    private static Parting CaseOf(string fixture, ConversionOutcome diagnosed, ConversionOutcome converted)
-    {
-        if (converted.Failure is NoPrintableContentException)
-        {
-            return NothingToPrint.Contains(fixture) ? Parting.NoPrintableSheet : Parting.None;
-        }
-
-        string[] refused = Refused(diagnosed) ? Unsupported(diagnosed) : Unsupported(converted);
-        if (refused.Length == 0)
-        {
-            return Parting.None;
-        }
-
-        if (!Refused(diagnosed))
-        {
-            return refused.All(id => id is Features.F_TXT_Cjk or Features.F_TXT_Rtl) ? Parting.TextReadings : Parting.None;
-        }
-
-        string[] drawn = Drawn(converted);
-        return converted.Status is ReportStatus.Success or ReportStatus.Warnings
-            && refused.All(id => id.StartsWith("F-CHT-", StringComparison.Ordinal) && drawn.Contains(id))
-                ? Parting.DrawnChart
-                : Parting.None;
-    }
-
-    private static ConversionOutcome Diagnose(string input) =>
+    private static ConversionOutcome Diagnose(string input, ResourceLimits? limits = null) =>
         ConversionEngine.Convert(
             new ConversionRequest
             {
-                Input = Identify(input),
+                Input = new(new string('0', 64), new FileInfo(input).Length, Path.GetFileName(input)),
                 Mode = ReportMode.Diagnose,
-
-                // FS-04 §5.7's date, which the diagnose pipeline requires of its host since RE-1360
-                // gave it FS-04 §3's rule collection. The same value the conversion below states, so
-                // a timePeriod rule cannot decide the two verbs differently.
                 Options = new ConvertOptions { ReferenceDate = ConversionRun.ReferenceDate },
+                Limits = limits ?? ResourceLimits.Defaults,
             },
             WorkbookInspection.ForFile(input, RecalcEngineSources.None),
             static _ => { });
 
-    private static ConversionOutcome Convert(string input)
+    private static ConversionOutcome Convert(string input, ResourceLimits? limits = null)
     {
-        using var output = new OutputDirectory();
-
-        return ConversionEngine.Convert(
-            // The mode is the report's alone: in this one it keeps what was drawn right, which FS-09 §3 leaves
-            // out of a conversion's report and no verdict depends on.
-            ConversionRun.Request(input, ConversionRun.Options()) with { Mode = ReportMode.Diagnose },
-            WorkbookConversion.ForFile(
-                input,
-                ConversionDestination.ToFile(output.PathTo(ConversionRun.DocumentName), null),
-
-                RecalcEngineSources.None),
-            static _ => { });
-    }
-
-    private static InputInfo Identify(string path) =>
-        new(new string('0', 64), new FileInfo(path).Length, Path.GetFileName(path));
-
-    private static IReadOnlyList<string> CommittedWorkbooks()
-    {
-        string root = Path.Combine(RepoPaths.Root, "spec", "fixtures");
-
-        return
-        [
-            .. Directory.EnumerateFiles(root, "input.xlsx", SearchOption.AllDirectories)
-                .Select(path => Path.GetRelativePath(root, Path.GetDirectoryName(path)!).Replace(Path.DirectorySeparatorChar, '/'))
-                .Order(StringComparer.Ordinal),
-        ];
-    }
-
-    /// <summary>
-    /// One edit of <see cref="ProbeBase"/>'s package, and the rung FS-09 §5 states for each verb.
-    /// </summary>
-    /// <param name="Diagnosed">Whether a diagnose of the probe reaches exit 2.</param>
-    /// <param name="Converted">Whether a conversion of the probe reaches exit 2.</param>
-    /// <param name="HeaderFooter">
-    /// A <c>headerFooter</c> element appended to the worksheet — after the <c>pageSetup</c> that
-    /// states its first page number, where the probe turns on one — or none.
-    /// </param>
-    /// <param name="DroppedFormat">
-    /// Whether the style table gains <c>numFmt</c> 164 = <c>[ENG]0</c> — FS-02's
-    /// <c>UnrecognisedBracketedModifier</c>, decided at compile — and a second <c>xf</c>, index 1, naming it.
-    /// </param>
-    /// <param name="CellB1">A <c>B1</c> cell added to row 1, or none.</param>
-    /// <param name="Row4">A fourth row appended to <c>sheetData</c>, or none.</param>
-    /// <remarks>
-    /// Not a fixture — nothing but the theory above reads it, it is assembled into a scratch
-    /// directory and deleted with it — so it needs no <c>spec/fixtures</c> directory, no README and
-    /// no <c>spec/excel-verdicts.json</c> row, on the footing <see cref="WorkbookInspectionTests"/>'
-    /// derived packages stand on.
-    /// </remarks>
-    private sealed record Probe(
-        bool Diagnosed,
-        bool Converted,
-        string? HeaderFooter = null,
-        bool DroppedFormat = false,
-        string? CellB1 = null,
-        string? Row4 = null)
-    {
-        /// <summary>Writes the probe's package to <paramref name="path"/>.</summary>
-        /// <param name="path">Where the workbook is written.</param>
-        /// <returns><paramref name="path"/>.</returns>
-        internal string Build(string path)
-        {
-            using (ZipArchive source = ZipFile.OpenRead(Path.Combine(RepoPaths.Fixture(ProbeBase), "input.xlsx")))
-            using (FileStream file = File.Create(path))
-            using (var target = new ZipArchive(file, ZipArchiveMode.Create))
-            {
-                foreach (ZipArchiveEntry entry in source.Entries)
-                {
-                    string content;
-                    using (var reader = new StreamReader(entry.Open()))
-                    {
-                        content = reader.ReadToEnd();
-                    }
-
-                    content = entry.FullName switch
-                    {
-                        "xl/worksheets/sheet1.xml" => Sheet(content),
-                        "xl/styles.xml" => Styles(content),
-                        _ => content,
-                    };
-
-                    using Stream written = target.CreateEntry(entry.FullName, CompressionLevel.NoCompression).Open();
-                    written.Write(System.Text.Encoding.UTF8.GetBytes(content));
-                }
-            }
-
-            return path;
-        }
-
-        private string Sheet(string content)
-        {
-            if (CellB1 is not null)
-            {
-                content = Replace(content, "<dimension ref=\"A1:A3\"/>", "<dimension ref=\"A1:B3\"/>");
-                content = Replace(content, "</is></c></row><row r=\"2\">", $"</is></c>{CellB1}</row><row r=\"2\">");
-            }
-
-            if (Row4 is not null)
-            {
-                content = Replace(content, "<dimension ref=\"A1:A3\"/>", "<dimension ref=\"A1:A4\"/>");
-                content = Replace(content, "</row></sheetData>", $"</row>{Row4}</sheetData>");
-            }
-
-            return HeaderFooter is null
-                ? content
-                : Replace(content, "</sheetData></worksheet>", $"</sheetData>{HeaderFooter}</worksheet>");
-        }
-
-        private string Styles(string content)
-        {
-            if (!DroppedFormat)
-            {
-                return content;
-            }
-
-            content = Replace(
-                content,
-                "<fonts count=\"1\">",
-                "<numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"[ENG]0\"/></numFmts><fonts count=\"1\">");
-
-            return Replace(
-                content,
-                "<cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs>",
-                "<cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>"
-                + "<xf numFmtId=\"164\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/></cellXfs>");
-        }
-
-        /// <summary>A replacement that fails the test rather than silently doing nothing.</summary>
-        private static string Replace(string content, string find, string replacement)
-        {
-            content.Contains(find, StringComparison.Ordinal).ShouldBeTrue(
-                $"{ProbeBase}'s package no longer carries '{find}', so the probe would not be one edit of it.");
-            return content.Replace(find, replacement, StringComparison.Ordinal);
-        }
+        using var run = new ConversionRunResult(path: input, limits: limits);
+        return run.Outcome;
     }
 }

@@ -78,10 +78,10 @@ public sealed class LinksConversionTests
         Cells(diagnosed, Features.F_PARSE_Hyperlinks, FeatureStatus.Approximated)
             .ShouldBe(Cells(converted.Report, Features.F_PARSE_Hyperlinks, FeatureStatus.Approximated));
 
-        // Places!A9 leads to the hidden sheet, which only a conversion knows is not printed.
-        Cells(converted.Report, Features.F_PARSE_Hyperlinks, FeatureStatus.Skipped)
-            .Except(Cells(diagnosed, Features.F_PARSE_Hyperlinks, FeatureStatus.Skipped))
-            .ShouldBe(["Places!A9"]);
+        // Places!A9 leads to the hidden sheet, which is not printed.
+        string[] nowhere = Cells(diagnosed, Features.F_PARSE_Hyperlinks, FeatureStatus.Skipped);
+        nowhere.ShouldContain("Places!A9");
+        nowhere.ShouldBe(Cells(converted.Report, Features.F_PARSE_Hyperlinks, FeatureStatus.Skipped));
     }
 
     [Fact]

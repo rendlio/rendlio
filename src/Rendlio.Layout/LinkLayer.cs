@@ -36,36 +36,6 @@ public sealed class LinkLayer
         _report = report;
     }
 
-    /// <summary>
-    /// What a run that prints nothing says about the links of one sheet (FS-09 §5): the same as a
-    /// conversion, except that it cannot know which pages there will be.
-    /// </summary>
-    /// <param name="sheet">The sheet.</param>
-    /// <param name="workbook">The workbook it belongs to.</param>
-    /// <param name="report">The run's accumulator.</param>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    public static void Classify(Sheet sheet, WorkbookModel workbook, ReportBuilder report)
-    {
-        ArgumentNullException.ThrowIfNull(sheet);
-        ArgumentNullException.ThrowIfNull(workbook);
-        ArgumentNullException.ThrowIfNull(report);
-
-        RecordDrawings(sheet, report);
-        if (sheet.Hyperlinks.Count + sheet.LinkFormulas.Count > 0)
-        {
-            var targets = new LinkTargets(workbook.Sheets, workbook.DefinedNames);
-            foreach ((CellRange range, LinkTarget target) in Links(sheet, targets))
-            {
-                Record(sheet, range, target.Verdict, report);
-            }
-
-            if (Overfull(sheet))
-            {
-                RecordFull(sheet, report);
-            }
-        }
-    }
-
     /// <summary>The links of one sheet, each one reported.</summary>
     /// <param name="sheet">The sheet with its pages.</param>
     /// <returns>The links that can be clicked, or <see langword="null"/> for a sheet without any.</returns>

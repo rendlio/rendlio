@@ -8,7 +8,7 @@ namespace Rendlio.Layout;
 /// Layer 7's arm for slicers and timelines (FS-03 §14.2): what is drawn for each of them, and what the report says of it.
 /// </summary>
 /// <remarks>
-/// One instance for a workbook. A diagnose asks the same questions through <see cref="Grade"/>, without a page.
+/// One instance for a workbook.
 /// </remarks>
 internal sealed class SlicerFrames
 {
@@ -62,7 +62,7 @@ internal sealed class SlicerFrames
     private readonly WorkbookModel _workbook;
     private readonly StyleTable _styles;
     private readonly SlicerItems _items;
-    private readonly SlicerTexts? _texts;
+    private readonly SlicerTexts _texts;
     private readonly CellFont _normal;
     private double? _firstScale;
     private int _left = MaxButtons;
@@ -71,8 +71,8 @@ internal sealed class SlicerFrames
     /// <param name="workbook">The workbook.</param>
     /// <param name="styles">Its styles.</param>
     /// <param name="items">What finds the items of its slicers.</param>
-    /// <param name="texts">What shapes their texts, or <see langword="null"/> for a diagnose, which draws nothing.</param>
-    internal SlicerFrames(WorkbookModel workbook, StyleTable styles, SlicerItems items, SlicerTexts? texts)
+    /// <param name="texts">What shapes their texts.</param>
+    internal SlicerFrames(WorkbookModel workbook, StyleTable styles, SlicerItems items, SlicerTexts texts)
     {
         _workbook = workbook;
         _styles = styles;
@@ -117,29 +117,6 @@ internal sealed class SlicerFrames
         }
     }
 
-    /// <summary>Records what a conversion would, but for what only a page can tell: its scale and how many buttons it shows.</summary>
-    /// <param name="frame">The frame.</param>
-    /// <param name="where">Where it is.</param>
-    /// <param name="report">The run accumulator.</param>
-    internal void Grade(DrawingFrame frame, ReportLocation where, ReportBuilder report)
-    {
-        if (!frame.PrintsWithSheet)
-        {
-            Skip(frame, where, report, ShapeFrameSkip.NoArea);
-        }
-        else if (frame.Graphic == GraphicFrameContent.Timeline)
-        {
-            if (Timeline(frame, where, report) is { } timeline)
-            {
-                Record(report, where, TimelineNotes(timeline.Timeline, timeline.Looks));
-            }
-        }
-        else if (Slicer(frame, where, report) is { } slicer)
-        {
-            Record(report, where, SlicerNotes(slicer.Slicer, slicer.Looks, slicer.Buttons.Doubts));
-        }
-    }
-
     /// <summary>Lays one frame out and records how it came out.</summary>
     /// <param name="frame">The frame.</param>
     /// <param name="rect">Its rectangle, in points of the sheet.</param>
@@ -149,11 +126,6 @@ internal sealed class SlicerFrames
     /// <returns>What paints it, or <see langword="null"/> when nothing is drawn.</returns>
     internal IChartFramePlan? Plan(DrawingFrame frame, IrRect rect, double scale, ReportLocation where, ReportBuilder report)
     {
-        if (_texts is null)
-        {
-            return null;
-        }
-
         if (!frame.PrintsWithSheet)
         {
             Skip(frame, where, report, ShapeFrameSkip.NoArea);
@@ -357,7 +329,7 @@ internal sealed class SlicerFrames
         IrRect rect,
         ReportLocation where)
     {
-        SlicerTexts writer = _texts!;
+        SlicerTexts writer = _texts;
         CellFont caption = looks.Header.Font;
         List<SlicerText> texts = new(buttons.Length + 1)
         {

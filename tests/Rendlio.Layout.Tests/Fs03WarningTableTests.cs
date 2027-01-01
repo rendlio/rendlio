@@ -155,14 +155,12 @@ public sealed partial class Fs03WarningTableTests
 
         if (code is LayoutWarnings.HeaderFooterPictureNotRendered)
         {
-            PrintSettingsInspection.Classify(
-                Of() with
-                {
-                    Print = PageSetupRun.Print() with { HeaderFooter = PageSetupRun.EmptyHeaderFooter with { OddHeader = "&G" } },
-                    HeaderPictures = [new HeaderFooterPicture("CH", 1.0, 1.0, PictureSource.Linked, null)],
-                },
-                PictureInspection.Create(PictureFramePainterTests.Media()),
-                builder);
+            Sheet pictured = Of() with { HeaderPictures = [new HeaderFooterPicture("CH", 1.0, 1.0, PictureSource.Linked, null)] };
+            new HeaderFooterResolution(TestPictures.None, theme: null, builder).Resolve(
+                pictured,
+                HeaderFooterVariant.Odd,
+                footer: false,
+                HeaderFooterTokenizer.Tokenize("&G", builder, ReportLocation.ForSheet("Sheet1")));
             return Recorded(builder, code);
         }
 

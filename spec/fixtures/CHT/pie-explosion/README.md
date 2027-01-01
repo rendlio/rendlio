@@ -60,21 +60,6 @@ them is reported.
 
 No label is owed: in the `c:dLbls` Excel wrote here every flag that asks for one is 0. No golden IR.
 
-## Both verbs
-
-`rendlio sheets diagnose` over these bytes answers **exit 2** where a conversion answers **exit 1**,
-and the difference is stated rather than accidental (FS-09 §5). A conversion draws all five charts and
-refuses nothing. A diagnose runs no
-LAYOUT, so it offers no chart part to a renderer and each of the five keeps FS-05
-§12's sentence: **W4021**, and every construct §12's table keys on reported `unsupported` —
-`F-CHT-legend`, `F-CHT-pie`, `F-CHT-series-colors` and `F-CHT-title` five times
-each and `F-CHT-pie-explosion` four times — with a detail that names the verb rather than implying a
-render. That is FS-05 Open 32 (l)'s documented fallback for a verb that runs no LAYOUT, and it is
-why FS-09 §4 makes a diagnose's exit 2 a statement about the file and not a forecast of a
-conversion's exit.
-
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` reads that difference off the two reports.
-
 ## Do not re-pack this file
 
 Re-saving through anything but desktop Excel destroys the provenance and moves the SHA-256

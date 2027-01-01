@@ -1269,8 +1269,7 @@ with three of its five lines gone. It did not re-grow.
 ### 7.6 What is implemented
 
 RE-1162 phase 5 implements §7.1–§7.5 in `Rendlio.Layout`. `ShapeTextLayout` lays a body out and puts it
-on the sheet; `ShapeTextRules` holds every decision read off the markup alone, which is what a
-diagnose shares (§11). `ShapeFramePainter` calls both for every shape whose body draws — a top-level
+on the sheet; `ShapeTextRules` holds every decision read off the markup alone. `ShapeFramePainter` calls both for every shape whose body draws — a top-level
 `xdr:sp` and a group member at any depth — after that shape's fill and line, so a body sits on top
 of its own outline.
 
@@ -1398,8 +1397,7 @@ of its own outline.
   `@normalizeH` and `a:rtl`. So are the layouts §7.2 does
   not name (**OPEN-53**): `@numCol` above 1, `@compatLnSpc`, a paragraph's `@fontAlgn` of `t`, `ctr`
   or `b`, its `@rtl`, and an `@eaLnBrk` of 0 or an `@hangingPunct` of 1. Each is read off the markup
-  alone, so a diagnose grades it too; the two rows say which other attributes are read for nothing,
-  and why.
+  alone; the two rows say which other attributes are read for nothing, and why.
 
 **What the report says.** One `F-LAY-textbox` per frame whose subtree holds a body that draws (§11),
 at the worst grade its bodies earn and with the sentence of the first rule, in a fixed order, that
@@ -1724,8 +1722,7 @@ unchanged, and RE-1162 phase 4a raises it in that wording (§10.3).
 - **The three codes.** **W4212** once per sheet carrying the count of frames a page break cuts,
   **W4213** per frame reaching a repeated band and **W4214** per frame hanging past the printed
   range — all three decided from the sheet's own pagination before any page is
-  assembled, so none of them is a cardinality that tracks how many pages then drew the frame. For
-  the same reason a diagnose, which paginates nothing, raises none of them (§11, FS-09 §5).
+  assembled, so none of them is a cardinality that tracks how many pages then drew the frame.
 - **§10.2's two flags.** `@fPrintsWithSheet="0"` draws nothing and records `rendered` with a
   `detail`, `@hidden` draws nothing and records `skipped`, and `LAY/shapes-basic` carries one of each
   so the two answers cannot be collapsed by accident.
@@ -1754,8 +1751,7 @@ unchanged, and RE-1162 phase 4a raises it in that wording (§10.3).
   true sentences about one object rather than a double count of either.
 - **The location is FS-09 §2's three components**: the sheet name; `ref` = the anchor's from-cell as
   an A1 reference; `objectId` = `xdr:cNvPr/@name`. An **absolute anchor** names no cell, so it has no
-  `ref`: the cell under it is the grid's to say, and a diagnose has no grid, so the two verbs would name
-  two places. A cell anchor whose corner the file omitted states no cell and contributes none, rather than
+  `ref`. A cell anchor whose corner the file omitted states no cell and contributes none, rather than
   being given `A1` — FS-03 §14's existing rule.
 - **`detail` names the rule that fired, not the occurrence** (FS-09 §6). A deviation's `detail` is the
   section and the reading — "§5: `@cmpd` drawn as one centred stroke" — so that an aggregated entry's
@@ -1782,50 +1778,13 @@ in a fixed order, which is what FS-09 §6 asks for — it keeps the first `detai
 aggregates the locations under it, so a sentence composed per frame would describe one frame and not
 the entry.
 
-**A diagnose writes the same entries without a page (RE-1434).** `Rendlio.Layout.DrawingLayer.Classify`
-walks each sheet's frames as layer 7 does and hands every one it would draw to
-`ShapeFramePainter.Grade`, which is `Plan`'s walk over the same frame — the same occurrences and the
-same W42xx rows at the same cadence, with the ops dropped. One `PictureInspection` goes through all the
-sheets with it, so a broken picture is named once for the workbook, as in a conversion. Four things differ, and FS-09 §5 states
-each of them as that mode's narrowing:
-
-- **The box.** §2.3 evaluates a geometry's guides against the frame box, and `frameRect` is resolved
-  through FS-03 §14's grid, which a diagnose never measures. So it grades in the size the markup
-  states: the anchor's `xdr:ext` for a one-cell or an absolute anchor, which *is* `frameRect`'s
-  size; the frame's own `a:xfrm/a:ext` for a two-cell anchor — the extent it was authored at, which
-  §3 reads for placement nowhere; and a one-point square for a frame that states neither. Two
-  things read a box's proportions: §2.3 rule 7's value refusals — a guide whose divisor, root or
-  `at2` turns on them, in a frame that has both its sides — and W4202's strip count, because how many of §4's bands a non-rectangular
-  outline reaches at an angle that is not a multiple of 90°, or under `@scaled`, depends on them. So
-  a refusal, the fill and line rows it stops that shape's walk short of, and W4202's count are the
-  things the two verbs can disagree about here — the count only in its number, never in whether
-  W4202 is raised or in the grade the gradient earns.
-- **§10.1's rectangle questions.** An anchor that states no rectangle is skipped with W4211, and one
-  whose markup makes it a point is skipped, both exactly as layer 7 skips them. A two-cell
-  span that only hidden or zero-size rows or columns collapse is graded where a conversion skips it,
-  because only the grid can see it. **W4212, W4213 and W4214 are never raised**: they are facts
-  about a pagination, and a diagnose has none.
-- **The sheets.** Every sheet, because the command takes no `--sheets` (FS-09 OPEN-6).
-- **A text body's shaping.** §7's grade is read off the body's markup (`ShapeTextRules`) and a diagnose
-  gives it — the `F-LAY-textbox` and its W4209 rows — but lays nothing out. So **W4208**, whose count
-  is of runs that were emitted, is a conversion's alone, as are FS-06's own rows for the body, and as is the one
-  **W4209** that turns on the fonts: lines that do not fit and cannot be counted (§7.4), which makes the body
-  `approximated`.
-
 **The pre-render emitter gave up three of its rows in the same change, and the fourth at RE-1162
 phase 5.** `Rendlio.Ooxml.DrawingFrames` no longer reports `xdr:sp`, `xdr:cxnSp` or `xdr:grpSp`, and
 since phase 5 it no longer reports a text box's body either: a frame kind layer 7 draws is reported by
 the layer at the moment of drawing, the pre-render emitter reports only the kinds it does not yet
 draw, and it stops reporting a kind when its rendering child lands. Until phase 5 a text box was the
 one frame both passes named — its outline §2–§5's and drawn, its body not — and §11's "a shape with
-text is one `F-LAY-shape` **and** one `F-LAY-textbox`" is now both sentences from the layer. **The
-emitter runs in both verbs and the layer in one**, so a kind that leaves the emitter keeps its report
-in a diagnose only through the grade above (RE-1434). A rendering child that takes a kind out of the
-emitter therefore makes the same decision reachable without a page in the same change — inside
-`ShapeFramePainter`'s walk, which `Grade` already takes and which phase 5's body takes with it, or as
-an arm of `DrawingLayer.Classify` for a kind another painter draws — or that kind falls silent in
-every diagnose from that change on. RE-1161's pictures left with RE-1248, whose arm here is
-`PictureFramePainter.Grade` beside `ShapeFramePainter.Grade`.
+text is one `F-LAY-shape` **and** one `F-LAY-textbox`" is now both sentences from the layer.
 
 ## 12. Limits and determinism
 

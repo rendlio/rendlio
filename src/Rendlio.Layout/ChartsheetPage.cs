@@ -78,47 +78,6 @@ public static class Chartsheets
         + "chart sheet in which no chart can be found prints no page (FS-03 section 4.3).";
 
     /// <summary>
-    /// FS-09 §5's diagnose reading of §4.3: the <c>F-LAY-chartsheet</c> occurrences a conversion of
-    /// this chartsheet would record, and no page.
-    /// </summary>
-    /// <param name="sheet">The sheet; anything but a chartsheet records nothing.</param>
-    /// <param name="report">The run accumulator.</param>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <remarks>
-    /// Every decision §4.3 makes is a fact about the chartsheet's markup — which frames its drawing
-    /// holds, of which kinds, anchored how — and none needs a page, so a diagnose and a conversion of
-    /// one chartsheet record the same entries (FS-09 §5). Public for <c>DrawingLayer.Classify</c>'s
-    /// reason: FS-09 §5's pipeline lives in <c>Rendlio.Engine</c>.
-    /// </remarks>
-    public static void Classify(Sheet sheet, ReportBuilder report)
-    {
-        ArgumentNullException.ThrowIfNull(sheet);
-        ArgumentNullException.ThrowIfNull(report);
-
-        if (sheet.Kind == SheetKind.Chartsheet)
-        {
-            _ = Choose(sheet, report);
-        }
-    }
-
-    /// <summary>
-    /// Whether a chartsheet prints a page at all — FS-09 §2's <c>printed</c> for a chartsheet the
-    /// selection reaches, asked without recording anything.
-    /// </summary>
-    /// <param name="sheet">The sheet.</param>
-    /// <returns>
-    /// <see langword="true"/> for a chartsheet whose drawing holds a chart frame; <see langword="false"/>
-    /// for any other chartsheet and for every sheet of another kind.
-    /// </returns>
-    /// <exception cref="ArgumentNullException"><paramref name="sheet"/> is <see langword="null"/>.</exception>
-    public static bool Prints(Sheet sheet)
-    {
-        ArgumentNullException.ThrowIfNull(sheet);
-
-        return sheet.Kind == SheetKind.Chartsheet && FirstChartFrame(sheet) is not null;
-    }
-
-    /// <summary>
     /// §4.3 for one chartsheet the selection reaches: its page, or <see langword="null"/> when it prints
     /// none, with every occurrence the decision owes recorded on the way.
     /// </summary>

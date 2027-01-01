@@ -171,9 +171,3 @@ resolution (`SheetFills`), so the ink and the suppression cannot disagree. The `
 its hidden row 4 and its hidden column D and contributes **no** `fillRect` at all — both are 0 pt
 (§2.4, §3.1) and paint nothing (§3.3), which is the same zero-extent reading §7's own clause takes
 there (FS-03 OPEN-32).
-
-## Both verbs
-
-`rendlio sheets diagnose` and the conversion answer **exit 0** over these bytes, for every sheet prints as it asks to.
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` drives both verbs over this workbook and every other
-committed fixture.

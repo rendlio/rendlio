@@ -170,18 +170,3 @@ S3 is each legend's side, entry order, text and sample colours (`ChartFixtureCha
 - `Sixteen_entries_in_a_column_that_holds_ten_clip_after_ten`.
 
 `ChartRenderFixtureTests` holds the golden.
-
-## Both verbs
-
-`rendlio sheets diagnose` over these bytes answers **exit 2** where the conversion above answers
-**exit 1**, and the difference is stated rather than accidental (FS-09 §5). A diagnose runs no LAYOUT,
-so it offers none of the eight chart parts to a renderer and each keeps FS-05 §12's sentence:
-**W4021**, and every construct §12's table keys on reported `unsupported`, eight times —
-`F-CHT-axis-category`, `F-CHT-axis-value`, `F-CHT-column-clustered`, `F-CHT-gridlines`,
-`F-CHT-legend`, `F-CHT-series-colors` and `F-CHT-title` — with a detail that names the verb rather
-than implying a render. W4012 is a conversion's alone: it is raised by the legend the renderer packs,
-which a diagnose never reaches. That is FS-05 Open 32 (l)'s documented fallback for a verb that runs no
-LAYOUT, and it is why FS-09 §4 makes a diagnose's exit 2 a statement about the file and not a forecast
-of a conversion's exit.
-
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` reads that difference off the two reports.

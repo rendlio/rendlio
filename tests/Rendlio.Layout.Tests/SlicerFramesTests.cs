@@ -252,7 +252,7 @@ public sealed class SlicerFramesTests
         texts.Fitted(longest, font, 1e9, Where).Length.ShouldBe(SlicerTexts.MostCharacters - 1);
     }
 
-    /// <summary>What the report says of a slicer, and that a diagnose says the same without a page.</summary>
+    /// <summary>What the report says of a slicer.</summary>
     [Fact]
     public void The_report_says_what_became_of_each_slicer()
     {
@@ -268,8 +268,8 @@ public sealed class SlicerFramesTests
         Said("Nowhen", timeline: true).ShouldStartWith("Unsupported: The timeline is not drawn: the file has no description");
 
         DrawingFrame quiet = Frame("Drawn") with { PrintsWithSheet = false };
-        Report((frames, report) => frames.Grade(quiet, Where, report)).ShouldStartWith("Skipped: The slicer or timeline is set not to print");
-        Report((frames, report) => frames.Plan(quiet, Box, 1.0, Where, report).ShouldBeNull()).ShouldStartWith("Skipped: ");
+        Report((frames, report) => frames.Plan(quiet, Box, 1.0, Where, report).ShouldBeNull())
+            .ShouldStartWith("Skipped: The slicer or timeline is set not to print");
 
         static string Said(string name, bool timeline = false)
         {
@@ -277,9 +277,7 @@ public sealed class SlicerFramesTests
             {
                 Graphic = timeline || name.StartsWith("Time", StringComparison.Ordinal) ? GraphicFrameContent.Timeline : GraphicFrameContent.Slicer,
             };
-            string converted = Report((frames, report) => _ = frames.Plan(frame, Box, 1.0, Where, report));
-            Report((frames, report) => frames.Grade(frame, Where, report)).ShouldBe(converted);
-            return converted;
+            return Report((frames, report) => _ = frames.Plan(frame, Box, 1.0, Where, report));
         }
     }
 

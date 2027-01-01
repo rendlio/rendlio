@@ -407,7 +407,7 @@ public static class Features
     /// <summary>Print_Area / Print_Titles / defined-name model (FS-01, milestone M1).</summary>
     public const string F_PARSE_DefinedNames = "F-PARSE-defined-names";
 
-    /// <summary>structure-only diagnose mode (FS-09, milestone M1).</summary>
+    /// <summary>diagnose mode: the report, no document (FS-09, milestone M1).</summary>
     public const string F_PARSE_Diagnose = "F-PARSE-diagnose";
 
     /// <summary>embedded objects, ActiveX controls and pictures of the legacy drawing, by the picture the workbook keeps of them (FS-01, milestone M1).</summary>

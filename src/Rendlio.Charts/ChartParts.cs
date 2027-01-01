@@ -56,42 +56,19 @@ public static class ChartParts
     /// <summary>The token <b>W4021</b> names a chart by when no chart-type child is recognised.</summary>
     public const string UnknownType = "unknown";
 
-    /// <summary>
-    /// The <c>detail</c> §12's sentence carries for a part nothing drew — the sentence a
-    /// <c>convert</c> run's unconsumed chart parts get.
-    /// </summary>
+    /// <summary>The <c>detail</c> of a chart that belongs on a page and that nothing drew.</summary>
     public const string NotRenderedDetail =
-        "A chart is present and is not drawn (FS-05 §12): its family is not drawn yet, or its sheet is "
-        + "not printed, or nothing places it on a page. Each construct the chart part carries is "
-        + "reported separately so that a report read on ids alone names what was lost.";
+        "This chart is not drawn: Rendlio Sheets does not draw its kind yet, or no drawing places it on a "
+        + "sheet. Each part of the chart is listed under its own id, so that the list names all that is missing.";
 
-    /// <summary>
-    /// The <c>detail</c> for a chart on a chart sheet the run was not asked to print, which is
-    /// <c>skipped</c>.
-    /// </summary>
-    public const string LeftOutDetail =
-        "A chart stands on a chart sheet outside the print selection (FS-05 §12). Nothing was asked of "
-        + "the sheet, so nothing that would have printed is missing.";
-
-    /// <summary>The <c>detail</c> for a chart that Excel does not print either, which is <c>skipped</c>.</summary>
+    /// <summary>The <c>detail</c> of a chart that belongs on no page of this run, which is <c>skipped</c>.</summary>
     public const string NotPrintedDetail =
-        "A chart is hidden or set not to print (FS-03 OPEN-50), or it stands on a chart sheet that is not "
-        + "printed. Excel prints none of it either, so nothing is missing.";
+        "This chart is not printed: it is hidden, or set not to print, or it stands on a sheet that is not "
+        + "printed. Nothing is missing from the pages.";
 
-    /// <summary>
-    /// The <c>detail</c> §12's sentence carries under a verb that runs no LAYOUT stage.
-    /// </summary>
-    /// <remarks>
-    /// FS-05 <c>OPEN-32</c>'s second policy question. <c>diagnose</c> stops after MODEL (FS-09 §5),
-    /// so it never asks a painter anything and cannot know which charts a <c>convert</c> of the same
-    /// workbook would draw. Reporting them as drawn would be a claim it has not earned, and
-    /// reporting them as <em>not</em> drawn without saying why would be one too, so the sentence
-    /// names the verb and points at the one that is definitive.
-    /// </remarks>
-    public const string NotRenderedByThisVerbDetail =
-        "This report comes from the diagnose verb, which stops after the model is built (FS-09 "
-        + "§5) and runs no layout, so no chart in this workbook was drawn and none was offered to "
-        + "a renderer. Run convert with --report for what is actually drawn (FS-05 §12, OPEN-32).";
+    /// <summary>The <c>detail</c> of a chart in a run that ended before its pages were made (FS-05 §12).</summary>
+    public const string RunEndedDetail =
+        "The run ended before its pages were made, so nothing is known about how this chart prints.";
 
     /// <summary>
     /// The chart-type children FS-05's scope table puts in its last row — the M6 families and the
@@ -140,33 +117,6 @@ public static class ChartParts
     }.Concat(OtherFamilies).ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>
-    /// Reports every chart part the graph found.
-    /// </summary>
-    /// <param name="package">The container, already validated by the FS-12 §3 walk.</param>
-    /// <param name="graph">The part graph, from <see cref="OpcPartGraph.Build"/>.</param>
-    /// <param name="governor">The run's governor.</param>
-    /// <param name="report">The run accumulator; W4020 and W4021 land here.</param>
-    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
-    /// <exception cref="InvalidContainerException">
-    /// A chart part declares an encoding FS-01 §1.4 does not honour: W1004, <c>invalid-input</c>,
-    /// exit 3. §1.4 states that arm unconditionally, so it is fatal for an optional part too.
-    /// </exception>
-    /// <exception cref="ResourceLimitException">A limit was breached while reading (exit 4).</exception>
-    /// <remarks>
-    /// Idempotent per part, not per call, exactly as <c>Rendlio.Ooxml.MediaParts.Report</c> is: the
-    /// pipeline calls it once, and calling it twice for one graph would double every entry.
-    /// </remarks>
-    public static void Report(
-        GuardedPackage package,
-        OpcPartGraph graph,
-        ResourceGovernor governor,
-        ReportBuilder report)
-    {
-        ArgumentNullException.ThrowIfNull(report);
-        DetectParts(package, graph, governor, report).Report(report, NotRenderedDetail);
-    }
-
-    /// <summary>
     /// Reads every chart part the graph found and records what §12's pass saw, <b>without</b>
     /// reporting any of it.
     /// </summary>
@@ -201,11 +151,7 @@ public static class ChartParts
         ArgumentNullException.ThrowIfNull(governor);
         ArgumentNullException.ThrowIfNull(report);
 
-        var ledger = new ChartDetectionLedger
-        {
-            Drawings = SourcesOf(graph, PartRole.Chart),
-            Sheets = SourcesOf(graph, PartRole.Drawing),
-        };
+        var ledger = new ChartDetectionLedger();
         var seen = new HashSet<string>(OpcPartName.Comparer);
         bool? excel2007 = null;
 
@@ -239,12 +185,6 @@ public static class ChartParts
 
         return ledger;
     }
-
-    /// <summary>What each part of a role hangs on: its own name, and the names of the parts that name it.</summary>
-    private static ILookup<string, string> SourcesOf(OpcPartGraph graph, PartRole role) =>
-        graph.OfRole(role)
-            .Where(static part => part.Part is not null)
-            .ToLookup(static part => part.Part!.Name, static part => part.Source, OpcPartName.Comparer);
 
     /// <summary>
     /// Reads one chart part: FS-05 §12's table over a forward-only pass.

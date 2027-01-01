@@ -363,8 +363,7 @@ public sealed class AnchoredPicturesConversionTests
     /// The package's JPEG decoded nowhere until RE-1880 — its generator dropped the component
     /// identifier from <c>SOF0</c> — and nothing here could see it: the PDF route copied the stream
     /// unread under a clean report, and no test converted the package to PNG, where the raster route
-    /// refused it at exit 2. <c>WorkbookInspectionTests</c> holds the PDF conversion to the
-    /// diagnose's rung; this holds both conversions to the picture.
+    /// refused it at exit 2. This holds both conversions to the picture.
     /// </remarks>
     [Fact]
     public void The_pass_through_fixture_draws_its_JPEG_on_both_back_ends_and_reports_nothing_but_its_font()

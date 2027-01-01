@@ -114,17 +114,3 @@ background, its body clip holding no chart ink, and its header and footer; layer
 a sheet with no cells, which is why the body clip holds nothing else either. A product conversion
 composes FS-05's painter and draws the chart on this page; `CHT/chartsheet-chart` is the fixture whose
 golden is that conversion.
-
-## Both verbs
-
-`rendlio sheets convert` over these bytes answers **exit 1**: it draws the chart on page 2, and because
-the package carries no theme the chart's text asks for Excel's own Aptos Narrow, for which Carlito
-stands in (W5001).
-
-`rendlio sheets diagnose` answers **exit 2**, and the difference is stated rather than accidental (FS-09
-§5): it lays out no page, so it offers the chart to no renderer and says **W4021** and the chart's
-`F-CHT-*` ids `unsupported`, as it does for every chart (FS-05 OPEN-32 (l)). Both verbs agree on the page:
-`F-LAY-chartsheet` is `rendered` at `Chart` in the diagnose (FS-09 §3 keeps it out of a conversion's
-report), and both report the chartsheet `printed: true`.
-
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` reads that difference off the two reports.

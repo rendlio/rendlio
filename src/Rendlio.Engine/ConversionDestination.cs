@@ -48,6 +48,15 @@ public sealed class ConversionDestination
     }
 
     /// <summary>
+    /// No destination: the run makes its document and drops it. What a <c>diagnose</c> runs under
+    /// (FS-09 §5), so that its report says what the conversion's would.
+    /// </summary>
+    internal static ConversionDestination Nowhere { get; } = new(path: null, stream: null, directory: null, irPath: null);
+
+    /// <summary>Whether this is <see cref="Nowhere"/>.</summary>
+    internal bool IsNowhere => ReferenceEquals(this, Nowhere);
+
+    /// <summary>
     /// Where the single document belongs on disk, or <see langword="null"/> for a stream or a
     /// directory destination.
     /// </summary>

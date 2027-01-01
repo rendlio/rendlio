@@ -70,12 +70,3 @@ Two of them no Excel would write, so a script writes the file itself and Excel o
 | `edge-tender` | The tender for a footbridge | eighteen sheets that each print another way: breaks, title rows and columns, headings, draft, black and white |
 | `edge-waterworks-year` | The annual report of a waterworks | fourteen charts under repeated titles, second axes, dates on axes, trend lines, error bars, breaks by hand |
 | `edge-weather-and-market` | The weekly bulletin of a harbour | radar, doughnut, pie of pie, four stock charts, bubbles, every marker |
-
-## Both verbs
-
-`yearly-budget` and `survey`: `rendlio sheets diagnose` answers **exit 2** where a conversion answers **exit 1**, and
-that is stated rather than accidental (FS-09 §5). The one has a clustered column chart in its summary, the other
-stacked bars. A conversion draws them; a
-diagnose lays nothing out, offers the chart to no renderer and keeps FS-05 §12's sentence, which is "not
-supported". `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` reads the difference off the
-two reports.

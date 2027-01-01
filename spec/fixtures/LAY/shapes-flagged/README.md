@@ -47,8 +47,7 @@ a hidden frame either way. Row 3 stayed with the pre-render pass until **RE-1162
 too**: FS-19 §7 lays the text box's body out, it states one run of plain text in the default insets
 and nothing §7's rules approximate, so the layer writes it `rendered`. A convert-mode report drops
 `rendered` (FS-09 §3), so what one says of these frames now is row 6 alone — the hidden
-rectangle's `skipped`. **The diagnose's exit code moved from 2 to 0 with it**: the one frame nothing
-draws is hidden, and `skipped` is not a fidelity loss (FS-03 OPEN-50). A `diagnose` reports all six
+rectangle's `skipped`. The one frame nothing draws is hidden, and `skipped` is not a fidelity loss (FS-03 OPEN-50). A `diagnose` reports all six
 at the same grades a conversion earns — §2–§6's since RE-1434 and §7's since phase 5, both without a
 page (FS-09 §5) — and it is the one mode whose report keeps the five `rendered` rows.
 
@@ -57,8 +56,7 @@ Four things in that table are the fixture's actual claims rather than its conten
 **Two rectangles, not one.** Two `xdr:sp` at different preset geometries, so neither is a copy of
 the other and a pass that reported one occurrence per id per sheet — which every single-shape
 fixture would accept — had to be red here. Since RE-1162 phase 4a the pair's occurrences are
-`rendered`, which FS-09 §3 drops from a convert report and a diagnose keeps — so since RE-1434,
-which gave a diagnose layer 7's grade, the per-frame count is read off this package again:
+`rendered`, which FS-09 §3 drops from a convert report and a diagnose keeps — so the per-frame count is read off this package again:
 `F-LAY-shape` `rendered` count **3**, the two rectangles and frame 3's outline, which is FS-19
 §11's "a shape with text is one `F-LAY-shape` **and** one `F-LAY-textbox`".
 
@@ -80,8 +78,7 @@ so §14 records it `skipped` rather than `unsupported`: a frame that would not h
 fidelity loss. It is the sixth of six, so a reader that stopped early would lose it, and it is the
 *only* `skipped` entry in the package, so a reader that treated every frame as hidden would put a
 `skipped` row under every id. Since RE-1162 phase 5 the exit code cannot tell that reader from the
-truth, and the count of `skipped` entries can. A `diagnose` ends at 0 either way, and a conversion at 1: without a
-style part the font is Aptos Narrow (FS-01 §6.4), which is not bundled (W5001).
+truth, and the count of `skipped` entries can. Either command ends at 1: without a style part the font is Aptos Narrow (FS-01 §6.4), which is not bundled (W5001).
 
 ## Provenance
 
@@ -107,8 +104,7 @@ directory claims an Excel connector classification.
 
 ## Assertions
 
-`tests/Rendlio.Engine.Tests/DrawingFlaggingFixtureTests`, over **both** pipelines — a diagnose for
-every row, which since RE-1434 includes the rows layer 7 writes (FS-09 §5), and a conversion beside
+`tests/Rendlio.Engine.Tests/DrawingFlaggingFixtureTests`, over **both** pipelines — a diagnose for every row, and a conversion beside
 it for what the drawing pipeline itself reports:
 
 - on the diagnose, layer 7's grades for all six: `F-LAY-textbox` `rendered` count **1** — row 3's
@@ -124,8 +120,7 @@ it for what the drawing pipeline itself reports:
   kinds it still reports;
 - exactly one `skipped` entry in the whole of the conversion's report, and it is `Rectangle 8`;
 - two conversions of this package serialize to the same report;
-- exit **0** on the diagnose, FS-09 §4's `success` rung: every frame is drawn at `rendered` but the
-  hidden one.
+- exit **1**, for the font alone: every frame is drawn at `rendered` but the hidden one.
 
 ## Expectation at this milestone
 

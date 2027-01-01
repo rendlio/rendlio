@@ -212,9 +212,7 @@ public sealed class DrawingFlaggingFixtureTests
     /// <b>Two modes, one difference.</b> Every row of the four ids a conversion's report keeps, the
     /// diagnose's keeps with the same count, locations and detail; and every row the diagnose has
     /// beyond those is <c>rendered</c>, which FS-09 §3 drops from a convert-mode report and nothing
-    /// else does. That now includes the text box's body, which is why this package's exit code
-    /// moved to 0 at phase 5; <c>LAY/shapes-basic</c> is the package where RE-1434 moved it the
-    /// other way, and <c>WorkbookInspectionTests</c> pins that one.
+    /// else does. That now includes the text box's body.
     /// </para>
     /// </remarks>
     [Fact]
@@ -283,20 +281,17 @@ public sealed class DrawingFlaggingFixtureTests
     }
 
     [Fact]
-    public void The_pass_through_pair_is_drawn_so_its_diagnose_lands_on_exit_0()
+    public void The_pass_through_pair_is_drawn_and_no_entry_says_otherwise()
     {
-        // The rung moved because the page stopped losing anything, and the report says so: both
-        // pictures are FS-03 §14.1 `rendered`, no occurrence of any id is approximated or
-        // unsupported, and a conversion of the same bytes carries no picture row at all — FS-09
-        // §3 drops `rendered` from it, and nothing else is there to report.
+        // Both pictures are FS-03 §14.1 `rendered` and nothing but the font of the cells is
+        // approximated, and a conversion of the same bytes carries no picture row at all: FS-09 §3
+        // drops `rendered` from it.
         ConversionOutcome outcome = Inspect(AnchoredPicture);
 
         outcome.Report.Features
             .Where(static entry => entry.Status is FeatureStatus.Approximated or FeatureStatus.Unsupported)
-            .ShouldBeEmpty();
-        outcome.Status.ShouldBe(ReportStatus.Success);
-        outcome.ExitCode.ShouldBe(0);
-
+            .Select(static entry => entry.Id)
+            .ShouldBe([Features.F_TXT_MetricSubst, Features.F_TXT_Resolution]);
         Converted(AnchoredPicture).ShouldNotContain(static entry => entry.Id == Features.F_IMG_Picture);
     }
 

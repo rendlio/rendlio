@@ -152,11 +152,11 @@ public static class NumberFormatWarnings
         new(
             NoConditionalSectionMatched,
             DiagnosticSeverity.Warn,
-            "Value {0} matched no conditional section in '{1}'; cell hashed"),
+            "No condition of the number format '{0}' takes the value of the cell; the cell shows #"),
         new(
             NegativeDateUnder1900,
             DiagnosticSeverity.Warn,
-            "Negative date/time value, which the workbook's date system does not have; cell hashed"),
+            "Negative date or time, which the workbook's date system does not have; the cell shows #"),
         new(SubSecondClamped, DiagnosticSeverity.Info, "Fractional-second precision clamped to 3 digits"),
         new(ExtraFillIgnored, DiagnosticSeverity.Info, "Additional '*' fill tokens ignored (one per section)"),
         new(
@@ -167,7 +167,7 @@ public static class NumberFormatWarnings
         new(
             DateSerialOutOfRange,
             DiagnosticSeverity.Warn,
-            "Date/time value {0} has no date in the calendar of its format; cell hashed"),
+            "The value of the cell has no date in the calendar of its number format; the cell shows #"),
         new(
             BuiltInMachineComposed,
             DiagnosticSeverity.Info,

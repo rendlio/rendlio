@@ -183,26 +183,6 @@ public sealed class ShapeFixtureCultureInvarianceTests
         }
     }
 
-    [Theory]
-    [InlineData("tr-TR")]
-    [InlineData("de-DE")]
-    [InlineData("el-GR")]
-    public void The_diagnose_grade_reads_the_same_under_a_real_foreign_culture(string culture)
-    {
-        // FS-09 §5's reading of the same decisions without a page (RE-1434): DrawingLayer.Classify
-        // over the parsed model, which is the call a diagnose makes per sheet. Its own arithmetic —
-        // the stated box, the two skip predicates — formats nothing, so what a culture could move is
-        // the painter's text again, reached by a route the theory above does not take.
-        foreach (string fixture in ShapeFixtures.All)
-        {
-            IReadOnlyList<string> invariant = Graded(fixture);
-            IReadOnlyList<string> foreign = InCulture(culture, () => Graded(fixture));
-
-            invariant.ShouldNotBeEmpty(fixture);
-            foreign.ShouldBe(invariant, $"{fixture} under {culture}");
-        }
-    }
-
     /// <summary>
     /// The projection the theory above compares really does carry FS-19's ids, a per-frame count and
     /// a sheet-qualified location list — the three places an ordinal-vs-culture difference could
@@ -272,29 +252,6 @@ public sealed class ShapeFixtureCultureInvarianceTests
             .. ReportShape.Of(run.Report).Where(Drawing),
             .. ReportShape.Of(LayoutReport.Seal(builder)).Where(Drawing),
         ];
-    }
-
-    /// <summary>
-    /// The rows a diagnose's frame grade writes for one fixture, as <see cref="ReportShape"/>'s
-    /// comparable projection.
-    /// </summary>
-    /// <param name="fixture">The <c>LAY/name</c> id.</param>
-    /// <returns>The projection.</returns>
-    /// <remarks>
-    /// The package is parsed again on every call, so the foreign arm reaches the reader as well as
-    /// the grade rather than classifying a model the invariant arm already built.
-    /// </remarks>
-    private static IReadOnlyList<string> Graded(string fixture)
-    {
-        var builder = new ReportBuilder(LayoutStageMessages.Messages);
-        WorkbookModel workbook = LayoutFixtureRun.Read(fixture).Workbook;
-        var pictures = PictureInspection.Create(workbook.Media);
-        foreach (Sheet sheet in workbook.Sheets)
-        {
-            DrawingLayer.Classify(sheet, pictures, builder);
-        }
-
-        return [.. ReportShape.Of(LayoutReport.Seal(builder)).Where(Drawing)];
     }
 
     /// <summary>

@@ -25,7 +25,7 @@ The smallest workbook in which condition 1 can be the *only* explanation for the
   would take it to exit 2. FS-09 §3's `rendered` means "faithful per the FS rule for this
   feature", and the feature here *is* the detection. FS-09 §3 surfaces `rendered` entries in
   diagnose mode only.
-- **Exit 0** of the parse and of a diagnose, status `success` (a conversion adds W5001 and exits 1:
+- **Exit 0** of the parse, status `success` (either command adds W5001 and exits 1:
   without a style part the font is Aptos Narrow (FS-01 §6.4), which is not bundled). FS-09 §4's ladder has a floor at `warn`, and W6002 is `info` in
   FS-11's own table — so neither the warning nor the `rendered` occurrence beside it reaches the
   verdict, and this file is clean. It read **exit 1** until RE-1148, when §4 gained the

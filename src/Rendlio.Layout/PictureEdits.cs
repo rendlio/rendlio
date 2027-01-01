@@ -162,8 +162,7 @@ internal sealed record EditedPicture(MediaImage Image, int Left = 0, int Top = 0
 /// </para>
 /// <para>
 /// <b>Each edit is made once</b> — per part, window, orientation and colours, for the whole document — and a
-/// refusal is remembered like a success, so a broken picture forty frames embed is decoded once. A
-/// diagnose, which draws nothing, reads each picture as far as it can be refused and writes none.
+/// refusal is remembered like a success, so a broken picture forty frames embed is decoded once.
 /// Every decode is registered with the run's governor before it allocates (FS-12 §11 item 3) and is
 /// followed by a checkpoint.
 /// </para>
@@ -492,21 +491,13 @@ internal sealed class PictureEdits(bool writes = true)
     }
 
     /// <summary>The photograph's own coefficients, moved; or null when a baseline JPEG cannot hold them.</summary>
-    private EditedPicture? Rearrange(
+    private static EditedPicture? Rearrange(
         MediaImage source,
         PictureEdit edit,
         string name,
         ImageHeader header,
         ResourceGovernor governor)
     {
-        if (!writes)
-        {
-            using Registration verified = new(governor, header.PeakVerifyBytes, 0L);
-            (int width, int height) = JpegDecoder.Verify(source.Bytes.Span, MaxPixels(source, governor));
-            governor.Checkpoint(PipelineStage.Layout);
-            return width == source.Width && height == source.Height ? new EditedPicture(source) : null;
-        }
-
         // Reading the coefficients costs less than the decode the header prices, and the new file is about
         // as large as the old one; it is held twice while it grows.
         using Registration registration = new(governor, header.PeakDecodeBytes, 4L * source.Bytes.Length);
@@ -527,25 +518,19 @@ internal sealed class PictureEdits(bool writes = true)
     }
 
     /// <summary>The kept samples, moved and recoloured, as a PNG.</summary>
-    private EditedPicture? Rewrite(
+    private static EditedPicture? Rewrite(
         MediaImage source,
         PictureEdit edit,
         string name,
         ImageHeader header,
         ResourceGovernor governor)
     {
-        long kept = writes ? (long)edit.Window.Width * edit.Window.Height : 0L;
+        long kept = (long)edit.Window.Width * edit.Window.Height;
         using Registration registration = new(governor, header.PeakDecodeBytes, kept * KeptPixelBytes);
         DecodedImage decoded = Decode(source.Bytes.Span, header.Codec, MaxPixels(source, governor));
         if (decoded.Width != source.Width || decoded.Height != source.Height)
         {
             return null;
-        }
-
-        if (!writes)
-        {
-            governor.Checkpoint(PipelineStage.Layout);
-            return new EditedPicture(source);
         }
 
         DecodedImage cut = ImageEdits.Apply(decoded, edit.Window, edit.Orientation);

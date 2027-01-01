@@ -134,17 +134,3 @@ two runs' sizes, colours and shared baseline and the line's centring (`ChartFixt
   left of the plot, four slanted ones under it, W4022 and no W4010.
 
 `ChartRenderFixtureTests` holds the golden.
-
-## Both verbs
-
-`rendlio sheets diagnose` over these bytes answers **exit 2** where the conversion above answers
-**exit 0**, and the difference is stated rather than accidental (FS-09 §5). A diagnose runs no LAYOUT,
-so it offers the chart part to no renderer and the part keeps FS-05 §12's sentence: **W4021**, and every
-construct §12's table keys on reported `unsupported` — `F-CHT-axis-category`, `F-CHT-axis-value`,
-`F-CHT-column-clustered`, `F-CHT-gridlines`, `F-CHT-legend`, `F-CHT-series-colors` and `F-CHT-title`,
-one each — with a detail that names the verb rather than implying a render. W4022 is a conversion's
-alone: it is raised by the renderer that turns the text, which a diagnose never reaches. That is FS-05
-Open 32 (l)'s documented fallback for a verb that runs no LAYOUT, and it is why FS-09 §4 makes a
-diagnose's exit 2 a statement about the file and not a forecast of a conversion's exit.
-
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` reads that difference off the two reports.

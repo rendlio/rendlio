@@ -295,32 +295,6 @@ public sealed class LinksFixtureTests
         run.Mentions(Features.F_SEC_HyperlinkScheme).ShouldBeFalse();
     }
 
-    [Fact]
-    public void A_diagnose_says_the_same_as_a_conversion_but_for_what_only_the_pages_tell()
-    {
-        WorkbookModel workbook = LayoutFixtureRun.Read(Fixture).Workbook;
-        var report = new ReportBuilder(LayoutEngineRun.Messages);
-        foreach (Sheet sheet in workbook.Sheets)
-        {
-            LinkLayer.Classify(sheet, workbook, report);
-        }
-
-        IReadOnlyList<FeatureEntry> diagnosed = LayoutReport.Seal(report).Features;
-        LayoutEngineRunResult converted = LayoutEngineRun.Layout(Fixture);
-
-        Count(diagnosed, Features.F_SEC_HyperlinkScheme, FeatureStatus.Skipped)
-            .ShouldBe(Count(converted.Features, Features.F_SEC_HyperlinkScheme, FeatureStatus.Skipped));
-        Count(diagnosed, Features.F_PARSE_Hyperlinks, FeatureStatus.Approximated)
-            .ShouldBe(Count(converted.Features, Features.F_PARSE_Hyperlinks, FeatureStatus.Approximated));
-
-        // Secret is a sheet of the workbook, and only a conversion knows that it is not printed.
-        Count(diagnosed, Features.F_PARSE_Hyperlinks, FeatureStatus.Skipped)
-            .ShouldBe(Count(converted.Features, Features.F_PARSE_Hyperlinks, FeatureStatus.Skipped) - 1);
-
-        static int Count(IReadOnlyList<FeatureEntry> features, string id, FeatureStatus status) =>
-            features.Single(entry => entry.Id == id && entry.Status == status).Count;
-    }
-
     private static string? Visible(string becomes) =>
         becomes is Refused or Nowhere or Unknown or Silent ? null : becomes;
 

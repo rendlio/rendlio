@@ -109,7 +109,7 @@ public sealed class CliNarrationTests
         string[] lines = Lines(run);
 
         Headlines(lines).ShouldBe(1, $"stderr was:\n{run.Diagnostics}");
-        lines[0].ShouldContain(" diagnose ", Case.Sensitive);
+        lines.ShouldContain(static line => line.Contains(" diagnose ", StringComparison.Ordinal));
         lines[^1].ShouldStartWith("  exit ", Case.Sensitive);
     }
 

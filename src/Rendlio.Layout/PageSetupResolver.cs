@@ -154,8 +154,7 @@ internal static class PageSetupResolver
     /// the moment it is made.
     /// </param>
     /// <param name="defaultPaper">
-    /// FS-10 §2's <c>--default-paper</c>: what the sheet prints on when it names no paper (§5.1). A
-    /// diagnose has no pages and leaves it alone.
+    /// FS-10 §2's <c>--default-paper</c>: what the sheet prints on when it names no paper (§5.1).
     /// </param>
     /// <returns>The resolved page setup.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="sheet"/> or <paramref name="report"/> is null.</exception>

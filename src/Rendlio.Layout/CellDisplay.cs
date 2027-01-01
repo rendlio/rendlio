@@ -302,48 +302,6 @@ internal sealed class CellDisplayFormatter
         && compiled.Sections.Count(static section => section.Kind != SectionKind.Text) < 3
         && result.Segments is not [OutFill];
 
-    /// <summary>
-    /// FS-09 §5's diagnose reading of this seam: the compile half of <see cref="Display"/> for one
-    /// cell that carries a value, with the value itself never formatted.
-    /// </summary>
-    /// <param name="format">The cell's effective format (FS-01 §6.2), for its <c>@numFmtId</c>.</param>
-    /// <param name="location">
-    /// The cell — where the code's compile diagnostics are attributed if this is the first cell of
-    /// the run to carry it, which is <see cref="Display"/>'s attribution too.
-    /// </param>
-    /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
-    /// <remarks>
-    /// <para>
-    /// <b>The compile diagnostics and only those.</b> <see cref="FormatResult.Diagnostics"/> is a
-    /// function of a <em>value</em> under a code — FS-02 §1 attributes it to the cell that carried it
-    /// — and this call formats nothing; <see cref="CompiledFormat.Diagnostics"/> is a function of the
-    /// cache key alone, which is the code, and is exactly what FS-02 §5's once-per-key cadence
-    /// reports. The same <see cref="_reportedCodes"/> set bounds both members, so a code reached
-    /// through two cells, or through two <c>xf</c>s, is published once.
-    /// </para>
-    /// <para>
-    /// <b>Only for a cell that carries a value, and that is the caller's to keep.</b>
-    /// <see cref="Display"/> compiles no blank's code — FS-02 §13 renders a blank as nothing whatever
-    /// its code — so a code carried only by blank cells, or by an <c>xf</c> no cell names, is a code
-    /// no conversion compiles, and handing one here would make a diagnose refuse a workbook a
-    /// conversion renders faithfully: the disagreement FS-09 §5's pass exists to close, pointing the
-    /// other way. The caller walks the cells and has the value in hand; this member takes the format.
-    /// </para>
-    /// </remarks>
-    internal void ClassifyCode(CellFormat format, ReportLocation location)
-    {
-        ArgumentNullException.ThrowIfNull(format);
-        ArgumentNullException.ThrowIfNull(location);
-
-        // FS-01 §6.3's ladder, exactly as Display reads it, so the code a diagnose compiles is the
-        // code a conversion would.
-        string code = BuiltInFormatCodes.Resolve(_styles.NumberFormats, format.NumberFormatId, _regional).Code;
-        if (_reportedCodes.Add(code))
-        {
-            Publish(_engine.Compile(code, _culture, _dateSystem.Is1904(), _palette, _dateSystem.IsStrict()).Diagnostics, location);
-        }
-    }
-
     /// <summary>FS-03 §5.5's <c>@errors</c> table over an error cell's FS-02 display.</summary>
     /// <param name="displayed">FS-02 §13's literal for the error, as segments.</param>
     /// <param name="errors">The resolved attribute.</param>

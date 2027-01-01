@@ -79,7 +79,7 @@ pictures, one SVG picture and eleven groups, and exits **0**.
   conversion of these bytes.
 - `tests/Rendlio.Engine.Tests/GroupedPicturesConversionTests` — the colours each picture shows on the PNG
   pages, the payloads the PDF holds of them, and the limit on edited pixels.
-- `tests/Rendlio.Engine.Tests/WorkbookInspectionTests` — both verbs report the pictures alike.
-- `tests/Rendlio.Layout.Tests/DrawingLayerClassifyTests` — so do the layer and the diagnose, row for row.
+
+
 - `tests/Rendlio.Layout.Tests/GroupedPictureTests` — twelve compositions of a group's placement and a
   member's, each held to the place and the way round Excel drew it.

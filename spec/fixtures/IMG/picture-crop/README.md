@@ -90,8 +90,7 @@ straddling crop as a 48 × 24 window on both pages under a clip ending, then sta
 
 A conversion says nothing about any of the five pictures: every one is `rendered`, which FS-09 §3
 drops from its report. It adds one **W4212** (info), a frame cut by a page break, and exits **1** for
-W5001's font substitution. A diagnose grades `F-IMG-picture` `rendered` count **5** and raises no
-W4212, a fact about a pagination.
+W5001's font substitution. A diagnose grades `F-IMG-picture` `rendered` count **5** as well.
 
 ## Assertions
 
@@ -102,8 +101,7 @@ W4212, a fact about a pagination.
   picture, the source pixels its crop and its mirror put there, and paper around the outset; two
   conversions writing the same bytes; and two `a:srcRect`s rewritten in the test, one keeping 1.28
   source columns and drawn, one keeping 0.64 of a row and `skipped` by both verbs.
-- `tests/Rendlio.Layout.Tests/DrawingLayerClassifyTests` — the diagnose grade over this workbook
-  agrees with layer 7's, row for row.
+
 - Four places name it as a desktop save: `Fs06Open2ProbeEvidenceTests`,
   `WorkbookProbeReaderTests` (the tree's first save from a second Excel build),
   `CommittedWorkbookCompressionTests` and FS-13 OPEN-26.

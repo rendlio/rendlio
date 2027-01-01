@@ -70,21 +70,6 @@ gap where it is, and six months on the third. The labels are slanted, which **W4
 Nothing about the date axis is reported. Each plot sets the show-markers flag, so each point has a marker (§3.2). No label is
 owed: every `c:show…` flag here is 0. No golden IR; `ChartProbeRenderTests` holds the pitch table above.
 
-## Both verbs
-
-`rendlio sheets diagnose` over these bytes answers **exit 2** where a conversion answers **exit 1**,
-and the difference is stated rather than accidental (FS-09 §5). A diagnose runs no LAYOUT, so it
-offers no chart part to a renderer and each of the three keeps FS-05 §12's sentence: **W4021**, and
-every construct §12's table keys on reported `unsupported`, three times — `F-CHT-axis-numfmt`,
-`F-CHT-axis-value`, `F-CHT-date-axis`, `F-CHT-gridlines`, `F-CHT-legend`,
-`F-CHT-line`, `F-CHT-series-colors` and `F-CHT-title` — with a detail that names the verb rather
-than implying a render.
-That is FS-05 Open 32 (l)'s documented fallback for a verb that runs no LAYOUT, and it is why FS-09
-§4 makes a diagnose's exit 2 a statement about the file and not a forecast of a conversion's exit.
-
-`spec/fixtures/LAY/hash-hinting-budget` holds these same bytes and states the same verdicts.
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` reads the difference off the two reports.
-
 ## Do not re-pack this file
 
 Re-saving through anything but desktop Excel destroys the provenance and moves the SHA-256

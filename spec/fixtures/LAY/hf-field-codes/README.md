@@ -101,22 +101,3 @@ filled cell, so it contributes nothing here. Layer 4 holds data bars
 and sparklines, and this workbook states none. Layer 7 — §14's drawing frames — sits between the
 `clipRect` and the `restore` too and draws nothing here: this workbook anchors no frame. This golden already pins glyphs, positions, sizes, colours and fonts:
 the header's and the footer's on every page, and layer 6's for the five valued cells.
-
-## Both verbs
-
-`rendlio sheets diagnose` over these bytes answers **exit 2** with the same `unsupported` entry the
-conversion reports — `F-LAY-hf-path`, count 1, with `W3020` beside it — and neither says anything of
-the theme color. FS-09 §5's print-settings classification runs §11.1's tokenizer over every
-`headerFooter` string §11.3's two attributes make selectable — the odd pair always, the even and
-first pairs only under `@differentOddEven` and `@differentFirst` — which is where the `&Z` is
-found; no page is needed to find a character in a string a producer wrote.
-
-**The counts are per selectable slot here and per selected slot in a conversion**, and FS-09 §4's
-ladder is blind to the difference (FS-09 §5). A conversion tokenises a slot the first time a page
-selects it; a run that paginates nothing cannot ask which slots its pages take, so it reads every
-slot the attributes make selectable, each once. Both sheets here state the odd pair alone and
-neither attribute, so the two verbs read the same strings and agree on the numbers as well as on
-the ids.
-
-Before RE-1458 this workbook diagnosed **exit 0** and converted **exit 2**;
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` is what keeps them together.

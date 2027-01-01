@@ -241,14 +241,3 @@ being refused.
   `A_date_valued_x_axis_is_labelled_through_FS_02_on_the_1904_date_system`.
 - `The_committed_golden_is_the_canonical_IR_of_the_conversion` and `S8_two_runs_of_one_workbook_produce_identical_IR`
   over `input.xlsx`; `The_none_workbook_matches_its_golden_and_is_deterministic` over `none.xlsx`.
-
-## Both verbs
-
-`rendlio sheets diagnose` over `input.xlsx` answers **exit 2** where the conversion above answers
-**exit 1**, and the difference is stated rather than accidental (FS-09 §5's "A chart a conversion
-draws"). A diagnose runs no LAYOUT, so it offers the seven chart parts to no renderer and each keeps
-FS-05 §12's sentence: **W4021** seven times, and every construct §12's table keys on `unsupported` —
-`F-CHT-scatter`, `F-CHT-axis-value`, `F-CHT-axis-numfmt`, `F-CHT-gridlines`, `F-CHT-legend`,
-`F-CHT-markers`, `F-CHT-series-colors` and `F-CHT-title` — with a detail naming the
-verb. That is FS-05 Open 32 (l)'s documented fallback.
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` reads that difference off the two reports.

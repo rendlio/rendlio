@@ -147,8 +147,7 @@ One **`warn` W4016**, `Logarithmic axis unsupported; linear scale used`, located
 run also carries the font front's W5002, which is not this fixture's subject. The terminal condition is
 FS-09 §4's **`unsupported-content`, exit 2**.
 
-`diagnose` over the same bytes also answers exit 2 — every chart part keeps §12's sentence there — so
-the two verbs agree on the rung (`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs`).
+
 
 ## Provenance
 

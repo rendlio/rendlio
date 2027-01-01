@@ -114,11 +114,6 @@ internal static class SvgPictureArm
     /// </summary>
     /// <param name="frame">The picture; <see cref="Owns"/> holds for it.</param>
     /// <param name="box">Where it lies on the sheet.</param>
-    /// <param name="extentKnown">
-    /// Whether the box is a size the picture has — always for a conversion, and for a diagnose wherever
-    /// the markup states one (<see cref="ShapeFramePainter.StatedBox"/>), but not in the one-point
-    /// square FS-09 §5 grades a picture in that states none. A stroke's two widths are judged only then.
-    /// </param>
     /// <param name="where">FS-09 §2's location for the picture.</param>
     /// <param name="sources">Where its two payloads come from.</param>
     /// <param name="report">The run accumulator.</param>
@@ -138,7 +133,6 @@ internal static class SvgPictureArm
     internal static IChartFramePlan? Plan(
         DrawingFrame frame,
         PictureBox box,
-        bool extentKnown,
         ReportLocation where,
         PictureSources sources,
         ReportBuilder report)
@@ -218,7 +212,7 @@ internal static class SvgPictureArm
             report,
             where,
             name,
-            findings.Length == 0 ? FeatureStatus.Rendered : FeatureStatus.Approximated,
+            translation.Findings.Count == 0 ? FeatureStatus.Rendered : FeatureStatus.Approximated,
             constructs);
 
         return new SvgPicturePlan(translation, box, ops);
@@ -446,9 +440,8 @@ internal static class SvgPictureArm
 /// frame of a different size translates again.
 /// </para>
 /// <para>
-/// <b>Per sheet, because the layer is.</b> <see cref="DrawingLayer.Plan"/> and
-/// <see cref="DrawingLayer.Classify"/> are both asked one sheet at a time and each builds one of
-/// these, so nothing outlives the sheet it was made for. The theme and the governor are the run's:
+/// <b>Per sheet, because the layer is.</b> <see cref="DrawingLayer.Plan"/> is asked one sheet at a time
+/// and builds one of these, so nothing outlives the sheet it was made for. The theme and the governor are the run's:
 /// the theme because §2.1.1's <c>MsftOfcThm_*</c> rule resolves against it, the governor because the
 /// part is read through <c>GuardedXml</c> (FS-12 §4), whose refusals <see cref="SvgTranslator"/> tells
 /// apart: those about the size of one picture, which it answers, and the run's, which travel on.

@@ -29,8 +29,8 @@ namespace Rendlio.Engine;
 /// in FS-00 §3's order and given what the previous one produced; nothing here decides how a page is
 /// laid out, which glyphs are retained, what a PDF operator looks like or which pixel a glyph's
 /// outline covers. FS-00 §4 puts the sequence in this project because it is the only one that
-/// references everything, and <see cref="WorkbookInspection"/> is its sibling: the diagnose pipeline
-/// stops after MODEL and this one does not.
+/// references everything, and <see cref="WorkbookInspection"/> is this same run with its document
+/// dropped.
 /// </para>
 /// <para>
 /// <b>Three formats, two back-ends, one display list.</b> The three counts differ on purpose and
@@ -224,7 +224,7 @@ public static class WorkbookConversion
     /// why a suite has to be able to name it.
     /// </summary>
     /// <param name="open">Opens the container under the run's governor.</param>
-    /// <param name="openInput">Opens the input's raw bytes from the beginning.</param>
+    /// <param name="openInput">Opens the input's raw bytes from the beginning. Not called for a run that writes nothing.</param>
     /// <param name="destination">Where the document and any <c>--emit-ir</c> diagnostic belong.</param>
     /// <param name="engineFactory">
     /// FS-11 §4's engine. <see langword="null"/> is the shipped composition.
@@ -259,7 +259,15 @@ public static class WorkbookConversion
         ResourceGovernor governor = context.Governor;
         ReportBuilder report = context.Report;
         ConversionRequest request = context.Request;
-        ConvertOptions options = request.Options;
+
+        // A run that writes nothing makes one PDF document, whatever set of files the options would name.
+        ConvertOptions options = destination.IsNowhere
+            ? request.Options with
+            {
+                Format = request.Options.Format == OutputFormat.Png ? OutputFormat.Pdf : request.Options.Format,
+                SplitSheets = false,
+            }
+            : request.Options;
 
         // FS-07 §7 selects the profile from FS-10 §2's --format, and this pipeline carries all
         // three of the values: `pdf` and `pdfa` map onto §7's two profiles, and `png` maps onto no
@@ -308,12 +316,17 @@ public static class WorkbookConversion
         // cannot be given them is refused HERE rather than at the PdfDocMeta three stages down.
         // That is the block above's rule applied to its own last row: the fact is knowable before a
         // byte is read, and discovering it after LAYOUT would throw a document away to say so.
-        DateTimeOffset instant = options.Deterministic
+        //
+        // A run that writes nothing owes neither: its document is dropped, so a fixed instant and an id of
+        // zeroes go into it, and the input is not read a second time.
+        DateTimeOffset instant = options.Deterministic || destination.IsNowhere
             ? PdfDates.DeterministicInstant
             : request.Now ?? throw HostMustSupply(nameof(ConversionRequest.Now));
-        byte[]? entropy = options.Deterministic || options.Format == OutputFormat.Png
-            ? null
-            : Entropy(request);
+        byte[]? entropy = destination.IsNowhere
+            ? new byte[PdfDocMeta.DocumentIdLength]
+            : options.Deterministic || options.Format == OutputFormat.Png
+                ? null
+                : Entropy(request);
 
         TimeSpan startedAt = governor.Elapsed;
 
@@ -350,7 +363,7 @@ public static class WorkbookConversion
             // against the raster front and not against `pdf` alone. §10.3 puts no id and no
             // timestamp chunk into a PNG at all, so a raster run has nowhere to carry one and does
             // not pay for a second sequential pass over the largest thing a conversion touches.
-            byte[]? id = options.Deterministic && options.Format != OutputFormat.Png
+            byte[]? id = options.Deterministic && options.Format != OutputFormat.Png && !destination.IsNowhere
                 ? DeterministicDocumentId(openInput, options, request.Limits)
                 : null;
 
@@ -359,6 +372,10 @@ public static class WorkbookConversion
 
         TimeSpan parsedAt = governor.Elapsed;
         WorkbookModel workbook = loaded.Workbook;
+
+        // FS-05 §12: which charts are drawn is settled only after LAYOUT. A run that ends before that
+        // still names them.
+        using var unfinished = new UnfinishedCharts(loaded.ChartDetections, report);
 
         // FS-10 §2's "unknown name → exit 3", at the first moment there is a workbook for a name to
         // be unknown to and before a single page is laid out. Ahead of LAYOUT rather than after it
@@ -503,26 +520,17 @@ public static class WorkbookConversion
         TimeSpan laidOutAt = governor.Elapsed;
 
         // FS-05 §12, now that LAYOUT has said which charts a painter planned: a part no plan
-        // consumed keeps the section's sentence — a chart on an unselected sheet, one whose anchor
-        // states no rectangle, one no graphic frame embeds, and one whose family this milestone does
-        // not draw. A part that WAS planned is silent here and carries the renderer's own
-        // occurrences instead, which is how W4021 retires one family at a time. The chart of a chart
-        // sheet nobody asked for is `skipped`.
+        // consumed keeps the section's sentence — one whose anchor states no rectangle, one no graphic
+        // frame embeds, and one whose family is not drawn. A part that WAS planned is silent here and
+        // carries the renderer's own occurrences instead, which is how W4021 retires one family at a
+        // time. The chart of a sheet nobody asked for is `skipped`.
         var considered = layout.PageMaps.Select(static map => map.SheetIndex).ToHashSet();
-        loaded.ChartDetections.Report(
-            report,
-            ChartParts.NotRenderedDetail,
-            loaded.Chartsheets
-                .Where(sheet => !considered.Contains(sheet.Key))
-                .Select(static sheet => sheet.Value)
-                .ToHashSet(OpcPartName.Comparer),
-            workbook.Sheets);
+        loaded.ChartDetections.Report(report, workbook.Sheets, considered);
 
         // FS-01 §4.9, against the selection LAYOUT actually considered rather than a second reading
         // of --sheets: PageMaps carries one entry per sheet the stage walked, so a dialog or macro
         // sheet inside the selection is `unsupported` (exit 2) and one outside it is `skipped`.
-        // WorkbookInspection passes the whole workbook here because a diagnose excludes nothing; a
-        // conversion does. A chartsheet is not this rule's: FS-03 §4.3 lays one out, and Chartsheets
+        // A chartsheet is not this rule's: FS-03 §4.3 lays one out, and Chartsheets
         // recorded its F-LAY-chartsheet occurrences inside LAYOUT.
         UnrenderedSheets.Report(workbook.Sheets, considered, report);
 
@@ -533,7 +541,7 @@ public static class WorkbookConversion
         // timings the run actually measured. The `outputs` map is empty because nothing was written.
         if (layout.Ir.Pages.Count == 0)
         {
-            RecordSheets(report, workbook, layout, outputs: null);
+            RecordSheets(report, workbook, layout, outputs: null, written: !destination.IsNowhere);
 
             throw EmptyDocument(
                 options,
@@ -703,7 +711,11 @@ public static class WorkbookConversion
                 // Record says nothing about an empty list.
                 PdfImageReport.Record(emitter.ImageOutcomes, report);
 
-                Write(outputs, destination, pdf, document);
+                if (!destination.IsNowhere)
+                {
+                    Write(outputs, destination, pdf, document);
+                }
+
                 return document.Pages.Count;
             });
         }
@@ -721,11 +733,20 @@ public static class WorkbookConversion
             PngImageReport.Record(pictures, report);
         }
 
-        RecordSheets(report, workbook, layout, sheetOutputs);
+        RecordSheets(report, workbook, layout, sheetOutputs, written: !destination.IsNowhere);
+        if (destination.IsNowhere)
+        {
+            // FS-09 §5's one occurrence of its own: the workbook was checked to the end.
+            report.Add(
+                Features.F_PARSE_Diagnose,
+                FeatureStatus.Rendered,
+                ReportLocation.ForObject(null, loaded.WorkbookPart));
+        }
 
         return context.Envelope with
         {
-            PageCount = pageCount,
+            // FS-09 §2 counts the pages that were written.
+            PageCount = destination.IsNowhere ? 0 : pageCount,
 
             // FS-11 §2.7 (h): "the caller folds it into the envelope's formula block", and the
             // object is present whenever the engine was asked for something — absent, and the
@@ -934,6 +955,10 @@ public static class WorkbookConversion
     /// Sheet index → the document its pages were written as, for a <c>--split-sheets</c> run.
     /// <see langword="null"/> or empty for every other run, whose rows carry no <c>output</c>.
     /// </param>
+    /// <param name="written">
+    /// Whether the run writes its pages. One that does not states no <c>pages</c>, as
+    /// <c>pages.count</c>, which the rows sum to, is 0.
+    /// </param>
     /// <remarks>
     /// Every sheet of the workbook and not only the selected ones — FS-09 §2's own example lists an
     /// unprinted sheet as <c>printed: false</c> rather than omitting it. A sheet LAYOUT never
@@ -948,7 +973,8 @@ public static class WorkbookConversion
         ReportBuilder report,
         WorkbookModel workbook,
         LayoutResult layout,
-        Dictionary<int, string>? outputs)
+        Dictionary<int, string>? outputs,
+        bool written)
     {
         foreach (Sheet sheet in workbook.Sheets)
         {
@@ -960,7 +986,8 @@ public static class WorkbookConversion
             // is "0 exactly when Printed is false"). A sheet with no page map has no pagination
             // behind it at all, so it carries no count rather than a zero somebody could read as
             // one.
-            report.AddSheet(new SheetEntry(sheet.Name, sheet.Index, map?.Printed ?? false, map?.PageCount)
+            int? pages = written ? map?.PageCount : null;
+            report.AddSheet(new SheetEntry(sheet.Name, sheet.Index, map?.Printed ?? false, pages)
             {
                 Hidden = sheet.Visibility != SheetVisibility.Visible,
                 Output = outputs is not null && outputs.TryGetValue(sheet.Index, out string? output)
@@ -1953,13 +1980,7 @@ public static class WorkbookConversion
     /// <summary>The refusal for a value only the host can resolve and did not.</summary>
     /// <param name="member">The member that is unset.</param>
     /// <returns>The exception to throw.</returns>
-    /// <remarks>
-    /// <see cref="WorkbookInspection"/> raises the same refusal for
-    /// <see cref="ConvertOptions.ReferenceDate"/>, which FS-04 §5.7 makes load-bearing for its rule
-    /// collection too (RE-1360). Shared rather than copied: the sentence is the argument for why a
-    /// stand-in may not be invented here, and two copies of an argument drift.
-    /// </remarks>
-    internal static InvalidOperationException HostMustSupply(string member) =>
+    private static InvalidOperationException HostMustSupply(string member) =>
         new($"This conversion needs '{member}', which only the host can resolve: FS-00 §3 R4 and "
             + "§9 keep the clock, the environment and every random source out of src/Rendlio.*, so "
             + "a value derived from one of them arrives on the request or not at all. Supplying a "
@@ -1992,5 +2013,11 @@ public static class WorkbookConversion
     {
         /// <summary>What the document is written as, extension included where it has one.</summary>
         internal string FileName => Extension is null ? Name : Name + Extension;
+    }
+
+    /// <summary>Names the charts of a run that ends before LAYOUT has said which of them it draws (FS-05 §12).</summary>
+    private sealed class UnfinishedCharts(ChartDetectionLedger charts, ReportBuilder report) : IDisposable
+    {
+        public void Dispose() => charts.ReportUnfinished(report);
     }
 }

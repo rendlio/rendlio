@@ -180,59 +180,6 @@ public sealed class DrawingLayerSvgPictureTests
     }
 
     /// <summary>
-    /// A diagnose asks in FS-09 §5's box, the size the markup states: a one-cell picture at its
-    /// <c>xdr:ext</c> and a two-cell one at its own <c>a:xfrm/a:ext</c>. Authored at the size its span
-    /// lays out at, a stroked picture out of the viewBox's aspect earns the conversion's rows.
-    /// </summary>
-    [Fact]
-    public void A_diagnose_judges_a_stroke_in_the_box_the_markup_states()
-    {
-        Dictionary<string, MediaImage> media = StrokedMedia();
-
-        Sheet oneCell = Sheet([Cell("A1")], SvgPicture("Tall", SquarePart, column0: 1, row0: 1, widthPt: 40.0, heightPt: 80.0));
-        CompatibilityReport oneCellDiagnosis = Classified(oneCell, media);
-        oneCellDiagnosis.Feature(Features.F_IMG_Svg, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
-        Rows(oneCellDiagnosis).ShouldBe(Rows(Lay(oneCell, media).Report));
-
-        // The span lays out at 120.72 × 79.68, which is where the picture was authored.
-        Sheet twoCell = Sheet(
-            [Cell("A1")],
-            TwoCellSvg("Spanned", SquarePart, fromColumn0: 1, fromRow0: 1, toColumn0: 3, toRow0: 5, authored: (120.72, 79.68)));
-        CompatibilityReport twoCellDiagnosis = Classified(twoCell, media);
-        twoCellDiagnosis.Feature(Features.F_IMG_Svg, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
-        twoCellDiagnosis.Warnings(ParseWarnings.SvgConstructNotCarried).ShouldHaveSingleItem().Message
-            .ShouldContain("construct 'stroke-width'");
-        Rows(twoCellDiagnosis).ShouldBe(Rows(Lay(twoCell, media).Report));
-    }
-
-    /// <summary>
-    /// The box is the authored extent and nothing else: a two-cell picture authored in the viewBox's
-    /// aspect is graded <c>rendered</c> by a diagnose, though its span lays out out of aspect — FS-09
-    /// §5's "the box either way", where the two verbs part — and one that states no extent is
-    /// translated in the one-point square and its stroke not judged, though the square is out of the
-    /// 2 : 1 viewBox's aspect: a square that stands in for a size the file does not give states none.
-    /// </summary>
-    [Fact]
-    public void A_diagnose_reads_the_authored_extent_and_judges_no_square()
-    {
-        Dictionary<string, MediaImage> media = StrokedMedia();
-
-        Sheet inAspect = Sheet(
-            [Cell("A1")],
-            TwoCellSvg("In aspect", SquarePart, fromColumn0: 1, fromRow0: 1, toColumn0: 3, toRow0: 5, authored: (100.0, 50.0)));
-        CompatibilityReport inAspectDiagnosis = Classified(inAspect, media);
-        inAspectDiagnosis.Feature(Features.F_IMG_Svg, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
-        inAspectDiagnosis.Warnings(ParseWarnings.SvgConstructNotCarried).ShouldBeEmpty();
-        Lay(inAspect, media).Report.Feature(Features.F_IMG_Svg, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
-
-        Sheet unstated = Sheet([Cell("A1")], TwoCellSvg("Unstated", SquarePart, fromColumn0: 1, fromRow0: 1, toColumn0: 3, toRow0: 5));
-        CompatibilityReport unstatedDiagnosis = Classified(unstated, media);
-        unstatedDiagnosis.Feature(Features.F_IMG_Svg, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
-        unstatedDiagnosis.Warnings(ParseWarnings.SvgConstructNotCarried).ShouldBeEmpty();
-        Lay(unstated, media).Report.Feature(Features.F_IMG_Svg, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
-    }
-
-    /// <summary>
     /// FS-01 §2.1.1: one translation per (part, frame size) per sheet. Five equal frames of one icon
     /// share one translation; a sixth of another size takes a second; a seventh of the first size but
     /// another part a third.
@@ -613,51 +560,6 @@ public sealed class DrawingLayerSvgPictureTests
         error.Message.ShouldContain("ResourceGovernor");
     }
 
-    /// <summary>
-    /// FS-09 §5: a diagnose grades an SVG picture with the rows a conversion writes. Over a one-cell
-    /// anchor, whose extent the markup states, the translation is the conversion's to the byte.
-    /// </summary>
-    /// <param name="part">The picture's SVG part.</param>
-    [Theory]
-    [InlineData(SquarePart)]
-    [InlineData(StrokedPart)]
-    [InlineData(GradientPart)]
-    public void A_diagnose_grades_an_svg_picture_with_the_conversions_rows(string part)
-    {
-        Sheet sheet = Sheet([Cell("A1")], SvgPicture("Icon", part, column0: 1, row0: 1, widthPt: 40.0, heightPt: 40.0));
-
-        Laid laid = Lay(sheet);
-
-        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
-        var builder = new ReportBuilder(LayoutEngineRun.Messages);
-        DrawingLayer.Classify(sheet, PictureInspection.Create(Media(), theme: null, governor), builder);
-
-        Rows(LayoutReport.Seal(builder)).ShouldBe(Rows(laid.Report));
-    }
-
-    /// <summary>
-    /// The box a diagnose translates an SVG picture into is FS-09 §5's, the one a shape is graded in:
-    /// a one-cell anchor's own <c>xdr:ext</c>, whatever its <c>a:xfrm</c> says; a two-cell picture's
-    /// <c>a:xfrm/a:ext</c>; and none — the one-point square — for a picture that states no extent, or
-    /// states one with no area.
-    /// </summary>
-    [Fact]
-    public void A_diagnose_translates_in_the_box_the_markup_states()
-    {
-        DrawingFrame oneCell = SvgPicture("A", SquarePart, column0: 0, row0: 0, widthPt: 112.5, heightPt: 40.0);
-        ShapeFramePainter.StatedBox(oneCell with { Transform = Authored(10.0, 10.0) })
-            .ShouldBe(new IrRect(0.0, 0.0, 112.5, 40.0));
-
-        DrawingFrame twoCell = TwoCellSvg("B", SquarePart, fromColumn0: 0, fromRow0: 0, toColumn0: 3, toRow0: 5, authored: (96.0, 75.0));
-        ShapeFramePainter.StatedBox(twoCell).ShouldBe(new IrRect(0.0, 0.0, 96.0, 75.0));
-        ShapeFramePainter.StatedBox(twoCell with { Transform = null }).ShouldBeNull();
-        ShapeFramePainter.StatedBox(twoCell with { Transform = new PictureTransform(0, FlipHorizontal: false, FlipVertical: false) })
-            .ShouldBeNull();
-        ShapeFramePainter.StatedBox(twoCell with { Transform = Authored(96.0, 0.0) }).ShouldBeNull();
-
-        ShapeFramePainter.UnstatedBox.ShouldBe(new IrRect(0.0, 0.0, 1.0, 1.0));
-    }
-
     /// <summary>The ops of each frame a page draws: each run from a layer-7 <c>save</c> to its <c>restore</c>.</summary>
     /// <remarks>
     /// The page's own body clip opens at op 1 and closes before the watermark, so a frame is a balanced
@@ -698,15 +600,6 @@ public sealed class DrawingLayerSvgPictureTests
         }
 
         return frames;
-    }
-
-    /// <summary>A diagnose's report for one sheet: <see cref="DrawingLayer.Classify"/> over the media given.</summary>
-    private static CompatibilityReport Classified(Sheet sheet, Dictionary<string, MediaImage> media)
-    {
-        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
-        var builder = new ReportBuilder(LayoutEngineRun.Messages);
-        DrawingLayer.Classify(sheet, PictureInspection.Create(media, theme: null, governor), builder);
-        return LayoutReport.Seal(builder);
     }
 
     /// <summary>The one feature id the report's picture occurrences carry, failing if there are two.</summary>
