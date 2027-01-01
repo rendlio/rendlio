@@ -259,6 +259,9 @@ public sealed partial class ChartRendererTests
 
         Of(Chart(columns, Axes()), Features.F_CHT_AxisCategory).ShouldNotBeNull().ShouldContain("several levels");
         Of(Chart(PiePlot(series)) with { Legend = RightLegend() }, Features.F_CHT_Legend).ShouldNotBeNull().ShouldContain("several levels");
+        Of(Chart(Doughnut(50, series)) with { Legend = RightLegend() }, Features.F_CHT_Legend).ShouldNotBeNull().ShouldContain("several levels");
+        Of(Chart(Radar(series), RadarAxes()), Features.F_CHT_AxisCategory).ShouldNotBeNull().ShouldContain("several levels");
+        Of(Chart(Radar(series), [RadarAxes()[0] with { Deleted = true }, RadarAxes()[1]]), Features.F_CHT_AxisCategory).ShouldBeNull();
         Of(Chart(PiePlot(series)), Features.F_CHT_Legend).ShouldBeNull();
         Of(Chart(columns, [Axes()[0] with { Deleted = true }, Axes()[1]]), Features.F_CHT_AxisCategory).ShouldBeNull();
 

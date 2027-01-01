@@ -170,6 +170,11 @@ internal sealed partial class ChartPlanBuilder
         }
 
         groups.ForEach(PaintRadarNumbers);
+        if (groups.Any(static group => group.RoundNames.Count > 0))
+        {
+            ReportLevels(categories, ChartConstruct.AxisCategory);
+        }
+
         groups.ForEach(PaintRadarNames);
         groups.ForEach(group => PaintRadarLabels(group, categories));
 
