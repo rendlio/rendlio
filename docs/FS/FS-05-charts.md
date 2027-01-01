@@ -36,7 +36,7 @@ Per `c:ser`: name from `c:tx/c:strRef/c:strCache/c:pt[0]` (fallback `"SeriesN"`,
 
 **Where the formulas of the workbook were calculated, the caches are made again from the cells** `c:f` names, before anything is plotted (FS-11 §3.6). They are as old as the saved results then, and a program that writes a workbook often leaves both out. The cells can have a name in place of a range; what is kept of the cache where that leads to no cells stands there. The chart of a pivot table (`c:pivotSource`) keeps the cache it has.
 
-Category count n = max over series of ptCount(cat/val). Category labels: strings from strCache; numCache → formatted per its formatCode; no cache of categories at all → "1".."n". **A category that the cache does not name is an empty cell and has no name**: nothing is written for it on the axis, in a legend or beside a slice; and where no cell has one the axis keeps no line for them, 12.2 pt at 10 pt of Calibri (measured on 1 January 2027 at build 16.0.20625).
+Category count n = max over series of ptCount(cat/val), and 1 at least where a `c:cat` has a cache: a reference is of one cell at least, and the axis over an empty one has a tick mark at each end. Category labels: strings from strCache; numCache → formatted per its formatCode; no cache of categories at all → "1".."n". **A category that the cache does not name is an empty cell and has no name**: nothing is written for it on the axis, in a legend or beside a slice; and where no cell has one the axis keeps no line for them, 12.2 pt at 10 pt of Calibri (measured on 1 January 2027 at build 16.0.20625).
 
 ## 3. Family geometry
 

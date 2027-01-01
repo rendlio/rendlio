@@ -603,7 +603,8 @@ internal static class PlottedData
         long count = 0;
         foreach (ChartSeries one in series)
         {
-            count = Math.Max(count, Length(one.Categories));
+            // A cache of names is of one cell at least, so an axis over an empty one has a slot, and its two marks (measured).
+            count = Math.Max(count, one.Categories is { HasCache: true } ? Math.Max(1, Length(one.Categories)) : 0);
             count = Math.Max(count, Length(one.Values));
         }
 

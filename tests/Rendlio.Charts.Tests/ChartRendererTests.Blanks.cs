@@ -213,6 +213,12 @@ public sealed partial class ChartRendererTests
             lower.ShouldBe(foot + Line10, 0.5, "no line is kept for the names");
         }
 
+        // A cache of no points at all is of one cell: the axis has a mark at each end.
+        IReadOnlyList<IrOp> bare = Paint(Chart(ColumnPlot() with { Series = [Sparse(1, "bare", []) with { Categories = Texts() }] }, Axes()));
+        IrRect area = PlotRect(bare);
+        bare.OfType<IrLineOp>().Where(op => op.X1 == op.X2 && Math.Max(op.Y1, op.Y2) > area.Y + area.H + 1.0).Select(static op => Math.Round(op.X1, 3)).Order()
+            .ShouldBe([Math.Round(area.X, 3), Math.Round(area.X + area.W, 3)]);
+
         ChartSeries pie = PieSeries(0, "share", [3.0, 5.0, 4.0]) with { Categories = some with { Points = [some.Points[0]] } };
         IReadOnlyList<IrOp> round = Paint(Chart(PiePlot(pie)) with { Legend = RightLegend() });
         round.OfType<IrTextOp>().Select(static op => op.Unicode).ShouldBe(["North"]);

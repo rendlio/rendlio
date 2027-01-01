@@ -141,9 +141,8 @@ internal sealed partial class ChartPlanBuilder
             {
                 if (!slots.Transposed && slots.Count == 0)
                 {
-                    // An axis of no categories keeps the line its labels would stand on, and one over empty cells none
-                    // (measured).
-                    StandAlong(along, categories.AllBlank ? 0.0 : text.LineHeightPt);
+                    // An axis of no categories keeps the line its labels would stand on (measured).
+                    StandAlong(along, text.LineHeightPt);
                 }
 
                 continue;
