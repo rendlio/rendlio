@@ -268,7 +268,7 @@ Two runs over the same bytes and options give the same bits. A run that has to b
    **Not made again yet, and not reported** (2027-01-01): the text that a data label takes from cells (`c15:datalabelsRange`, FS-05 §4.8). The label shows its copy beside a bar that shows the new result. And a chart or a linked shape over a name that has a sign in it which is no letter, no digit and none of `_ . \ ?`, such as the vowel signs of Thai and Hindi, `²` and `€`: it keeps its copy, and Excel 16.0.20625 follows the name.
 4. **Shapes that are linked to a cell**, the number tiles of a report, hold a copy as well. It is made again from the cell, by FS-19 §7.3.
 5. **A print area that is a formula** ends where the new results say (FS-01 §4.6): a loan plan prints the rows of the years that are typed into it, and not those of the last time.
-6. **The rows stay as they are.** Excel fits them when it reads the file, before it calculates (FS-03 §3.2), so a long text that is calculated stands in a row of one line.
+6. **The rows stay as they are.** Excel fits them when it reads the file, before it calculates (FS-03 §3.2), so a long text that is calculated stands in a row of one line. The rows below its first window Excel fits afterwards, to the new result; here they stay as they are too, and nothing is reported (FS-03 §3.2).
 7. `formulas` in the report is `{ cellsTotal, cachedMissing (as the file has them), recalcMode: "strict-v1", closureSize: <cells calculated> }`, with **W6106**, a remark that changes no exit code. `recalcMode` says what was done, `strict-v1` or `off`; which of the three modes was asked for is in `options.recalculate`.
 
 ### 3.7 Failure handling

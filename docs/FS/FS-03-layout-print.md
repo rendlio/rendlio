@@ -121,6 +121,11 @@ An empty printed row of a font is `ascent + descent + leading + 8 + max(0, ascen
 
 **A calculated workbook** (FS-11 §3) is fitted as Excel does it, when it reads the file and before it calculates: a formula counts with the result the file holds, or as an empty cell where it holds none, in its font and format, and nothing is fitted again. So a long text that is calculated stands in a row of one line, and the row of a long result of last year stays high. Read in Excel 16.0.20625 on 2026-12-31, the same for fifteen kinds of cells and six ways a program writes the workbook (`REC/calculated-page`).
 
+**Two things are not as in Excel yet, and not reported** (read in the same version on 2027-01-01):
+
+- **Rows below the first window.** Excel fits only the rows that its window shows before it calculates, and those below it afterwards, to the new result. Of a list of 60 rows the calculated texts stand there whole from row 41 on, and here in one line. The window held 40 rows of 14.6 pt, 20 of 29.25 pt or 8 of 73.5 pt, each counted as high as the file states it; on a sheet that is scrolled down or shown smaller it reaches further. This is so on a sheet that is not in front, and on the one in front where a program has switched off the updating of the screen.
+- **Rows that Excel has measured itself.** In that window a row keeps the height the file states also without `@customHeight` (§3.1), if the workbook was saved on a display like the one it is opened on: `fonts/@x14ac:knownFonts` is 1, `sheetFormatPr/@x14ac:dyDescent` is that of the display (0.4 for Calibri 11 at 168 dpi), and every row has an `x14ac:dyDescent`. A template whose results a program took out keeps its high rows in this way.
+
 Shrink-to-fit never affects row height. Spill never affects row height. A row Excel fits is reported as `F-LAY-row-auto` where its height differs from the one §3.1 states.
 
 ### 3.3 Hidden rows
