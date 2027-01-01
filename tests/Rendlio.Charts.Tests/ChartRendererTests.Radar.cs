@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Report;
@@ -555,6 +557,45 @@ public sealed partial class ChartRendererTests
         LastIndex(ops, static op => op is IrFillPathOp).ShouldBeLessThan(FirstIndex(ops, static op => op is IrLineOp), "the spokes");
     }
 
+    /// <summary>
+    /// A filled radar goes through its centre at a blank, be the axis as far from zero as it may, and the blank is not on
+    /// the axis. As a zero it is; and so it is where the first series has no number at all.
+    /// </summary>
+    [Theory]
+    [InlineData(DisplayBlanks.Gap, false, "984")]
+    [InlineData(DisplayBlanks.Gap, true, "0")]
+    [InlineData(DisplayBlanks.Zero, false, "0")]
+    public void A_blank_in_a_filled_radar_stands_in_the_middle(DisplayBlanks blanks, bool before, string least)
+    {
+        ChartSeries one = Line(1, "one", [990.0, null, 1000.0, 995.0]);
+        ChartPlot plot = Radar(before ? [Line(0, "nothing", [null, null, null, null]), one] : [one, Line(0, "nothing", [null, null, null, null])]);
+
+        ChartAxis[] axes = RadarAxes();
+        axes[1] = axes[1] with { Scaling = new AxisScaling(null, null, null, false), MajorUnit = null };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(plot with { RadarStyle = RadarStyle.Filled }, axes) with { DispBlanksAs = blanks });
+
+        ops.OfType<IrTextOp>().Select(static op => op.Unicode).Where(static text => char.IsDigit(text[0])).MinBy(static text => double.Parse(text, CultureInfo.InvariantCulture))
+            .ShouldBe(least);
+        IrPathSeg blank = ops.OfType<IrFillPathOp>().Single(static op => op.Rgba == Accent2).Path[1];
+        Distance(blank.Args, [RoundX, RoundY]).ShouldBe(0.0, 0.001);
+    }
+
+    /// <summary>On a reversed axis the centre is its end, and a blank stands at its beginning: on the rim, at twelve o'clock.</summary>
+    [Fact]
+    public void A_blank_in_a_filled_radar_with_a_reversed_axis_stands_at_the_top()
+    {
+        ChartAxis[] axes = RadarAxes();
+        axes[1] = axes[1] with { Scaling = new AxisScaling(0.0, 40.0, null, MaxMin: true) };
+        ChartPlot plot = Radar(Line(0, "only", [40.0, 10.0, null, 20.0])) with { RadarStyle = RadarStyle.Filled };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(plot, axes) with { DispBlanksAs = DisplayBlanks.Gap });
+
+        double[] blank = ops.OfType<IrFillPathOp>().ShouldHaveSingleItem().Path[2].Args.ToArray();
+        blank[0].ShouldBe(RoundX, 0.001);
+        blank[1].ShouldBe(RoundY - NamedRadius, 0.001);
+    }
+
     /// <summary>A gradient fills a radar in its first colour, and the report says so once for each fill (§7.1).</summary>
     [Fact]
     public void A_gradient_in_a_filled_radar_is_one_colour_and_reported()
@@ -614,7 +655,7 @@ public sealed partial class ChartRendererTests
     {
         ChartPlot plot = Radar(Line(0, "only", [10.0, 20.0, 30.0]));
         ChartAxis[] axes = RadarAxes();
-        axes[0] = axes[0] with { Scaling = new AxisScaling(null, null, null, MaxMin: true) };
+        axes[0] = axes[0] with { Scaling = new AxisScaling(0.0, 40.0, null, MaxMin: true) };
 
         IReadOnlyList<IrPathSeg> back = Polylines(Paint(Chart(plot, axes)), Accent1).ShouldHaveSingleItem().Path;
         back[1].Args[0].ShouldBeLessThan(RoundX);
@@ -721,7 +762,7 @@ public sealed partial class ChartRendererTests
         ChartPlot first = Radar(Line(0, "first", [10.0, 20.0, 30.0, 40.0]));
         ChartPlot second = Radar(Line(1, "second", [400.0, 100.0, 200.0, 300.0])) with { AxisIds = [3, 4] };
         ChartAxis[] own = [.. SecondAxes()];
-        own[0] = own[0] with { Deleted = false, Scaling = new AxisScaling(null, null, null, MaxMin: true) };
+        own[0] = own[0] with { Deleted = false, Scaling = new AxisScaling(0.0, 40.0, null, MaxMin: true) };
 
         IReadOnlyList<IrOp> ops = Paint(Chart(first, RadarAxes()) with
         {

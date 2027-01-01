@@ -570,16 +570,29 @@ internal sealed partial class ChartPlanBuilder
         }
     }
 
-    /// <summary>A filled radar's series: the polygon through its points, in which a blank is a zero unless blanks are skipped.</summary>
+    /// <summary>
+    /// What a series puts on a radar's axis. Under <c>gap</c> a filled one draws its blanks, but they count there as zeros
+    /// only where the first series has not one number (measured).
+    /// </summary>
+    private IEnumerable<double> OnRadarAxis(SeriesValues drawn, bool isFirst) =>
+        Blanks == DisplayBlanks.Gap && !(isFirst && drawn.Points.Count == 0) ? drawn.Points.Select(static point => point.Value) : drawn.Plotted;
+
+    /// <summary>
+    /// A filled radar's series: the polygon through its points, in which a blank is a zero, or under <c>gap</c> stands where
+    /// the axis begins, and under <c>span</c> is skipped.
+    /// </summary>
     private void FillRadar(AxisGroup group, PlotSeries plot, List<IrOp> body)
     {
         RadarWheel wheel = group.Wheel;
         foreach (PlottedSeries one in plot.Series.Where(static one => one.HasCache))
         {
             var path = new List<IrPathSeg>();
-            foreach ((int slot, double value, _) in RadarPoints(one.Drawn, wheel))
+            foreach ((int slot, double value, bool blank) in RadarPoints(one.Drawn, wheel))
             {
-                (double x, double y) = wheel.At(slot, Held(group.Scale, value));
+                // Where the axis begins is the centre; on a reversed one it is the rim, and there the first spoke's (measured).
+                (double x, double y) = blank && Blanks == DisplayBlanks.Gap
+                    ? wheel.At(0, group.Scale.Position(group.Scale.Min))
+                    : wheel.At(slot, Held(group.Scale, value));
                 path.Add(new IrPathSeg(path.Count == 0 ? 'M' : 'L', [x, y]));
             }
 

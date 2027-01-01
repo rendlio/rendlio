@@ -252,8 +252,10 @@ them. `filled` fills each polygon in the colour of its series, over the rings an
 one is stated. A `c:smooth` changes nothing.
 
 - **Blanks.** As gaps they open the line, the way back to the first point included. Spanned, the line goes over those
-  between two points and after the last one, and not over those before the first. A filled series takes a blank for a
-  zero unless it is spanned.
+  between two points and after the last one, and not over those before the first. A filled series goes through the centre
+  at a blank, whatever number stands there, and the blank is not on the axis: 990, an empty cell and 1000 are on 985 … 1000.
+  Only where the first series has no number at all a zero counts there. As zeros they are zeros, on the axis too, and
+  spanned they are left out (measured on 1 January 2027 on 97 radars, stock charts and rings with blanks).
 - The markers of a series that has no line lie over the lines of all the others.
 - A value below the axis's end stands on the other side of the centre, and one over it past the rim; what is outside
   the plot area is cut.
