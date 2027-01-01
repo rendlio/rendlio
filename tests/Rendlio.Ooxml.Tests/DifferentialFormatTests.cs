@@ -218,9 +218,9 @@ public sealed class DifferentialFormatTests
         // would send a reader to the wrong record. The third is a record of the table, and keeps its path.
         StyleRunResult run = StyleRun.Build(StylePackage.With(
             """<fonts count="1"><font><u val="wavy"/></font></fonts>"""
-            + """<dxfs count="2"><dxf/><dxf><font><u val="wavy"/><sz val="big"/></font>"""
-            + """<fill><patternFill patternType="checkered"/></fill><alignment horizontal="middle" indent="far"/>"""
-            + """<border><left style="wavy"/></border></dxf></dxfs>"""));
+            + """<dxfs count="2"><dxf/><dxf><font><u val="wavy"/><sz val="big"/><family val="far"/></font>"""
+            + """<fill><patternFill patternType="checkered"/></fill><alignment horizontal="middle" indent="far" wrapText="maybe" shrinkToFit="maybe"/>"""
+            + """<border><left style="wavy"/></border><protection locked="maybe" hidden="maybe"/></dxf></dxfs>"""));
 
         run.Warnings
             .Where(static warning => string.Equals(warning.Code, ParseWarnings.UnknownEnumValue, StringComparison.Ordinal))
@@ -230,10 +230,15 @@ public sealed class DifferentialFormatTests
                     "font/u/@val",
                     "dxfs/dxf[2]/font/u/@val",
                     "dxfs/dxf[2]/font/sz/@val",
+                    "dxfs/dxf[2]/font/family/@val",
                     "dxfs/dxf[2]/fill/patternFill/@patternType",
                     "dxfs/dxf[2]/alignment/@horizontal",
                     "dxfs/dxf[2]/alignment/@indent",
+                    "dxfs/dxf[2]/alignment/@wrapText",
+                    "dxfs/dxf[2]/alignment/@shrinkToFit",
                     "dxfs/dxf[2]/border/left/@style",
+                    "dxfs/dxf[2]/protection/@locked",
+                    "dxfs/dxf[2]/protection/@hidden",
                 ],
                 ignoreOrder: true);
     }

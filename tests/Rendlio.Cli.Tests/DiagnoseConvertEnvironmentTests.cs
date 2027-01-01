@@ -38,6 +38,19 @@ public sealed class DiagnoseConvertEnvironmentTests
             Said(CliGrammar.Diagnose, fixture, CliRun.Host), $"{variable} changes what is said of {fixture}");
     }
 
+    /// <summary>
+    /// The one variable that parts them (FS-09 §5): strict mode refuses to write a document whose formulas nobody
+    /// calculated, and a diagnose writes none. It says what it says without the mode.
+    /// </summary>
+    [Fact]
+    public void Strict_mode_refuses_no_report()
+    {
+        const string fixture = "REC/stale-fullcalc";
+
+        Said(CliGrammar.Diagnose, fixture, Host(CliEnvironment.RecalculateVariable, "strict-v1"))
+            .ShouldBe(Said(CliGrammar.Diagnose, fixture, CliRun.Host));
+    }
+
     /// <summary>What a user is told to do is something that the command they typed can do.</summary>
     [Theory]
     [InlineData(CliGrammar.Convert, true)]

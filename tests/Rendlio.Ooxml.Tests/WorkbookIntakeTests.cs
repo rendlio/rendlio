@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Reflection;
 using System.Text;
 using Rendlio.Model;
@@ -309,6 +310,40 @@ public sealed class WorkbookIntakeTests
         warning.Message.ShouldBe("Phonetic guide text present.");
         sealedReport.Features.Single(static one => string.Equals(one.Id, Features.F_PARSE_Phonetic, StringComparison.Ordinal))
             .Status.ShouldBe(FeatureStatus.Skipped);
+    }
+
+    [Fact]
+    public void Guides_that_a_cell_asks_for_are_said_of_its_sheet_and_not_again_of_the_strings()
+    {
+        // The same workbook with one cell that shows its guide: a second entry would say that nothing is missing.
+        using var workbook = new MemoryStream();
+        workbook.Write(File.ReadAllBytes(RepoPaths.FixtureInput("PARSE/rich-text-escapes")));
+        using (var zip = new ZipArchive(workbook, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            ZipArchiveEntry entry = zip.GetEntry("xl/worksheets/sheet1.xml").ShouldNotBeNull();
+            string xml;
+            using (var reader = new StreamReader(entry.Open()))
+            {
+                xml = reader.ReadToEnd();
+            }
+
+            xml.ShouldContain("<c r=\"A1\" ", Case.Sensitive);
+            entry.Delete();
+            using var writer = new StreamWriter(zip.CreateEntry(entry.FullName).Open());
+            writer.Write(xml.Replace("<c r=\"A1\" ", "<c r=\"A1\" ph=\"1\" ", StringComparison.Ordinal));
+        }
+
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var package = GuardedPackage.Open(workbook, governor);
+        var report = new ReportBuilder(IntakeMessages.Messages);
+
+        WorkbookIntakeReader.Read(package, OpcPartGraph.Build(package, governor, report), governor, report);
+
+        CompatibilityReport sealedReport = GraphRun.Seal(report);
+        sealedReport.Warnings.Single(static one => one.Code == ParseWarnings.PhoneticGuidePresent)
+            .Severity.ShouldBe(WarningSeverity.Warn);
+        sealedReport.Features.Single(static one => one.Id == Features.F_PARSE_Phonetic)
+            .Status.ShouldBe(FeatureStatus.Unsupported);
     }
 
     [Fact]

@@ -138,6 +138,24 @@ public sealed class CellFrontRecordPageWalkTests
     }
 
     [Fact]
+    public void The_header_of_the_first_page_does_not_speak_for_the_one_of_the_others()
+    {
+        Sheet sheet = Titles(TestSheets.Text("A1", "body"));
+        PrintSettings print = sheet.Print!;
+        Run run = Lay(sheet with
+        {
+            Print = print with
+            {
+                HeaderFooter = PageSetupRun.EmptyHeaderFooter with { DifferentFirst = true, FirstHeader = Han, OddHeader = $"{Han}a" },
+            },
+        });
+
+        run.Pages.ShouldBe(2);
+        run.WarningsOf(TextWarnings.MissingGlyphs).Count.ShouldBe(2);
+        run.Count(Features.F_TXT_Cjk, FeatureStatus.Unsupported).ShouldBe(2);
+    }
+
+    [Fact]
     public void What_a_repeated_cells_value_has_to_say_is_said_once()
     {
         // A date before the first one under a date's code: W2106 belongs to the value, and the cell stands on both pages.
