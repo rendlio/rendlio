@@ -91,9 +91,10 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         CellAlignment alignment = site.Format.Alignment;
         if ((site.Cell.Value as CellValue.Text)?.Value is not RichText text)
         {
-            // Of everything that is no text, only what is turned asks for more than a line of its font. A check box never turns.
+            // Of everything that is no text, only what is turned asks for more than a line of its font, and at a slant only
+            // where the cell does not wrap: else it becomes hashes in a row that stays low (measured). A check box never turns.
             bool turned = alignment.TextRotation != 0 && !(site.Format.CheckBox && site.Cell.Value is CellValue.Boolean);
-            string shown = turned ? Shown(site) : string.Empty;
+            string shown = turned && !CellContentLayout.WrapsAtASlant(alignment) ? Shown(site) : string.Empty;
             if (shown.Length == 0)
             {
                 return null;
@@ -108,9 +109,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         List<StyledRun> runs = [.. text.Runs.Select(run => CellFonts.Run(run.Text, font, colorOverride: null, run.Props))];
         if (alignment.TextRotation != 0)
         {
-            // Without wrapping there is one stretch, whatever line feeds it holds.
-            int stretches = wraps ? CellLines.HardLines(runs).Count : 1;
-            return Turned(site, font, text, stretches, runs.Select(run => LineOf(run, location)).Append(LineOf(font, location)).MaxBy(static line => line.HeightPx));
+            return Turned(site, font, text, CellLines.HardLines(runs).Count, runs.Select(run => LineOf(run, location)).Append(LineOf(font, location)).MaxBy(static line => line.HeightPx));
         }
 
         // A column with no width divides nothing: only the text's own line feeds count there.
@@ -189,9 +188,16 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
 
         double radians = Math.Abs(angle) * Math.PI / 180.0;
         double heightPx = (widest * Math.Sin(radians))
-            + (lines * (ExcelFont.EmPx(font.SizePt, PrintedGrid.DisplayDpi) + 1) * Math.Cos(radians))
+            + ((ExcelFont.EmPx(font.SizePt, PrintedGrid.DisplayDpi) + 1) * Math.Cos(radians))
             + TurnedPaddingPx;
-        return new AutoHeightCell((int)Math.Min(int.MaxValue, Math.Floor(heightPx + 0.5)), 0, OnBaseline: false);
+
+        // Rather than make the row as high as the text is long Excel divides one that wraps, at a right angle where its column
+        // has room for more lines than the text has, or not for all of those (250 of 257 widths in nine fonts and sizes).
+        bool divided = CellContentLayout.AsksForLines(site.Format.Alignment)
+            && (angle is not (90 or -90)
+                || (site.Cell.Value is CellValue.Text
+                    && _printed.InnerWidthPx(site.WidthPt) / line.HeightPx != lines));
+        return new AutoHeightCell((int)Math.Min(int.MaxValue, Math.Floor(heightPx + 0.5)), 0, OnBaseline: false, divided);
     }
 
     private ExcelLine LineOf(CellFont font, ReportLocation location) => LineOf(font.Key, font.SizePt, font.VertAlign, location);

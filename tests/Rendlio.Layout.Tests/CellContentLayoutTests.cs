@@ -891,6 +891,170 @@ public sealed class CellContentLayoutTests
     }
 
     [Theory]
+    [InlineData(180, VerticalAlignment.Bottom, 1.0, true)]
+    [InlineData(180, VerticalAlignment.Bottom, 2.5, true)]
+    [InlineData(90, VerticalAlignment.Top, 1.0, true)]
+    [InlineData(90, VerticalAlignment.Top, 2.5, true)]
+    [InlineData(180, VerticalAlignment.Bottom, -1.0, false)]
+    [InlineData(90, VerticalAlignment.Top, -1.0, false)]
+    public void A_heading_at_a_right_angle_that_is_hardly_shorter_than_its_row_ends_beyond_it_and_is_not_cut(
+        int rotation, VerticalAlignment vertical, double sparePt, bool whole)
+    {
+        // Excel cuts a text at the edge of its row only where it is longer than the row is high.
+        Sheet sheet = HeadingBetween(rotation, vertical, sparePt, out double topPt, out double heightPt);
+
+        IReadOnlyList<IrOp> ops = Ops(sheet, Heading(rotation, vertical));
+        IrRect drawn = CellOps.Bounds([.. ops.OfType<IrFillPathOp>()]);
+
+        ops.OfType<IrClipRectOp>().Count().ShouldBe(whole ? 1 : 2, "the page's own, and the cell's where the row cuts the text");
+        (rotation == 90 ? topPt - drawn.Y : drawn.Y + drawn.H - topPt - heightPt).ShouldBeGreaterThan(0.3);
+    }
+
+    [Theory]
+    [InlineData(180, VerticalAlignment.Bottom, 1, 2)]
+    [InlineData(90, VerticalAlignment.Top, 2, 3)]
+    public void At_the_edge_of_the_rows_a_page_shows_such_a_heading_is_cut(int rotation, VerticalAlignment vertical, int first, int last)
+    {
+        // In the last row of a page or in the first one, by a print area here: Excel prints nothing beyond its rows.
+        Sheet sheet = HeadingBetween(rotation, vertical, 1.0, out _, out double heightPt);
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(report);
+        IReadOnlyList<IrOp> ops = new LayoutEngine(Inputs(Heading(rotation, vertical), text))
+            .Layout(Workbook(sheet, [PrintArea($"A{first}", $"A{last}")]), LayoutEngineRun.Options, report)
+            .Ir.Pages.ShouldHaveSingleItem().Ops;
+
+        IrRect page = ops.OfType<IrClipRectOp>().First().Rect;
+        IrRect cell = ops.OfType<IrClipRectOp>().Skip(1).ShouldHaveSingleItem().Rect;
+        (rotation == 90 ? cell.Y : cell.Y + cell.H).ShouldBe(page.Y + (rotation == 90 ? 0.0 : 20.0 + heightPt), 0.6);
+    }
+
+    [Theory]
+    [InlineData(180, VerticalAlignment.Bottom)]
+    [InlineData(90, VerticalAlignment.Top)]
+    public void In_a_merged_range_such_a_heading_stays_inside_whole(int rotation, VerticalAlignment vertical)
+    {
+        // Excel cuts there at the edge, so the text ends before it.
+        Sheet sheet = HeadingBetween(rotation, vertical, 1.0, out double topPt, out double heightPt) with { Merges = [Range("A2", "B2")] };
+
+        IReadOnlyList<IrOp> ops = Ops(sheet, Heading(rotation, vertical));
+        IrRect drawn = CellOps.Bounds([.. ops.OfType<IrFillPathOp>()]);
+
+        drawn.Y.ShouldBeGreaterThan(topPt - 0.1);
+        (drawn.Y + drawn.H).ShouldBeLessThan(topPt + heightPt + 0.1);
+    }
+
+    [Theory]
+    [InlineData(90, 4, "Comments", false)]
+    [InlineData(180, 5, "Comments", false)]
+    [InlineData(90, 2, "Comments", true)]
+    [InlineData(90, 9, "Comments", true)]
+    [InlineData(180, 9, "Comments", true)]
+    [InlineData(90, 9, "Q1", true)]
+    [InlineData(90, 9, "A", false)]
+    [InlineData(90, 8, "one\ntwo", false)]
+    [InlineData(90, 5, "one\ntwo", true)]
+    [InlineData(90, 16, "one\ntwo", true)]
+    [InlineData(45, 4, "Comments", true)]
+    [InlineData(45, 9, "Comments", true)]
+    [InlineData(105, 9, "Comments", true)]
+    [InlineData(45, 9, "A", false)]
+    public void A_turned_text_that_wraps_in_a_row_that_fits_itself_is_reported_where_Excel_divides_it(int rotation, int width, string text, bool divided)
+    {
+        // Excel's answers: at a slant always, and at a right angle where the column has room for more lines than the
+        // text has, or not for all of those.
+        CompatibilityReport report = Report(
+            Of([PlainRow(1, TestSheets.Text("A1", text))], columns: [TestSheets.ColumnsOfWidth(1, 1, width)]),
+            Table(Leaning(rotation, wraps: true), numberFormats: null));
+
+        (report.Feature(Features.F_LAY_Wrap, FeatureStatus.Approximated) is not null).ShouldBe(divided);
+        report.Feature(Features.F_LAY_Rotation, FeatureStatus.Approximated).ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("Comments, one and all", false)]
+    [InlineData("Comment", true)]
+    public void Beside_a_heading_that_makes_room_for_it_such_a_text_is_not_divided(string beside, bool divided)
+    {
+        CompatibilityReport report = Report(
+            Of(
+                [PlainRow(1, TestSheets.Text("A1", "Comments"), TestSheets.Text("B1", beside, style: 1))],
+                columns: [TestSheets.ColumnsOfWidth(1, 2, 9)]),
+            Styles([Leaning(90, wraps: true), Leaning(90, wraps: false)]));
+
+        (report.Feature(Features.F_LAY_Wrap, FeatureStatus.Approximated) is not null).ShouldBe(divided);
+    }
+
+    [Theory]
+    [InlineData(90, 9)]
+    [InlineData(180, 9)]
+    [InlineData(90, 2)]
+    public void A_number_at_a_right_angle_is_not_divided_in_a_cell_that_wraps(int rotation, int width)
+    {
+        for (double heightPt = 12.0; heightPt < 60.0; heightPt += 0.75)
+        {
+            Report(
+                Of([RowOfHeight(1, heightPt, Number("A1", 1234567))], columns: [TestSheets.ColumnsOfWidth(1, 1, width)]),
+                Table(Leaning(rotation, wraps: true), numberFormats: null))
+                .Feature(Features.F_LAY_Wrap, FeatureStatus.Approximated).ShouldBeNull($"a row of {heightPt} pt");
+        }
+
+        // A row that fits itself grows to the number.
+        CompatibilityReport report = Report(
+            Of([PlainRow(1, Number("A1", 1234567))], columns: [TestSheets.ColumnsOfWidth(1, 1, width)]),
+            Table(Leaning(rotation, wraps: true), numberFormats: null));
+
+        report.Feature(Features.F_LAY_Wrap, FeatureStatus.Approximated).ShouldBeNull();
+        report.Feature(Features.F_NUM_HashFill, FeatureStatus.Approximated).ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(90, HorizontalAlignment.Justify, VerticalAlignment.Bottom)]
+    [InlineData(90, HorizontalAlignment.Distributed, VerticalAlignment.Bottom)]
+    [InlineData(180, HorizontalAlignment.General, VerticalAlignment.Justify)]
+    [InlineData(45, HorizontalAlignment.General, VerticalAlignment.Distributed)]
+    public void Justified_and_distributed_a_turned_text_is_divided_like_one_that_wraps(int rotation, HorizontalAlignment horizontal, VerticalAlignment vertical)
+    {
+        CellFormat stated = Xf() with
+        {
+            Alignment = CellAlignment.Default with { TextRotation = rotation, Horizontal = horizontal, Vertical = vertical },
+        };
+        ColumnSpan[] columns = [TestSheets.ColumnsOfWidth(1, 1, 9)];
+
+        Divided(PlainRow(1, TestSheets.Text("A1", "Comments"))).ShouldBeTrue();
+        Divided(RowOfHeight(1, 24.0, TestSheets.Text("A1", "Comments"))).ShouldBeTrue();
+        Divided(RowOfHeight(1, 100.0, TestSheets.Text("A1", "Comments"))).ShouldBeFalse();
+        High("Comments\nComments").ShouldBeLessThan(1.5 * High("Comments"), "a line feed ends a line");
+
+        bool Divided(Row row) =>
+            Report(Of([row], columns: columns), Table(stated, numberFormats: null)).Feature(Features.F_LAY_Wrap, FeatureStatus.Approximated) is not null;
+
+        double High(string text) => CellOps.Bounds(
+            [.. Ops(Of([RowOfHeight(1, 100.0, TestSheets.Text("A1", text))], columns: columns), Table(stated, numberFormats: null)).OfType<IrFillPathOp>()]).H;
+    }
+
+    private static CellFormat Leaning(int rotation, bool wraps) =>
+        Xf() with { Alignment = CellAlignment.Default with { TextRotation = rotation, WrapText = wraps } };
+
+    /// <summary>A turned heading in the second of three rows, which is higher than the heading is long by a stated amount.</summary>
+    private static Sheet HeadingBetween(int rotation, VerticalAlignment vertical, double sparePt, out double topPt, out double heightPt)
+    {
+        const string Words = "Customer number";
+        heightPt = Advance(TestSheets.Text("A1", Words), Xf()) + sparePt;
+        Sheet sheet = Of(
+            [
+                RowOfHeight(1, 20.0, TestSheets.Text("A1", "o")),
+                RowOfHeight(2, heightPt, TestSheets.Text("A2", Words, style: 1)),
+                RowOfHeight(3, 20.0, TestSheets.Text("A3", "o")),
+            ],
+            columns: [TestSheets.ColumnsOfWidth(1, 2, 9)]);
+        topPt = Ops(sheet, Heading(rotation, vertical)).OfType<IrClipRectOp>().First().Rect.Y + 20.0;
+        return sheet;
+    }
+
+    private static StyleTable Heading(int rotation, VerticalAlignment vertical) => Styles(
+        [Xf(), Xf() with { Alignment = CellAlignment.Default with { TextRotation = rotation, Vertical = vertical } }]);
+
+    [Theory]
     [InlineData(90, 50, VerticalAlignment.Bottom, 48.8)]
     [InlineData(90, 50, VerticalAlignment.Center, 46.8)]
     [InlineData(90, 50, VerticalAlignment.Top, 44.6)]

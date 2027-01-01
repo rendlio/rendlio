@@ -454,8 +454,9 @@ internal sealed class CellContentLayout
     internal const string TurnedWrapDetail =
         "This cell is turned and Excel prints its text in several lines: one that wraps in lines as long as the row is high, "
         + "slanted lines side by side along the row, and at a right angle only the first ones where the column is too narrow "
-        + "for all. This release divides the text at its line breaks alone, turns the lines as one block and cuts what does "
-        + "not fit the cell.";
+        + "for all. A row that fits its text is only as high as these lines need. This release divides the text at its line "
+        + "breaks alone, turns the lines as one block, makes such a row as high as the block and cuts what does not fit the "
+        + "cell.";
 
     /// <summary>The detail every <c>F-LAY-indent</c> <c>approximated</c> occurrence carries.</summary>
     internal const string LeftIndentDetail =
@@ -694,11 +695,16 @@ internal sealed class CellContentLayout
     internal static bool WrapApplies(CellAlignment alignment)
     {
         ArgumentNullException.ThrowIfNull(alignment);
-        return alignment.TextRotation == 0
-            && (alignment.WrapText
-                || alignment.Horizontal is HorizontalAlignment.Justify or HorizontalAlignment.Distributed
-                || alignment.Vertical is VerticalAlignment.Justify or VerticalAlignment.Distributed);
+        return alignment.TextRotation == 0 && AsksForLines(alignment);
     }
+
+    /// <summary>Whether a cell's text is to stand in lines, at whatever angle: the alignments that do so upright do so turned (measured).</summary>
+    /// <param name="alignment">The cell's alignment.</param>
+    /// <returns>Whether it is.</returns>
+    internal static bool AsksForLines(CellAlignment alignment) =>
+        alignment.WrapText
+        || alignment.Horizontal is HorizontalAlignment.Justify or HorizontalAlignment.Distributed
+        || alignment.Vertical is VerticalAlignment.Justify or VerticalAlignment.Distributed;
 
     /// <summary>
     /// §8.6's angled arm: the signed angle of a cell whose <c>@textRotation</c> is in <c>1–180</c>,
@@ -722,6 +728,12 @@ internal sealed class CellContentLayout
         ArgumentNullException.ThrowIfNull(alignment);
         return alignment.AngleDegrees is int angle && angle != 0 ? angle : null;
     }
+
+    /// <summary>Whether a cell wraps at an angle other than a right one: Excel never makes a row higher for it (measured).</summary>
+    /// <param name="alignment">The cell's alignment.</param>
+    /// <returns>Whether it does.</returns>
+    internal static bool WrapsAtASlant(CellAlignment alignment) =>
+        AngledRotation(alignment) is not (null or 90 or -90) && AsksForLines(alignment);
 
     /// <summary>Lays out one cell's content, or answers that the cell draws nothing.</summary>
     /// <param name="site">The cell and what the rules read.</param>
@@ -806,7 +818,7 @@ internal sealed class CellContentLayout
         }
 
         CellAlignment alignment = site.Format.Alignment;
-        if (!WrapApplies(alignment) && !alignment.WrapText && !alignment.IsStacked)
+        if (!AsksForLines(alignment) && !alignment.IsStacked)
         {
             (ModelValue oneLine, display) = OneLineText.Of(cell.Value, display);
             cell = cell with { Value = oneLine };
@@ -1138,7 +1150,7 @@ internal sealed class CellContentLayout
         LineFill? fill = !wraps ? null
             : site.DisplayFill is { } fitting ? fitting with { AvailablePt = fitting.AvailablePt - Math.Round(indentPt * PrintedGrid.DisplayDpi / 72.0) }
             : new LineFill(fillPt, runs => division.WidthPt(runs) + division.HiddenPt(runs), Cell: true);
-        var pieces = Pieces.Of(segments, cell.Value, display, font, advances, fill, feeds: wraps || alignment.WrapText, gap);
+        var pieces = Pieces.Of(segments, cell.Value, display, font, advances, fill, feeds: wraps || alignment.WrapText || (angle is not null && AsksForLines(alignment)), gap);
         if (site.DisplayFill is not null)
         {
             return new CellContent([], Clip: null, pieces.LineCount, RotatedHeightPt: null, StackedHeightPt: null) { Lines = pieces.Lines() };
@@ -1237,6 +1249,9 @@ internal sealed class CellContentLayout
         // A turned line that is too long for its row stands as though it ended with the last letter that has room in it:
         // Excel prints its beginning, whatever the alignments are (measured).
         double alongTheRow = angle is int tilt ? (site.HeightPt / Math.Abs(DegreeTrig.Sin(tilt))) - TurnedLineEndPt : double.PositiveInfinity;
+
+        // In a merged range one at a right angle that is not longer than the range is high stays inside: Excel cuts at its edge.
+        double wholeTo = angle is 90 or -90 && site.Merge is not null ? site.HeightPt : alongTheRow;
         double standsForPt = 0.0;
 
         for (int line = 0; line < drawnLines; line++)
@@ -1263,7 +1278,7 @@ internal sealed class CellContentLayout
                 && lineWidth > fillPt + LayoutConstants.Eps
                 && AsDivided(line, lineWidth) > fillPt + LayoutConstants.Eps;
 
-            double standsFor = lineWidth > alongTheRow ? pieces.StartWidth(shaped, line, sizePt, alongTheRow) : lineWidth;
+            double standsFor = lineWidth > wholeTo ? pieces.StartWidth(shaped, line, sizePt, alongTheRow) : lineWidth;
             standsForPt = Math.Max(standsForPt, standsFor);
             double left;
             double right;
@@ -1487,6 +1502,14 @@ internal sealed class CellContentLayout
             allowed = allowed with { W = repeatedToPt - allowed.X };
         }
 
+        // A text at a right angle that is not longer than its row may end beyond it: Excel cuts there only one that is longer,
+        // everything in a merged range, and what is beyond the rows this page shows (measured).
+        if (angle is 90 or -90 && site.Merge is null && turnedInk is IrRect over && widestLinePt <= site.HeightPt + LayoutConstants.Eps)
+        {
+            double top = Math.Min(allowed.Y, over.Y);
+            allowed = OnPage(site, allowed with { Y = top, H = Math.Max(allowed.Y + allowed.H, over.Y + over.H) - top });
+        }
+
         // One line that is higher than its row says so itself (`tooHigh`), unless the page shows only a part of the
         // height: then what is cut depends on where the line stands (§8.9).
         bool byHeight = !upright || inLines || allowed.H < site.HeightPt - (2.0 * frame) - LayoutConstants.Eps;
@@ -1507,8 +1530,10 @@ internal sealed class CellContentLayout
         IrRect? clip = fits ? null : allowed;
         if (angle is int leaning)
         {
-            bool divisible = alignment.WrapText && segments.OfType<OutText>().Sum(static text => text.Text.Length) > 1;
-            ReportTurned(fits ? [] : content, innerLeft, allowedWidth, site, leaning, drawnLines, divisible ? rotatedHeightPt!.Value : 0.0, record);
+            bool inOtherLines = AsksForLines(alignment)
+                && pieces.Lines().Any(static line => line.Runs.Sum(static run => run.Text.Length) > 1)
+                && rotatedHeightPt > DividedFromPt(site);
+            ReportTurned(fits ? [] : content, innerLeft, allowedWidth, site, leaning, drawnLines, inOtherLines, record);
         }
 
         // §4.2, and it is asked here rather than beside the `rendered` occurrence above because
@@ -1546,6 +1571,18 @@ internal sealed class CellContentLayout
         }
     }
 
+    /// <summary>From which height on Excel divides a turned text that wraps: a little before it is as high as its row.</summary>
+    /// <param name="site">The cell.</param>
+    /// <returns>The height in points.</returns>
+    /// <remarks>
+    /// A row that fits itself is only as high in Excel as what is not divided makes it; here it is as high as the text.
+    /// </remarks>
+    private static double DividedFromPt(CellSite site)
+    {
+        double? otherwisePt = site.Merge is null ? site.Grid.HeightWithoutTurnedLinesOf?.Invoke(site.Row.Index1) : null;
+        return Math.Min(site.HeightPt, otherwisePt ?? site.HeightPt) - TurnedLineEndPt;
+    }
+
     /// <summary>§8.6's entries for one angled cell: drawn as Excel does, or otherwise.</summary>
     /// <param name="cut">The cell's ops where some of them leave what the page shows, else none.</param>
     /// <param name="leftPt">Where the cell, or its whole merged range, begins to draw.</param>
@@ -1553,16 +1590,16 @@ internal sealed class CellContentLayout
     /// <param name="site">The cell.</param>
     /// <param name="angle">The angle.</param>
     /// <param name="lines">How many lines it has.</param>
-    /// <param name="wrappedPt">The height of the turned block where the cell states <c>wrapText</c> and has more than one letter, else 0.</param>
+    /// <param name="divided">Whether Excel divides a line of it.</param>
     /// <param name="record">The cell's record.</param>
     private static void ReportTurned(
-        IReadOnlyList<IrOp> cut, double leftPt, double widthPt, CellSite site, int angle, int lines, double wrappedPt, CellRecord record)
+        IReadOnlyList<IrOp> cut, double leftPt, double widthPt, CellSite site, int angle, int lines, bool divided, CellRecord record)
     {
         bool leaves = LeavesItsColumn(cut, leftPt, leftPt + widthPt, site.HeightPt);
 
-        // Excel divides a text that wraps from a little before it is as high as its row on. It sets lines at a slant side by
-        // side along the row, and of lines at a right angle it prints the first ones, as many as have room (measured).
-        bool otherLines = wrappedPt > site.HeightPt - TurnedLineEndPt || (lines > 1 && (leaves || Math.Abs(angle) != 90));
+        // Excel sets lines at a slant side by side along the row, and of lines at a right angle it prints the first ones, as
+        // many as have room (measured).
+        bool otherLines = divided || (lines > 1 && (leaves || Math.Abs(angle) != 90));
         if (otherLines)
         {
             record.Arm(CellRecordArm.TurnedWrap).Add(Features.F_LAY_Wrap, FeatureStatus.Approximated, TurnedWrapDetail);

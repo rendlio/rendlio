@@ -410,6 +410,7 @@ internal sealed class PageContent : IDisposable
 
         foreach (PageBand band in rows.Bands)
         {
+            var strip = RowStrip.Of(rows, band);
             for (int index = band.First; index <= band.Last; index++)
             {
                 rows.TryLocate(index, out double rowY, out double height, out _);
@@ -435,7 +436,7 @@ internal sealed class PageContent : IDisposable
                         && nextCell < cells.Count
                         && cells[nextCell].Ref.Col1 < placement.FirstDrawnColumn)
                     {
-                        PaintCell(sheet.Sheet, before, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, trimmed, over, facets, links, ops);
+                        PaintCell(sheet.Sheet, before, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, strip, trimmed, over, facets, links, ops);
                     }
 
                     PaintMerge(sheet.Sheet, placement, grid, merges, setup, page, trimmed, facets, ops);
@@ -443,15 +444,15 @@ internal sealed class PageContent : IDisposable
 
                 while (drawn is Row after && nextCell < cells.Count)
                 {
-                    PaintCell(sheet.Sheet, after, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, trimmed, over, facets, links, ops);
+                    PaintCell(sheet.Sheet, after, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, strip, trimmed, over, facets, links, ops);
                 }
 
                 if (drawn is Row whole)
                 {
                     foreach (PageBand window in columns.Bands)
                     {
-                        PaintBeside(sheet.Sheet, whole, window, step: -1, grid, columns, merges, setup, page, rowY, height, trimmed, area, over, facets, ops);
-                        PaintBeside(sheet.Sheet, whole, window, step: 1, grid, columns, merges, setup, page, rowY, height, trimmed, area, over, facets, ops);
+                        PaintBeside(sheet.Sheet, whole, window, step: -1, grid, columns, merges, setup, page, rowY, height, strip, trimmed, area, over, facets, ops);
+                        PaintBeside(sheet.Sheet, whole, window, step: 1, grid, columns, merges, setup, page, rowY, height, strip, trimmed, area, over, facets, ops);
                     }
                 }
             }
@@ -533,6 +534,7 @@ internal sealed class PageContent : IDisposable
         PagePlacement page,
         double rowY,
         double height,
+        RowStrip strip,
         PageBand? trimmed,
         EdgesUnderText over,
         ICellFacets facets,
@@ -573,7 +575,7 @@ internal sealed class PageContent : IDisposable
             grid,
             merges.Index,
             setup.Errors,
-            PaintLimit: Window(columns, columnBand, columnX, height),
+            PaintLimit: Window(columns, columnBand, columnX, strip, rowY),
             TrimmedColumns: trimmed,
             Scale: page.ScaleFactor,
             Look: look));
@@ -632,12 +634,23 @@ internal sealed class PageContent : IDisposable
         }
     }
 
-    /// <summary>What a page shows of a band of its columns, in the coordinates of one cell.</summary>
-    private static IrRect Window(PageAxis columns, PageBand band, double cellX, double height)
+    /// <summary>What a page shows of a band of its columns and of its rows, in the coordinates of one cell.</summary>
+    private static IrRect Window(PageAxis columns, PageBand band, double cellX, RowStrip strip, double cellY)
     {
         columns.TryLocate(band.First, out double left, out _, out _);
         columns.TryLocate(band.Last, out double last, out double width, out _);
-        return new IrRect(left - cellX, 0.0, last + width - left, height);
+        return new IrRect(left - cellX, strip.TopPt - cellY, last + width - left, strip.BottomPt - strip.TopPt);
+    }
+
+    /// <summary>Where a band of rows begins and ends on its page: Excel prints nothing of a text beyond either (measured).</summary>
+    private readonly record struct RowStrip(double TopPt, double BottomPt)
+    {
+        internal static RowStrip Of(PageAxis rows, PageBand band)
+        {
+            rows.TryLocate(band.First, out double top, out _, out _);
+            rows.TryLocate(band.Last, out double last, out double height, out _);
+            return new RowStrip(top, last + height);
+        }
     }
 
     /// <summary>The text that runs into a band of columns from the nearest value beside it (§8.8).</summary>
@@ -659,6 +672,7 @@ internal sealed class PageContent : IDisposable
         PagePlacement page,
         double rowY,
         double height,
+        RowStrip strip,
         PageBand? trimmed,
         CellRange area,
         EdgesUnderText over,
@@ -708,7 +722,7 @@ internal sealed class PageContent : IDisposable
             grid,
             merges.Index,
             setup.Errors,
-            PaintLimit: Window(columns, window, cellX, height),
+            PaintLimit: Window(columns, window, cellX, strip, rowY),
             TrimmedColumns: trimmed,
             Scale: page.ScaleFactor,
             Look: Look(facets.For(sheet, cell.Ref), style, format));

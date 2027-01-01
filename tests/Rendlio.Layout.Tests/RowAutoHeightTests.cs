@@ -20,6 +20,8 @@ public sealed class RowAutoHeightTests
     private const int DeepXf = 2;
     private const int LargeAtTheTopXf = 3;
     private const int WrappedXf = 4;
+    private const int LargeUprightLinesXf = 5;
+    private const int LargeSlantedLinesXf = 6;
 
     private static readonly ExcelLine[] Lines = [new(20, 4), new(34, 7), new(26, 12)];
 
@@ -30,6 +32,8 @@ public sealed class RowAutoHeightTests
             Xf(fontId: 2),
             Xf(fontId: 1) with { Alignment = CellAlignment.Default with { Vertical = VerticalAlignment.Top } },
             Xf() with { Alignment = CellAlignment.Default with { WrapText = true } },
+            Xf(fontId: 1) with { Alignment = CellAlignment.Default with { WrapText = true, TextRotation = 90 } },
+            Xf(fontId: 1) with { Alignment = CellAlignment.Default with { WrapText = true, TextRotation = 45 } },
         ],
         fonts: [FontRecord.Default, FontRecord.Default, FontRecord.Default]);
 
@@ -117,6 +121,27 @@ public sealed class RowAutoHeightTests
 
         Fit(Of([Row(1, TestSheets.Text("A1", "x"), Number("B1", 1))]), cells).ShouldBe(20);
         cells.Asked.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void What_wraps_at_a_slant_asks_not_even_for_a_line_of_its_font()
+    {
+        Height(Row(1, Number("A1", 1), Number("B1", 2, LargeUprightLinesXf))).ShouldBe(34);
+        Height(Row(1, Number("A1", 1), Number("B1", 2, LargeSlantedLinesXf))).ShouldBe(20);
+    }
+
+    [Fact]
+    public void A_row_says_how_high_it_would_be_without_the_turned_texts_that_Excel_divides()
+    {
+        Row row = Row(1, TestSheets.Text("A1", "x", WrappedXf), Number("B1", 1));
+        var divided = new Measured(new AutoHeightCell(60, 4, OnBaseline: true, Divided: true));
+        var whole = new Measured(new AutoHeightCell(60, 4, OnBaseline: true));
+
+        Fit(Of([row]), divided).ShouldBe(60, "the page keeps the whole text");
+        Pass(Of([row]), divided).HeightWithoutTurnedLinesPt(1, Grid()).ShouldBe(Printed.FittedRowHeightPt(20));
+        Pass(Of([row]), whole).HeightWithoutTurnedLinesPt(1, Grid()).ShouldBe(Printed.FittedRowHeightPt(60));
+        Pass(Of([row with { HeightPt = 30.0, CustomHeight = true }]), divided).HeightWithoutTurnedLinesPt(1, Grid()).ShouldBeNull();
+        Pass(Of([row]), divided).HeightWithoutTurnedLinesPt(2, Grid()).ShouldBeNull("the workbook does not list it");
     }
 
     [Fact]
@@ -233,6 +258,7 @@ public sealed class RowAutoHeightTests
         Should.Throw<ArgumentNullException>(() => new RowAutoHeight(sheet, Table, Fonts, ErrorDisplay.Displayed, null!, report));
         Should.Throw<ArgumentNullException>(() => new RowAutoHeight(sheet, Table, Fonts, ErrorDisplay.Displayed, Printed, null!));
         Should.Throw<ArgumentNullException>(() => Pass(sheet, Fonts).Grow(null!, Range("A1", "A1")));
+        Should.Throw<ArgumentNullException>(() => Pass(sheet, Fonts).HeightWithoutTurnedLinesPt(1, null!));
     }
 
     /// <summary>A display and a printer with one pixel size, so that a height in points says its pixels.</summary>
