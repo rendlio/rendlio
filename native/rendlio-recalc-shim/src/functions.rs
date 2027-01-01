@@ -442,6 +442,60 @@ fn all_numbers(given: &[Given]) -> Option<Vec<f64>> {
     Some(all?.concat())
 }
 
+/// The functions that need nothing but the numbers among `given`, for cells and for rules. The engine
+/// comes to the same, but each number has to be written into its question, which takes forty times as
+/// long: a column of running maxima would take minutes. `None` where a single value is no number, where
+/// an error is among them, and for every other function.
+pub fn of_numbers(name: &str, given: &[Given]) -> Option<LiteralValue> {
+    let is_placed = matches!(name, "LARGE" | "SMALL");
+    if !is_placed && !matches!(name, "MAX" | "MIN" | "MEDIAN" | "PRODUCT" | "SUMSQ") {
+        return None;
+    }
+    let (values, place) = given.split_at(if is_placed { 1 } else { given.len() });
+    // A list has a text without anything in it where something was passed over.
+    let is_plain = |v: &LiteralValue| match v {
+        LiteralValue::Text(t) => t.is_empty(),
+        other => number_of(other).is_some(),
+    };
+    let mut all = Vec::new();
+    for one in values {
+        match one {
+            Given::One(v) => all.push(number_of(v)?),
+            Given::List(list) if list.values.iter().all(is_plain) => all.extend(numbers(one)?),
+            Given::Cells(cells)
+                if !cells.filled().any(|(_, _, v)| matches!(v, LiteralValue::Error(_))) =>
+            {
+                all.extend(numbers(one)?)
+            }
+            _ => return None,
+        }
+    }
+    let count = all.len();
+    if matches!(name, "MEDIAN" | "LARGE" | "SMALL") {
+        all.sort_unstable_by(f64::total_cmp);
+    }
+    let n = match name {
+        "PRODUCT" if count > 0 => all.iter().product(),
+        "SUMSQ" => all.iter().map(|n| n * n).sum(),
+        "MAX" => all.iter().copied().reduce(f64::max).unwrap_or(0.0),
+        "MIN" => all.iter().copied().reduce(f64::min).unwrap_or(0.0),
+        "MEDIAN" if count % 2 == 1 => all[count / 2],
+        "MEDIAN" if count > 0 => (all[count / 2 - 1] + all[count / 2]) / 2.0,
+        "LARGE" | "SMALL" => {
+            let place = match place {
+                [Given::One(place)] => number_of(place)?,
+                _ => return None,
+            };
+            if place < 1.0 || place > count as f64 || place.fract() != 0.0 {
+                return None;
+            }
+            all[if name == "LARGE" { count - place as usize } else { place as usize - 1 }]
+        }
+        _ => return None,
+    };
+    n.is_finite().then_some(LiteralValue::Number(n))
+}
+
 /// The number below which `part` of the others lie, and between two of them a part of the way.
 fn percentile(mut numbers: Vec<f64>, part: f64) -> Result<f64, ExcelErrorKind> {
     if numbers.is_empty() || !(0.0..=1.0).contains(&part) {

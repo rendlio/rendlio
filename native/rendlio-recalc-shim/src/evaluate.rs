@@ -57,8 +57,10 @@ const HANDED: u64 = 3;
 const HELD: u64 = 5;
 /// a call that is written out once for each cell,
 const WRITTEN: u64 = 30;
-/// and a question to the engine.
+/// a question to the engine,
 const ASKED: u64 = 150;
+/// and a value that is written into one.
+const TOLD: u64 = 40;
 
 /// One sheet of a loaded workbook, to evaluate expressions on.
 pub struct Sheet<'a> {
@@ -212,8 +214,9 @@ impl Sheet<'_> {
         if !matches!(name, "ROW" | "COLUMN" | "ROWS" | "COLUMNS") {
             no_wider(&args, WIDEST)?;
         }
-        let args = args.into_iter().map(Given::node).collect();
-        self.ask(&call(name, args), at).map(Given::of)
+        let is_list = |given: &&Given| matches!(given, Given::List(_));
+        self.spend(args.iter().filter(is_list).map(Given::count).sum(), TOLD)?;
+        self.ask(&call(name, args.into_iter().map(Given::node).collect()), at).map(Given::of)
     }
 
     /// `given` as the engine can read it for argument `at` of `name`.
@@ -489,6 +492,7 @@ impl Sheet<'_> {
             }
         }
         let own = self.with_values(name, &asked);
+        let own = own.or_else(|| functions::of_numbers(name, &asked).map(Given::One));
         let own = match own {
             None if self.is_calculated() => {
                 functions::answer(name, &asked, self.dates).map(Given::One)

@@ -1424,7 +1424,9 @@ fn a_far_cell_does_not_make_a_rule_read_the_empty_cells_before_it() {
     assert_eq!(number_at_a1(&s, "SUM($A:$XFD)"), 30.0);
     assert_eq!(number_at_a1(&s, "COUNTBLANK($A:$XFD)"), 17_179_869_180.0);
     assert_eq!(number_at_a1(&s, "MAX($A$1:$XFD$9)"), 8.0);
-    for (far, text) in [(corner, "MAX($A:$XFD)"), ((1_048_576, 11, 16.0), "SUMPRODUCT($A:$XFD)")] {
+    assert_eq!(number_at_a1(&s, "MAX($A:$XFD)"), 16.0);
+    for (far, text) in [(corner, "COUNT($A:$XFD)"), ((1_048_576, 11, 16.0), "SUMPRODUCT($A:$XFD)")]
+    {
         let s = with(far);
         let (status, _) = s.call((1, 1), Expression::Text(text), &[(1, 1)]);
         assert_eq!(status, ERR_REFUSED, "{text}");
