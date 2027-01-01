@@ -96,11 +96,14 @@ internal abstract record GradientBandLayout
     /// </param>
     internal sealed record Concentric(GradientInsets Focus) : GradientBandLayout;
 
-    /// <summary>Circles about the rectangle's middle, the last through its corners. No bands: a <see cref="GradientField"/>.</summary>
+    /// <summary>
+    /// True circles round the middle of the rectangle and out to its corners: an <c>a:path</c> of <c>circle</c>, as Excel
+    /// draws it. Bands in a chart (FS-05 §7.1), a <c>GradientField</c> in a shape (FS-19 §4).
+    /// </summary>
     internal sealed record Circular : GradientBandLayout;
 
     /// <summary>
-    /// The outline itself, smaller and smaller about a point. No bands: a <see cref="GradientField"/>.
+    /// The outline itself, smaller and smaller about a point. No bands: a <c>GradientField</c> (FS-19 §4).
     /// </summary>
     /// <param name="Outline">The outline, in the target's frame.</param>
     /// <param name="X">The abscissa of the point, in the same frame.</param>
@@ -552,6 +555,11 @@ internal static class GradientBands
         double sin = DegreeTrig.Sin(linear.Angle);
         if (linear.Scaled)
         {
+            // Measured: the whole field is stretched with the rectangle, so it is the line of constant
+            // colour that becomes (−w sin x, h cos x), and the vector stands at right angles to it. A
+            // rectangle with no extent on the axis the vector needs has no scaled vector to give; the
+            // unscaled one is kept, and the rectangle's zero extent then leaves every band empty,
+            // which is what it bounds.
             double sx = rectangle.H * cos;
             double sy = rectangle.W * sin;
             if (sx != 0.0 || sy != 0.0)
@@ -584,15 +592,12 @@ internal static class GradientBands
         return (double)most * MaxCount;
     }
 
-    /// <summary><see cref="ColourAt"/> at every step of the way from the first colour to the last.</summary>
-    /// <param name="stops">The stops, in any order.</param>
+    /// <summary>A gradient's colour at every step of the way from its first one to its last.</summary>
+    /// <param name="gradient">The gradient.</param>
     /// <param name="steps">How many steps the way has.</param>
     /// <returns>One colour more than steps.</returns>
-    internal static Rgba[] Ramp(ImmutableArray<GradientBandStop> stops, int steps)
-    {
-        GradientBandStop[] ordered = Ordered(stops);
-        return [.. Enumerable.Range(0, steps + 1).Select(step => Sample(ordered, (double)step / steps))];
-    }
+    internal static Rgba[] Ramp(BandedGradient gradient, int steps) =>
+        [.. Enumerable.Range(0, steps + 1).Select(step => Sample(gradient, (double)step / steps))];
 
     /// <summary>
     /// The stops in FS-01 <b>OPEN-29 (g)</b>'s order — ascending position, ties as given — after the
@@ -647,7 +652,7 @@ internal static class GradientBands
                         ? DrawingMlColorTransforms.Bell(first.Color, stops[1].Color, position * 2.0)
                         : DrawingMlColorTransforms.Bell(stops[1].Color, last.Color, (position * 2.0) - 1.0);
 
-                case (3, GradientBandLayout.Concentric) when There(stops[1]):
+                case (3, GradientBandLayout.Concentric or GradientBandLayout.Contoured) when There(stops[1]):
                     double at = stops[1].Position;
                     return DrawingMlColorTransforms.MixedAsLight(
                         first.Color, stops[1].Color, position <= at ? position / at : (1.0 - position) / (1.0 - at));
@@ -800,26 +805,7 @@ internal static class GradientBands
     /// <returns>The vector, the band's beginning and its length, which is 0 where the rectangle has none.</returns>
     internal static (double Dx, double Dy, double First, double Span) Along(GradientBandLayout.Linear linear, IrRect rectangle)
     {
-        double cos = DegreeTrig.Cos(linear.Angle);
-        double sin = DegreeTrig.Sin(linear.Angle);
-
-        // §20.1.8.41: the colour changes along (cos x, sin x), at right angles to the line of
-        // constant colour (−sin x, cos x) the section states.
-        (double dx, double dy) = (cos, sin);
-        if (linear.Scaled)
-        {
-            // Measured: the whole field is stretched with the rectangle, so it is the line of constant
-            // colour that becomes (−w sin x, h cos x), and the vector stands at right angles to it. A
-            // rectangle with no extent on the axis the vector needs has no scaled vector to give; the
-            // unscaled one is kept, and the rectangle's zero extent then leaves every band empty,
-            // which is what it bounds.
-            double sx = rectangle.H * cos;
-            double sy = rectangle.W * sin;
-            if (sx != 0.0 || sy != 0.0)
-            {
-                (dx, dy) = (sx, sy);
-            }
-        }
+        (double dx, double dy) = VectorOf(linear, rectangle);
 
         // The colour band runs between the lines of constant colour through the rectangle's two
         // extreme corners. Positions along it are projections onto the vector, which needs no

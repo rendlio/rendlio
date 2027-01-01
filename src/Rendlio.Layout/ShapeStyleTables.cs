@@ -79,6 +79,18 @@ internal static class ShapeStyleTables
         _ => Circled.Contains(preset) ? GradientWay.Circles : GradientWay.Outline,
     };
 
+    /// <summary>
+    /// Whether the contours of a preset are a circle pressed into its box (§4): its colours then go by the rules of
+    /// circles.
+    /// </summary>
+    /// <param name="preset">The preset's name.</param>
+    /// <remarks>
+    /// Each preset of the standard filled along the shape in Excel's own export (1 January 2027, 16.0 build 20625): these
+    /// four are round shadings there, and every other outline is a picture.
+    /// </remarks>
+    internal static bool IsRound(string preset) =>
+        preset is "ellipse" or "flowChartConnector" or "flowChartOr" or "flowChartSummingJunction";
+
     // Each preset of the standard filled along the shape and in circles, one beside the other in Excel's own export
     // (31 December 2026, 16.0 build 20625): these come out alike.
     private static readonly FrozenSet<string> Circled = new[]

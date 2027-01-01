@@ -237,15 +237,13 @@ public sealed class ShapeFrameGradientTests
     }
 
     /// <summary>
-    /// FS-19 §4: of three stops the last of which has the first one's colour, rectangles are mixed as light, and
-    /// circles are straight lines, although their bands are laid as the rectangles' are; but one bell when the middle
-    /// stop is at an end.
+    /// FS-19 §4: of three stops the last of which has the first one's colour, rectangles are mixed as light; but one bell
+    /// when the middle stop is at an end.
     /// </summary>
     [Theory]
-    [InlineData("rect", false)]
-    [InlineData("shape", false)]
-    [InlineData("circle", true)]
-    public void There_and_back_again_is_straight_lines_in_circles_alone(string path, bool straight)
+    [InlineData("rect")]
+    [InlineData("shape")]
+    public void There_and_back_again_is_mixed_as_light_in_rectangles(string path)
     {
         var red = ShapeColor.Of(Rgba.FromRgb(0xC0_0000u));
         var gold = ShapeColor.Of(Rgba.FromRgb(0xF0_E040u));
@@ -262,10 +260,72 @@ public sealed class ShapeFrameGradientTests
             .OfType<IrFillPathOp>().ElementAt(15).Rgba);
 
         Ring(0).ShouldBe(DrawingMlColorTransforms.Bell(Rgba.FromRgb(0xF0_E040u), Rgba.FromRgb(0xC0_0000u), at));
-        Ring(50000).ShouldBe(straight
-            ? GradientFills.Interpolate(Rgba.FromRgb(0xC0_0000u), Rgba.FromRgb(0xF0_E040u), 2.0 * at)
-            : DrawingMlColorTransforms.MixedAsLight(Rgba.FromRgb(0xC0_0000u), Rgba.FromRgb(0xF0_E040u), 2.0 * at));
+        Ring(50000).ShouldBe(DrawingMlColorTransforms.MixedAsLight(Rgba.FromRgb(0xC0_0000u), Rgba.FromRgb(0xF0_E040u), 2.0 * at));
     }
+
+    /// <summary>
+    /// FS-19 §4, for what is painted: contours are mixed as light as rectangles are, circles and the contours of an ellipse
+    /// are straight lines.
+    /// </summary>
+    [Theory]
+    [InlineData("hexagon", "shape", false)]
+    [InlineData("ellipse", "shape", true)]
+    [InlineData("flowChartOr", "shape", true)]
+    [InlineData("rightArrow", "shape", true)]
+    [InlineData("roundRect", "circle", true)]
+    public void There_and_back_again_is_straight_lines_where_it_is_round(string preset, string path, bool straight)
+    {
+        var red = ShapeColor.Of(Rgba.FromRgb(0xC0_0000u));
+        ShapePictureOp painted = Baked(
+                ShapeFrame(
+                    new ModelShapeFill.Gradient(
+                        [new(0, red), new(40000, ShapeColor.Of(Rgba.FromRgb(0xF0_E040u))), new(100000, red)],
+                        new GradientShading.Path(path, null),
+                        true,
+                        null),
+                    preset),
+                Report())
+            .Ops.OfType<ShapePictureOp>().First();
+        DecodedImage image = Pixels(painted);
+
+        // A fifth of the way, half the way to the middle stop: 10 pt beside the middle of the box, or so much farther as
+        // the circle goes round its corners.
+        bool circles = path == "circle" || preset == "rightArrow";
+        double x = 50.0 + (0.2 * (circles ? Math.Sqrt(12500.0) / 2.0 : 50.0));
+        int column = (int)((x - painted.Box.X) / painted.Box.W * image.Width);
+        int row = (int)((25.0 - painted.Box.Y) / painted.Box.H * image.Height);
+        Rgba expected = straight
+            ? GradientFills.Interpolate(Rgba.FromRgb(0xC0_0000u), Rgba.FromRgb(0xF0_E040u), 0.5)
+            : DrawingMlColorTransforms.MixedAsLight(Rgba.FromRgb(0xC0_0000u), Rgba.FromRgb(0xF0_E040u), 0.5);
+
+        ((double)image.Rgb[(((row * image.Width) + column) * 3) + 1]).ShouldBe(expected.G, 6.0);
+    }
+
+    /// <summary>
+    /// FS-19 §4: a clear first stop is clear in an ellipse also where the last one is not; in other contours it is not.
+    /// </summary>
+    [Theory]
+    [InlineData("ellipse", 0x80)]
+    [InlineData("hexagon", 0xFF)]
+    public void The_first_stop_of_contours_is_clear_in_an_ellipse_alone(string preset, int alpha)
+    {
+        DecodedImage image = Pixels(Baked(
+                ShapeFrame(
+                    new ModelShapeFill.Gradient(
+                        [new(0, ShapeColor.Of(new Rgba(0xC000_0080u))), new(100000, ShapeColor.Of(Rgba.FromRgb(0xF0_E040u)))],
+                        new GradientShading.Path("shape", null),
+                        true,
+                        null),
+                    preset),
+                Report())
+            .Ops.ShouldHaveSingleItem().ShouldBeOfType<ShapePictureOp>());
+
+        int middle = ((image.Height / 2) * image.Width) + (image.Width / 2);
+        ((double)(image.Alpha is { } clear ? clear[middle] : (byte)0xFF)).ShouldBe(alpha, 6.0);
+    }
+
+    private static DecodedImage Pixels(ShapePictureOp painted) =>
+        PngDecoder.Decode(painted.Picture.ShouldBeOfType<PictureFramePlan>().Image.Bytes.ToArray(), 10_000_000);
 
     [Fact]
     public void A_tile_smaller_than_the_box_is_laid_again_beside_itself()

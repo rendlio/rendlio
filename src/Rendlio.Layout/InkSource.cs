@@ -74,7 +74,7 @@ internal sealed class GradientField : InkSource
     {
         float[] ramp = new float[(Steps + 1) * 4];
         int at = 0;
-        foreach (Rgba colour in GradientBands.Ramp(gradient.Stops, Steps))
+        foreach (Rgba colour in GradientBands.Ramp(gradient, Steps))
         {
             float alpha = colour.A / 255.0f;
             ramp[at++] = colour.R * alpha;

@@ -41,8 +41,8 @@ namespace Rendlio.Layout;
 /// </para>
 /// <para>
 /// <b>A gradient fill of opaque colours along a line or in rectangles is banded</b> (§4): each filled <c>a:path</c> is cut into
-/// <see cref="GradientBands.MaxCount"/> bands of flat colour by <see cref="GradientBands"/> — the
-/// helper FS-01 §6.5's M4 cell gradients share — and each band is one <c>fillPath</c> carrying every
+/// <see cref="GradientBands.ShapeCount"/> bands of flat colour by <see cref="GradientBands"/> — the
+/// helper FS-01 §6.5's cell gradients share — and each band is one <c>fillPath</c> carrying every
 /// run of that path clipped to what the band is painted over, itself and an opaque band after it, so
 /// a band keeps the path's own nonzero reading (OPEN-32), no page shows between two opaque bands, and a
 /// gradient costs at most 64 ops per path. W4202 carries how many bands reached the outline. Every other

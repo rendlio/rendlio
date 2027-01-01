@@ -70,7 +70,7 @@ internal sealed class ChartPictures(PictureSources sources, ReportBuilder report
         // Over a rectangle of one by one, so that the plan's own is the share of any other it covers: all of it,
         // but for a crop that adds paper round the picture.
         var whole = new IrRect(0.0, 0.0, 1.0, 1.0);
-        var box = new PictureBox(whole, ShapeTransform.Identity, InTurnedGroup: false);
+        var box = new PictureBox(whole, ShapeTransform.Identity);
         PictureRecolour? recolour = alpha is null ? null : new PictureRecolour(Alpha: alpha);
         if (PictureFramePainter.Lay(box, cut, recolour, image, sources, report) is not { } plan)
         {

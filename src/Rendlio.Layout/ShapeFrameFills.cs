@@ -14,7 +14,7 @@ internal sealed partial class ShapeFramePainter
 {
     /// <summary>
     /// §4's <c>a:gradFill</c> row: every filled <c>a:path</c> of the shape cut into
-    /// <see cref="GradientBands.MaxCount"/> bands of flat colour, each clipped to that path, or painted from a
+    /// <see cref="GradientBands.ShapeCount"/> bands of flat colour, each clipped to that path, or painted from a
     /// <see cref="GradientField"/> where bands cannot show it.
     /// </summary>
     /// <param name="gradient">The fill, already resolved through §4's <c>a:grpFill</c> row.</param>
@@ -119,10 +119,10 @@ internal sealed partial class ShapeFramePainter
         }
 
         Note(Rule.Gradient, FeatureStatus.Approximated);
-        bool[] reached = new bool[GradientBands.MaxCount];
+        bool[] reached = new bool[GradientBands.ShapeCount];
         foreach ((GeometryPathFill mode, ImmutableArray<ImmutableArray<(double X, double Y)>> runs) in filled)
         {
-            ImmutableArray<GradientBand> bands = GradientBands.Band(laid.Gradient, laid.Tile, runs, GradientBands.MaxCount);
+            ImmutableArray<GradientBand> bands = GradientBands.Band(laid.Gradient, laid.Tile, runs, GradientBands.ShapeCount);
 
             for (int band = 0; band < bands.Length; band++)
             {
@@ -348,8 +348,12 @@ internal sealed partial class ShapeFramePainter
             : Layout(gradient.Shading, bounds, tile, along);
 
         // Measured: about a point or an outline Excel paints no stop translucent when the last one is not. Two stops
-        // stay a straight line then: the last one twice makes them three.
-        if (layout is GradientBandLayout.Concentric or GradientBandLayout.Contoured
+        // stay a straight line then: the last one twice makes them three. An ellipse is a circle in this, too.
+        bool round = layout is GradientBandLayout.Contoured
+            && geometry is ShapeGeometry.Preset { Name: var name }
+            && ShapeStyleTables.IsRound(name);
+        if (!round
+            && layout is GradientBandLayout.Concentric or GradientBandLayout.Contoured
             && !stops.All(static stop => stop.Color.IsOpaque)
             && stops.OrderBy(static stop => stop.Position).Last() is { Color.IsOpaque: true } last)
         {
@@ -359,7 +363,7 @@ internal sealed partial class ShapeFramePainter
         bool covers = tile.X <= bounds.X && tile.Y <= bounds.Y
             && tile.X + tile.W >= bounds.X + bounds.W && tile.Y + tile.H >= bounds.Y + bounds.H;
         return new LaidGradient(
-            new BandedGradient(stops, layout),
+            new BandedGradient(stops, layout, Straight: round && stops.Any(static stop => stop.Position is > 0.0 and < 1.0)),
             tile,
             covers
                 && layout is GradientBandLayout.Linear or GradientBandLayout.Concentric

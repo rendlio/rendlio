@@ -72,6 +72,7 @@ public sealed class StrictFormConversionTests
         ["shade"] = ["val"],
         ["spcPct"] = ["val"],
         ["srcRect"] = ["l", "t", "r", "b"],
+        ["tile"] = ["sx", "sy"],
         ["tileRect"] = ["l", "t", "r", "b"],
         ["tint"] = ["val"],
     };

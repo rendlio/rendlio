@@ -520,8 +520,8 @@ admits:
 
 **Gradient banding.** The construction is the one FS-01 §6.5 draws a cell's gradient with:
 
-- per-channel sRGB interpolation between the `a:gsLst` stops, but for two stops at 0 % and 100 %, whose
-  colours are mixed as Excel mixes them (below);
+- per-channel sRGB interpolation between the `a:gsLst` stops, but for two stops at 0 % and 100 % and
+  for three that go there and back, whose colours are mixed as Excel mixes them (below);
 - bands **perpendicular to `a:lin/@ang`**, taken over the bounds of what is filled;
 - an `a:path="rect"` gradient becomes rectangles about a point;
 - each strip is clipped **producer-side**, by polygon-clipping the shape outline flattened at a
@@ -572,7 +572,7 @@ dropped and not counted. What each piece is built from:
 | `@rotWithShape` | §20.1.8.33: *"Specifies if a fill rotates along with a shape when the shape is rotated"* | set or absent: the gradient is taken in the shape's own box and carried by its whole transform, its mirrors included; clear: it is taken on the sheet over the bounds of the turned outline. Measured — **OPEN-39 (b)** |
 | `a:path` | §20.1.8.31 `a:fillToRect`: *"the "focus" rectangle for the center shade … The center shade fills the entire tile except the margins specified by each attribute"*; §20.1.10.38 names `circle`, `rect` and `shape` | rectangles about a point, circles, or contours of the outline: the next paragraph — **OPEN-39 (c)**, **(d)**, **(h)** |
 | `a:tileRect` | §20.1.8.33 and §20.1.8.59: the gradient is laid in the tile, and *"the tile rectangle is tiled across the bounding box"* | as it says; along a line every other copy is mirrored. Measured — **OPEN-39 (e)** |
-| the colour | FS-01 §6.5's M4 rule: *"band colours = per-channel sRGB interpolation between stops"* | each band the stops interpolated at its centre, alpha included, rounded half away from zero — FS-01 **OPEN-29 (g)** and **(j)**'s readings — and shaded per path by §2.1's fill mode. **Two stops at 0 % and 100 % are mixed otherwise**, below |
+| the colour | per-channel sRGB interpolation between the stops | each band the stops interpolated at its centre, alpha included, rounded half away from zero, FS-01 **OPEN-29 (j)**'s reading, of two stops at one position the one named first met first — and shaded per path by §2.1's fill mode. **Two stops at 0 % and 100 %, and three there and back, are mixed otherwise**, below |
 
 **What an `a:path` gradient looks like.** Read off Excel's page on 2026-12-31 (16.0 build 20625,
 `tools/oracle-probe/fs19-looks.py`, sheets "Contours", "Clear" and "Shared" of `LAY/shape-fills`):
@@ -594,7 +594,8 @@ dropped and not counted. What each piece is built from:
   outwards.
 - **Alpha.** Along a line and in circles each colour keeps its own. In rectangles and contours the alphas count only when the
   *last* stop is translucent; when it is opaque Excel paints all of them opaque, and two stops are then mixed straight and
-  not as below.
+  not as below. The contours of `ellipse`, `flowChartConnector`, `flowChartOr` and `flowChartSummingJunction` are a circle
+  pressed into the box, and their colours go by the rules of `circle` (1 January 2027, Excel 16.0.20625).
 
 **What is painted and what is banded.** Bands have straight sides and must be opaque, because the page shows through the
 line between two that only abut. So circles, contours, tiles that are laid again and every gradient with a translucent stop
@@ -615,7 +616,7 @@ distribution's sum with a deviation of a quarter of the band, and the colours ar
 **There and back: three opaque stops at 0 %, *m* and 100 %, the last in the colour of the first.** Along an
 `a:lin` the colour of the middle stop stands at 50 % whatever *m* says, and either half is the bell above. In
 an `a:path` of `rect` or `shape` it stands at *m*, the share runs straight up to it and down again, and the
-colours are mixed as light. In a `circle` all is straight lines, in sRGB. With the middle stop at 0 % or at
+colours are mixed as light. In a `circle`, and in the outlines that are one pressed into their box, all is straight lines, in sRGB. With the middle stop at 0 % or at
 100 % it is one bell, from the colour of that stop to the other, also in rectangles and circles. However the file writes a colour, it is the colour
 that counts. A last colour one level off, a stop that is partly clear, a fourth stop, or stops at 10, 50 and 90 %:
 straight lines. Measured in shapes and in charts, 31 December 2026, Excel 16.0.20625.
@@ -2041,7 +2042,7 @@ build.
 | OPEN-4 | §5: does a group's scaling (§9.1) scale its members' line widths, or only their geometry? | **Resolved 2026-12-03 — only the geometry; widths are unscaled.** Record §3.12 / §4.4; probe `group-scale`. A stated 3 pt printed as 3 pt inside a 2×, a 0.5×, a 1× and a 2×-across-1×-down group while the geometry scaled in each. The non-uniform group is what rules out a factor that averages the two axes: √2 × 3 pt would have printed 4.24. `LAY/group-shapes`' `Scaled Group` | Done. |
 | OPEN-5 | §2.1: a path `fill` of `lighten`/`lightenLess`/`darken`/`darkenLess` — what factor? | **Resolved 2026-12-03 — four exact per-channel rules; §2.1 states them.** Record §3.6 / §4.5; probes `lighten-darken`, `lighten-darken-bases`. Per sRGB channel: `lighten` = `0.6c + 0.4×255`, `lightenLess` = `0.804c + 0.196×255`, `darken` = `0.6c`, `darkenLess` = `0.804c`, each rounded. Twenty-four channel readings over six bases, residual zero. **Per channel and not on HSL luminance** — the two saturated non-primary bases are what establish that, and no grey or primary can. `k = 0.804` is a reading, not a rounding of 0.8: Excel writes `0.804 0 0 rg`, and `round(0.8 × 128)` is 102 against a measured 103. So a shading mode costs a preset nothing | Done for the modes. **Which presets use them is OPEN-6's**, and the probe gives only a lower bound: `bevel`, `cube`, `can`, `foldedCorner`, `verticalScroll`, `horizontalScroll`. |
 | ~~OPEN-6~~ | §2.1: which presets does the fill-mode rule exclude? | **None.** Since **OPEN-5** is measured a shading mode is drawn like any other, and the 27 presets that have one are on `LAY/shape-outlines`. | Done. |
-| ~~OPEN-7~~ | §4: the flattening tolerance the gradient strips are polygon-clipped at, and how many strips a gradient takes. | **CLOSED 2026-12-30: 0.05 pt — `BezierFlattening.TolerancePt`, the number stated with the helper — and 64 strips, `GradientBands.MaxCount`.** Scored against Excel's own page (`fs19-shapes.py score`): `LAY/shapes-basic`'s `Gradient Rect`, 80 pt high, 0.960 with 32, 0.974 with 64 and 0.976 with 128. | Done. |
+| ~~OPEN-7~~ | §4: the flattening tolerance the gradient strips are polygon-clipped at, and how many strips a gradient takes. | **CLOSED 2026-12-30: 0.05 pt — `BezierFlattening.TolerancePt`, the number stated with the helper — and 64 strips, `GradientBands.ShapeCount`.** Scored against Excel's own page (`fs19-shapes.py score`): `LAY/shapes-basic`'s `Gradient Rect`, 80 pt high, 0.960 with 32, 0.974 with 64 and 0.976 with 128. | Done. |
 | ~~OPEN-8~~ | §4: what the patterns of `ST_PresetPatternVal` look like. | **Resolved 2026-12-31: §4.1 has all fifty-four pixel by pixel**, with the size of a pixel, the grid and the alpha. The share the foreground covers was counted before that, on 2026-12-03 in another build, and agrees. | Done. |
 | OPEN-9 | §5: a frame with no `a:ln` and an `lnRef/@idx` of 0 — no line, or the theme's first line style? | **Resolved 2026-12-03 — no line, on both arms.** Record §3.2 / §4.7; probe `line-defaults`. `lnRef idx="0"` painted no stroke while `idx="1"` on the same sheet painted one, so the absence is the index. The row's second arm — **no `xdr:style` at all** — also painted nothing, and no committed fixture separated it. `LAY/shapes-basic`'s `Styled Only` states `lnRef idx="2"` | Done. |
 | OPEN-10 | §5: the dash array of each of the eleven `ST_PresetLineDashVal` presets, in multiples of the width. | **Resolved 2026-12-03 — eleven measured arrays; §5.1 states them.** Record §3.3 / §4.8; probe `dash-presets`. Thirty-three readings at 1, 3 and 6 pt; every array is an exact integer multiple of the width at all three, and the **phase is 0** in all thirty-three. The row's own hypothesis — that the ratio is width-independent if the standard's model holds — is confirmed with zero residual. `LAY/connectors` carries all eleven | Done. |
