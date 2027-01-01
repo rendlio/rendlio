@@ -164,6 +164,53 @@ public sealed class NamedCellsTests
         Said(cells.Follow($"[0]!{name}x", workbook.Sheets[1])).ShouldBe((NameTargetKind.Nowhere, ""));
     }
 
+    /// <summary>A table and its columns are called like that as well as the cells (Excel 16.0.20625, 2027-01-01).</summary>
+    [Theory]
+    [InlineData("बिक्री", "राशि")]
+    [InlineData("Flächen_m²", "Größe_m²")]
+    public void A_part_of_a_table_is_found_in_every_script(string table, string column)
+    {
+        WorkbookModel workbook = Workbook();
+        Sheet first = workbook.Sheets[0];
+        workbook = workbook with
+        {
+            Sheets = [first with { Tables = [first.Tables[0] with { Name = table, Columns = ["Month", column, "Net"] }] }, workbook.Sheets[1]],
+            DefinedNames = [new DefinedName("Sold", null, $"{table}[{column}]", []), new DefinedName("Head", null, $"{table}[[#Headers],[{column}]]", [])],
+        };
+        var cells = new NamedCells(workbook);
+        var area = new DefinedName(DefinedName.PrintArea, 1, $"OFFSET(T!$A$1,0,0,ROWS({table}[{column}]),COLUMNS({table}[#All]))", []);
+
+        Said(cells.Follow("[0]!Sold", workbook.Sheets[1])).ShouldBe((NameTargetKind.Cells, "S!B2:B11"));
+        Said(cells.Follow($"{table}[{column}]", workbook.Sheets[1])).ShouldBe((NameTargetKind.Cells, "S!B2:B11"));
+        Said(cells.FollowLink("Head", workbook.Sheets[1])).ShouldBe((NameTargetKind.Cells, "S!B1:B1"));
+        Said(cells.Of(area, workbook.Sheets[1])).ShouldBe((NameTargetKind.Cells, "T!A1:C10"));
+    }
+
+    /// <summary>
+    /// A print area that counts the cells of another sheet, whose name needs no quotation marks. Its own name goes before
+    /// the one of the workbook (Excel 16.0.20625, 2027-01-01).
+    /// </summary>
+    [Theory]
+    [InlineData("Report", "Months")]
+    [InlineData("ข้อมูลที่", "เดือน")]
+    [InlineData("Fläche_m²", "Räume²")]
+    public void A_print_area_asks_another_sheet_in_every_script(string sheet, string name)
+    {
+        WorkbookModel workbook = Workbook();
+        workbook = workbook with
+        {
+            Sheets = [workbook.Sheets[0], workbook.Sheets[1] with { Name = sheet }],
+            DefinedNames = [new DefinedName(name, 1, $"OFFSET({sheet}!$A$1,0,0,3,1)", []), new DefinedName(name, null, "S!$A$1:$A$5", [])],
+        };
+        var cells = new NamedCells(workbook);
+
+        Said(cells.Of(Area($"ROWS({sheet}!{name})"), workbook.Sheets[0])).ShouldBe((NameTargetKind.Cells, "S!A1:B3"));
+        Said(cells.Of(Area($"ROWS({name})"), workbook.Sheets[0])).ShouldBe((NameTargetKind.Cells, "S!A1:B5"));
+        Said(cells.Of(Area($"COUNTA({sheet}!$A$1:$A$9)"), workbook.Sheets[0])).ShouldBe((NameTargetKind.Cells, "S!A1:B1"));
+
+        static DefinedName Area(string rows) => new(DefinedName.PrintArea, 0, $"OFFSET(S!$A$1,0,0,{rows},2)", []);
+    }
+
     /// <summary>A thousand charts can ask for one name that counts a column, and all names have one allowance of steps.</summary>
     [Fact]
     public void A_name_is_worked_out_once()

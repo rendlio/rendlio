@@ -354,6 +354,41 @@ public sealed class WorkbookCalculationTests
             data is null ? null : string.Join(' ', data.Points.Select(static point => point.Text ?? point.Number?.ToString(CultureInfo.InvariantCulture)));
     }
 
+    /// <summary>
+    /// A name in small letters is found in capitals, in a chart and in a print area, whatever the language of the computer:
+    /// in Turkish the capital of <c>i</c> is not <c>I</c>. Nothing is owed to anyone (Excel 16.0.20625, 2027-01-01).
+    /// </summary>
+    [Theory]
+    [InlineData("Titel_m²", "TITEL_M²")]
+    [InlineData("Linie_ที่ได้", "LINIE_ที่ได้")]
+    public void A_name_in_every_script_is_found_in_capitals(string name, string capitals)
+    {
+        string names = Names((DefinedName.PrintArea, $"OFFSET(S!$A$1,0,0,ROWS({capitals}),2)"), (name, "OFFSET(S!$B$1,1,0,5,1)"))
+            .Replace($"<definedName name=\"{DefinedName.PrintArea}\"", $"<definedName name=\"{DefinedName.PrintArea}\" localSheetId=\"0\"", StringComparison.Ordinal);
+        byte[] package = Package(
+            Missing, names, ChartOverB.Replace("S!$B$1:$B$6", $"[0]!{capitals}", StringComparison.Ordinal), drawing: ChartFrame);
+        CultureInfo before = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+            name.ToUpper(CultureInfo.CurrentCulture).ShouldNotBe(capitals, "the test needs a computer that knows Turkish");
+
+            (LoadedWorkbook loaded, CompatibilityReport report) = Load(package, RecalcMode.Auto);
+
+            loaded.Charts.Values.ShouldHaveSingleItem().PlotArea.Plots[0].Series[0].Values!.Points
+                .Select(static point => (point.Idx, point.Number)).ShouldBe([(0, 84)]);
+            loaded.Workbook.DefinedNames.Single(static one => one.Name == DefinedName.PrintArea).Areas.ShouldHaveSingleItem()
+                .Range.ShouldBe(new CellRange(new CellRef(1, 1), new CellRef(5, 2)));
+            KeptCopies(report).ShouldBeEmpty();
+            using ConversionRunResult run = Convert(package, RecalcMode.Auto, Calculated);
+            run.Report.Result.ExitCode.ShouldBe(0);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
     /// <summary>The values of several columns are read one column after the other (Excel 16.0.20625, 2026-12-31).</summary>
     [Fact]
     public void The_values_of_a_block_go_down_its_columns()
