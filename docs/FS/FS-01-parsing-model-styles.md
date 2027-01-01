@@ -949,8 +949,8 @@ off when absent. Its cells are cells of the sheet and print from there. The rest
 A part that is not in the file, a `@ref` that names no rectangle of the grid, and a part that is malformed or has another
 root give no table: **W1026** and `F-PARSE-tables` `unsupported`, for its cells print without the style. All but the first are
 **W1005** (§1.4) as well, and a flag or a count outside its lexical space is **W2010** and the default. A relationship whose
-`@Target` is empty names no part at all: the same two, and the table goes by the sheet's part and the id of the relationship
-(`xl/worksheets/sheet1.xml#rId2`).
+`@Target` is empty names no part at all: **W1026** and `unsupported` alone, as for a part that is not in the file, and the table
+goes by the sheet's part and the id of the relationship (`xl/worksheets/sheet1.xml#rId2`).
 
 Measured on 2026-12-29 in Excel 16.0.20625 with `tools/oracle-probe/fs01-table-styles.ps1`. Of the 360 public
 test workbooks 31 hold a table, 63 in all, and 7 hold a pivot table, 12 in all. Excel refuses one of these files,
