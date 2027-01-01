@@ -220,6 +220,14 @@ pub fn answer(name: &str, given: &[Given], dates: DateSystem) -> Option<LiteralV
         "FIXED" if number(1).unwrap_or(2.0) > 9.0 => {
             Some(unanswered("a number written with more than nine decimals"))
         }
+        // Excel's own sum for the half: 2.025 is no multiple and a half of 0.05 to it.
+        "MROUND" => {
+            let (value, step) = (number(0)?, number(1)?);
+            if value * step <= 0.0 {
+                return None;
+            }
+            is((value / step + 0.5 + 2.5e-15).floor() * step)
+        }
         "DATEDIF" | "DAYS360" | "YEARFRAC" => {
             let (from, to) = (number(0)?.floor(), number(1)?.floor());
             if !is_day(from, dates) || !is_day(to, dates) {
@@ -233,9 +241,14 @@ pub fn answer(name: &str, given: &[Given], dates: DateSystem) -> Option<LiteralV
                 "DATEDIF" => {
                     let is_of_year =
                         matches!(one(2)?, LiteralValue::Text(t) if t.eq_ignore_ascii_case("yd"));
-                    let (_, month, day) = civil(from, dates);
-                    (is_of_year && (month, day) == (2, 29))
-                        .then(|| unanswered("the days after a 29 February without its year"))
+                    let (first, last) = (civil(from, dates), civil(to, dates));
+                    if !is_of_year || from > to {
+                        return None;
+                    }
+                    if (first.1, first.2) == (2, 29) {
+                        return Some(unanswered("the days after a 29 February without its year"));
+                    }
+                    is(days_of_year(first, last))
                 }
                 "DAYS360" => {
                     let is_european = number(2).unwrap_or(0.0) != 0.0;
@@ -243,11 +256,17 @@ pub fn answer(name: &str, given: &[Given], dates: DateSystem) -> Option<LiteralV
                 }
                 _ => {
                     let (from, to) = (from.min(to), from.max(to));
+                    // With the calendar from 1904 on it counts both days one later than they are.
+                    let later = f64::from(u8::from(dates == DateSystem::Excel1904));
+                    let thirties = |is_european| {
+                        let [from, to] = [from, to].map(|day| civil(day + later, dates));
+                        days_360(from, to, is_european, true) / 360.0
+                    };
                     is(match number(2).unwrap_or(0.0).trunc() {
-                        0.0 => days_360(civil(from, dates), civil(to, dates), false, true) / 360.0,
+                        0.0 => thirties(false),
                         2.0 => (to - from) / 360.0,
                         3.0 => (to - from) / 365.0,
-                        4.0 => days_360(civil(from, dates), civil(to, dates), true, true) / 360.0,
+                        4.0 => thirties(true),
                         _ => return Some(unanswered("a part of a year of its own length")),
                     })
                 }
@@ -323,6 +342,9 @@ pub fn answer(name: &str, given: &[Given], dates: DateSystem) -> Option<LiteralV
             }
             let (mut total, mut period) = (0.0, 0);
             for one in &given[1..] {
+                if matches!(one, Given::One(LiteralValue::Empty)) {
+                    return Some(unanswered("a payment that is an empty cell"));
+                }
                 for amount in numbers(one)? {
                     period += 1;
                     total += amount / power(1.0 + rate, f64::from(period));
@@ -660,6 +682,29 @@ fn civil(serial: f64, dates: DateSystem) -> (i64, i64, i64) {
     let day = of_year - (153 * month + 2) / 5 + 1;
     let month = if month < 10 { month + 3 } else { month - 9 };
     (year + 400 * era + i64::from(month <= 2), month, day)
+}
+
+/// The day of a date in a count that begins with 1 March of the year 0. A 29 February that its year does
+/// not have is the 1 March.
+fn day_of((year, month, day): (i64, i64, i64)) -> i64 {
+    let (year, month) = if month <= 2 { (year - 1, month + 9) } else { (year, month - 3) };
+    365 * year + year / 4 - year / 100 + year / 400 + (153 * month + 2) / 5 + day - 1
+}
+
+/// `DATEDIF(…,"yd")`: the days between two dates as if no year lay between them. Excel lays the later one
+/// into the year of the first, or into the next. Only where it is in March, on an earlier day than the
+/// first has, the first one is laid into its year.
+fn days_of_year(from: (i64, i64, i64), to: (i64, i64, i64)) -> f64 {
+    let days = if to.1 == 3 && to.2 < from.2 {
+        let last = day_of(to);
+        let first = day_of((to.0, from.1, from.2));
+        last - if first > last { day_of((to.0 - 1, from.1, from.2)) } else { first }
+    } else {
+        let first = day_of(from);
+        let last = day_of((from.0, to.1, to.2));
+        (if last < first { day_of((from.0 + 1, to.1, to.2)) } else { last }) - first
+    };
+    days as f64
 }
 
 /// The days between two dates where every month has thirty. `is_share` is the way `YEARFRAC` counts,

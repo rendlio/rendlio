@@ -23,14 +23,14 @@ use formualizer_workbook::Workbook;
 
 use crate::cells::{Block, Book, Passed};
 use crate::corrections::{correct, error, has_lost_digits, is_in_parentheses, literal, unanswered};
-use crate::evaluate::{At, Failure, Sheet};
+use crate::evaluate::{self, At, Failure, Sheet};
 use crate::names::{self, Names};
 use crate::reanchor::{children, map_children, reanchor, shift_reference, MAX_COL, MAX_ROW};
 use crate::shown::{Shown, SHOWN};
 use crate::tables::{self, Table};
 use crate::{
     cell_name, intersect, parse_formula, preflight, shape, wire, write_value, Engine, ErrorSlot,
-    ShimError, ERR_ENGINE, ERR_REFUSED, ERR_WIRE,
+    ShimError, ERR_ARGUMENT, ERR_ENGINE, ERR_REFUSED, ERR_WIRE,
 };
 
 /// The longest text a cell can hold, in units of UTF-16.
@@ -39,6 +39,17 @@ const LONGEST_TEXT: usize = 32_767;
 /// The most text the results of one workbook may be together, in bytes. A formula of twenty characters
 /// can fill a million cells with 32,767 each.
 const MOST_TEXT: usize = 1 << 28;
+
+/// The work of one call, where 1 is a character that is read: some hundredths of a second. Between two
+/// calls the caller looks at its clock, and a file of a hundred kilobytes can hold minutes of formulas.
+const SLICE: usize = 1 << 17;
+/// A reference that is written out or followed is as much work as ten characters,
+const FOLLOWED: usize = 10;
+/// and so is a formula, however short.
+const READ: usize = 10;
+
+/// The same for the results, in the measure of [`evaluate::MOST`].
+const SLICE_OF_RESULTS: u64 = evaluate::MOST / 200;
 
 /// Where a cell stands: the number of its sheet, its row and its column.
 type Place = (usize, u32, u32);
@@ -50,8 +61,8 @@ struct Ready {
     sheet: usize,
     row: u32,
     col: u32,
-    /// Every reference whose cells it reads.
-    reads: Vec<ReferenceType>,
+    /// Every reference whose cells it reads, with the number of its sheet and not the name.
+    reads: Vec<(usize, ReferenceType)>,
     /// Whether it picks cells out of others with `INDEX`, and which only its values say.
     picks: bool,
     /// Its calls, as [`shape::calls`] says them, and how many cells hold it.
@@ -69,11 +80,15 @@ struct Formula {
 
 /// The formulas of one workbook, in the order they can be calculated in.
 pub struct Calculation {
+    /// What is left to be read, and nothing once all is.
+    loading: Option<Box<Loading>>,
     engine: Workbook,
     sheets: Vec<String>,
     book: Book,
     dates: DateSystem,
     ready: Vec<Ready>,
+    /// Whether one of them has more levels than any caller's stack holds.
+    is_deep: bool,
     formulas: Vec<Formula>,
     order: Vec<usize>,
     done: usize,
@@ -113,15 +128,34 @@ impl<K: Clone + Eq + std::hash::Hash> Found<K> {
 type Refusal = (u32, String, String);
 
 /// Everything the formulas of a workbook are read with.
-struct Reader<'a> {
-    sheets: &'a [String],
-    tables: &'a [Table],
-    names: &'a Names,
+struct Reader {
+    sheets: Vec<String>,
+    tables: Vec<Table>,
+    names: Names,
     refusals: Found<Refusal>,
+    /// How many levels the deepest formula so far has.
+    deepest: usize,
 }
 
-/// Reads a workbook and its formulas. What comes back beside them is the [`wire::MAGIC_FACTS`] answer.
-pub(crate) fn load(e: &Engine, blob: &[u8]) -> Result<(Calculation, Vec<u8>), ShimError> {
+/// The formulas on their way in.
+struct Loading {
+    reader: Reader,
+    /// The formulas as they came, where the next one begins, and how many are left.
+    blob: Vec<u8>,
+    next: usize,
+    left: u32,
+    /// The formulas so far that say the same once they are moved to A1.
+    same: HashMap<String, usize>,
+    /// The texts so far, for the formulas that share one.
+    texts: Vec<Option<(Place, String)>>,
+    cells: Vec<crate::SheetCells>,
+    passed: Vec<Passed>,
+    results: u32,
+    order: Ordering,
+}
+
+/// Takes a workbook and the texts of its formulas. [`Calculation::read`] reads them.
+pub(crate) fn load(e: &Engine, blob: &[u8]) -> Result<Calculation, ShimError> {
     let mut r = wire::Reader::new(blob);
     r.expect_magic(wire::MAGIC_FORMULAS)?;
     let dates = crate::read_date_system(&mut r)?;
@@ -142,20 +176,76 @@ pub(crate) fn load(e: &Engine, blob: &[u8]) -> Result<(Calculation, Vec<u8>), Sh
         }
         passed.push(one);
     }
-
-    let mut reader = Reader {
-        sheets: &sheets,
-        tables: &tables,
-        names: &names,
-        refusals: Found(Vec::new(), HashMap::new()),
+    let left = r.u32()?;
+    let refusals = Found(Vec::new(), HashMap::new());
+    let loading = Loading {
+        reader: Reader { sheets: sheets.clone(), tables, names, refusals, deepest: 0 },
+        blob: r.rest().to_vec(),
+        next: 0,
+        left,
+        same: HashMap::new(),
+        texts: Vec::new(),
+        cells,
+        passed,
+        results: 0,
+        order: Ordering::default(),
     };
-    let (mut ready, mut formulas) = (Vec::<Ready>::new(), Vec::new());
-    let mut same = HashMap::<String, usize>::new();
-    let mut texts: Vec<Option<(Place, String)>> = Vec::new();
-    for _ in 0..r.u32()? {
+    Ok(Calculation {
+        loading: Some(Box::new(loading)),
+        engine,
+        book: Book::of(Vec::new(), dates),
+        sheets,
+        dates,
+        ready: Vec::new(),
+        is_deep: false,
+        formulas: Vec::new(),
+        order: Vec::new(),
+        done: 0,
+        has_result: Vec::new(),
+        of: HashMap::new(),
+        open: Open::default(),
+        shown: Shown::default(),
+        spent: Default::default(),
+        written: Cell::new(0),
+        last_error: e.last_error.clone(),
+    })
+}
+
+impl Loading {
+    /// Goes on for about [`SLICE`] work, and says whether nothing is left.
+    fn slice(
+        &mut self,
+        ready: &mut Vec<Ready>,
+        formulas: &mut Vec<Formula>,
+    ) -> Result<bool, ShimError> {
+        let mut work = 0;
+        while self.left > 0 {
+            if work >= SLICE {
+                return Ok(false);
+            }
+            work += self.one(ready, formulas)?;
+        }
+        if self.next < self.blob.len() {
+            return Err("trailing bytes after the formulas".into());
+        }
+        let is_done = self.order.step(ready, formulas, SLICE.saturating_sub(work));
+        is_done.or_else(|at| {
+            let why = "it reads itself, through other cells perhaps".to_string();
+            self.reader.refusals.add((wire::REFUSED_CIRCULAR, String::new(), why), at);
+            Ok(true)
+        })
+    }
+
+    /// Reads the next formula and says how much work it was.
+    fn one(
+        &mut self,
+        ready: &mut Vec<Ready>,
+        formulas: &mut Vec<Formula>,
+    ) -> Result<usize, ShimError> {
+        let mut r = wire::Reader::new(&self.blob[self.next..]);
         let at = (r.u32()? as usize, r.u32()?, r.u32()?);
         let kind = r.u8()?;
-        let is_place = at.0 < sheets.len()
+        let is_place = at.0 < self.reader.sheets.len()
             && (1..=MAX_ROW as u32).contains(&at.1)
             && (1..=MAX_COL as u32).contains(&at.2);
         if !is_place {
@@ -170,106 +260,94 @@ pub(crate) fn load(e: &Engine, blob: &[u8]) -> Result<(Calculation, Vec<u8>), Sh
             }
         };
         let (from, text) = if kind == wire::FORMULA_SHARED {
-            let first = texts.get(r.u32()? as usize).cloned().flatten();
+            let first = self.texts.get(r.u32()? as usize).cloned().flatten();
             first.ok_or("a shared formula without a first cell")?
         } else {
             (at, r.string()?)
         };
-        match reader.formula(&text, from, at, size) {
+        self.next += r.position();
+        self.left -= 1;
+
+        let mut work = READ + text.len();
+        match self.reader.formula(&text, from, at, size) {
             Ok((tree, reads, is_whole)) => {
+                work += FOLLOWED * reads.len();
                 // The same formula says the same once it is moved to A1.
                 let (down, across) = (1 - i64::from(at.1), 1 - i64::from(at.2));
                 let moved = reanchor(&tree, down, across);
                 let mut key = formualizer_parse::pretty::canonical_formula(&moved);
                 key.push(if is_whole { '\u{1}' } else { '\u{2}' });
                 key.push(if size.is_some_and(|size| size != (1, 1)) { '\u{1}' } else { '\u{2}' });
-                key.push_str(&sheets[at.0]);
-                let i = match same.get(&key) {
+                key.push_str(&self.reader.sheets[at.0]);
+                let i = match self.same.get(&key) {
                     Some(i) => Some(*i),
-                    None => reader.ready(&tree, reads, &text, at, size).map(|one| {
+                    None => self.reader.ready(&tree, reads, &text, at, size).map(|one| {
                         ready.push(one);
-                        same.insert(key, ready.len() - 1);
+                        self.same.insert(key, ready.len() - 1);
                         ready.len() - 1
                     }),
                 };
                 if let Some(i) = i {
                     ready[i].uses += 1;
-                    let ready = i;
                     let is_dynamic = kind == wire::FORMULA_DYNAMIC;
-                    formulas.push(Formula { at, ready, size, is_dynamic });
+                    let formula = Formula { at, ready: i, size, is_dynamic };
+                    work += self.keep(formulas.len(), &formula, &ready[i]);
+                    formulas.push(formula);
                 }
             }
             Err(refusals) => {
-                refusals.into_iter().for_each(|why| reader.refusals.add(why, at));
+                refusals.into_iter().for_each(|why| self.reader.refusals.add(why, at));
             }
         }
-        texts.push((kind != wire::FORMULA_SHARED).then_some((at, text)));
-    }
-    if !r.at_end() {
-        return Err("trailing bytes after the formulas".into());
+        self.texts.push((kind != wire::FORMULA_SHARED).then_some((at, text)));
+        Ok(work)
     }
 
-    for formula in &formulas {
+    /// Makes room for the results of formula `i`, and says for how many.
+    fn keep(&mut self, i: usize, formula: &Formula, ready: &Ready) -> usize {
+        let is_total =
+            |call: &String| call.starts_with("SUBTOTAL\t") || call.starts_with("AGGREGATE\t");
+        let is_total = ready.calls.iter().any(is_total);
+        let (sheet, before) = (formula.at.0, self.results);
         for (row, col) in filled(formula) {
-            cells[formula.at.0].push((row, col, LiteralValue::Empty));
-            let is_total =
-                |call: &String| call.starts_with("SUBTOTAL\t") || call.starts_with("AGGREGATE\t");
-            if ready[formula.ready].calls.iter().any(is_total) {
-                passed[formula.at.0].subtotals.insert((row, col));
+            self.cells[sheet].push((row, col, LiteralValue::Empty));
+            if is_total {
+                self.passed[sheet].subtotals.insert((row, col));
+            }
+            self.order.add((sheet, row, col), i);
+            self.results += 1;
+        }
+        (self.results - before) as usize
+    }
+
+    /// The [`wire::MAGIC_FACTS`] answer.
+    fn facts(&self, ready: &[Ready]) -> Vec<u8> {
+        let mut calls = Found(Vec::new(), HashMap::new());
+        for one in ready {
+            for call in &one.calls {
+                calls.add_several(call.clone(), one.uses, (one.sheet, one.row, one.col));
             }
         }
-    }
-    let mut calls = Found(Vec::new(), HashMap::new());
-    for one in &ready {
-        for call in &one.calls {
-            calls.add_several(call.clone(), one.uses, (one.sheet, one.row, one.col));
+        let mut w = wire::Writer::new(wire::MAGIC_FACTS);
+        let place = |w: &mut wire::Writer, count: u32, at: Place| {
+            [count, at.0 as u32, at.1, at.2].into_iter().for_each(|n| w.u32(n));
+        };
+        w.u32(self.results);
+        w.u32(calls.0.len() as u32);
+        for (call, count, at) in &calls.0 {
+            w.string(call);
+            place(&mut w, *count, *at);
         }
+        let refusals = &self.reader.refusals.0;
+        w.u32(refusals.len() as u32);
+        for ((row, subject, detail), count, at) in refusals {
+            w.u32(*row);
+            w.string(subject);
+            w.string(detail);
+            place(&mut w, *count, *at);
+        }
+        w.finish()
     }
-    let (order, of) = in_order(&sheets, &ready, &formulas, &mut reader.refusals);
-    let mut open = Open::default();
-    if ready.iter().any(|one| one.picks) {
-        of.keys().for_each(|place| open.pending.insert(*place));
-    }
-
-    let mut w = wire::Writer::new(wire::MAGIC_FACTS);
-    let place = |w: &mut wire::Writer, count: u32, at: Place| {
-        [count, at.0 as u32, at.1, at.2].into_iter().for_each(|n| w.u32(n));
-    };
-    w.u32(formulas.iter().map(|f| filled(f).count() as u32).sum());
-    w.u32(calls.0.len() as u32);
-    for (call, count, at) in &calls.0 {
-        w.string(call);
-        place(&mut w, *count, *at);
-    }
-    w.u32(reader.refusals.0.len() as u32);
-    for ((row, subject, detail), count, at) in &reader.refusals.0 {
-        w.u32(*row);
-        w.string(subject);
-        w.string(detail);
-        place(&mut w, *count, *at);
-    }
-
-    let formulas_count = formulas.len();
-    let mut book = Book::of(cells, dates);
-    book.passed = passed;
-    let calculation = Calculation {
-        engine,
-        book,
-        sheets,
-        dates,
-        ready,
-        formulas,
-        order,
-        done: 0,
-        has_result: vec![false; formulas_count],
-        of: if open.pending.is_empty() { HashMap::new() } else { of },
-        open,
-        shown: Shown::default(),
-        spent: Default::default(),
-        written: Cell::new(0),
-        last_error: e.last_error.clone(),
-    };
-    Ok((calculation, w.finish()))
 }
 
 fn read_tables(r: &mut wire::Reader<'_>, sheets: usize) -> Result<Vec<Table>, ShimError> {
@@ -306,23 +384,29 @@ fn filled(formula: &Formula) -> impl Iterator<Item = (u32, u32)> {
     (0..rows).flat_map(move |i| (0..columns).map(move |j| (row + i, col + j)))
 }
 
-impl Reader<'_> {
+impl Reader {
     /// `text`, written for the cell `from`, as the tree it is in the cell `at`, with every reference and
     /// whether one pair of parentheses holds all of it.
     fn formula(
-        &self,
+        &mut self,
         text: &str,
         from: Place,
         at: Place,
         size: Option<(u32, u32)>,
     ) -> Result<(ASTNode, Vec<ReferenceType>, bool), Vec<Refusal>> {
         let one = |row, subject: &str, detail: String| vec![(row, subject.to_string(), detail)];
+        let too_large = |seen: &preflight::Inspection| {
+            let Some(preflight::Refusal::Structural(why)) = seen.refusal() else {
+                return Ok(());
+            };
+            let is_chain = seen.limits == wire::LIMIT_LEVELS;
+            Err(one(if is_chain { wire::REFUSED_FORM } else { wire::REFUSED_LIMIT }, "", why))
+        };
+        // Before anything else walks the tree: it is as deep as the formula is long.
+        too_large(&preflight::measured(text))?;
         let tree = parse_formula(text).map_err(|why| one(wire::REFUSED_PARSER, "", why))?;
+        too_large(&preflight::inspect_to(text, &tree, preflight::MAX_LEVELS))?;
         let tree = with_unknown(&tree);
-        let seen = preflight::inspect(text, &tree);
-        if let Some(preflight::Refusal::Structural(why)) = seen.refusal() {
-            return Err(one(wire::REFUSED_LIMIT, "", why));
-        }
         let mut refusals = Vec::new();
         if has_lost_digits(text) {
             refusals.push((
@@ -334,11 +418,12 @@ impl Reader<'_> {
 
         let (down, across) =
             (i64::from(at.1) - i64::from(from.1), i64::from(at.2) - i64::from(from.2));
-        let tree = tables::sheet_by_sheet(&intersect::constants(&tree), self.sheets);
+        let tree = tables::sheet_by_sheet(&intersect::constants(&tree), &self.sheets)
+            .map_err(|why| one(wire::REFUSED_FORM, "", why))?;
         let tree = reanchor(&tree, down, across);
         let place = tables::Place { sheet: at.0, row: at.1, column: at.2 };
         let with_tables = |tree: &ASTNode| {
-            tables::write_out(tree, self.tables, self.sheets, place)
+            tables::write_out(tree, &self.tables, &self.sheets, place)
                 .map_err(|why| one(wire::REFUSED_NAME, "", why))
         };
         let mut written = self.names.write_out(&with_tables(&tree)?, at.0, at.1, at.2);
@@ -347,12 +432,11 @@ impl Reader<'_> {
             refusals.push((wire::REFUSED_NAME, name, why));
         }
         let tree = with_tables(&intersect::constants(&written.tree))?;
-        let tree = names::spell(&tree, self.sheets);
+        let tree = names::spell(&tree, &self.sheets);
 
-        let mut seen = preflight::inspect(text, &tree);
-        if let Some(preflight::Refusal::Structural(why)) = seen.refusal() {
-            return Err(one(wire::REFUSED_LIMIT, "", why));
-        }
+        let mut seen = preflight::inspect_to(text, &tree, preflight::MAX_LEVELS);
+        too_large(&seen)?;
+        self.deepest = self.deepest.max(seen.depth);
         if seen.flags & wire::FLAG_EXTERNAL_REFERENCE != 0 {
             let what = "a cell of another workbook".to_string();
             refusals.push((wire::REFUSED_EXTERNAL, String::new(), what));
@@ -422,7 +506,7 @@ impl Reader<'_> {
                     tree,
                     row: at.1,
                     col: at.2,
-                    reads,
+                    reads: reads.into_iter().map(|one| self.on_its_sheet(one, at.0)).collect(),
                     picks,
                     calls,
                     uses: 0,
@@ -434,6 +518,16 @@ impl Reader<'_> {
                 None
             }
         }
+    }
+
+    /// `reference` without the name of its sheet, and the number of that beside it.
+    fn on_its_sheet(&self, mut reference: ReferenceType, own: usize) -> (usize, ReferenceType) {
+        let sheet = match &mut reference {
+            ReferenceType::Cell { sheet, .. } | ReferenceType::Range { sheet, .. } => sheet.take(),
+            _ => None,
+        };
+        let named = |name: String| self.sheets.iter().position(|sheet| *sheet == name);
+        (sheet.and_then(named).unwrap_or(own), reference)
     }
 }
 
@@ -537,27 +631,29 @@ impl Pending {
         self.by_column.insert((sheet, col, row));
     }
 
-    fn is_empty(&self) -> bool {
-        self.by_row.is_empty()
-    }
-
     fn remove(&mut self, (sheet, row, col): Place) {
         self.by_row.remove(&(sheet, row, col));
         self.by_column.remove(&(sheet, col, row));
     }
 
-    /// The first of them in `block`.
-    fn first_in(&self, sheet: usize, block: &Block) -> Option<Place> {
+    /// The first of them in `block`, and how many were looked at.
+    fn first_in(&self, sheet: usize, block: &Block) -> (Option<Place>, usize) {
         let (top, left) = (block.top, block.left);
         let (bottom, right) = (top + (block.rows - 1), left + (block.columns - 1));
-        if block.rows <= block.columns {
+        let mut looked = 0;
+        let mut is_in = |from: u32, to: u32, at: u32| {
+            looked += 1;
+            (from..=to).contains(&at)
+        };
+        let found = if block.rows <= block.columns {
             let mut all = self.by_row.range((sheet, top, left)..=(sheet, bottom, right));
-            all.find(|(_, _, col)| (left..=right).contains(col)).copied()
+            all.find(|(_, _, col)| is_in(left, right, *col)).copied()
         } else {
             let mut all = self.by_column.range((sheet, left, top)..=(sheet, right, bottom));
-            let found = all.find(|(_, _, row)| (top..=bottom).contains(row));
+            let found = all.find(|(_, _, row)| is_in(top, bottom, *row));
             found.map(|(_, col, row)| (sheet, *row, *col))
-        }
+        };
+        (found, looked)
     }
 }
 
@@ -571,7 +667,7 @@ pub struct Open {
 impl Open {
     /// Looks for one in `block`. The evaluation has no answer then, and is made again later.
     pub fn look(&self, sheet: usize, block: &Block) {
-        if let Some(place) = self.pending.first_in(sheet, block) {
+        if let (Some(place), _) = self.pending.first_in(sheet, block) {
             self.met.set(Some(place));
             unanswered("a cell that has no result yet");
         }
@@ -580,89 +676,144 @@ impl Open {
 
 /// The formulas in an order in which each comes after those it reads. A circle is refused, with the
 /// cell where it closes, and the order is of no use then.
-fn in_order(
-    sheets: &[String],
-    ready: &[Ready],
-    formulas: &[Formula],
-    refusals: &mut Found<Refusal>,
-) -> (Vec<usize>, HashMap<Place, usize>) {
-    let mut of = HashMap::with_capacity(formulas.len());
-    let mut pending = Pending::default();
-    for (i, formula) in formulas.iter().enumerate() {
-        for (row, col) in filled(formula) {
-            of.insert((formula.at.0, row, col), i);
-            pending.insert((formula.at.0, row, col));
-        }
-    }
-    let blocks = |i: usize| blocks_of(sheets, &ready[formulas[i].ready], formulas[i].at);
+#[derive(Default)]
+struct Ordering {
+    /// The formula of every cell that gets a result, and those that have no place in the order yet.
+    of: HashMap<Place, usize>,
+    pending: Pending,
+    /// Which one is asked next, once all are known.
+    turns: Option<std::vec::IntoIter<usize>>,
+    is_open: Vec<bool>,
+    /// An explicit stack: a chain of cells can be as long as the sheet.
+    stack: Vec<(usize, Vec<(usize, Block)>)>,
+    order: Vec<usize>,
+}
 
-    let mut order = Vec::with_capacity(formulas.len());
-    let mut is_open = vec![false; formulas.len()];
-    // Column by column: a column that others look things up in is complete before they do.
-    let mut turns: Vec<usize> = (0..formulas.len()).collect();
-    turns.sort_by_key(|i| (formulas[*i].at.0, formulas[*i].at.2, formulas[*i].at.1));
-    // An explicit stack: a chain of cells can be as long as the sheet.
-    let mut stack: Vec<(usize, Vec<(usize, Block)>)> = Vec::new();
-    for first in turns {
-        if !pending.by_row.contains(&formulas[first].at) {
-            continue;
-        }
-        is_open[first] = true;
-        stack.push((first, blocks(first)));
-        while let Some((i, reads)) = stack.last_mut() {
-            let mut next = None;
-            while let Some((sheet, block)) = reads.last() {
-                next = pending.first_in(*sheet, block);
-                if next.is_some() {
-                    break;
+impl Ordering {
+    /// Formula `i` gives a result to the cell `place`.
+    fn add(&mut self, place: Place, i: usize) {
+        self.of.insert(place, i);
+        self.pending.insert(place);
+    }
+
+    /// Goes on for about `room` work, and says whether it is at the end. The error is a cell that
+    /// reads itself.
+    fn step(&mut self, ready: &[Ready], formulas: &[Formula], room: usize) -> Result<bool, Place> {
+        let blocks = |i: usize| blocks_of(&ready[formulas[i].ready], formulas[i].at);
+        let mut turns = self.turns.take().unwrap_or_else(|| {
+            self.is_open = vec![false; formulas.len()];
+            // Column by column: a column that others look things up in is complete before they do.
+            let mut turns: Vec<usize> = (0..formulas.len()).collect();
+            turns.sort_by_key(|i| (formulas[*i].at.0, formulas[*i].at.2, formulas[*i].at.1));
+            turns.into_iter()
+        });
+        let mut work = 0;
+        while work < room {
+            let Some((i, reads)) = self.stack.last_mut() else {
+                let Some(first) = turns.next() else {
+                    return Ok(true);
+                };
+                work += READ;
+                if self.pending.by_row.contains(&formulas[first].at) {
+                    self.is_open[first] = true;
+                    self.stack.push((first, blocks(first)));
                 }
-                // Nothing in it is left, and nothing comes back.
-                reads.pop();
-            }
-            match next.map(|place| of[&place]) {
-                Some(next) if is_open[next] => {
-                    let at = formulas[next].at;
-                    let why = "it reads itself, through other cells perhaps".to_string();
-                    refusals.add((wire::REFUSED_CIRCULAR, String::new(), why), at);
-                    return (Vec::new(), of);
+                continue;
+            };
+            let needed = match reads.last() {
+                Some((sheet, block)) => {
+                    let (needed, looked) = self.pending.first_in(*sheet, block);
+                    work += FOLLOWED + looked;
+                    if needed.is_none() {
+                        // Nothing in it is left, and nothing comes back.
+                        reads.pop();
+                        continue;
+                    }
+                    needed
                 }
+                None => None,
+            };
+            match needed.map(|place| self.of[&place]) {
+                Some(next) if self.is_open[next] => return Err(formulas[next].at),
                 Some(next) => {
-                    is_open[next] = true;
-                    stack.push((next, blocks(next)));
+                    self.is_open[next] = true;
+                    self.stack.push((next, blocks(next)));
                 }
                 None => {
                     let i = *i;
                     for (row, col) in filled(&formulas[i]) {
-                        pending.remove((formulas[i].at.0, row, col));
+                        self.pending.remove((formulas[i].at.0, row, col));
+                        work += 1;
                     }
-                    order.push(i);
-                    stack.pop();
+                    self.order.push(i);
+                    self.stack.pop();
                 }
             }
         }
+        self.turns = Some(turns);
+        Ok(false)
     }
-    (order, of)
 }
 
 /// The blocks a formula in the cell `at` reads, with the numbers of their sheets.
-fn blocks_of(sheets: &[String], one: &Ready, at: Place) -> Vec<(usize, Block)> {
+fn blocks_of(one: &Ready, at: Place) -> Vec<(usize, Block)> {
     let down = i64::from(at.1) - i64::from(one.row);
     let across = i64::from(at.2) - i64::from(one.col);
-    let all = one.reads.iter().filter_map(|r| Block::of(&shift_reference(r, down, across)));
-    let sheet = |block: &Block| match &block.sheet {
-        Some(name) => sheets.iter().position(|s| s == name).unwrap_or(at.0),
-        None => at.0,
-    };
-    all.map(|block| (sheet(&block), block)).collect()
+    let block = |r| Block::of(&shift_reference(r, down, across));
+    one.reads.iter().filter_map(|(sheet, r)| Some((*sheet, block(r)?))).collect()
 }
 
 impl Calculation {
+    /// Reads the next formulas. The answer is empty while there are more, and the
+    /// [`wire::MAGIC_FACTS`] once all are read and in order.
+    pub(crate) fn read(&mut self) -> Result<Vec<u8>, ShimError> {
+        let Some(mut loading) = self.loading.take() else {
+            let message = "the formulas are read already".to_string();
+            return Err(ShimError { code: ERR_ARGUMENT, message });
+        };
+        let is_done = loading.slice(&mut self.ready, &mut self.formulas);
+        if !matches!(is_done, Ok(true)) {
+            self.loading = Some(loading);
+            return is_done.map(|_| Vec::new());
+        }
+        let facts = loading.facts(&self.ready);
+        self.is_deep = loading.reader.deepest > preflight::MAX_NESTING_DEPTH;
+        self.book = Book::of(loading.cells, self.dates);
+        self.book.passed = loading.passed;
+        self.has_result = vec![false; self.formulas.len()];
+        self.order = loading.order.order;
+        if self.ready.iter().any(|one| one.picks) {
+            self.of = loading.order.of;
+            self.of.keys().for_each(|place| self.open.pending.insert(*place));
+        }
+        Ok(facts)
+    }
+
+    /// [`Self::calculate`], on a stack of its own where the caller's may not do.
+    pub(crate) fn calculate_with_room(
+        &mut self,
+        count: usize,
+        texts: &[u8],
+    ) -> Result<Vec<u8>, ShimError> {
+        if self.is_deep {
+            crate::with_room(|| self.calculate(count, texts))
+        } else {
+            self.calculate(count, texts)
+        }
+    }
+
     /// The results of the next `count` formulas, as [`wire::MAGIC_RESULTS`]. `texts` are the answers to
     /// what the last call asked for, and empty where it asked for nothing.
-    pub(crate) fn calculate(&mut self, count: usize, texts: &[u8]) -> Result<Vec<u8>, ShimError> {
+    fn calculate(&mut self, count: usize, texts: &[u8]) -> Result<Vec<u8>, ShimError> {
+        if self.loading.is_some() {
+            let message = "the formulas are not read yet".to_string();
+            return Err(ShimError { code: ERR_ARGUMENT, message });
+        }
         if self.shown.is_waiting() || !texts.is_empty() {
             self.shown.learn(texts)?;
         }
+        let spent = || self.spent[1].load(std::sync::atomic::Ordering::Relaxed);
+        let before = spent();
         let end = self.order.len().min(self.done.saturating_add(count));
         let (mut places, mut values) = (Vec::new(), wire::ValueWriter::new());
         'all: while self.done < end {
@@ -712,6 +863,9 @@ impl Calculation {
                 }
             }
             self.done += 1;
+            if spent() - before > SLICE_OF_RESULTS {
+                break;
+            }
         }
         let mut w = wire::Writer::new(wire::MAGIC_RESULTS);
         self.shown.write_to(&mut w);
@@ -730,8 +884,8 @@ impl Calculation {
             return None;
         }
         let formula = &self.formulas[i];
-        let blocks = blocks_of(&self.sheets, &self.ready[formula.ready], formula.at);
-        blocks.iter().find_map(|(sheet, block)| self.open.pending.first_in(*sheet, block))
+        let blocks = blocks_of(&self.ready[formula.ready], formula.at);
+        blocks.iter().find_map(|(sheet, block)| self.open.pending.first_in(*sheet, block).0)
     }
 
     /// What formula `i` gives to its cells.

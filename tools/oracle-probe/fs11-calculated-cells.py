@@ -88,6 +88,8 @@ SHEETS = {
                  '<autoFilter ref="J1:M8"><filterColumn colId="0"><filters><filter val="20"/></filters>'
                  '</filterColumn></autoFilter>'),
     **{name: ({(r, 1): n * r * 1.25 for r in range(1, 9)}, (), '') for name, n in MONTHS.items()},
+    'More': (GRID, (), ''),
+    **{f'{name} 2026': ({(r, 1): n * r * 2.5 for r in range(1, 4)}, (), '') for name, n in MONTHS.items()},
 }
 
 TABLES = {

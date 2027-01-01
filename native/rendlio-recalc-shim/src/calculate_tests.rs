@@ -19,6 +19,7 @@ struct Book {
     sheets: Vec<(&'static str, &'static [Number])>,
     names: Vec<(&'static str, u32, &'static str)>,
     formulas: Vec<Formula>,
+    is_1904: bool,
 }
 
 /// One sheet with formulas from C1 down.
@@ -33,7 +34,7 @@ fn below_c1(formulas: &[&'static str]) -> Book {
 impl Book {
     fn request(&self) -> Vec<u8> {
         let mut w = wire::Writer::new(wire::MAGIC_FORMULAS);
-        w.raw(&[wire::DATE_SYSTEM_1900]);
+        w.raw(&[if self.is_1904 { wire::DATE_SYSTEM_1904 } else { wire::DATE_SYSTEM_1900 }]);
         w.u32(self.sheets.len() as u32);
         for (name, cells) in &self.sheets {
             w.string(name);
@@ -88,19 +89,23 @@ impl Book {
         o.extend_from_slice(b"UTC");
         o.extend_from_slice(&0u64.to_le_bytes());
         let (mut engine, mut formulas) = (core::ptr::null_mut(), core::ptr::null_mut());
-        let (blob, mut out) = (self.request(), RBuf::empty());
+        let blob = self.request();
         unsafe {
             assert_eq!(rendlio_recalc_v1_create(o.as_ptr(), o.len(), &mut engine), OK);
-            let status = rendlio_recalc_v1_load_formulas(
-                engine,
-                blob.as_ptr(),
-                blob.len(),
-                &mut formulas,
-                &mut out,
-            );
+            let status =
+                rendlio_recalc_v1_load_formulas(engine, blob.as_ptr(), blob.len(), &mut formulas);
             assert_eq!(status, OK, "{}", last_error(engine));
         }
-        let facts = taken(&mut out);
+        let mut slices = 0;
+        let facts = loop {
+            let mut out = RBuf::empty();
+            let status = unsafe { rendlio_recalc_v1_read_formulas(formulas, &mut out) };
+            assert_eq!(status, OK, "{}", last_error(engine));
+            slices += 1;
+            if !out.ptr.is_null() {
+                break taken(&mut out);
+            }
+        };
         let mut r = wire::Reader::new(&facts);
         r.expect_magic(wire::MAGIC_FACTS).expect("facts");
         r.u32().expect("cells");
@@ -118,7 +123,7 @@ impl Book {
                 (r.u32().unwrap(), r.string().unwrap(), r.string().unwrap());
             refused.push((kind, format!("{subject}{detail} at {}", place(&mut r))));
         }
-        Open { engine, formulas, refused, texts: Vec::new(), asked: Vec::new() }
+        Open { engine, formulas, refused, slices, texts: Vec::new(), asked: Vec::new() }
     }
 
     /// Every result as `C1=3`, in the order they are made, or why there are none.
@@ -140,6 +145,8 @@ struct Open {
     engine: *mut c_void,
     formulas: *mut c_void,
     refused: Vec<(u32, String)>,
+    /// How many calls it took to read the formulas.
+    slices: usize,
     /// The answers for the next call, and what the last one asked.
     texts: Vec<u8>,
     asked: Vec<String>,
@@ -262,12 +269,108 @@ fn a_branch_reads_one_cell_of_a_column() {
     assert_eq!(book.results().unwrap(), ["C1=2", "C2=2", "C3=#VALUE!"]);
 }
 
+/// What picks one of its arguments hands a column on whole where the function around it takes one, as `IF`
+/// does. `IFERROR` and `IFNA` do so in an array formula alone.
+#[test]
+fn a_choice_hands_a_column_on() {
+    let ordinary = [
+        ("SUM(_xlfn.SWITCH(2,1,9,2,$A$1:$A$3))", "C1=10"),
+        ("_xlfn.SWITCH(2,1,9,2,$A$1:$A$3)", "C2=3"),
+        ("MAX(_xlfn.IFS(FALSE,9,TRUE,$A$1:$A$3))", "C3=5"),
+        ("COUNT(_xlfn.SWITCH(7,1,9,$A$1:$A$3))", "C4=3"),
+        ("SUM(IFERROR(1/0,$A$1:$A$3))", "C5=#VALUE!"),
+        ("SUMPRODUCT(_xlfn.IFS(TRUE,$A$1:$A$3)*1)", "C6=10"),
+        ("SUM(_xlfn.IFS(TRUE,$A$1:$A$3)*2)", "C7=20"),
+        ("_xlfn.IFS(TRUE,$A$1:$A$3)*2", "C8=#VALUE!"),
+    ];
+    let mut book = below_c1(&ordinary.map(|(text, _)| text));
+    let arrays = [
+        ("SUM(_xlfn.IFNA(1,$A$1:$A$3))", "E1=1"),
+        ("SUM(IFERROR(1/0,$A$1:$A$3))", "E2=10"),
+        ("SUM(IFERROR(1/($A$1:$A$3-2),$A$1:$A$3))", "E3=3.3333333333333335"),
+    ];
+    for (row, (text, _)) in (1..).zip(arrays) {
+        book.formulas.push((0, row, 5, Some((1, 1)), Ok(text)));
+    }
+    let expected: Vec<_> = ordinary.iter().chain(&arrays).map(|(_, value)| *value).collect();
+    assert_eq!(book.results().unwrap(), expected);
+}
+
+/// `IFERROR` hands an empty cell on as nothing, and that is no number to `SUMPRODUCT`.
+#[test]
+fn an_empty_cell_handed_on_is_no_number() {
+    let book = below_c1(&["SUM(IFERROR(B9,7))", "SUMPRODUCT(IFERROR(B9,7))", "SUMPRODUCT(B1)"]);
+    assert_eq!(book.results().unwrap(), ["C1=0", "C2=#VALUE!", "C3=1"]);
+    assert!(below_c1(&["NPV(0.1,IFERROR(B9,7),100)"]).results().is_err());
+    let mut book = below_c1(&[]);
+    book.formulas.push((0, 1, 5, Some((1, 1)), Ok("ROWS(IFERROR(B9,$A$1:$A$3))")));
+    assert!(book.results().is_err());
+}
+
+#[test]
+fn an_error_in_the_place_of_a_table_is_the_answer() {
+    let book = below_c1(&["INDEX(1/0,2)", "LOOKUP(1,1/0)", "VLOOKUP(1,1/0,1)", "HLOOKUP(1,1/0,1)"]);
+    let expected = ["C1=#DIV/0!", "C2=#DIV/0!", "C3=#DIV/0!", "C4=#DIV/0!"];
+    assert_eq!(book.results().unwrap(), expected);
+}
+
+/// The half that 2.025 is short of in binary is short in Excel too, and a later month is counted in the year
+/// of the first date, but for one early in March: that is counted in its own.
+#[test]
+fn halves_and_the_days_of_a_year_are_excels() {
+    let book = below_c1(&[
+        "MROUND(2.025,0.05)",
+        "MROUND(17.825,0.05)",
+        "MROUND(-4.05,-0.1)",
+        "MROUND(7.5,3)",
+        "DATEDIF(43888,43906,\"yd\")", // 27 February to 16 March 2020
+        "DATEDIF(42263,42570,\"YD\")", // 16 September 2015 to 19 July 2016
+        "DATEDIF(43861,44256,\"yd\")", // 31 January 2020 to 1 March 2021
+    ]);
+    let expected = ["C1=2", "C2=17.8", "C3=-4", "C4=9", "C5=18", "C6=307", "C7=29"];
+    assert_eq!(book.results().unwrap(), expected);
+}
+
+/// From 31 January to 28 February 2026, in the two calendars a workbook can have.
+#[test]
+fn a_share_of_a_year_counts_a_day_later_in_the_calendar_of_1904() {
+    let mut book = below_c1(&["YEARFRAC(46053,46081)*360", "YEARFRAC(46053,46081,4)*360"]);
+    assert_eq!(book.results().unwrap(), ["C1=28", "C2=28"]);
+    book = below_c1(&["YEARFRAC(44591,44619)*360", "YEARFRAC(44591,44619,4)*360"]);
+    book.is_1904 = true;
+    assert_eq!(book.results().unwrap(), ["C1=30", "C2=30"]);
+}
+
 #[test]
 fn a_reference_over_several_sheets_is_one_to_each() {
     let mut book = below_c1(&["SUM(S:U!A1)", "MAX(U:S!A1:A2)"]);
     book.sheets.push(("T", &[(1, 1, 10.0), (2, 1, 70.0)]));
     book.sheets.push(("U", &[(1, 1, 100.0)]));
     assert_eq!(book.results().unwrap(), ["C1=112", "C2=100"]);
+}
+
+/// Excel puts one pair of quotation marks around both names. Whatever else is written it reads as no such
+/// reference, or as none at all.
+#[test]
+fn several_sheets_are_named_as_excel_names_them() {
+    let with_sheets = |text: &'static str| {
+        let mut book = below_c1(&[text]);
+        book.sheets.push(("Jan 2026", &[(1, 1, 10.0)]));
+        book.sheets.push(("Q1", &[(1, 1, 100.0)]));
+        book.sheets.push(("Mar", &[(1, 1, 1000.0)]));
+        book
+    };
+    for (text, expected) in [
+        ("SUM('Jan 2026:Q1'!A1)", "C1=110"),
+        ("SUM('Q1:Mar'!A1:B2)", "C1=1100"),
+        ("COUNT('S:Mar'!A1)", "C1=4"),
+        ("SUM(S:Mar!A1)", "C1=1112"),
+    ] {
+        assert_eq!(with_sheets(text).results().unwrap(), [expected], "{text}");
+    }
+    for text in ["SUM('Jan 2026':'Q1'!A1)", "SUM(Q1:Mar!A1)", "SUM(S:Q1!A1)", "'Jan 2026:Q1'!A1"] {
+        assert_eq!(with_sheets(text).open().refused[0].0, wire::REFUSED_FORM, "{text}");
+    }
 }
 
 #[test]
@@ -336,6 +439,74 @@ fn an_array_formula_does_not_fill_its_cells_with_any_length_of_text() {
     assert!(refused.contains("more text than"), "{refused}");
 }
 
+/// `part` over and over, as often as a formula has room for it, and a last cell.
+fn chain(part: &str, length: usize) -> &'static str {
+    String::leak(format!("{}A1", part.repeat((length - 2) / part.len())))
+}
+
+/// Does `body` on a stack of half a megabyte, which is less than a server gives.
+fn on_a_small_stack<T: Send + 'static>(body: impl FnOnce() -> T + Send + 'static) -> T {
+    std::thread::Builder::new().stack_size(1 << 19).spawn(body).unwrap().join().unwrap()
+}
+
+/// What a file can hold in one cell, 8,192 characters, and all of it one thing over and over.
+#[test]
+fn a_formula_of_one_operator_over_and_over_ends_nothing() {
+    for (part, expected) in [
+        ("A1+", "C1=5462"),
+        ("A1=", "C1=0"),
+        ("1=", "C1=0"),
+        ("A1&\", \"&", "2, 2, 2"),
+        ("A1-", "C1=-5458"),
+        ("A2+1%+", "C1=4110.65"),
+        ("--1-", "C1=-2047"),
+    ] {
+        let all = on_a_small_stack(move || below_c1(&[chain(part, 8_192)]).results().unwrap());
+        assert!(all[0].contains(expected), "{part}: {}", &all[0][..40.min(all[0].len())]);
+    }
+    for part in ["-", "+", "A1,", "A1 ", "A1:", "(", "@", "2^", "NOT(", "{"] {
+        let refused = on_a_small_stack(move || {
+            below_c1(&[chain(part, 8_192)]).open().refused.first().cloned()
+        });
+        assert!(refused.is_some(), "{part}");
+    }
+    let percent = String::leak(format!("A1{}", "%".repeat(8_000)));
+    let refused = on_a_small_stack(move || below_c1(&[percent]).open().refused.clone());
+    assert_eq!(refused[0].0, wire::REFUSED_FORM);
+    assert!(
+        refused[0].1.starts_with("more than 4096 operators one after the other"),
+        "{refused:?}"
+    );
+}
+
+/// A text of more than 8,192 characters is not even parsed, in a cell or in a name.
+#[test]
+fn a_formula_longer_than_a_file_may_hold_is_refused_unread() {
+    let mut book = below_c1(&[chain("-", 3_000_000), "long"]);
+    book.names = vec![("long", wire::SCOPE_WORKBOOK, chain("1-", 3_000_000))];
+    let refused = &book.open().refused;
+    let kinds: Vec<u32> = refused.iter().map(|(kind, _)| *kind).collect();
+    assert_eq!(kinds, [wire::REFUSED_LIMIT, wire::REFUSED_NAME]);
+}
+
+/// Names that read names add their operators up.
+#[test]
+fn names_in_names_are_no_deeper_than_a_formula_may_be() {
+    let named = |last: usize| {
+        let mut book = below_c1(&["n_0"]);
+        for i in 0..last {
+            let (name, next) = (format!("n_{i}"), format!("{}n_{}", "1+".repeat(1_000), i + 1));
+            book.names.push((String::leak(name), wire::SCOPE_WORKBOOK, String::leak(next)));
+        }
+        book.names.push((String::leak(format!("n_{last}")), wire::SCOPE_WORKBOOK, "1"));
+        book
+    };
+    let all = on_a_small_stack(move || named(3).results());
+    assert_eq!(all.unwrap(), ["C1=3001"]);
+    let refused = on_a_small_stack(move || named(8).open().refused.clone());
+    assert_eq!(refused[0].0, wire::REFUSED_NAME);
+}
+
 /// A deep chain takes no stack.
 #[test]
 fn a_chain_of_a_hundred_thousand_cells_is_followed() {
@@ -344,8 +515,15 @@ fn a_chain_of_a_hundred_thousand_cells_is_followed() {
     (2..last).for_each(|row| book.formulas.push((0, row, 3, None, Err(0))));
     book.formulas.push((0, last, 3, None, Ok("1")));
     let mut open = book.open();
-    let some = open.next(last).unwrap();
-    assert_eq!(some.last().map(String::as_str), Some("C1=100000"));
+    // It is more than one call reads and more than one calculates: the caller looks at its clock between.
+    assert!(open.slices > 5, "{}", open.slices);
+    let (mut all, mut calls) = (Vec::new(), 0);
+    while all.len() < last as usize {
+        all.extend(open.next(last).unwrap());
+        calls += 1;
+    }
+    assert_eq!(all.last().map(String::as_str), Some("C1=100000"));
+    assert!(calls > 1);
 }
 
 #[test]
@@ -365,10 +543,43 @@ fn a_formula_of_a_kind_or_in_a_cell_that_is_not_there_is_a_fault() {
     for (from, value) in [(end - 7, 9), (end - 11, 0), (end - 15, 0), (end - 19, 5)] {
         let mut bad = good.clone();
         bad[from] = value;
-        let status = unsafe {
-            rendlio_recalc_v1_load_formulas(e, bad.as_ptr(), bad.len(), &mut formulas, &mut out)
-        };
-        assert_eq!(status, ERR_WIRE, "{from}");
+        unsafe {
+            let status = rendlio_recalc_v1_load_formulas(e, bad.as_ptr(), bad.len(), &mut formulas);
+            assert_eq!(status, OK, "{from}");
+            assert_eq!(rendlio_recalc_v1_read_formulas(formulas, &mut out), ERR_WIRE, "{from}");
+            // And there is nothing to calculate then.
+            let status = rendlio_recalc_v1_calculate(formulas, 1, core::ptr::null(), 0, &mut out);
+            assert_eq!(status, ERR_ARGUMENT, "{from}");
+            rendlio_recalc_v1_destroy_formulas(formulas);
+        }
     }
     unsafe { rendlio_recalc_v1_destroy(e) };
+}
+
+/// A count that stands left of the texts it counts asks for them one by one.
+#[test]
+fn a_text_that_comes_later_is_counted_too() {
+    let mut book = below_c1(&[
+        "COUNTIF(D$1:D1,\"*x*\")",
+        "COUNTIF(D$1:D2,\"*x*\")",
+        "COUNTIF(D$1:D3,\"*x*\")",
+    ]);
+    for (row, text) in (1..).zip(["A1&\"x\"", "A2&\"x\"", "A3&\"x\""]) {
+        book.formulas.push((0, row, 4, None, Ok(text)));
+    }
+    assert_eq!(book.results().unwrap(), ["D1=2x", "C1=1", "D2=3x", "C2=2", "D3=5x", "C3=3"]);
+}
+
+/// The same in one column: a count between the texts, and a count and a lookup under all of them.
+#[test]
+fn a_count_between_the_texts_of_a_column_and_one_below_them() {
+    let book = below_c1(&[
+        "A1&\"x\"",
+        "COUNTIF(C$1:C1,\"*x\")",
+        "A3&\"x\"",
+        "COUNTIF(C$1:C3,\"*x\")",
+        "MATCH(\"5*\",C$1:C3,0)",
+        "SUMIF(C$1:C3,\"?x\",A$1:A$3)",
+    ]);
+    assert_eq!(book.results().unwrap(), ["C1=2x", "C2=1", "C3=5x", "C4=2", "C5=3", "C6=7"]);
 }

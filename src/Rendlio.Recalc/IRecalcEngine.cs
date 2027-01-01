@@ -66,6 +66,9 @@ public interface IRecalcEngine : IDisposable
     /// <summary>Reads every formula of a workbook and puts them in order (FS-11 §3). Calculates nothing yet.</summary>
     /// <param name="model">The model. The saved result of a formula in it is not looked at.</param>
     /// <param name="formulas">The formulas.</param>
+    /// <param name="checkpoint">
+    /// Called again and again while they are read, a part of a second apart. What it throws ends the reading.
+    /// </param>
     /// <returns>What the formulas are made of, and the way to their results.</returns>
     /// <remarks>
     /// Like <see cref="PrepareExpression"/> it does not throw for a formula it cannot calculate: that is one of
@@ -73,7 +76,8 @@ public interface IRecalcEngine : IDisposable
     /// </remarks>
     public IFormulaCalculation LoadFormulas(
         WorkbookModel model,
-        IReadOnlyList<FormulaCell> formulas);
+        IReadOnlyList<FormulaCell> formulas,
+        Action checkpoint);
 
     /// <summary>
     /// Analyses one formatting expression, once per rule (FS-11 §2.7 (b), §4 rule 1).

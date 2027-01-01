@@ -300,6 +300,35 @@ where
     }
 }
 
+/// The stack of [`with_room`]. It is address space, and a formula takes of it what it needs: four
+/// kilobytes for each operator of a chain, and more than sixteen where the compiler was asked for speed.
+const ROOM: usize = if cfg!(debug_assertions) { 1 << 28 } else { 1 << 26 };
+
+/// Something a thread hands to another one and waits for.
+struct Lent<T>(T);
+
+// SAFETY: [`with_room`] is the only place that makes one, and there one of the two threads does nothing
+// until the other has ended. So what is lent is never used by both, and each sees what the other did.
+unsafe impl<T> Send for Lent<T> {}
+
+/// Runs `body` on a stack that holds a formula of [`preflight::MAX_LEVELS`], whatever the caller has:
+/// a server gives a thread one megabyte or less, and a stack that runs over ends the process, with
+/// nothing [`guard`] could catch. A panic goes on in the caller.
+pub(crate) fn with_room<T>(body: impl FnOnce() -> T) -> T {
+    let body = Lent(body);
+    let work = move || {
+        let whole = body;
+        Lent((whole.0)())
+    };
+    std::thread::scope(|scope| {
+        let thread = std::thread::Builder::new().stack_size(ROOM).spawn_scoped(scope, work);
+        match thread.expect("a thread for the formulas").join() {
+            Ok(done) => done.0,
+            Err(panic) => std::panic::resume_unwind(panic),
+        }
+    })
+}
+
 // -- C ABI: lifecycle ---------------------------------------------------------------------------
 
 /// Create an engine handle from an options blob (`wire::MAGIC_OPTIONS`).
@@ -856,42 +885,79 @@ fn error_code_of(kind: ExcelErrorKind) -> f64 {
 
 // -- C ABI: calculating the cells ------------------------------------------------------------------
 
-/// Read every formula of a workbook, say what they are made of, and put them in order — FS-11 §3.
+/// Take a workbook and the texts of its formulas — FS-11 §3.
 ///
 /// The request is a snapshot of the workbook as [`rendlio_recalc_v1_load_workbook`] takes it, but
 /// without the saved result of any formula, and after it the tables, the hidden rows and the formulas
-/// themselves ([`wire::MAGIC_FORMULAS`]). The response ([`wire::MAGIC_FACTS`]) names every call with the
-/// form of its arguments, for the caller to hold against the published profile, and everything here
-/// that cannot be calculated as Excel does. **Nothing is calculated yet**, and a formula that is not
-/// understood does not end the call: the caller reports all of them together.
+/// themselves ([`wire::MAGIC_FORMULAS`]). They are only kept here: [`rendlio_recalc_v1_read_formulas`]
+/// reads them, a slice at a time.
 ///
 /// # Safety
-/// `engine` must be live; `blob`/`len` must describe a readable blob; `out` and `out_formulas` must be
-/// writable. The handle is freed with [`rendlio_recalc_v1_destroy_formulas`].
+/// `engine` must be live; `blob`/`len` must describe a readable blob; `out_formulas` must be writable.
+/// The handle is freed with [`rendlio_recalc_v1_destroy_formulas`].
 #[no_mangle]
 pub unsafe extern "C" fn rendlio_recalc_v1_load_formulas(
     engine: *mut c_void,
     blob: *const u8,
     len: usize,
     out_formulas: *mut *mut c_void,
-    out: *mut RBuf,
 ) -> c_int {
     guard(None, || {
-        if engine.is_null() || blob.is_null() || out_formulas.is_null() || out.is_null() {
+        if engine.is_null() || blob.is_null() || out_formulas.is_null() {
             record(None, "null argument");
             return ERR_ARGUMENT;
         }
         let e = &*(engine as *mut Engine);
         let slot = e.last_error.clone();
-        guard(Some(&slot), || match calculate::load(e, core::slice::from_raw_parts(blob, len)) {
-            Ok((formulas, facts)) => {
-                *out = RBuf::from_vec(facts);
-                *out_formulas = Box::into_raw(Box::new(formulas)) as *mut c_void;
-                OK
+        guard(Some(&slot), || {
+            match with_room(|| calculate::load(e, core::slice::from_raw_parts(blob, len))) {
+                Ok(formulas) => {
+                    *out_formulas = Box::into_raw(Box::new(formulas)) as *mut c_void;
+                    OK
+                }
+                Err(err) => {
+                    record(Some(&e.last_error), err.message);
+                    err.code
+                }
             }
-            Err(err) => {
-                record(Some(&e.last_error), err.message);
-                err.code
+        })
+    })
+}
+
+/// Read the next formulas, and once all are read say what they are made of and put them in order.
+///
+/// The answer is empty while there are more, so that a caller can look at its clock in between: a file
+/// of a hundred kilobytes can hold minutes of formulas. The last one ([`wire::MAGIC_FACTS`]) names every
+/// call with the form of its arguments, for the caller to hold against the published profile, and
+/// everything here that cannot be calculated as Excel does. **Nothing is calculated yet**, and a formula
+/// that is not understood does not end the call: the caller reports all of them together.
+///
+/// # Safety
+/// `formulas` must be a live handle from [`rendlio_recalc_v1_load_formulas`]; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn rendlio_recalc_v1_read_formulas(
+    formulas: *mut c_void,
+    out: *mut RBuf,
+) -> c_int {
+    guard(None, || {
+        if formulas.is_null() || out.is_null() {
+            record(None, "null argument");
+            return ERR_ARGUMENT;
+        }
+        let c = &mut *(formulas as *mut calculate::Calculation);
+        let slot = c.last_error.clone();
+        guard(Some(&slot), || {
+            *out = RBuf::empty();
+            match with_room(|| c.read()) {
+                Ok(facts) if facts.is_empty() => OK,
+                Ok(facts) => {
+                    *out = RBuf::from_vec(facts);
+                    OK
+                }
+                Err(err) => {
+                    record(Some(&c.last_error), err.message);
+                    err.code
+                }
             }
         })
     })
@@ -926,7 +992,7 @@ pub unsafe extern "C" fn rendlio_recalc_v1_calculate(
         let c = &mut *(formulas as *mut calculate::Calculation);
         let slot = c.last_error.clone();
         let texts = if len == 0 { &[][..] } else { core::slice::from_raw_parts(blob, len) };
-        guard(Some(&slot), || match c.calculate(count as usize, texts) {
+        guard(Some(&slot), || match c.calculate_with_room(count as usize, texts) {
             Ok(bytes) => {
                 *out = RBuf::from_vec(bytes);
                 OK
@@ -946,7 +1012,8 @@ pub unsafe extern "C" fn rendlio_recalc_v1_calculate(
 pub unsafe extern "C" fn rendlio_recalc_v1_destroy_formulas(formulas: *mut c_void) {
     let _ = guard(None, || {
         if !formulas.is_null() {
-            drop(Box::from_raw(formulas as *mut calculate::Calculation));
+            // A tree is let go level by level as well.
+            with_room(|| drop(Box::from_raw(formulas as *mut calculate::Calculation)));
         }
         OK
     });

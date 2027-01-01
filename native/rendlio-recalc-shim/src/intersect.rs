@@ -13,7 +13,8 @@
 //! * an array constant is taken whole by what stands inside a `SUM`, however deep, and gives its first
 //!   value where one is wanted;
 //! * `IF`, `CHOOSE` and `INDEX` can hand back a range, and one cell of that is meant then
-//!   ([`ONE_OF`]).
+//!   ([`ONE_OF`]). What `IFS` and `SWITCH` pick is a list from there on, and only a formula that is one
+//!   value altogether means one cell of it.
 //!
 //! After this a tree says what an array formula would have to say for the same answer, and the rest of
 //! this crate reads it as one.
@@ -25,7 +26,7 @@ use crate::cells::Block;
 use crate::corrections::{call, error, literal};
 use crate::preflight::plain_name;
 use crate::reanchor::map_children;
-use crate::shape::{shape, Shape};
+use crate::shape::{is_handed_back, shape, Shape};
 
 /// The call that stands for an `@` before a function.
 pub const ONE_OF: &str = "RENDLIO.ONE_OF";
@@ -121,12 +122,15 @@ fn function(name: &str, args: &[ASTNode], wanted: Wanted, at: (u32, u32)) -> AST
     // Inside a function of one value a list is still a list, if it was one outside.
     let handed = if wanted == Wanted::RangeOrList { Wanted::OneOrList } else { wanted };
     let given = args.iter().enumerate().map(|(i, arg)| {
+        let is_picked = is_handed_back(&plain, i, args.len());
         let wanted = match (plain.as_str(), i) {
-            ("IF" | "CHOOSE" | "IFERROR" | "IFNA", 0) => Wanted::OneOrList,
+            _ if is_picked == Some(false) => Wanted::OneOrList,
             // One value of what it picks is that value of each, and so it reads no cell that it does not
             // need: a column of a schedule may have the next one among them.
-            ("IF" | "CHOOSE" | "IFERROR" | "IFNA", _) if wanted == Wanted::One => Wanted::One,
-            ("IF" | "CHOOSE" | "IFERROR" | "IFNA", _) => Wanted::RangeOrList,
+            _ if is_picked == Some(true) && wanted == Wanted::One => Wanted::One,
+            // They hand a value on and no range, but where everything is wanted whole.
+            ("IFERROR" | "IFNA", _) if wanted != Wanted::All => handed,
+            _ if is_picked == Some(true) => Wanted::RangeOrList,
             ("INDEX", 1..) | ("VLOOKUP" | "HLOOKUP", 0 | 2..) => Wanted::One,
             ("N" | "T", _) => Wanted::RangeOrList,
             _ => match kind(&plain, i) {
@@ -134,10 +138,8 @@ fn function(name: &str, args: &[ASTNode], wanted: Wanted, at: (u32, u32)) -> AST
                 Kind::Whole => Wanted::All,
                 Kind::Range if wanted == Wanted::All => Wanted::All,
                 Kind::Range => Wanted::RangeOrList,
-                Kind::Refuses => match arg.node_type {
-                    ASTNodeType::Reference { .. } => Wanted::RangeOrList,
-                    _ => handed,
-                },
+                Kind::Refuses if is_a_range(arg) => Wanted::RangeOrList,
+                Kind::Refuses => handed,
             },
         };
         visit(arg, wanted, at)
@@ -145,6 +147,8 @@ fn function(name: &str, args: &[ASTNode], wanted: Wanted, at: (u32, u32)) -> AST
     let node = call(name, given.collect());
     let is_one = match plain.as_str() {
         "IF" | "CHOOSE" | "INDEX" => matches!(wanted, Wanted::One | Wanted::OneOrList),
+        // The range one of these picks is a list from there on: `SUM(IFS(TRUE,A1:A9)*2)` takes all of it.
+        "IFS" | "SWITCH" => wanted == Wanted::One,
         "IFERROR" | "IFNA" | "ROW" | "COLUMN" => wanted != Wanted::All,
         _ => return node,
     };
@@ -154,6 +158,17 @@ fn function(name: &str, args: &[ASTNode], wanted: Wanted, at: (u32, u32)) -> AST
         call(ONE_OF, vec![node])
     } else {
         node
+    }
+}
+
+/// Whether `node` is a range where nothing asks for one cell of it.
+fn is_a_range(node: &ASTNode) -> bool {
+    match &node.node_type {
+        ASTNodeType::Reference { .. } => true,
+        ASTNodeType::Function { name, .. } => {
+            matches!(plain_name(name).as_str(), "IF" | "CHOOSE") && shape(node) != Shape::One
+        }
+        _ => false,
     }
 }
 
@@ -240,11 +255,24 @@ mod tests {
             ("LOOKUP(2,1/($A$1:$A$9=1),$B$1:$B$9)", "=LOOKUP(2,1/($A$1:$A$9=1),$B$1:$B$9)"),
             ("SUMIF($A$1:$A$9,$B$1:$B$9,$C$1:$C$9)", "=SUMIF($A$1:$A$9,$B$3,$C$1:$C$9)"),
             ("SUM(IF($B$1,$A$1:$A$9,2))", "=SUM(IF($B$1,$A$1:$A$9,2))"),
+            ("SUM(IFS($B$1,$A$1:$A$9,$C$1:$C$9,2))", "=SUM(IFS($B$1,$A$1:$A$9,$C$3,2))"),
+            (
+                "SUM(SWITCH($B$1:$B$9,1,$A$1:$A$9,$C$1:$C$9))",
+                "=SUM(SWITCH($B$3,1,$A$1:$A$9,$C$1:$C$9))",
+            ),
+            ("SWITCH($B$1,1,$A$1:$A$9,$C$1:$C$9,2)", "=SWITCH($B$1,1,$A$3,$C$3,2)"),
+            ("SUM(IFS($B$1,$A$1:$A$9)*2)", "=SUM(IFS($B$1,$A$1:$A$9)*2)"),
+            ("SUM(IF($B$1,$A$1:$A$9)*2)", "=SUM(RENDLIO.ONE_OF(IF($B$1,$A$1:$A$9))*2)"),
+            ("IFS($B$1,$A$1:$A$9)+1", "=IFS($B$1,$A$3)+1"),
+            ("SUM(IFERROR($B$1,$A$1:$A$9))", "=SUM(IFERROR($B$1,$A$3))"),
+            ("SUMPRODUCT(IFERROR($B$1:$B$9,$A$1:$A$9))", "=SUMPRODUCT(IFERROR($B$3,$A$1:$A$9))"),
             ("IF($B$1,$A$1:$A$9,2)", "=IF($B$1,$A$3,2)"),
             ("INDEX($A$1:$C$9,2,3)", "=INDEX($A$1:$C$9,2,3)"),
             ("INDEX($A$1:$C$9,$B$1,3)", "=RENDLIO.ONE_OF(INDEX($A$1:$C$9,$B$1,3))"),
             ("SUM(INDEX($A$1:$C$9,0,3))", "=SUM(INDEX($A$1:$C$9,0,3))"),
             ("EDATE($A$1:$A$9,1)", "=EDATE($A$1:$A$9,1)"),
+            ("EDATE(IF($B$1,$A$1:$A$9),1)", "=EDATE(IF($B$1,$A$1:$A$9),1)"),
+            ("EDATE(IF($B$1,$A$1,$A$2),1)", "=EDATE(IF($B$1,$A$1,$A$2),1)"),
             ("ROW()+1", "=RENDLIO.ONE_OF(ROW())+1"),
             ("SUMPRODUCT(ROW($A$1:$A$9))", "=SUMPRODUCT(ROW($A$1:$A$9))"),
         ] {

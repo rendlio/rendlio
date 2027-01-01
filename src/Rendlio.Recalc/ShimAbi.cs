@@ -255,12 +255,11 @@ internal static partial class ShimAbi
         nuint length,
         out RBuf buffer);
 
-    /// <summary>Reads every formula of a workbook and puts them in order (FS-11 §3).</summary>
+    /// <summary>Takes the formulas of a workbook, and reads none of them yet (FS-11 §3).</summary>
     /// <param name="engine">The engine handle.</param>
     /// <param name="blob">The <c>MAGIC_FORMULAS</c> request.</param>
     /// <param name="length">Its byte length.</param>
     /// <param name="formulas">The formulas' pointer, on <see cref="Ok"/>.</param>
-    /// <param name="buffer">The <c>MAGIC_FACTS</c> payload.</param>
     /// <returns>An ABI status.</returns>
     [LibraryImport(ShimLibrary.Name, EntryPoint = "rendlio_recalc_v1_load_formulas")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
@@ -268,8 +267,15 @@ internal static partial class ShimAbi
         ShimEngineHandle engine,
         ReadOnlySpan<byte> blob,
         nuint length,
-        out nint formulas,
-        out RBuf buffer);
+        out nint formulas);
+
+    /// <summary>Reads some of the formulas, and puts them in order once all are read.</summary>
+    /// <param name="formulas">The handle.</param>
+    /// <param name="buffer">Empty while there is more to do, then the <c>MAGIC_FACTS</c> payload.</param>
+    /// <returns>An ABI status.</returns>
+    [LibraryImport(ShimLibrary.Name, EntryPoint = "rendlio_recalc_v1_read_formulas")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int ReadFormulas(ShimFormulasHandle formulas, out RBuf buffer);
 
     /// <summary>Calculates the next formulas.</summary>
     /// <param name="formulas">The handle.</param>

@@ -59,7 +59,7 @@ pub fn write_out(
     at: Place,
 ) -> Result<ASTNode, String> {
     let mut failed = None;
-    let tree = walk(tree, &mut |reference| match cells(reference, tables, sheets, at) {
+    let tree = walk(tree, &mut |reference, _| match cells(reference, tables, sheets, at) {
         Ok(node) => node,
         Err(why) => {
             failed.get_or_insert(why);
@@ -71,8 +71,105 @@ pub fn write_out(
 
 /// `node` with a reference over several sheets, `Jan:Mar!B2`, as one to each of them. They follow each
 /// other as the tabs do, and only functions that add up or count what they are given take one.
-pub fn sheet_by_sheet(node: &ASTNode, sheets: &[String]) -> ASTNode {
-    let node = map_children(node, &mut |child| sheet_by_sheet(child, sheets));
+pub fn sheet_by_sheet(node: &ASTNode, sheets: &[String]) -> Result<ASTNode, String> {
+    let mut failed = None;
+    let tree = walk(node, &mut |reference, original| {
+        over_several(reference, original).unwrap_or_else(|why| {
+            failed.get_or_insert(why);
+            None
+        })
+    });
+    if let Some(why) = failed {
+        return Err(why);
+    }
+    let mut room = MOST_APART;
+    let tree = spread(&tree, sheets, &mut room);
+    match room {
+        0 => Err(format!("a formula that reads more than {MOST_APART} ranges of several sheets")),
+        _ => Ok(tree),
+    }
+}
+
+/// `reference` as one over several sheets where one pair of quotation marks stands around the first and the
+/// last of them, which is how Excel writes them if one needs any: `'Jan 2026:Mar 2026'!B2`. No sheet has a
+/// colon in its name. With a pair for each, or with none where one is needed, Excel reads something else.
+fn over_several(reference: &ReferenceType, original: &str) -> Result<Option<ASTNode>, String> {
+    let node = |reference| {
+        let original = original.to_string();
+        Ok(Some(ASTNode::new(ASTNodeType::Reference { original, reference }, None)))
+    };
+    let apart = |sheet: &str| sheet.split_once(':').map(|(a, b)| (a.to_string(), b.to_string()));
+    match reference.clone() {
+        ReferenceType::Cell { sheet: Some(sheet), row, col, row_abs, col_abs } => {
+            let Some((sheet_first, sheet_last)) = apart(&sheet) else {
+                return Ok(None);
+            };
+            node(ReferenceType::Cell3D { sheet_first, sheet_last, row, col, row_abs, col_abs })
+        }
+        ReferenceType::Range {
+            sheet: Some(sheet),
+            start_row,
+            start_col,
+            end_row,
+            end_col,
+            start_row_abs,
+            start_col_abs,
+            end_row_abs,
+            end_col_abs,
+        } => {
+            let Some((sheet_first, sheet_last)) = apart(&sheet) else {
+                return Ok(None);
+            };
+            node(ReferenceType::Range3D {
+                sheet_first,
+                sheet_last,
+                start_row,
+                start_col,
+                end_row,
+                end_col,
+                start_row_abs,
+                start_col_abs,
+                end_row_abs,
+                end_col_abs,
+            })
+        }
+        ReferenceType::Cell3D { sheet_first, sheet_last, .. }
+        | ReferenceType::Range3D { sheet_first, sheet_last, .. }
+            if original.contains('\'')
+                || needs_quotes(&sheet_first)
+                || needs_quotes(&sheet_last) =>
+        {
+            Err("several sheets that are not named as Excel names them".to_string())
+        }
+        _ => Ok(None),
+    }
+}
+
+/// Whether the name of a sheet could be read as something else: a number, a cell (`Q1`, `R1C1`) or a truth.
+fn needs_quotes(name: &str) -> bool {
+    let upper = name.to_uppercase();
+    let letters = upper.trim_end_matches(|c: char| c.is_ascii_digit());
+    let is_cell = letters.len() < upper.len()
+        && (1..=3).contains(&letters.len())
+        && letters.bytes().all(|b| b.is_ascii_uppercase());
+    let after = |text: &str, letter: char| {
+        let digits = text.strip_prefix(letter).unwrap_or(text);
+        digits.trim_start_matches(|c: char| c.is_ascii_digit()).to_string()
+    };
+    let is_line = after(&after(&upper, 'R'), 'C').is_empty();
+    is_cell
+        || is_line
+        || upper == "TRUE"
+        || upper == "FALSE"
+        || !upper.starts_with(char::is_alphabetic)
+}
+
+/// How many references one formula may have once those over several sheets are apart, less one. A
+/// formula of 8,192 characters has room for 600 of them, and a workbook for any number of sheets.
+const MOST_APART: usize = 20_000;
+
+fn spread(node: &ASTNode, sheets: &[String], room: &mut usize) -> ASTNode {
+    let node = map_children(node, &mut |child| spread(child, sheets, room));
     let ASTNodeType::Function { name, args } = &node.node_type else {
         return node;
     };
@@ -97,12 +194,12 @@ pub fn sheet_by_sheet(node: &ASTNode, sheets: &[String]) -> ASTNode {
     if !is_total {
         return node;
     }
-    let args = args.iter().flat_map(|arg| apart(arg, sheets).unwrap_or(vec![arg.clone()]));
+    let args = args.iter().flat_map(|arg| apart(arg, sheets, room).unwrap_or(vec![arg.clone()]));
     crate::corrections::call(name, args.collect())
 }
 
 /// `None` where `arg` is no reference over several sheets, or one between sheets that are not there.
-fn apart(arg: &ASTNode, sheets: &[String]) -> Option<Vec<ASTNode>> {
+fn apart(arg: &ASTNode, sheets: &[String], room: &mut usize) -> Option<Vec<ASTNode>> {
     let ASTNodeType::Reference { reference, original } = &arg.node_type else {
         return None;
     };
@@ -146,12 +243,16 @@ fn apart(arg: &ASTNode, sheets: &[String]) -> Option<Vec<ASTNode>> {
     let node = |reference| {
         ASTNode::new(ASTNodeType::Reference { original: original.clone(), reference }, None)
     };
-    Some(sheets[first.min(last)..=first.max(last)].iter().map(|sheet| node(on(sheet))).collect())
+    let all = &sheets[first.min(last)..=first.max(last)];
+    *room = room.saturating_sub(all.len());
+    (*room > 0).then(|| all.iter().map(|sheet| node(on(sheet))).collect())
 }
 
-fn walk(node: &ASTNode, with: &mut dyn FnMut(&ReferenceType) -> Option<ASTNode>) -> ASTNode {
+fn walk(node: &ASTNode, with: &mut dyn FnMut(&ReferenceType, &str) -> Option<ASTNode>) -> ASTNode {
     match &node.node_type {
-        ASTNodeType::Reference { reference, .. } => with(reference).unwrap_or_else(|| node.clone()),
+        ASTNodeType::Reference { reference, original } => {
+            with(reference, original).unwrap_or_else(|| node.clone())
+        }
         _ => map_children(node, &mut |child| walk(child, with)),
     }
 }

@@ -132,6 +132,14 @@ pub fn fold(text: &str) -> String {
     text.to_lowercase().replace('ß', "ss").replace('ς', "σ")
 }
 
+/// A text in [`units`], and nothing for another value.
+fn units_of(value: &LiteralValue) -> Option<Vec<u16>> {
+    match value {
+        LiteralValue::Text(text) => Some(units(text)),
+        _ => None,
+    }
+}
+
 /// What stands in a cell without anything in it.
 static NOTHING: LiteralValue = LiteralValue::Empty;
 
@@ -208,11 +216,7 @@ impl Column {
     }
 
     fn units_at(&self, row: u32) -> Option<&[u16]> {
-        let of = |v: &LiteralValue| match v {
-            LiteralValue::Text(text) => Some(units(text)),
-            _ => None,
-        };
-        let all = self.units.get_or_init(|| self.cells.iter().map(of).collect());
+        let all = self.units.get_or_init(|| self.cells.iter().map(units_of).collect());
         all[self.place(row)?].as_deref()
     }
 
@@ -243,6 +247,9 @@ impl Column {
         }
         if self.has_odd.get() == Some(&false) {
             self.has_odd = OnceLock::new();
+        }
+        if let Some(units) = self.units.get_mut() {
+            units[place] = units_of(&value);
         }
         self.cells[place] = value;
     }

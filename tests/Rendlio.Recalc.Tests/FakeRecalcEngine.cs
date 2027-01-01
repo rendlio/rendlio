@@ -110,10 +110,18 @@ internal sealed class FakeRecalcEngine : IRecalcEngine
     /// <summary>What <see cref="LoadFormulas"/> answers. None unless a test says so.</summary>
     internal Func<WorkbookModel, IReadOnlyList<FormulaCell>, IFormulaCalculation>? Formulas { get; init; }
 
-    public IFormulaCalculation LoadFormulas(WorkbookModel model, IReadOnlyList<FormulaCell> formulas) =>
-        Formulas is null
-            ? throw new NotSupportedException("this double evaluates rules and calculates no cell.")
-            : Formulas(model, formulas);
+    public IFormulaCalculation LoadFormulas(
+        WorkbookModel model, IReadOnlyList<FormulaCell> formulas, Action checkpoint)
+    {
+        if (Formulas is null)
+        {
+            throw new NotSupportedException("this double evaluates rules and calculates no cell.");
+        }
+
+        IFormulaCalculation calculation = Formulas(model, formulas);
+        checkpoint();
+        return calculation;
+    }
 
     public PreparedExpression PrepareExpression(
         IWorkbookHandle workbook,

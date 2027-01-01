@@ -178,7 +178,8 @@ public sealed class DeferredEngineLoadCancellationTests
                 "the run's token was not cancelled with the host's, so this load faulted instead");
         }
 
-        public IFormulaCalculation LoadFormulas(WorkbookModel model, IReadOnlyList<FormulaCell> formulas) =>
+        public IFormulaCalculation LoadFormulas(
+            WorkbookModel model, IReadOnlyList<FormulaCell> formulas, Action checkpoint) =>
             throw new NotSupportedException("this double evaluates rules and calculates no cell.");
 
         public PreparedExpression PrepareExpression(

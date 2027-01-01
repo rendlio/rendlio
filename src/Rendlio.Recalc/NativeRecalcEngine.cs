@@ -428,13 +428,15 @@ public sealed class NativeRecalcEngine : IRecalcEngine
     /// <inheritdoc/>
     public IFormulaCalculation LoadFormulas(
         WorkbookModel model,
-        IReadOnlyList<FormulaCell> formulas)
+        IReadOnlyList<FormulaCell> formulas,
+        Action checkpoint)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(formulas);
+        ArgumentNullException.ThrowIfNull(checkpoint);
         RequireTheDateSystem(model);
 
-        return NativeFormulaCalculation.Load(this, _engine, model, formulas);
+        return NativeFormulaCalculation.Load(this, _engine, model, formulas, checkpoint);
     }
 
     /// <inheritdoc/>

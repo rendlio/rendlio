@@ -64,6 +64,26 @@ pub fn takes_all(name: &str, at: usize) -> bool {
     }
 }
 
+/// Of a function that hands one of its `count` arguments back as it is, a range as a range: whether
+/// argument `at` is such a one (or else helps to decide which). `None` for every other function.
+pub fn is_handed_back(name: &str, at: usize, count: usize) -> Option<bool> {
+    match name {
+        "IF" | "CHOOSE" | "IFERROR" | "IFNA" => Some(at > 0),
+        "IFS" => Some(at % 2 == 1),
+        // A last one without a partner is what it is when nothing fits.
+        "SWITCH" => Some(at > 0 && (at.is_multiple_of(2) || at + 1 == count)),
+        _ => None,
+    }
+}
+
+/// Whether `name` hands one argument back whole, because what decides is one value each.
+fn is_one_choice(name: &str, args: &[ASTNode]) -> bool {
+    is_handed_back(name, 0, args.len()).is_some()
+        && args.iter().enumerate().all(|(at, arg)| {
+            is_handed_back(name, at, args.len()) == Some(true) || shape(arg) == Shape::One
+        })
+}
+
 /// A row or column number that asks `INDEX` for the whole line.
 fn is_whole_line(arg: &ASTNode) -> bool {
     match &arg.node_type {
@@ -160,12 +180,10 @@ fn call_shape(name: &str, args: &[ASTNode]) -> Shape {
         }
         ("INDEX", [_, lines @ ..]) if lines.iter().any(is_whole_line) => Shape::Loose,
         // One condition picks one branch, and the branch comes back whole.
-        ("IF" | "CHOOSE", [pick, branches @ ..]) if shape(pick) == Shape::One => {
-            match every(branches) {
-                Shape::One => Shape::One,
-                _ => Shape::Loose,
-            }
-        }
+        _ if is_one_choice(name, args) => match every(args) {
+            Shape::One => Shape::One,
+            _ => Shape::Loose,
+        },
         _ => args
             .iter()
             .enumerate()
@@ -250,7 +268,7 @@ fn one_for_each(node: &ASTNode) -> bool {
             let name = name.to_ascii_uppercase();
             match name.as_str() {
                 "ROW" | "COLUMN" => shape(node) != Shape::One,
-                "IF" | "CHOOSE" => args.first().is_some_and(|pick| shape(pick) != Shape::One),
+                _ if is_handed_back(&name, 0, args.len()).is_some() => !is_one_choice(&name, args),
                 _ => args
                     .iter()
                     .enumerate()
@@ -285,11 +303,9 @@ fn element(node: &ASTNode, i: u32, j: u32) -> ASTNode {
             let one = ASTNode::new(ASTNodeType::Function { name: name.clone(), args }, None);
             // One of these hands back the cell it picks, and of several it is the value: an empty
             // cell among them is 0.
-            match crate::preflight::plain_name(name).as_str() {
-                "IF" | "CHOOSE" | "IFERROR" | "IFNA" => {
-                    crate::corrections::call("RENDLIO.FILLED", vec![one])
-                }
-                _ => one,
+            match is_handed_back(&crate::preflight::plain_name(name), 0, 1) {
+                Some(_) => crate::corrections::call("RENDLIO.FILLED", vec![one]),
+                None => one,
             }
         }
         _ => map_children(node, &mut |child| element(child, i, j)),

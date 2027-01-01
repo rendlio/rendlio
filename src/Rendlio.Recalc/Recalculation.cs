@@ -43,7 +43,8 @@ public static class Recalculation
     internal const int BatchSize = 1024;
 
     /// <summary>
-    /// The most cells one array formula may fill. A file states the number, and nothing else bounds it.
+    /// The most cells the array formulas of a workbook may fill together. A few bytes of the file state the
+    /// number for each, and nothing else bounds it.
     /// </summary>
     internal const int MostFilled = 1_000_000;
 
@@ -112,8 +113,8 @@ public static class Recalculation
             try
             {
                 governor.Checkpoint(PipelineStage.Recalc);
-                using IFormulaCalculation calculation =
-                    engine.LoadFormulas(workbook, formulas);
+                using IFormulaCalculation calculation = engine.LoadFormulas(
+                    workbook, formulas, () => governor.Checkpoint(PipelineStage.Recalc));
                 FormulaFacts facts = calculation.Facts;
                 refusals.AddRange(facts.Refusals.Select(refusal => Of(refusal, workbook)));
                 refusals.AddRange(OutsideProfile(facts.Calls, profile, workbook));
@@ -162,6 +163,7 @@ public static class Recalculation
         List<RecalculationRefusal> refusals)
     {
         List<FormulaCell> formulas = [];
+        long all = 0;
         foreach (Sheet sheet in texts)
         {
             int index = 0;
@@ -191,9 +193,20 @@ public static class Recalculation
                             RecalcWarnings.ArrayNotCalculated, ["a data table"], At(at, workbook)));
                         break;
 
-                    case { Fills: { } fills } when fills.From != cell.Ref || CountOf(fills) > MostFilled:
+                    case { Fills: { } fills } when fills.From != cell.Ref:
                         refusals.Add(new RecalculationRefusal(
                             RecalcWarnings.ArrayNotCalculated, ["an array formula of a size that is not read"], At(at, workbook)));
+                        break;
+
+                    case { Fills: { } fills } when (all += CountOf(fills)) > MostFilled:
+                        if (all - CountOf(fills) <= MostFilled)
+                        {
+                            refusals.Add(new RecalculationRefusal(
+                                RecalcWarnings.ArrayNotCalculated,
+                                ["array formulas that fill more than 1,000,000 cells together"],
+                                At(at, workbook)));
+                        }
+
                         break;
 
                     case { SharedIndex: { } key, Text: null or "" }:

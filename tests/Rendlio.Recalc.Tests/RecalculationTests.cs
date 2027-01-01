@@ -163,6 +163,59 @@ public sealed class RecalculationTests
         handed.ShouldBe([new FormulaCell(B1, "A1"), new FormulaCell(At(2, 2), null, 0)]);
     }
 
+    /// <summary>
+    /// A few bytes say how many cells an array formula fills, and each of them takes memory. So they are added up
+    /// over all sheets, and before anything is made of them.
+    /// </summary>
+    [Fact]
+    public void The_cells_that_array_formulas_fill_are_added_up_over_the_sheets()
+    {
+        (IReadOnlyList<RecalculationRefusal> refused, int handed) = Filling(500_000, 500_000);
+        refused.ShouldBeEmpty();
+        handed.ShouldBe(2);
+
+        (refused, handed) = Filling(500_000, 500_001, 1);
+        RecalculationRefusal one = refused.ShouldHaveSingleItem();
+        one.Code.ShouldBe(RecalcWarnings.ArrayNotCalculated);
+        one.Arguments.ShouldBe(["array formulas that fill more than 1,000,000 cells together"]);
+        one.Location!.Sheet.ShouldBe("T1");
+        handed.ShouldBe(1);
+
+        // One formula on each sheet, over so many cells.
+        static (IReadOnlyList<RecalculationRefusal> Refused, int Handed) Filling(params int[] counts)
+        {
+            WorkbookModel book = Book();
+            book = book with
+            {
+                Sheets = [.. counts.Select((_, i) => book.Sheets[0] with { Index = i, Name = $"T{i}" })],
+            };
+            Sheet[] texts =
+            [
+                .. counts.Select((count, i) => Texts([(At(1, 1), "1", new CellRange(new CellRef(1, 1), new CellRef(count, 1)))]) with { Index = i }),
+            ];
+            int handed = 0;
+            using ResourceGovernor governor = RecalcFixtures.Governor();
+            RecalculationResult result = Recalculation.Run(
+                book,
+                texts,
+                Engine(static _ => EngineValue.OfNumber(1), new FormulaFacts(0, [], []), formulas => handed = formulas.Count),
+                Profile(),
+                NoText,
+                governor);
+            return (result.Refusals, handed);
+        }
+    }
+
+    [Fact]
+    public void A_run_that_is_cancelled_while_the_formulas_are_read_ends_there()
+    {
+        using var stop = new CancellationTokenSource();
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, stop.Token);
+
+        Should.Throw<OperationCanceledException>(() => Recalculation.Run(
+            Book([Formula(1, 2)]), [Texts([(B1, "1", null)])], Engine(Never, seen: _ => stop.Cancel()), Profile(), NoText, governor));
+    }
+
     private static RecalculationResult Run(
         WorkbookModel book,
         (SheetCell At, string Text)[] formulas,

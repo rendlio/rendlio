@@ -8,7 +8,7 @@ using Rendlio.Report;
 namespace Rendlio.Recalc.Native.Tests;
 
 /// <summary>
-/// <c>spec/fixtures/REC/calculated-cells</c>: a workbook as a program writes it, 3,550 formulas without a result,
+/// <c>spec/fixtures/REC/calculated-cells</c>: a workbook as a program writes it, 3,673 formulas without a result,
 /// calculated and compared cell by cell with Excel.
 /// </summary>
 /// <remarks>
@@ -62,7 +62,7 @@ public sealed partial class CalculatedCellsTests
             }
         }
 
-        compared.ShouldBeGreaterThan(3_800);
+        compared.ShouldBeGreaterThan(3_950);
         wrong.ShouldBeEmpty(string.Join('\n', wrong.Take(40)));
     }
 
@@ -150,6 +150,40 @@ public sealed partial class CalculatedCellsTests
         report.Warnings.Single(static one => one.Code == RecalcWarnings.FormulasCalculated).Severity
             .ShouldBe(WarningSeverity.Info);
         report.Warnings.ShouldNotContain(static one => one.Code == RecalcWarnings.MissingCachedResult);
+    }
+
+    /// <summary>
+    /// One formula of 7,500 characters shared by 20,000 cells: 90 kilobytes of a file, and minutes to read them.
+    /// The caller is asked again and again whether it still wants them.
+    /// </summary>
+    [Fact]
+    public void Reading_formulas_ends_when_the_caller_says_so()
+    {
+        WorkbookModel book = Calculated(new DateOnly(2026, 12, 30)).Workbook;
+        string text = string.Concat(Enumerable.Repeat("A1+", 2_500)) + "1";
+        FormulaCell[] formulas =
+        [
+            new FormulaCell(new SheetCell(0, new CellRef(1, 9)), text),
+            .. Enumerable.Range(2, 20_000).Select(static row => new FormulaCell(new SheetCell(0, new CellRef(row, 9)), null, 0)),
+        ];
+        using var stop = new CancellationTokenSource();
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        int looks = 0;
+
+        Should.Throw<OperationCanceledException>(() => engine.LoadFormulas(
+            book,
+            formulas,
+            () =>
+            {
+                if (++looks == 5)
+                {
+                    stop.Cancel();
+                }
+
+                stop.Token.ThrowIfCancellationRequested();
+            }));
+
+        looks.ShouldBe(5);
     }
 
     private static (WorkbookModel Workbook, CompatibilityReport Report) Calculated(DateOnly date)

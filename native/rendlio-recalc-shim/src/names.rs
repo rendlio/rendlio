@@ -71,7 +71,7 @@ impl Names {
             let (sheet, name) = self.asked_of(sheet, name);
             let own = (sheet, name.to_lowercase());
             let key = if self.all.contains_key(&own) { own } else { (None, own.1) };
-            match self.body(&key, &mut Vec::new(), &mut room) {
+            match self.body(&key, &mut Vec::new(), &mut room, 0) {
                 Ok(body) => Some(reanchor::reanchor(&body, i64::from(row) - 1, i64::from(col) - 1)),
                 Err(why) => {
                     unresolved.push((name.to_string(), why));
@@ -96,7 +96,16 @@ impl Names {
     }
 
     /// What one name says, as if it were read from A1.
-    fn body(&self, key: &Key, open: &mut Vec<Key>, room: &mut usize) -> Result<ASTNode, String> {
+    ///
+    /// `depth` is how many levels stand above it, of the names it was read through. Every one is a level
+    /// of recursion here ([`preflight::MAX_LEVELS`]).
+    fn body(
+        &self,
+        key: &Key,
+        open: &mut Vec<Key>,
+        room: &mut usize,
+        depth: usize,
+    ) -> Result<ASTNode, String> {
         let said = match self.all.get(key) {
             Some(Ok(tree)) => tree,
             Some(Err(why)) => return Err(why.clone()),
@@ -118,16 +127,24 @@ impl Names {
         *room = room
             .checked_sub(count(said))
             .ok_or_else(|| format!("written out it has more than {MAX_NODES} parts"))?;
+        let depth = depth + levels(said);
+        if depth > preflight::MAX_LEVELS {
+            return Err("written out it has too many operators one after the other".to_string());
+        }
         open.push(key.clone());
         let mut failed = None;
-        let tree =
-            replace(said, &mut |name| match self.body(&(None, name.to_lowercase()), open, room) {
-                Ok(tree) => Some(tree),
-                Err(why) => {
-                    failed.get_or_insert(format!("it reads '{name}': {why}"));
-                    None
-                }
-            });
+        let tree = replace(said, &mut |name| match self.body(
+            &(None, name.to_lowercase()),
+            open,
+            room,
+            depth,
+        ) {
+            Ok(tree) => Some(tree),
+            Err(why) => {
+                failed.get_or_insert(format!("it reads '{name}': {why}"));
+                None
+            }
+        });
         open.pop();
         failed.map_or(Ok(tree), Err)
     }
@@ -136,8 +153,12 @@ impl Names {
 /// One name's text as a tree, or why it cannot be used. `=` is optional: a `definedName` element
 /// carries none.
 fn read(text: &str, is_for_cells: bool) -> Result<ASTNode, String> {
+    if let Some(why) = preflight::measured(text).unreadable() {
+        return Err(why);
+    }
     let ast = crate::parse_formula(text).map_err(|e| format!("the parser rejects it: {e}"))?;
-    let mut seen = preflight::inspect(text, &ast);
+    let most = if is_for_cells { preflight::MAX_LEVELS } else { preflight::MAX_NESTING_DEPTH };
+    let mut seen = preflight::inspect_to(text, &ast, most);
     if is_for_cells {
         seen.flags &= !(wire::FLAG_ARRAY_LITERAL | wire::FLAG_STRUCTURED_REFERENCE);
     }
@@ -151,6 +172,11 @@ fn read(text: &str, is_for_cells: bool) -> Result<ASTNode, String> {
 /// How many nodes a tree has.
 pub fn count(node: &ASTNode) -> usize {
     1 + reanchor::children(node).into_iter().map(count).sum::<usize>()
+}
+
+/// How many levels a tree has below its first.
+fn levels(node: &ASTNode) -> usize {
+    reanchor::children(node).into_iter().map(|child| 1 + levels(child)).max().unwrap_or(0)
 }
 
 /// `node` with every sheet named as the workbook names it: `rules!A1` is `Rules!A1`.

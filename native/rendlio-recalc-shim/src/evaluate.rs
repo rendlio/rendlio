@@ -367,6 +367,23 @@ impl Sheet<'_> {
                     Err(e) => Given::One(e),
                 });
             }
+            // Of one value and several to stand in for it, only one of the two is asked.
+            ("IFERROR" | "IFNA", [of, instead])
+                if shape(of) == Shape::One && shape(instead) != Shape::One =>
+            {
+                return match self.reduce(of, at)?.value() {
+                    LiteralValue::Error(e)
+                        if e.kind == ExcelErrorKind::Na
+                            || name == "IFERROR" && is_excels(e.kind) =>
+                    {
+                        self.reduce(instead, at)
+                    }
+                    LiteralValue::Empty => {
+                        Ok(Given::One(unanswered("an empty cell with a range to stand in for it")))
+                    }
+                    value => Ok(Given::One(value)),
+                };
+            }
             ("IFS", pairs) if pairs.len() % 2 == 0 => {
                 for pair in pairs.chunks(2) {
                     let condition = self.reduce(&pair[0], at)?.value();
@@ -448,6 +465,13 @@ impl Sheet<'_> {
             // The references among the arguments have moved already.
             let written = expand(name, asked.into_iter().map(Given::node).collect());
             return self.reduce(&written, At { moved: (0, 0), ..at });
+        }
+        // An error in the place of the range to look through is the answer. In a cell of that range it is not.
+        let table = usize::from(name != "INDEX");
+        if let Some(Given::One(e @ LiteralValue::Error(_))) = asked.get(table) {
+            if matches!(name, "INDEX" | "LOOKUP" | "VLOOKUP" | "HLOOKUP") {
+                return Ok(Given::One(e.clone()));
+            }
         }
         if matches!(name, "SUM" | "AVERAGE" | "MIN" | "MAX" | "MEDIAN") && has_two_errors(&asked) {
             return Ok(Given::One(unanswered("one of two errors")));
@@ -668,6 +692,7 @@ impl Sheet<'_> {
         // One cell is not several, and with nothing in it no number either.
         let is_nothing = |given: &Given| match given {
             Given::Cells(cells) => cells.block.is_one() && given.first() == LiteralValue::Empty,
+            Given::One(value) => *value == LiteralValue::Empty,
             _ => false,
         };
         if !asked.iter().all(is_same) || asked.iter().any(is_nothing) {

@@ -32,6 +32,14 @@ pub const MAX_FORMULA_CHARS: usize = 8_192;
 pub const MAX_NESTING_DEPTH: usize = 64;
 pub const MAX_ARGS: usize = 255;
 
+/// The most levels the tree of a cell's formula may have. `=A1+A2+…` has one for every operator, and that
+/// is no nesting to the file format. Its 8,192 characters have room for 4,096 operators between two
+/// values, so this is only the bound of what is nothing but signs, and of names that read names.
+/// Everything that walks a tree takes a piece of the stack for each level, so the cells are read and
+/// calculated on a stack that holds them ([`crate::with_room`]). A rule has no more than
+/// [`MAX_NESTING_DEPTH`] and is read on the caller's.
+pub const MAX_LEVELS: usize = 4_096;
+
 /// FS-11 §3.4's excluded-by-design list, MINUS the clock row.
 ///
 /// `NOW` and `TODAY` are bound to the conversion's own reference date, a value the caller chose and the
@@ -256,11 +264,12 @@ pub struct Inspection {
     pub limits: u32,
     /// The measured character count, so the caller can report it rather than re-count.
     pub length: usize,
-    /// The deepest nesting reached, SATURATING at [`MAX_NESTING_DEPTH`] + 1 — see [`inspect`] for
-    /// why the walk stops descending there. A value of `MAX_NESTING_DEPTH + 1` therefore means
-    /// "deeper than the limit" rather than "exactly 65 deep", and nothing may read it as an exact
-    /// measurement once [`wire::LIMIT_DEPTH`] is set.
+    /// The deepest level reached, of functions and operators alike, SATURATING one past the most that
+    /// is allowed — see [`inspect_to`] for why the walk stops descending there. Nothing may read it as
+    /// an exact measurement once [`wire::LIMIT_LEVELS`] is set.
     pub depth: usize,
+    /// How deep functions stand in functions, which is what the file format bounds.
+    pub nesting: usize,
     /// The largest argument count of any call in the expression.
     pub max_args: usize,
 }
@@ -324,7 +333,10 @@ impl Inspection {
                 ));
             }
             if self.limits & wire::LIMIT_DEPTH != 0 {
-                parts.push(format!("nesting depth {} exceeds {MAX_NESTING_DEPTH}", self.depth));
+                parts.push(format!("nesting depth {} exceeds {MAX_NESTING_DEPTH}", self.nesting));
+            }
+            if self.limits & wire::LIMIT_LEVELS != 0 {
+                parts.push(format!("more than {} operators one after the other", self.depth - 1));
             }
             if self.limits & wire::LIMIT_ARGS != 0 {
                 parts.push(format!(
@@ -388,8 +400,26 @@ pub fn plain_name(name: &str) -> String {
     plain.strip_prefix("_XLWS.").unwrap_or(plain).to_string()
 }
 
-/// The deepest the walk will descend. One level past [`MAX_NESTING_DEPTH`], which is one level
-/// past the point where the answer stops depending on anything below.
+/// What is known of `text` before it is parsed.
+pub fn measured(text: &str) -> Inspection {
+    let mut i = Inspection { length: text.chars().count(), ..Default::default() };
+    if i.length > MAX_FORMULA_CHARS {
+        i.limits |= wire::LIMIT_LENGTH;
+    }
+    i
+}
+
+/// Walk the tree of a rule ([`inspect_to`]).
+pub fn inspect(text: &str, ast: &ASTNode) -> Inspection {
+    inspect_to(text, ast, MAX_NESTING_DEPTH)
+}
+
+/// Walk `ast` once and record everything. `text` is the source the caller parsed, measured in
+/// CHARACTERS because FS-11 §3.2 states the maximum in characters and a UTF-8 byte count would
+/// refuse a shorter formula written in a non-Latin script.
+///
+/// The walk descends one level past `most`, which is one level past the point where the answer stops
+/// depending on anything below.
 ///
 /// **This bound is a safety property, not an optimisation.** The walk is recursive and the engine's
 /// parser is not the check people assume: it caps FUNCTION nesting at 72, and a binary-operator
@@ -399,28 +429,20 @@ pub fn plain_name(name: &str) -> String {
 /// and 10 disqualified the alternative engine over ("a 9,002-character formula overflows the stack
 /// and aborts the process"), and precisely the input FS-12's threat model names. Measured here
 /// before it was fixed: `=RAND()+1+1+...` with 4,500 terms aborted the test host with
-/// `has overflowed its stack`.
+/// `has overflowed its stack`. **So nothing may walk a tree before this has.**
 ///
 /// Stopping is sound rather than a compromise: reaching this depth has already set
-/// [`wire::LIMIT_DEPTH`], a structural breach outranks everything else in [`Inspection::refusal`],
+/// [`wire::LIMIT_LEVELS`], a structural breach outranks everything else in [`Inspection::refusal`],
 /// and the expression is therefore refused whatever the rest of the tree holds. What the caller
 /// loses is the function inventory of a subtree inside an expression it may not evaluate.
-const MAX_WALK_DEPTH: usize = MAX_NESTING_DEPTH + 1;
+pub fn inspect_to(text: &str, ast: &ASTNode, most: usize) -> Inspection {
+    let mut i = measured(text);
+    walk(ast, most, 0, 0, &mut i);
 
-/// Walk `ast` once and record everything. `text` is the source the caller parsed, measured in
-/// CHARACTERS because FS-11 §3.2 states the maximum in characters and a UTF-8 byte count would
-/// refuse a shorter formula written in a non-Latin script.
-///
-/// The descent is bounded — see [`MAX_WALK_DEPTH`], which is a stack-safety property.
-pub fn inspect(text: &str, ast: &ASTNode) -> Inspection {
-    let mut i = Inspection { length: text.chars().count(), ..Default::default() };
-    if i.length > MAX_FORMULA_CHARS {
-        i.limits |= wire::LIMIT_LENGTH;
-    }
-    walk(ast, 0, &mut i);
-
-    if i.depth > MAX_NESTING_DEPTH {
+    if i.nesting > MAX_NESTING_DEPTH {
         i.limits |= wire::LIMIT_DEPTH;
+    } else if i.depth > most {
+        i.limits |= wire::LIMIT_LEVELS;
     }
     if i.max_args > MAX_ARGS {
         i.limits |= wire::LIMIT_ARGS;
@@ -434,9 +456,11 @@ pub fn inspect(text: &str, ast: &ASTNode) -> Inspection {
     i
 }
 
-fn walk(node: &ASTNode, depth: usize, i: &mut Inspection) {
+fn walk(node: &ASTNode, most: usize, depth: usize, nesting: usize, i: &mut Inspection) {
+    let nesting = nesting + usize::from(matches!(node.node_type, ASTNodeType::Function { .. }));
     i.depth = i.depth.max(depth);
-    if depth >= MAX_WALK_DEPTH {
+    i.nesting = i.nesting.max(nesting);
+    if depth > most {
         return;
     }
     match &node.node_type {
@@ -481,7 +505,7 @@ fn walk(node: &ASTNode, depth: usize, i: &mut Inspection) {
         _ => {}
     }
     for child in children(node) {
-        walk(child, depth + 1, i);
+        walk(child, most, depth + 1, nesting, i);
     }
 }
 
@@ -554,7 +578,7 @@ pub(crate) mod tests {
     /// nesting, the parser does not cap it, and an unbounded recursive walk over one aborted the
     /// process with `has overflowed its stack` — the exact failure ADR-019 §Items 4, 5 and 10
     /// disqualified the alternative engine over, and an input a legal `.xlsx` may carry in one
-    /// cell. The walk is bounded at [`MAX_WALK_DEPTH`]; this drives a chain two orders of
+    /// cell. The walk is bounded ([`inspect_to`]); this drives a chain two orders of
     /// magnitude past the limit and asserts an ordinary refusal comes back.
     #[test]
     fn a_deep_binary_chain_is_refused_rather_than_overflowing_the_stack() {
@@ -562,12 +586,24 @@ pub(crate) mod tests {
         let ast =
             formualizer_parse::parse(&text).expect("the parser caps FUNCTION nesting, not this");
         let i = inspect(&text, &ast);
-        assert_ne!(i.limits & wire::LIMIT_DEPTH, 0, "the depth breach is recorded");
+        assert_eq!(i.limits, wire::LIMIT_LENGTH | wire::LIMIT_LEVELS, "both breaches are recorded");
         assert_eq!(
-            i.depth, MAX_WALK_DEPTH,
+            i.depth,
+            MAX_NESTING_DEPTH + 1,
             "and the reported depth saturates rather than counting"
         );
         assert!(matches!(i.refusal(), Some(Refusal::Structural(_))));
+    }
+
+    /// Excel's 64 levels are functions in functions. A sum of 200 cells, one after the other, has none.
+    #[test]
+    fn operators_one_after_the_other_are_no_nesting_in_a_cell() {
+        let limits = |text: &str| {
+            let i = inspect_to(text, &formualizer_parse::parse(text).expect("parse"), MAX_LEVELS);
+            (i.limits, i.nesting)
+        };
+        assert_eq!(limits(&format!("={}A1", "A1+".repeat(200))), (0, 0));
+        assert_eq!(limits(&format!("={}{}", "A1+".repeat(200), &nest(9)[1..])), (0, 9));
     }
 
     /// FS-11 §3.2's three maxima, each on its own and each measured rather than asserted by name.
@@ -587,7 +623,7 @@ pub(crate) mod tests {
         let deep = nest(70);
         let i = of(&deep);
         assert_eq!(i.limits, wire::LIMIT_DEPTH, "the parser accepts 70; the shim does not");
-        assert!(i.depth > MAX_NESTING_DEPTH);
+        assert!(i.nesting > MAX_NESTING_DEPTH);
 
         let many = format!("=SUM({})", vec!["1"; 300].join(","));
         let i = of(&many);

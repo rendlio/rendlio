@@ -59,8 +59,32 @@ pub fn numeral(text: &str) -> Option<f64> {
     text.chars().map(cut).collect::<String>().parse().ok()
 }
 
+/// `text` with ordinary digits, where it has digits of another script. Excel reads Arabic, Persian, Hindi,
+/// Bengali and Thai ones, and none of full width.
+fn with_plain_digits(text: &str) -> Option<String> {
+    const ZEROS: [u32; 20] = [
+        0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xde6,
+        0xe50, 0xed0, 0xf20, 0x1040, 0x1090, 0x17e0, 0x1810,
+    ];
+    if text.is_ascii() {
+        return None;
+    }
+    let digit = |c: char| {
+        let zero = ZEROS.iter().find(|zero| (**zero..**zero + 10).contains(&u32::from(c)))?;
+        char::from_digit(u32::from(c) - zero, 10)
+    };
+    let is_other = text.chars().any(|c| digit(c).is_some());
+    is_other.then(|| text.chars().map(|c| digit(c).unwrap_or(c)).collect())
+}
+
 pub fn read(text: &str, dates: DateSystem) -> Reading {
     let text = text.trim_matches(' ');
+    if let Some(plain) = with_plain_digits(text) {
+        return match read(&plain, dates) {
+            Reading::No => Reading::No,
+            _ => Reading::Unsure,
+        };
+    }
     if !text.bytes().any(|b| b.is_ascii_digit()) {
         return Reading::No;
     }
@@ -142,13 +166,17 @@ fn may_be_a_number(text: &str) -> bool {
         return true;
     }
     if text.contains(',') {
-        // Thousands stand in threes.
+        // Thousands stand in threes, but the last group may be longer: `1,2345` is 12345.
         let whole = text.split('.').next().unwrap_or(text);
-        let after = whole.split(',').skip(1);
-        return after.map(|g| g.trim_end_matches([' ', ')', '%'])).all(|g| g.len() == 3);
+        let groups: Vec<&str> = whole.split(',').skip(1).collect();
+        return groups.split_last().is_none_or(|(last, others)| {
+            let last = last.trim_end_matches([' ', ')', '%', '$', '€']);
+            last.len() >= 3 && others.iter().all(|g| g.len() == 3)
+        });
     }
     // Digits in groups are a telephone number; with one group it is what stands around it.
-    digits.len() <= 2 && !text.trim_matches(['-', '+', '(', ')', '$', '%', ' ']).contains(' ')
+    let amount = text.trim_matches(['-', '+', '(', ')', '$', '€', '%', ' ']);
+    digits.len() <= 2 && !amount.contains(' ')
 }
 
 const MONTHS: [&str; 12] = [
@@ -177,6 +205,9 @@ fn is_named(word: &str, month: &str) -> bool {
 
 /// Whether a text that [`read`] is unsure of can be the number `n` under any setting.
 pub fn could_be(text: &str, n: f64) -> bool {
+    if let Some(plain) = with_plain_digits(text) {
+        return could_be(&plain, n);
+    }
     let (shape, numbers) = spelled(text);
     let has_time = shape.contains(':')
         || shape.ends_with(['a', 'p'])
@@ -214,6 +245,11 @@ pub fn could_be(text: &str, n: f64) -> bool {
 pub fn could_be_same(a: &str, b: &str, dates: DateSystem) -> Option<bool> {
     if a.eq_ignore_ascii_case(b) {
         return Some(true);
+    }
+    let plain = [with_plain_digits(a), with_plain_digits(b)];
+    if plain.iter().any(Option::is_some) {
+        let [a, b] = [plain[0].as_deref().unwrap_or(a), plain[1].as_deref().unwrap_or(b)];
+        return could_be_same(a, b, dates).filter(|is_same| !is_same);
     }
     let n = match read(b, dates) {
         Reading::No => return Some(false),
@@ -309,6 +345,10 @@ mod tests {
             "NaN",
             "1 2",
             "May",
+            "1,23,456",
+            "12,34",
+            "\u{661}\u{662} kg",
+            "\u{ff11}\u{ff12}",
         ] {
             assert_eq!(read(text, DateSystem::Excel1900), Reading::No, "{text}");
         }
@@ -363,11 +403,25 @@ mod tests {
             "2026-02-30",
             "2026-01",
             "May 5, 2026",
+            "5 €",
+            "12.50 €",
+            "€ 5",
+            "-5 €",
+            "(5 €)",
+            "1,234 €",
+            "1,2345",
+            "\u{661}\u{662}",
+            "\u{967}\u{968}.\u{96b}",
         ] {
             assert_eq!(read(text, DateSystem::Excel1900), Reading::Unsure, "{text}");
         }
         assert!(could_be("$5", 5.0) && could_be("(5)", -5.0) && could_be("1,000", 1000.0));
         assert!(could_be("1/2/2026", 46024.0) && !could_be("1/2/2026", 1e7));
         assert!(!could_be("$5", 6.0));
+        assert!(could_be("5 €", 5.0) && could_be("1,2345", 12345.0) && !could_be("5 €", 4.0));
+        assert!(could_be("\u{661}\u{662}", 12.0) && !could_be("\u{661}\u{662}", 13.0));
+        let same = |a, b| could_be_same(a, b, DateSystem::Excel1900);
+        assert_eq!(same("\u{661}\u{662}", "12"), None);
+        assert_eq!(same("\u{661}\u{662}", "\u{661}\u{663}"), Some(false));
     }
 }

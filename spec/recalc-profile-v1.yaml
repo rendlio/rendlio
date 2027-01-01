@@ -628,7 +628,7 @@ scopes:
       certifiedBy: REC/calculated-cells#row65
       notes: ""
     - name: IFS
-      argForms: ["(logical, any)..."]
+      argForms: ["(logical[], any[])..."]
       certifiedBy: REC/calculated-cells#row66
       notes: ""
     - name: INDEX
@@ -1020,7 +1020,7 @@ scopes:
       certifiedBy: REC/calculated-cells#row162
       notes: ""
     - name: SWITCH
-      argForms: ["any, any..."]
+      argForms: ["any[], any[]..."]
       certifiedBy: REC/calculated-cells#row163
       notes: ""
     - name: T

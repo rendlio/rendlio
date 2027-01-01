@@ -217,7 +217,8 @@ public sealed class RecalcCfExpressionEvaluatorFaultTests
         public IWorkbookHandle LoadWorkbook(WorkbookModel model, CancellationToken cancellationToken) =>
             new Handle();
 
-        public IFormulaCalculation LoadFormulas(WorkbookModel model, IReadOnlyList<FormulaCell> formulas) =>
+        public IFormulaCalculation LoadFormulas(
+            WorkbookModel model, IReadOnlyList<FormulaCell> formulas, Action checkpoint) =>
             throw new NotSupportedException("this double evaluates rules and calculates no cell.");
 
         /// <summary>The preflight's rows 1 and 2 are Rendlio's (FS-11 §4 rule 4), so this reports and decides nothing.</summary>

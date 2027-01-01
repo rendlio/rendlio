@@ -132,6 +132,8 @@ pub const LIMIT_LENGTH: u32 = 1 << 0;
 pub const LIMIT_DEPTH: u32 = 1 << 1;
 /// A call with more than [`crate::MAX_ARGS`] arguments.
 pub const LIMIT_ARGS: u32 = 1 << 2;
+/// More levels than are read, of operators for the most part. No maximum of the file format.
+pub const LIMIT_LEVELS: u32 = 1 << 3;
 
 // -- the formulas of a workbook --------------------------------------------------------------
 
@@ -217,6 +219,15 @@ impl<'a> Reader<'a> {
         } else {
             Err("wrong magic")
         }
+    }
+
+    /// How many bytes are read, and those that are not.
+    pub fn position(&self) -> usize {
+        self.pos
+    }
+
+    pub fn rest(&self) -> &'a [u8] {
+        &self.buf[self.pos..]
     }
 
     pub fn at_end(&self) -> bool {

@@ -8,7 +8,7 @@ are in `REC/format-eval-certify-date`.
 
 ## Contents
 
-`input.xlsx` is a workbook as a program writes it: 3,550 formulas and not one result. `results.tsv` has a line for
+`input.xlsx` is a workbook as a program writes it: 3,673 formulas and not one result. `results.tsv` has a line for
 each: the sheet, the cell or the cells of an array formula, the formula (`^` is the one above, shared with it), and
 what Excel comes to in each cell: `n:` a number with all its digits, `s:` a text, `b:` a truth value, `e:` an error.
 
@@ -19,7 +19,8 @@ what Excel comes to in each cell: `n:` a number with all its digits, `s:` a text
 | `Arrays` | Array formulas over one and several cells |
 | `Orders`, `Report` | A table with calculated columns and a total, sums over it by condition, names (a constant, a list, a formula, one relative to its cell, one for each of two sheets), shared formulas, sums over three sheets, and a table that picks out of itself |
 | `Filtered` | `SUBTOTAL` and `AGGREGATE` over rows that a filter hides, and over each other |
-| `Jan`, `Feb`, `Mar` | Numbers for the sums over several sheets |
+| `More` | What `IFS`, `SWITCH`, `IFERROR` and `IFNA` hand on when they pick a range, each formula beside the range, below it and as an array formula; `MROUND` at the half; `DATEDIF` with `yd` over the end of February; sums over sheets whose names stand in quotation marks |
+| `Jan`, `Feb`, `Mar`, `Jan 2026`, `Feb 2026`, `Mar 2026` | Numbers for the sums over several sheets |
 
 ## Expected
 
@@ -35,7 +36,7 @@ dotnet test native/native.sln
 
 ## Excel verdict: opens
 
-Read in Excel 16.0.20625 on 2026-12-30.
+Read in Excel 16.0.20625 on 2026-12-30, and `More` with it on 2026-12-31.
 
 ## Provenance
 

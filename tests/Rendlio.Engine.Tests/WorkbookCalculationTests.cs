@@ -363,7 +363,8 @@ public sealed class WorkbookCalculationTests
 
         public RecalcProfile SupportedFunctions() => RecalcProfile.Published;
 
-        public IFormulaCalculation LoadFormulas(WorkbookModel model, IReadOnlyList<FormulaCell> formulas) =>
+        public IFormulaCalculation LoadFormulas(
+            WorkbookModel model, IReadOnlyList<FormulaCell> formulas, Action checkpoint) =>
             new Calculation(formulas, calls);
 
         public IWorkbookHandle LoadWorkbook(WorkbookModel model, CancellationToken cancellationToken) =>

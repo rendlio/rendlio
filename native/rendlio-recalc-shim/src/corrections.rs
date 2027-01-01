@@ -39,7 +39,7 @@ use crate::pattern::{self, Pattern};
 use crate::preflight::plain_name;
 use crate::reading::{is_day, read, Reading};
 use crate::reanchor::{children, map_children};
-use crate::shape::takes_all;
+use crate::shape::{is_handed_back, takes_all};
 
 /// The names of the functions here begin with this. The engine knows none of them.
 pub const PREFIX: &str = "RENDLIO.";
@@ -1614,12 +1614,17 @@ fn is_listed(node: &ASTNode) -> Listed {
         ("ROW" | "COLUMN", _) => Listed::Yes,
         // A cell stays a cell, whatever picked it, and one of several is one.
         ("INDEX" | "ONE_OF", _) => Listed::No,
-        ("IF" | "CHOOSE" | "IFERROR" | "IFNA", [first, others @ ..]) => match is_listed(first) {
-            Listed::Yes => Listed::Yes,
-            _ if others.is_empty() => Listed::No,
-            _ if most(&mut others.iter()) == Listed::No => Listed::No,
-            _ => Listed::Perhaps,
-        },
+        (name, args) if is_handed_back(name, 0, args.len()).is_some() => {
+            let side = |is_picked: bool| {
+                let of = |at: usize| is_handed_back(name, at, args.len()) == Some(is_picked);
+                most(&mut args.iter().enumerate().filter(|(at, _)| of(*at)).map(|(_, arg)| arg))
+            };
+            match (side(false), side(true)) {
+                (Listed::Yes, _) => Listed::Yes,
+                (_, Listed::No) => Listed::No,
+                _ => Listed::Perhaps,
+            }
+        }
         ("VLOOKUP" | "HLOOKUP", [_, _, others @ ..]) => most(&mut others.iter()),
         (name, args) => {
             let single = args.iter().enumerate().filter(|(at, _)| !takes_all(name, *at));

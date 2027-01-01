@@ -26,12 +26,12 @@ internal sealed class NativeFormulaCalculation : IFormulaCalculation
         NativeRecalcEngine engine,
         ShimEngineHandle native,
         WorkbookModel model,
-        IReadOnlyList<FormulaCell> formulas)
+        IReadOnlyList<FormulaCell> formulas,
+        Action checkpoint)
     {
         WireWriter request = Request(model, formulas);
         ReadOnlySpan<byte> blob = request.Written;
-        int status = ShimAbi.LoadFormulas(native, blob, (nuint)blob.Length, out nint loaded, out RBuf buffer);
-        byte[] payload = ShimAbi.Drain(ref buffer);
+        int status = ShimAbi.LoadFormulas(native, blob, (nuint)blob.Length, out nint loaded);
         if (status != ShimAbi.Ok)
         {
             throw engine.Fault(status, "rendlio_recalc_v1_load_formulas");
@@ -41,7 +41,21 @@ internal sealed class NativeFormulaCalculation : IFormulaCalculation
         handle.Adopt(loaded);
         try
         {
-            return new NativeFormulaCalculation(engine, handle, ReadFacts(payload));
+            while (true)
+            {
+                checkpoint();
+                status = ShimAbi.ReadFormulas(handle, out RBuf buffer);
+                byte[] facts = ShimAbi.Drain(ref buffer);
+                if (status != ShimAbi.Ok)
+                {
+                    throw engine.Fault(status, "rendlio_recalc_v1_read_formulas");
+                }
+
+                if (facts.Length > 0)
+                {
+                    return new NativeFormulaCalculation(engine, handle, ReadFacts(facts));
+                }
+            }
         }
         catch
         {
