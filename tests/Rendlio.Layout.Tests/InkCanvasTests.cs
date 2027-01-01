@@ -40,6 +40,29 @@ public sealed class InkCanvasTests
         Mask(holed, Unit).Sum().ShouldBe(64.0f, 1e-3f);
     }
 
+    /// <summary>
+    /// A line of two units along two sides of a square: with a mitred corner it has the corner's own unit, with a bevelled
+    /// one half of it, and dashed one half of its length.
+    /// </summary>
+    [Fact]
+    public void A_line_has_the_corners_and_the_dashes_it_states()
+    {
+        Covered(IrLineJoin.Miter).ShouldBe(40.0f, 1e-3f);
+        Covered(IrLineJoin.Bevel).ShouldBe(39.5f, 1e-3f);
+        Covered(IrLineJoin.Round).ShouldBe(39.0f + (float)(Math.PI / 4.0), 0.02f);
+
+        // Five units there and five not: from the first end to 5, and from the corner on to 15.
+        Covered(IrLineJoin.Miter, [5.0, 5.0]).ShouldBe(20.0f, 1e-3f);
+
+        static float Covered(IrLineJoin join, double[]? dash = null)
+        {
+            var outline = new InkOutline();
+            IrPathSeg[] path = [new('M', [4.0, 14.0]), new('L', [4.0, 4.0]), new('L', [14.0, 4.0])];
+            StrokeOutline.Add(outline, new IrStrokePathOp(path, 0xFFu, 2.0, dash, IrLineCap.Butt, join), EngineTransform.Identity);
+            return Mask(outline, Unit).Sum();
+        }
+    }
+
     /// <summary>A corner that is no number, and one far outside, take nothing else with them.</summary>
     [Fact]
     public void Corners_that_are_no_numbers_enclose_nothing()

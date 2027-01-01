@@ -380,10 +380,23 @@ public sealed class ShapeFrameGradientTests
     [InlineData(false, false, 160.0)]
     [InlineData(true, false, 50.0)]
     [InlineData(false, true, 160.0)]
-    public void A_groups_gradient_spans_its_members(bool hidden, bool nested, double span)
+    [InlineData(false, false, 160.0, true)]
+    public void A_groups_gradient_spans_its_members(bool hidden, bool nested, double span, bool picture = false)
     {
         var solid = new ModelShapeFill.Solid(ShapeColor.Of(Rgba.Black));
         GroupMember other = Member("other", solid, 120.0, 40.0, hidden);
+        if (picture)
+        {
+            // One whose file is not there covers as much as any other.
+            var place = new PictureTransform(
+                0, FlipHorizontal: false, FlipVertical: false, new EmuVector(120 * 12_700, 0), new EmuVector(40 * 12_700, 635_000));
+            other = other with
+            {
+                Kind = DrawingFrameKind.Picture,
+                Content = new PictureContent(place, Crop: null, Constructs: null, PictureSource.None, SvgPartName: null),
+            };
+        }
+
         IrFillPathOp[] bands =
         [
             .. Fills(
@@ -741,35 +754,28 @@ public sealed class ShapeFrameGradientTests
     }
 
     [Theory]
-    [InlineData("shape")]
-    [InlineData(null)]
-    public void In_a_rectangle_the_contours_of_the_shape_are_rects_rectangles(string? kind)
+    [InlineData("shape", true)]
+    [InlineData(null, true)]
+    [InlineData("rect", false)]
+    public void In_a_rectangle_the_contours_of_the_shape_are_rects_rectangles(string? kind, bool focused)
     {
-        // OPEN-39 (d), measured: an a:path without an @path is `rect`'s, and `shape` in a rectangle is the same.
+        // OPEN-39 (d) and (h), measured: an a:path without an @path is `rect`'s, `shape` in a rectangle is the same, and
+        // without an a:fillToRect the first colour is in the middle.
         var focus = new GradientRectangle(50000, 50000, 50000, 50000);
         var report = new ReportBuilder(LayoutStageMessages.Messages);
 
-        uint[] drawn =
-        [
-            .. Painted(Plan(
-                    ShapeFrame(new ModelShapeFill.Gradient(TwoStops, new GradientShading.Path(kind, focus), true, null)),
-                    report))
-                .OfType<IrFillPathOp>()
-                .Select(static fill => fill.Rgba),
-        ];
-
-        uint[] asRect =
-        [
-            .. Painted(Plan(
-                    ShapeFrame(new ModelShapeFill.Gradient(TwoStops, new GradientShading.Path("rect", focus), true, null)),
-                    Report()))
-                .OfType<IrFillPathOp>()
-                .Select(static fill => fill.Rgba),
-        ];
-
-        drawn.ShouldBe(asRect);
+        Bands(new GradientShading.Path(kind, focused ? focus : null), report)
+            .ShouldBe(Bands(new GradientShading.Path("rect", focus), Report()));
         LayoutReport.Seal(report).Feature(Features.F_LAY_Shape, FeatureStatus.Approximated)
             .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldContain("64 bands");
+
+        static string[] Bands(GradientShading shading, ReportBuilder report) =>
+        [
+            .. Painted(Plan(ShapeFrame(new ModelShapeFill.Gradient(TwoStops, shading, true, null)), report))
+                .OfType<IrFillPathOp>()
+                .Select(static fill => FormattableString.Invariant(
+                    $"{fill.Rgba:X8} {string.Join(' ', fill.Path.SelectMany(static segment => segment.Args).Select(static number => Math.Round(number, 6)))}")),
+        ];
     }
 
     [Fact]

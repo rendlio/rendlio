@@ -168,12 +168,12 @@
     "wordsExtra": 295
   },
   "PUB-0176": {
-    "reason": "The blue box with soft edges behind the title is missing",
+    "reason": "The buttons have no bevelled edge, and the table of bikes has no blue header and no lines",
     "area": "shapes and controls",
-    "likeness": 44.6,
-    "pages": 38,
-    "wordsMissing": 49,
-    "wordsExtra": 42
+    "likeness": 91.5,
+    "pages": 37,
+    "wordsMissing": 28,
+    "wordsExtra": 28
   },
   "PUB-0181": {
     "reason": "The scatter chart is missing",

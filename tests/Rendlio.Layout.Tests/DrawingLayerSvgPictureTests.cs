@@ -431,6 +431,9 @@ public sealed class DrawingLayerSvgPictureTests
             found[at].Y.ShouldBe(middleY + (0.5 * x) + (cos * y), 1e-6);
         }
 
+        // The page's clip is left. The frame's own cannot turn with the picture.
+        Frames(laid.Result.Ir.Pages[0]).ShouldHaveSingleItem().OfType<IrClipRectOp>().ShouldHaveSingleItem();
+
         laid.Report.Feature(Features.F_IMG_Svg, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
         laid.Report.Warnings(LayoutWarnings.PictureConstructNotApplied).ShouldBeEmpty();
         laid.Report.Warnings(ParseWarnings.SvgConstructNotCarried).ShouldBeEmpty();
@@ -441,6 +444,31 @@ public sealed class DrawingLayerSvgPictureTests
                 .Where(static segment => segment.Args.Length > 0)
                 .Select(static segment => (segment.Args[^2], segment.Args[^1])),
         ];
+    }
+
+    /// <summary>
+    /// What stands out over the view box is cut off by the picture's own clip, and a clip does not turn: such a
+    /// picture turned by no right angle is drawn from its PNG blip, and W4105 says why. A quarter turn keeps the clip.
+    /// </summary>
+    [Theory]
+    [InlineData(1_800_000, 1, 0)]
+    [InlineData(5_400_000, 0, 1)]
+    public void A_turned_svg_picture_that_its_frame_cuts_comes_from_its_fallback(int rotation, int images, int paths)
+    {
+        DrawingFrame turned = SvgPicture("Icon", SquarePart, column0: 1, row0: 1, widthPt: 40.0, heightPt: 40.0) with
+        {
+            Transform = new PictureTransform(rotation, FlipHorizontal: false, FlipVertical: false),
+        };
+
+        Dictionary<string, MediaImage> media = Media();
+        media[SquarePart] = Svg(SquarePart, SquareSvg.Replace("width=\"10\"", "width=\"15\"", StringComparison.Ordinal));
+        Laid laid = Lay(Sheet([Cell("A1")], turned), media);
+
+        laid.Result.Ir.Pages[0].Ops.OfType<IrImageOp>().Count().ShouldBe(images);
+        laid.Result.Ir.Pages[0].Ops.OfType<IrFillPathOp>().Count().ShouldBe(paths);
+        string[] said = [.. laid.Report.Warnings(ParseWarnings.SvgConstructNotCarried).Select(static warning => warning.Message)];
+        said.Length.ShouldBe(images);
+        said.ShouldAllBe(static message => message.Contains("construct 'a:xfrm/@rot' not carried as written", StringComparison.Ordinal));
     }
 
     /// <summary>

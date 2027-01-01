@@ -63,6 +63,31 @@ public sealed class SvgPictureArmTests
     }
 
     /// <summary>
+    /// FS-03 §14.2: a clip stays upright, so a picture turned aslant keeps none. It loses nothing by that where all of
+    /// it lies inside its clips; where something stands out it cannot be drawn as paths.
+    /// </summary>
+    [Fact]
+    public void A_clip_that_cuts_nothing_is_left_out_and_one_that_cuts_is_not()
+    {
+        var view = new IrClipRectOp(new IrRect(0.0, 0.0, 40.0, 40.0));
+        IrOp inside = Square(2.0, 30.0);
+        IrOp corner = Square(20.0, 50.0);
+
+        SvgPictureArm.Unclipped([new IrSaveOp(), view, inside, new IrRestoreOp()]).ShouldBe([inside]);
+        SvgPictureArm.Unclipped([view, corner]).ShouldBeNull();
+
+        // The narrower clip counts between its save and its restore, and nowhere else.
+        var narrow = new IrClipRectOp(new IrRect(0.0, 0.0, 10.0, 10.0));
+        SvgPictureArm.Unclipped([view, new IrSaveOp(), narrow, inside, new IrRestoreOp()]).ShouldBeNull();
+        SvgPictureArm.Unclipped([view, new IrSaveOp(), narrow, new IrRestoreOp(), inside]).ShouldBe([inside]);
+
+        static IrFillPathOp Square(double from, double to) => new(
+            [new IrPathSeg('M', [from, from]), new IrPathSeg('L', [to, from]), new IrPathSeg('L', [to, to]), new IrPathSeg('Z', [])],
+            0xFFu,
+            IrFillRule.Nonzero);
+    }
+
+    /// <summary>
     /// A plan places its translation at its own frame: the translation's origin is the frame's corner,
     /// on the page, under the page's scale.
     /// </summary>

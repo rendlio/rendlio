@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 using Rendlio.Ir;
+using Rendlio.Layout;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -111,6 +112,36 @@ public sealed class SmartArtConversionTests
     }
 
     /// <summary>
+    /// The size a drawing was made for is that of its shapes as they lie on the page, a quarter turn round; and what a
+    /// frame has more on the one side than on the other is left free on both sides of the shapes.
+    /// </summary>
+    [Fact]
+    public void Turned_shapes_and_free_room_count_as_they_lie_on_the_page()
+    {
+        using var directory = new OutputDirectory();
+        string input = Changed(directory, ("xl/drawings/drawing1.xml", Resize(1.06, 1.0)), ("xl/drawings/drawing3.xml", Resize(1.05, 1.0)));
+        using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: input);
+        IReadOnlyList<IrPage> pages = Pages(run);
+
+        // 360 pt became 381.6, and the middle of the row is the middle of that.
+        (double x, _, double width, _) = Boxes(pages[0], Blue)[1];
+        (x + (width / 2.0)).ShouldBe(60.0 + (381.6 / 2.0), 0.1);
+
+        // As high as before, so nothing grows, and the 15 pt more of width are free on both sides.
+        Boxes(pages[2], Blue).ShouldMatch((67.65, 72, 99.90, 140), (167.55, 72, 99.90, 140), (267.45, 72, 99.90, 140));
+    }
+
+    /// <summary>The pictures of a diagram's shapes are named by the drawing they stand in, not by the sheet's.</summary>
+    [Fact]
+    public void A_diagram_brings_its_pictures()
+    {
+        using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: Path.Combine(RepoPaths.Fixture(Fixture), "input.xlsx"));
+
+        Pages(run)[4].Ops.OfType<IrImageOp>().ShouldNotBeEmpty();
+        run.Report.Warnings.Select(static warning => warning.Code).ShouldNotContain(ShapeWarnings.PictureFillNotRendered);
+    }
+
+    /// <summary>
     /// A drawing that was made for a much larger frame is not pressed into this one: it is drawn as it
     /// stands, and the entry says that it reaches out.
     /// </summary>
@@ -118,11 +149,13 @@ public sealed class SmartArtConversionTests
     public void A_drawing_made_for_another_size_is_drawn_as_it_stands_and_named()
     {
         using var directory = new OutputDirectory();
-        string input = Changed(directory, ("xl/drawings/drawing2.xml", Resize(0.6, 0.6)));
+        string input = Changed(directory, ("xl/drawings/drawing1.xml", Resize(0.6, 0.6)), ("xl/drawings/drawing2.xml", Resize(0.6, 0.6)));
         using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: input);
 
         Boxes(Pages(run)[1], Teal).ShouldMatch((187.09, 103.22, 105.82, 52.91));
-        run.Report.Features.Single(static feature => feature.Id == Features.F_LAY_Smartart).Count.ShouldBe(5);
+        FeatureEntry entry = run.Report.Features.Single(static feature => feature.Id == Features.F_LAY_Smartart);
+        entry.Count.ShouldBe(5);
+        entry.Detail.ShouldNotBeNull().ShouldContain("made for a frame of another size");
         Diagnosed(input).ShouldBe(run.Report.Features.Single(static feature => feature.Id == Features.F_LAY_Smartart).Status);
     }
 

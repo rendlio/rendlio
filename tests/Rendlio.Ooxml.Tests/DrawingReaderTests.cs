@@ -415,6 +415,34 @@ public sealed class DrawingReaderTests
         Styled("<a:ln><a:noFill/></a:ln><a:effectLst/>").Constructs.ShouldBeNull();
     }
 
+    /// <summary>The effects of a style are in the colour of the reference to it, where they name none of their own.</summary>
+    [Fact]
+    public void The_effects_of_a_style_take_the_colour_of_the_reference()
+    {
+        var supplied = ShapeColor.Placeholder([]);
+        var red = ShapeColor.Of(new Rgba(0xFF00_00FFu));
+        var scheme = new FormatScheme(
+            [],
+            [],
+            [
+                ShapeEffects.None with
+                {
+                    Shadow = new ShapeShadow(supplied, 0, 12_700, 0),
+                    InnerShadow = new ShapeShadow(supplied, 1, 2, 3),
+                    Glow = new ShapeGlow(supplied, 4),
+                },
+            ],
+            []);
+
+        ShapeEffects effects = DrawingMlReader.ResolveEffects(new StyleReference(1, red), scheme);
+
+        effects.Shadow.ShouldNotBeNull().Color.ShouldBe(red);
+        effects.InnerShadow.ShouldNotBeNull().Color.ShouldBe(red);
+        effects.Glow.ShouldNotBeNull().Color.ShouldBe(red);
+        DrawingMlReader.ResolveEffects(new StyleReference(2, red), scheme).ShouldBe(ShapeEffects.None);
+        DrawingMlReader.ResolveEffects(new StyleReference(0, red), scheme).ShouldBe(ShapeEffects.None);
+    }
+
     private static ResolvedTheme Styles() => new(
         new Rgba?[ResolvedTheme.SlotCount],
         null,

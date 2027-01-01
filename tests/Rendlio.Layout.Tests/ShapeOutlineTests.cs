@@ -451,6 +451,25 @@ public sealed class ShapeOutlineTests
         outline.ShouldBeEmpty();
     }
 
+    /// <summary>
+    /// A line behind a <c>close</c> is a run of its own, and it begins where the closed run began: the bar beside the
+    /// text of an accent callout, and the same in a geometry of the file's own.
+    /// </summary>
+    [Fact]
+    public void A_line_after_a_close_begins_where_the_closed_run_began()
+    {
+        IrPathSeg[] bar = [.. Build("accentCallout1", 100.0, 50.0)[1].Segments];
+        bar.Select(static segment => segment.Cmd).ShouldBe(['M', 'Z', 'M', 'L']);
+        bar[2].Args.ShouldBe(bar[0].Args);
+
+        PresetGeometryDefinition definition = Custom(
+            guides: [], commands: [Move("hc", "t"), Line("r", "b"), Line("l", "b"), Close(), Line("l", "t")]);
+        ShapeOutline.TryBuild(definition, 10.0, 10.0, null, out ImmutableArray<ShapeSubpath> outline, out _).ShouldBeTrue();
+        IrPathSeg behind = outline.ShouldHaveSingleItem().Segments[4];
+        behind.Cmd.ShouldBe('M');
+        behind.Args.ShouldBe([5.0, 0.0]);
+    }
+
     [Theory]
     [InlineData("5", "5", "0", "0", "a zero sweep")]
     [InlineData("0", "0", "0", "5400000", "both radii zero")]
