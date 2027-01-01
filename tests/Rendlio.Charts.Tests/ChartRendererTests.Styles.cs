@@ -42,7 +42,6 @@ public sealed partial class ChartRendererTests
         complete.RoundedCorners.ShouldBe(!excel2007);
         complete.AutoTitleDeleted.ShouldBe(!excel2007);
         complete.Title!.Overlay.ShouldBe(!excel2007);
-        complete.Legend!.Overlay.ShouldBe(!excel2007);
         ChartAxis drawn = complete.PlotArea.Axes[0];
         drawn.Deleted.ShouldBe(!excel2007);
         drawn.Title!.Overlay.ShouldBe(!excel2007);
@@ -62,6 +61,47 @@ public sealed partial class ChartRendererTests
             .PlotArea.Plots[0].VaryColors.ShouldBeNull();
         ChartSpace stated = Chart(ColumnPlot(), Axes()) with { LastEditedByExcel2007 = excel2007 };
         ChartUnstated.Complete(stated).PlotArea.Axes.ShouldBe(stated.PlotArea.Axes);
+    }
+
+    /// <summary>
+    /// §4.9: a legend that says nothing of an overlay is laid over the plot, and one that lists the points of bars, a
+    /// line or a scatter keeps its room: colours that vary, stated or not, or one point with a look of its own.
+    /// </summary>
+    [Fact]
+    public void A_legend_that_lists_points_keeps_its_room()
+    {
+        ChartSeries one = Series(0, "only", [1.0, 2.0]);
+        ChartSeries another = Series(1, "another", [3.0, 4.0]);
+        ChartSeries withAPoint = one with { Points = [new DataPoint(1, Solid(ThemeAccent2), null, null, null)] };
+        ChartPlot bars = ColumnPlot() with { Series = [one], VaryColors = null };
+        ChartPlot scatter = ScatterPlotOf(ScatterStyle.LineMarker, ScatterSeriesOf(0, [1.0], [2.0], null));
+
+        IsLaidOver(bars).ShouldBeFalse("colours that vary, as nothing is said of them");
+        IsLaidOver(bars with { VaryColors = false }).ShouldBeTrue("one name, the series'");
+        IsLaidOver(bars with { VaryColors = false, Series = [withAPoint] }).ShouldBeFalse("a point of its own look");
+        IsLaidOver(bars with { Series = [one, another] }).ShouldBeTrue("two series have a colour each");
+        IsLaidOver(bars, LinePlot(another) with { VaryColors = null }).ShouldBeTrue("two series in two plots");
+        IsLaidOver(LinePlot(one) with { VaryColors = null }).ShouldBeFalse("a line");
+        IsLaidOver(scatter with { VaryColors = null }).ShouldBeFalse("a scatter");
+        IsLaidOver(AreaPlot(one) with { VaryColors = null }).ShouldBeTrue("an area is one name");
+        IsLaidOver(PiePlot(one)).ShouldBeTrue("a pie, whose legend lists points as well");
+
+        ChartUnstated.Complete(Unstated(bars) with { Legend = RightLegend() with { Overlay = true } })
+            .Legend!.Overlay.ShouldBeTrue("what the part states is what it states");
+        ChartUnstated.Complete(Unstated(bars with { Series = [one, another] }) with { LastEditedByExcel2007 = true })
+            .Legend!.Overlay.ShouldBeFalse("Excel 2007 lays none over the plot");
+
+        static bool IsLaidOver(params ChartPlot[] plots) => ChartUnstated.Complete(Unstated(plots)).Legend!.Overlay;
+
+        static ChartSpace Unstated(params ChartPlot[] plots)
+        {
+            ChartSpace chart = Chart(plots[0], Axes());
+            return chart with
+            {
+                PlotArea = chart.PlotArea with { Plots = plots },
+                Legend = RightLegend() with { OverlayUnstated = true },
+            };
+        }
     }
 
     // ------------------------------------------------------------- c:style (§7) ---

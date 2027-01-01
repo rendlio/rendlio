@@ -18,19 +18,36 @@ internal static class ChartUnstated
     {
         bool excel2007 = chart.LastEditedByExcel2007;
         PlotArea area = chart.PlotArea;
+        ChartPlot[] plots = [.. area.Plots.Select(plot => Complete(plot, excel2007))];
         return chart with
         {
             RoundedCorners = chart.RoundedCornersUnstated ? !excel2007 : chart.RoundedCorners,
             AutoTitleDeleted = chart.AutoTitleUnstated ? !excel2007 : chart.AutoTitleDeleted,
             Title = Complete(chart.Title, excel2007),
-            Legend = chart.Legend is { OverlayUnstated: true } legend ? legend with { Overlay = !excel2007 } : chart.Legend,
+            Legend = chart.Legend is { OverlayUnstated: true } legend
+                ? legend with { Overlay = !excel2007 && !ListsPoints(plots) }
+                : chart.Legend,
             PlotArea = area with
             {
                 Axes = [.. area.Axes.Select(axis => Complete(axis, excel2007))],
-                Plots = [.. area.Plots.Select(plot => Complete(plot, excel2007))],
+                Plots = plots,
             },
         };
     }
+
+    /// <summary>
+    /// Whether the legend lists the points of the one series of bars, of a line or of a scatter (FS-05 §9). Such a
+    /// legend keeps its room, wherever it stands; one that lists series is laid over the plot, and so is a pie's
+    /// (measured on 28 charts, 31 December 2026).
+    /// </summary>
+    private static bool ListsPoints(ChartPlot[] plots) =>
+        plots.Sum(static plot => plot.Series.Count) == 1
+        && plots.Single(static plot => plot.Series.Count == 1) is { Element: "barChart" or "lineChart" or "scatterChart" } plot
+        && (plot.VaryColors == true || GivesAPointALook(plot.Series[0]));
+
+    /// <summary>Whether a <c>c:dPt</c> of a series gives its point a fill, a line or a marker.</summary>
+    internal static bool GivesAPointALook(ChartSeries one) =>
+        one.Points.Any(static point => point.Fill is not null || point.Line is not null || point.Marker is not null);
 
     private static ChartTitle? Complete(ChartTitle? title, bool excel2007) =>
         title is { OverlayUnstated: true } ? title with { Overlay = !excel2007 } : title;

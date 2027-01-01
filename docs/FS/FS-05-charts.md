@@ -403,6 +403,7 @@ Every number of §4, §5, §7, §8 and §9 that is a distance, a size or a colou
 | `c:varyColors`, one series of bars, a line or a scatter | one colour | a colour a point (§7) |
 | `c:delete` on an axis | the axis is drawn | it is not |
 | `c:overlay` on the title, an axis title, the legend | it keeps its room | it is laid over the plot |
+| `c:overlay` on a legend that lists the points of bars, a line or a scatter (§9; 28 charts, 31 December 2026) | it keeps its room | it keeps its room, at every `c:legendPos` |
 | `c:autoTitleDeleted`, no `c:title`, one series (31 December 2026) | its name is the title | no title |
 | `c:showVal`, `c:showCatName`, `c:showSerName`, `c:showLegendKey` in a `c:dLbls` or a `c:dLbl`, and a pie's `c:showPercent` (§4.8) | not shown | shown, in an empty `c:dLbls` too |
 | a pie's `c:showLeaderLines` | none | drawn |

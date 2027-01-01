@@ -791,8 +791,7 @@ internal sealed partial class ChartPlanBuilder
     private bool Varies(ChartPlot plot) => plot.VaryColors == true && SeriesCount == 1;
 
     /// <summary>§9: whether a series is the chart's only one and a <c>c:dPt</c> gives one of its points a look, whatever it is.</summary>
-    private bool HasOwnPoints(ChartSeries one) => SeriesCount == 1
-        && one.Points.Any(static point => point.Fill is not null || point.Line is not null || point.Marker is not null);
+    private bool HasOwnPoints(ChartSeries one) => SeriesCount == 1 && ChartUnstated.GivesAPointALook(one);
 
     /// <summary>What each <c>c:dPt</c> of a bar series states for its own bar.</summary>
     private Dictionary<int, PointLook>? PointLooks(ChartSeries one, int index)
