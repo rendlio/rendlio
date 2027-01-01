@@ -76,12 +76,21 @@ pub fn is_handed_back(name: &str, at: usize, count: usize) -> Option<bool> {
     }
 }
 
-/// Whether `name` hands one argument back whole, because what decides is one value each.
-fn is_one_choice(name: &str, args: &[ASTNode]) -> bool {
-    is_handed_back(name, 0, args.len()).is_some()
-        && args.iter().enumerate().all(|(at, arg)| {
-            is_handed_back(name, at, args.len()) == Some(true) || shape(arg) == Shape::One
-        })
+/// Of a function that hands one of its arguments back: whether that one comes back whole, because what
+/// decides is one value each, and the shape of all of them together. `None` for every other function.
+///
+/// Every argument is asked for its shape once. Asked twice, a choice within a choice takes twice as long
+/// with every level, and Excel allows 64.
+fn choice(name: &str, args: &[ASTNode]) -> Option<(bool, Shape)> {
+    is_handed_back(name, 0, args.len())?;
+    let mut is_one = true;
+    let mut all = Shape::One;
+    for (at, arg) in args.iter().enumerate() {
+        let of = shape(arg);
+        is_one &= is_handed_back(name, at, args.len()) == Some(true) || of == Shape::One;
+        all = join(all, of);
+    }
+    Some((is_one, all))
 }
 
 /// A row or column number that asks `INDEX` for the whole line.
@@ -95,6 +104,7 @@ fn is_whole_line(arg: &ASTNode) -> bool {
 }
 
 pub fn shape(node: &ASTNode) -> Shape {
+    crate::work::add(1);
     match &node.node_type {
         // A part that is the same for every cell and was computed once.
         ASTNodeType::Literal(LiteralValue::Array(rows)) => {
@@ -162,7 +172,6 @@ fn is_line(name: &str, of: &ASTNode) -> bool {
 }
 
 fn call_shape(name: &str, args: &[ASTNode]) -> Shape {
-    let every = |args: &[ASTNode]| args.iter().map(shape).fold(Shape::One, join);
     match (name, args) {
         ("ROW" | "COLUMN", [of]) if is_line(name, of) => Shape::One,
         ("ROW", [of]) => match shape(of) {
@@ -179,16 +188,16 @@ fn call_shape(name: &str, args: &[ASTNode]) -> Shape {
             join(Shape::Loose, shape(line))
         }
         ("INDEX", [_, lines @ ..]) if lines.iter().any(is_whole_line) => Shape::Loose,
-        // One condition picks one branch, and the branch comes back whole.
-        _ if is_one_choice(name, args) => match every(args) {
-            Shape::One => Shape::One,
-            _ => Shape::Loose,
+        _ => match choice(name, args) {
+            // One condition picks one branch, and the branch comes back whole.
+            Some((true, all)) if all != Shape::One => Shape::Loose,
+            Some((_, all)) => all,
+            None => args
+                .iter()
+                .enumerate()
+                .filter(|(at, _)| !takes_all(name, *at))
+                .fold(Shape::One, |all, (_, arg)| join(all, shape(arg))),
         },
-        _ => args
-            .iter()
-            .enumerate()
-            .filter(|(at, _)| !takes_all(name, *at))
-            .fold(Shape::One, |all, (_, arg)| join(all, shape(arg))),
     }
 }
 
@@ -266,10 +275,12 @@ fn one_for_each(node: &ASTNode) -> bool {
         ASTNodeType::BinaryOp { left, right, .. } => one_for_each(left) || one_for_each(right),
         ASTNodeType::Function { name, args } => {
             let name = name.to_ascii_uppercase();
-            match name.as_str() {
-                "ROW" | "COLUMN" => shape(node) != Shape::One,
-                _ if is_handed_back(&name, 0, args.len()).is_some() => !is_one_choice(&name, args),
-                _ => args
+            if matches!(name.as_str(), "ROW" | "COLUMN") {
+                return shape(node) != Shape::One;
+            }
+            match choice(&name, args) {
+                Some((is_one, _)) => !is_one,
+                None => args
                     .iter()
                     .enumerate()
                     .any(|(at, arg)| !takes_all(&name, at) && shape(arg) != Shape::One),

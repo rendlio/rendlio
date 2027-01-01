@@ -16,7 +16,8 @@
 //!   not resolved;
 //! * Excel does not open a file whose name holds a reference without a sheet.
 
-use std::collections::HashMap;
+use std::cell::OnceCell;
+use std::collections::{HashMap, HashSet};
 
 use formualizer_common::ExcelErrorKind;
 use formualizer_parse::parser::{ASTNode, ASTNodeType, ReferenceType};
@@ -30,16 +31,35 @@ use crate::{preflight, reanchor, wire, MAX_FORMULA_CHARS};
 /// the same.
 const MAX_NODES: usize = MAX_FORMULA_CHARS;
 
+/// The most characters one expression may have read of names that turn out to be unusable. It is refused by
+/// the first of them; the others are read to say what is wrong with each.
+const MAX_UNUSABLE_CHARS: usize = 4 * MAX_FORMULA_CHARS;
+
 /// How deep names may read names. Every level is a level of recursion here.
 const MAX_NAMES_IN_NAMES: usize = 16;
 
 /// A name's scope — the sheet that declares it, or the workbook — and its folded identifier.
 type Key = (Option<usize>, String);
 
+/// What a name says. It is read when the first formula asks for it: a workbook can declare any number of
+/// names, and the caller looks at the clock and the memory between two formulas, not between two names.
+struct Said {
+    text: String,
+    tree: OnceCell<Result<ASTNode, String>>,
+}
+
+/// What is left to one expression of [`MAX_NODES`] and [`MAX_UNUSABLE_CHARS`].
+struct Room {
+    nodes: usize,
+    unusable: usize,
+}
+
 /// The names a workbook declares.
 #[derive(Default)]
 pub struct Names {
-    all: HashMap<Key, Result<ASTNode, String>>,
+    all: HashMap<Key, Said>,
+    /// The folded identifiers in `all`, whatever their scope.
+    known: HashSet<String>,
     /// Whether they are read for formulas in cells, which may hold tables and array constants, and not
     /// for rules, which may not.
     pub is_for_cells: bool,
@@ -58,15 +78,16 @@ impl Names {
     /// Keep what `name` says. A name that cannot be used is kept as its reason, so that it still
     /// hides the workbook's name of the same spelling. The first of two equal declarations stands.
     pub fn declare(&mut self, name: &str, sheet: Option<usize>, text: &str) {
-        let is_for_cells = self.is_for_cells;
-        let said = || read(text, is_for_cells);
-        self.all.entry((sheet, name.to_lowercase())).or_insert_with(said);
+        let said = || Said { text: text.to_string(), tree: OnceCell::new() };
+        let folded = name.to_lowercase();
+        self.known.insert(folded.clone());
+        self.all.entry((sheet, folded)).or_insert_with(said);
     }
 
     /// `tree`, a rule's formula on `sheet` anchored at (`row`, `col`), with its names written out.
     pub fn write_out(&self, tree: &ASTNode, sheet: usize, row: u32, col: u32) -> Written {
         let mut unresolved = Vec::new();
-        let mut room = MAX_NODES;
+        let mut room = Room { nodes: MAX_NODES, unusable: MAX_UNUSABLE_CHARS };
         let tree = replace(tree, &mut |name| {
             let (sheet, name) = self.asked_of(sheet, name);
             let own = (sheet, name.to_lowercase());
@@ -103,17 +124,15 @@ impl Names {
         &self,
         key: &Key,
         open: &mut Vec<Key>,
-        room: &mut usize,
+        room: &mut Room,
         depth: usize,
     ) -> Result<ASTNode, String> {
+        let too_large = || Err(format!("written out it has more than {MAX_NODES} parts"));
         let said = match self.all.get(key) {
-            Some(Ok(tree)) => tree,
-            Some(Err(why)) => return Err(why.clone()),
+            Some(_) if room.nodes == 0 => return too_large(),
+            Some(said) => self.tree_of(said, room)?,
             // One that no sheet has either is `#NAME?` in a cell.
-            None if self.is_for_cells
-                && !key.1.contains('!')
-                && !self.all.keys().any(|(_, name)| *name == key.1) =>
-            {
+            None if self.is_for_cells && !key.1.contains('!') && !self.known.contains(&key.1) => {
                 return Ok(literal(error(ExcelErrorKind::Name)))
             }
             None => return Err("the workbook defines no such name".to_string()),
@@ -124,9 +143,14 @@ impl Names {
         if open.len() >= MAX_NAMES_IN_NAMES {
             return Err(format!("it reads names more than {MAX_NAMES_IN_NAMES} deep"));
         }
-        *room = room
-            .checked_sub(count(said))
-            .ok_or_else(|| format!("written out it has more than {MAX_NODES} parts"))?;
+        // Where a name finds no room no other is read: the expression can ask for thousands of long ones.
+        match room.nodes.checked_sub(count(said)) {
+            Some(left) => room.nodes = left,
+            None => {
+                room.nodes = 0;
+                return too_large();
+            }
+        }
         let depth = depth + levels(said);
         if depth > preflight::MAX_LEVELS {
             return Err("written out it has too many operators one after the other".to_string());
@@ -147,6 +171,19 @@ impl Names {
         });
         open.pop();
         failed.map_or(Ok(tree), Err)
+    }
+
+    /// The tree of one name, read now if no expression has asked for it yet.
+    fn tree_of<'a>(&self, said: &'a Said, room: &mut Room) -> Result<&'a ASTNode, String> {
+        let is_new = said.tree.get().is_none();
+        if is_new && room.unusable == 0 {
+            return Err("it was not read, after others that cannot be used".to_string());
+        }
+        let tree = said.tree.get_or_init(|| read(&said.text, self.is_for_cells));
+        if is_new && tree.is_err() {
+            room.unusable = room.unusable.saturating_sub(said.text.len());
+        }
+        tree.as_ref().map_err(String::clone)
     }
 }
 

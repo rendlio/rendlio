@@ -257,6 +257,7 @@ impl Sheet<'_> {
 
     /// What `node` comes to at one cell.
     fn reduce(&self, node: &ASTNode, at: At) -> Result<Given, ExcelError> {
+        crate::work::add(1);
         let (down, across) = at.moved;
         match &node.node_type {
             ASTNodeType::Omitted => Ok(Given::Omitted),

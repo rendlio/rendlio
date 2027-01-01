@@ -111,6 +111,10 @@ pub fn answer(name: &str, given: &[Given], dates: DateSystem) -> Option<LiteralV
             e @ LiteralValue::Error(_) if matches!(given[0], Given::One(_)) => Some(e),
             _ => None,
         },
+        // The engine multiplies the two lengths, and what does not fit into 64 bits comes out small.
+        "REPT" if number(1)? >= 32_768.0 && one(0)? != LiteralValue::Text(String::new()) => {
+            of(Value)
+        }
         "SUBSTITUTE" if given.len() > 3 && number(3)? < 1.0 => of(Value),
         "CEILING.MATH" | "FLOOR.MATH" => {
             let (n, step) = (number(0)?, number(1).unwrap_or(1.0).abs());

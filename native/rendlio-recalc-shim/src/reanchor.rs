@@ -40,6 +40,7 @@ fn wrap(axis1: u32, delta: i64, modulus: i64) -> u32 {
 
 /// The direct children of a node, in source order.
 pub fn children(node: &ASTNode) -> Vec<&ASTNode> {
+    crate::work::add(1);
     match &node.node_type {
         ASTNodeType::UnaryOp { expr, .. } => vec![expr],
         ASTNodeType::BinaryOp { left, right, .. } => vec![left, right],

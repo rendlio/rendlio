@@ -1224,7 +1224,16 @@ fn operand_of(node: ASTNode) -> ASTNode {
     }
 }
 
-fn corrected_call(name: &str, mut args: Vec<ASTNode>) -> ASTNode {
+fn corrected_call(name: &str, args: Vec<ASTNode>) -> ASTNode {
+    match name {
+        // They read one argument twice, and so it has to be a value first: a call within a call within a
+        // call would be twice as large with every level.
+        "FIXED" | "SMALL" => call(&format!("{LATER}{name}"), args),
+        _ => corrected_now(name, args),
+    }
+}
+
+fn corrected_now(name: &str, mut args: Vec<ASTNode>) -> ASTNode {
     match (name, args.as_slice()) {
         ("AND" | "OR", _) => {
             let args = args.into_iter().map(|arg| as_listed(arg, "RENDLIO.EITHER_TRUTH"));
@@ -1353,6 +1362,7 @@ pub fn expand(name: &str, mut args: Vec<ASTNode>) -> ASTNode {
     // As many days further, on the same day of the week, Excel's days and the calendar's agree.
     let weeks = || literal(LiteralValue::Number(WEEKS_ON));
     match (name, args.as_slice()) {
+        ("FIXED" | "SMALL", _) => corrected_now(name, args),
         // Excel cuts the shifted number at 15 digits: ROUND(1.005,2) is 1.01.
         ("ROUND" | "ROUNDUP" | "ROUNDDOWN" | "TRUNC", [value, places]) => {
             let places = match name {

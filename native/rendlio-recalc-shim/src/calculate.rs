@@ -435,7 +435,10 @@ impl Reader {
         let tree = names::spell(&tree, &self.sheets);
 
         let mut seen = preflight::inspect_to(text, &tree, preflight::MAX_LEVELS);
-        too_large(&seen)?;
+        // `Jan:Dec!A1` is one argument in Excel, and one for each sheet here.
+        if seen.limits != wire::LIMIT_ARGS {
+            too_large(&seen)?;
+        }
         self.deepest = self.deepest.max(seen.depth);
         if seen.flags & wire::FLAG_EXTERNAL_REFERENCE != 0 {
             let what = "a cell of another workbook".to_string();

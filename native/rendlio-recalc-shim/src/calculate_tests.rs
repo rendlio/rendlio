@@ -349,6 +349,20 @@ fn a_reference_over_several_sheets_is_one_to_each() {
     assert_eq!(book.results().unwrap(), ["C1=112", "C2=100"]);
 }
 
+/// Excel has 255 arguments in a call, and a reference over a year of sheets is one of them.
+#[test]
+fn a_reference_goes_over_more_sheets_than_a_call_has_arguments() {
+    const ONE: &[Number] = &[(1, 1, 2.0)];
+    let sheets = (1..=365).map(|day| (&*String::leak(format!("D{day:03}x")), ONE)).collect();
+    let mut book = Book { sheets, ..Default::default() };
+    book.formulas.push((0, 1, 3, None, Ok("SUM(D001x:D365x!A1)")));
+    assert_eq!(book.results().unwrap(), ["C1=730"]);
+
+    let most: &'static str = String::leak(format!("SUM({}1)", "1,".repeat(255)));
+    book.formulas = vec![(0, 1, 3, None, Ok(most))];
+    assert_eq!(book.open().refused[0].0, wire::REFUSED_LIMIT);
+}
+
 /// Excel puts one pair of quotation marks around both names. Whatever else is written it reads as no such
 /// reference, or as none at all.
 #[test]
@@ -479,6 +493,123 @@ fn a_formula_of_one_operator_over_and_over_ends_nothing() {
     );
 }
 
+/// The arguments of a call as a file writes it, `NAME(…)`, or `None` where the formula is something else.
+fn arguments(formula: &str) -> Option<(&str, Vec<&str>)> {
+    let (name, rest) = formula.split_once('(')?;
+    let is_name = |c: char| c.is_ascii_alphanumeric() || c == '.' || c == '_';
+    let (mut all, mut open, mut from, mut is_quoted) = (Vec::new(), 0, 0, false);
+    for (at, c) in rest.char_indices() {
+        match c {
+            '"' => is_quoted = !is_quoted,
+            _ if is_quoted => {}
+            '(' | '{' => open += 1,
+            ',' if open == 0 => {
+                all.push(&rest[from..at]);
+                from = at + 1;
+            }
+            ')' if open == 0 => {
+                all.push(&rest[from..at]);
+                return (at + 1 == rest.len() && name.chars().all(is_name)).then_some((name, all));
+            }
+            ')' | '}' => open -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Every function a cell may call, within itself in each of its arguments: twelve levels are at most eight
+/// times the work of six, in reading and in calculating. What asks an argument twice does 64 times the work,
+/// and Excel allows 64 levels.
+#[test]
+fn a_call_within_a_call_is_not_twice_the_work_with_every_level() {
+    const SAID: &str = include_str!("../../../spec/fixtures/REC/calculated-cells/results.tsv");
+    static GRID: std::sync::LazyLock<Vec<Number>> = std::sync::LazyLock::new(|| {
+        let row = |row: u32| (1..=15).map(move |col| (row, col, f64::from(row * col + 1)));
+        (1..=20).flat_map(row).collect()
+    });
+    let work = |formula: String| {
+        let formulas = vec![(0, 25, 20, None, Ok(&*String::leak(formula)))];
+        let book = Book { sheets: vec![("S", GRID.as_slice())], formulas, ..Default::default() };
+        let before = crate::work::done();
+        let mut open = book.open();
+        if open.refused.is_empty() {
+            // Whether it comes to anything is asked elsewhere.
+            let _ = open.next(1);
+        }
+        crate::work::done() - before
+    };
+    let mut samples = std::collections::BTreeMap::new();
+    // A call over a list in braces is written out for each value of it, up to a limit of its own.
+    for line in SAID.lines().filter(|line| !line.contains('{')) {
+        if let Some((name, args)) = line.split('\t').nth(2).and_then(arguments) {
+            samples.entry((name, args.len())).or_insert(args);
+        }
+    }
+    let functions: std::collections::BTreeSet<_> = samples.keys().map(|(name, _)| name).collect();
+    assert!(functions.len() > 180, "{}", functions.len());
+
+    let grown = |((name, _), args): (&(&str, usize), &Vec<&str>)| {
+        let within = |levels: usize, at: usize| {
+            (0..levels).fold(args[at].to_string(), |inner, _| {
+                let mut args = args.clone();
+                args[at] = &inner;
+                format!("{name}({})", args.join(","))
+            })
+        };
+        let of = |at: usize| {
+            let six = work(within(6, at));
+            // Nine first: what doubles twice with a level would not come back from twelve.
+            let more = [9, 12].map(|levels| (levels, within(levels, at))).into_iter();
+            let mut more = more.map(|(levels, formula)| (levels, work(formula)));
+            more.find(|(_, looks)| *looks > 8 * six).map(|more| (within(1, at), six, more))
+        };
+        (0..args.len()).filter_map(of).collect::<Vec<_>>()
+    };
+    let samples: Vec<_> = samples.iter().collect();
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get().min(16));
+    let grown: Vec<_> = std::thread::scope(|scope| {
+        let some = samples.chunks(samples.len().div_ceil(threads));
+        let started: Vec<_> = some
+            .map(|some| scope.spawn(|| some.iter().flat_map(|one| grown(*one)).collect::<Vec<_>>()))
+            .collect();
+        started.into_iter().flat_map(|one| one.join().expect("an answer")).collect()
+    });
+    assert!(grown.is_empty(), "{grown:#?}");
+}
+
+/// A name is read when a formula asks for it, and a formula that asks for too much stops reading.
+#[test]
+fn only_the_names_a_formula_has_room_for_are_read() {
+    let work = |formula: &'static str, text: &'static str| {
+        let mut book = below_c1(&[formula]);
+        for i in 0..400 {
+            book.names.push((String::leak(format!("n_{i}")), wire::SCOPE_WORKBOOK, text));
+        }
+        let before = crate::work::done();
+        let refused = book.open().refused.clone();
+        (crate::work::done() - before, refused)
+    };
+    let all: &'static str =
+        String::leak((0..400).map(|i| format!("n_{i}")).collect::<Vec<_>>().join("+"));
+    let long: &'static str = String::leak(format!("{}1", "1+".repeat(2_500)));
+    let (one, refused) = work("n_7", long);
+    assert!(refused.is_empty(), "{refused:?}");
+
+    let (every, refused) = work(all, long);
+    assert!(refused[0].1.contains("more than 8192 parts"), "{refused:?}");
+    assert!(every < 4 * one, "{one}, {every}");
+
+    // Without a sheet it cannot be used: some are read to say so, and not all 400.
+    let unusable = chain("A1+", 8_000);
+    let (one, _) = work("n_7", unusable);
+    let (every, refused) = work(all, unusable);
+    assert_eq!(refused.len(), 400);
+    assert!(refused[0].1.contains("a reference without a sheet"), "{refused:?}");
+    assert!(refused[399].1.contains("it was not read"), "{refused:?}");
+    assert!(every < 8 * one, "{one}, {every}");
+}
+
 /// A text of more than 8,192 characters is not even parsed, in a cell or in a name.
 #[test]
 fn a_formula_longer_than_a_file_may_hold_is_refused_unread() {
@@ -505,6 +636,13 @@ fn names_in_names_are_no_deeper_than_a_formula_may_be() {
     assert_eq!(all.unwrap(), ["C1=3001"]);
     let refused = on_a_small_stack(move || named(8).open().refused.clone());
     assert_eq!(refused[0].0, wire::REFUSED_NAME);
+}
+
+/// Excel's longest text has 32,767 characters. 4 times 2^62 is 0 in 64 bits.
+#[test]
+fn a_text_repeated_without_end_is_an_error() {
+    let all = below_c1(&["REPT(\"abcd\",2^62)", "REPT(\"a\",32768)", "LEN(REPT(\"a\",32767))"]);
+    assert_eq!(all.results().unwrap(), ["C1=#VALUE!", "C2=#VALUE!", "C3=32767"]);
 }
 
 /// A deep chain takes no stack.

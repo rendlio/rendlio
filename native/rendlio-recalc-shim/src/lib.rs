@@ -304,6 +304,28 @@ where
 /// kilobytes for each operator of a chain, and more than sixteen where the compiler was asked for speed.
 const ROOM: usize = if cfg!(debug_assertions) { 1 << 28 } else { 1 << 26 };
 
+/// How often a node of a formula was looked at. The tests ask, to hold that a formula within a formula is
+/// not twice the work with every level. The library that is shipped counts nothing.
+pub(crate) mod work {
+    #[cfg(test)]
+    thread_local! {
+        static DONE: core::cell::Cell<u64> = const { core::cell::Cell::new(0) };
+    }
+
+    #[inline]
+    pub(crate) fn add(_looks: u64) {
+        #[cfg(test)]
+        DONE.with(|done| done.set(done.get() + _looks));
+    }
+
+    pub(crate) fn done() -> u64 {
+        #[cfg(test)]
+        return DONE.with(core::cell::Cell::get);
+        #[cfg(not(test))]
+        0
+    }
+}
+
 /// Something a thread hands to another one and waits for.
 struct Lent<T>(T);
 
@@ -318,12 +340,16 @@ pub(crate) fn with_room<T>(body: impl FnOnce() -> T) -> T {
     let body = Lent(body);
     let work = move || {
         let whole = body;
-        Lent((whole.0)())
+        let done = (whole.0)();
+        Lent((done, work::done()))
     };
     std::thread::scope(|scope| {
         let thread = std::thread::Builder::new().stack_size(ROOM).spawn_scoped(scope, work);
         match thread.expect("a thread for the formulas").join() {
-            Ok(done) => done.0,
+            Ok(Lent((done, looks))) => {
+                work::add(looks);
+                done
+            }
             Err(panic) => std::panic::resume_unwind(panic),
         }
     })
