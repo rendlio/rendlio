@@ -31,6 +31,27 @@ public sealed class PivotFieldReaderTests
         names.Values.ShouldBe([new("Sum of Amount", false, IsValues: true), new("Amount", false, IsValues: true)]);
     }
 
+    /// <summary>
+    /// The cache of a pivot table over the data model calls a field by its place in the model and has beside that what
+    /// people see; Excel writes the latter on the button (16.0.20625, 1 January 2027).
+    /// </summary>
+    [Fact]
+    public void A_field_of_the_data_model_has_its_caption_and_not_its_place_in_the_model()
+    {
+        PivotFieldNames names = Read(
+            """<pivotFields><pivotField/><pivotField name="Country"/><pivotField/><pivotField/></pivotFields>"""
+            + """<rowFields><field x="1"/><field x="2"/></rowFields>"""
+            + """<pageFields><pageField fld="0" hier="1" name="[Trips].[Town].[All]" cap="All"/></pageFields>"""
+            + """<dataFields><dataField name="Sum Amount" fld="3"/><dataField fld="3"/></dataFields>""",
+            cache: """<cacheField name="[Trips].[Town].[Town]" caption="Town"/><cacheField name="[Trips].[Land].[Land]" caption="Land"/>"""
+            + """<cacheField name="[Trips].[Kind].[Kind]" caption="Kind"/><cacheField name="[Measures].[Sum of Amount]" caption="Sum of Amount"/>""")
+            .ShouldNotBeNull();
+
+        names.Pages.ShouldBe([new("Town", false)]);
+        names.Rows.ShouldBe([new("Country", false), new("Kind", false)]);
+        names.Values.ShouldBe([new("Sum Amount", false, IsValues: true), new("Sum of Amount", false, IsValues: true)]);
+    }
+
     [Theory]
     [InlineData("""<pivotFields><pivotField><items><item x="0"/><item h="1" x="1"/></items></pivotField></pivotFields>""", "Land")]
     [InlineData("""<filters><filter fld="0" type="count"/></filters>""", "Land")]
