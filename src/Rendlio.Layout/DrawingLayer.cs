@@ -138,6 +138,10 @@ public sealed class DrawingLayer
     /// The workbook's slicers and timelines (§14.2), or <see langword="null"/> for a caller without a workbook, which
     /// draws none.
     /// </param>
+    /// <param name="cells">
+    /// What the cells say to the form controls (FS-03 §14.4), one for the whole conversion, or <see langword="null"/>
+    /// where nobody has them: every control then keeps the state the file states.
+    /// </param>
     /// <returns>
     /// The layer, or <see langword="null"/> when the sheet paints no frame at all — no drawing, or
     /// no painter for any kind it carries. A null layer is a sheet whose pages carry no layer 7 and
@@ -178,7 +182,8 @@ public sealed class DrawingLayer
         ResolvedTheme? theme,
         ResourceGovernor? governor,
         ReportBuilder report,
-        SlicerFrames? slicers = null)
+        SlicerFrames? slicers = null,
+        FormControlCells? cells = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(normalFace);
@@ -202,6 +207,7 @@ public sealed class DrawingLayer
         // many pictures of that size embed it (SvgPictureTranslations' remarks).
         var pictures = new PictureSources(images, new SvgPictureTranslations(theme, governor, SvgLimits.Defaults), governor);
         GroupedCharts? charts = chartPainter is null ? null : new GroupedCharts(sheet.Sheet, chartPainter);
+        FormControlSheet? controls = cells is null ? null : new FormControlSheet(sheet.Sheet, cells);
 
         foreach (DrawingFrame frame in sheet.Sheet.Drawings)
         {
@@ -266,7 +272,7 @@ public sealed class DrawingLayer
                 // transform are §2–§5's unchanged, §9 says a group's members are shapes, and §7's
                 // body is the same body whichever of the two `xdr:sp` kinds holds it.
                 { Kind: DrawingFrameKind.Shape or DrawingFrameKind.TextBox or DrawingFrameKind.Connector or DrawingFrameKind.GroupShape } =>
-                    ShapeFramePainter.Plan(frame, stated, where, report, text, pictures, charts),
+                    ShapeFramePainter.Plan(frame, stated, where, report, text, pictures, charts, controls),
 
                 // FS-03 §14.1 and FS-01 §2.1: an xdr:pic is one image op over this rectangle, or over
                 // the part of it an outset crop leaves; one that does not print, has no usable bytes
@@ -283,6 +289,9 @@ public sealed class DrawingLayer
                 // §14.2: a slicer or a timeline, from the parts beside the drawing that its frame names.
                 { Kind: DrawingFrameKind.GraphicFrame, Graphic: GraphicFrameContent.Slicer or GraphicFrameContent.Timeline } =>
                     slicers?.Plan(frame, stated, Scale(sheet), where, report),
+                // §14.4: a check box, a list or another form control.
+                { Kind: DrawingFrameKind.FormControl } =>
+                    FormControlPainter.Plan(frame, stated, where, controls, text, report),
 
                 // Every other kind: no painter at this milestone. A null plan means "nothing
                 // painted; the §12 detection sentence stands" — RE-1157's report pass is what says
@@ -369,6 +378,9 @@ public sealed class DrawingLayer
     /// FS-03 §14.1's <c>F-IMG-picture</c> occurrences with their W3023 rows, and FS-01 §2.1.1's
     /// <c>F-IMG-svg</c> ones with their W4104 and W4105 rows.
     /// </param>
+    /// <param name="workbook">
+    /// The workbook, whose names say which cells the entries of a list are (FS-03 §14.4), or <see langword="null"/>.
+    /// </param>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="sheet"/>, <paramref name="pictures"/> or <paramref name="report"/> is <see langword="null"/>.
     /// </exception>
@@ -406,7 +418,7 @@ public sealed class DrawingLayer
     /// difference FS-09 OPEN-6 records and the one <c>SparklineLayer.Classify</c> already has.
     /// </para>
     /// </remarks>
-    public static void Classify(Sheet sheet, PictureInspection pictures, ReportBuilder report)
+    public static void Classify(Sheet sheet, PictureInspection pictures, ReportBuilder report, WorkbookModel? workbook = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(pictures);
@@ -419,6 +431,9 @@ public sealed class DrawingLayer
             return;
         }
 
+        FormControlSheet? controls = workbook is null || !sheet.Drawings.Any(static frame => frame.Kind is DrawingFrameKind.FormControl or DrawingFrameKind.GroupShape)
+            ? null
+            : new FormControlSheet(sheet, new FormControlCells(workbook));
         foreach (DrawingFrame frame in sheet.Drawings)
         {
             if (!Drawn(frame, chartPainter: null, slicers: null))
@@ -454,9 +469,13 @@ public sealed class DrawingLayer
             {
                 EmbeddedObjectPainter.Grade(frame, where, pictures.Sources, report);
             }
+            else if (FormControlPainter.Draws(frame.Kind))
+            {
+                FormControlPainter.Grade(frame, where, controls, report);
+            }
             else
             {
-                ShapeFramePainter.Grade(frame, where, pictures.Sources, report);
+                ShapeFramePainter.Grade(frame, where, pictures.Sources, report, controls);
             }
         }
     }
@@ -492,7 +511,8 @@ public sealed class DrawingLayer
         _ when SlicerFrames.Draws(frame) => slicers is not null,
         _ => ShapeFramePainter.Draws(frame.Kind)
             || PictureFramePainter.Draws(frame.Kind)
-            || EmbeddedObjectPainter.Draws(frame.Kind),
+            || EmbeddedObjectPainter.Draws(frame.Kind)
+            || FormControlPainter.Draws(frame.Kind),
     };
 
     /// <summary>
@@ -516,6 +536,10 @@ public sealed class DrawingLayer
         else if (SlicerFrames.Draws(frame))
         {
             SlicerFrames.Skip(frame, DrawingFrames.Locate(sheet, frame), report, reason);
+        }
+        else if (FormControlPainter.Draws(frame.Kind))
+        {
+            FormControlPainter.Skip(frame, DrawingFrames.Locate(sheet, frame), report, reason);
         }
     }
 

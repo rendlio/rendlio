@@ -36,7 +36,8 @@ public static partial class StyleTableReader
         Stream stream = typeof(StyleTableReader).Assembly.GetManifestResourceStream(BuiltInSlicerStylesResource)
             ?? throw new InvalidOperationException(BuiltInSlicerStylesResource + " is not embedded.");
         using XmlReader reader = GuardedXml.CreateReader(stream, governor, BuiltInSlicerStylesResource);
-        return new StylesPass(new ReportBuilder(IntakeMessages.Messages), governor, BuiltInSlicerStylesResource, theme, hasTables: false, slicers: true)
+        return new StylesPass(
+            new ReportBuilder(IntakeMessages.Messages), governor, BuiltInSlicerStylesResource, theme, hasTables: false, slicers: true, CellCheckBoxes.None)
             .Run(reader)
             .Complete(regional: null)
             .SlicerStyles;

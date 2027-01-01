@@ -14,8 +14,8 @@ namespace Rendlio.Ooxml.Tests;
 /// number in it is arithmetic. These three assert something else entirely: that every anchored
 /// frame reaches <c>features[]</c>, and that one nothing paints reaches it with a status that is
 /// not <c>rendered</c> (FS-00 §7, <c>docs/RUBRIC.md</c> §8). Since RE-1162 phase 4a that second
-/// half is carried by the kinds layer 7 does not draw — a form control, a diagram, and the text
-/// box's body in <see cref="ShapesFlagged"/> — while the frames the layer does draw reach
+/// half is carried by what is not on the page — a form control that Excel does not print either and a
+/// diagram — while the frames the layer does draw reach
 /// <c>features[]</c> at the grade FS-19 §2–§6 earns them, which is the first half stated over
 /// again. Nothing here states a column width, because no assertion in these directories is about
 /// one.</para>
@@ -148,9 +148,8 @@ internal static class DrawingFlaggingFixtures
     /// a <c>controls/control</c> in the worksheet, and a <c>ctrlProp</c> part behind that.
     /// </summary>
     /// <remarks>
-    /// <para><b>Both halves are here on purpose, and they are one occurrence.</b> The control is counted
-    /// off its <c>ctrlProp</c> part, and the shape is left out because its id is the control's
-    /// <c>@shapeId</c> (FS-03 OPEN-53).</para>
+    /// <para><b>Both halves are here on purpose, and they are one occurrence.</b> The shape stands for the
+    /// control, whose <c>@shapeId</c> is its id (FS-03 OPEN-53), and is none of its own.</para>
     /// <para>The <c>control</c> element is written bare rather than inside the
     /// <c>mc:AlternateContent</c> Excel wraps it in: FS-01 §2.3 resolves that wrapper, so both
     /// spellings reach the same reader, and the bare one is the half a fixture can state without
@@ -349,8 +348,7 @@ internal static class DrawingFlaggingFixtures
         : string.Create(CultureInfo.InvariantCulture, $"""<xdr:cNvPr id="{id}" name="{name}"/>""");
 
     /// <summary>
-    /// The control's properties part. <c>objectType="Button"</c> and nothing else that matters —
-    /// FS-01 §2.4 never opens it, so every attribute here is for Excel's benefit alone.
+    /// The control's properties part. <c>objectType="Button"</c> and nothing else that matters.
     /// </summary>
     private static string ControlProperties() => string.Create(
         CultureInfo.InvariantCulture,

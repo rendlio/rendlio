@@ -85,6 +85,9 @@ public enum DrawingFrameKind
     /// fill and a line, <see cref="DrawingFrame.Box"/>, and a picture on it (FS-03 §14.3).
     /// </summary>
     EmbeddedObject,
+
+    /// <summary>A form control, such as a check box, a list or a button (FS-03 §14.4): <see cref="DrawingFrame.Control"/>.</summary>
+    FormControl,
 }
 
 /// <summary>
@@ -523,8 +526,9 @@ public sealed record DrawingFrame(
     public bool Linked { get; init; }
 
     /// <summary>
-    /// The fill and the line of an <see cref="DrawingFrameKind.EmbeddedObject"/>, or
-    /// <see langword="null"/> when it has neither. A frame of any other kind has none.
+    /// The fill and the line of an <see cref="DrawingFrameKind.EmbeddedObject"/> or a
+    /// <see cref="DrawingFrameKind.FormControl"/>, or <see langword="null"/> when it has neither. A frame of any
+    /// other kind has none.
     /// </summary>
     public LegacyBox? Box { get; init; }
 
@@ -533,4 +537,7 @@ public sealed record DrawingFrame(
     /// <see cref="WorkbookModel.Timelines"/>. <see langword="null"/> when the file names none.
     /// </summary>
     public string? SlicerName { get; init; }
+
+    /// <summary>What a <see cref="DrawingFrameKind.FormControl"/> is and shows; <see langword="null"/> for every other kind.</summary>
+    public FormControl? Control { get; init; }
 }

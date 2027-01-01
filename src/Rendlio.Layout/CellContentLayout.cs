@@ -763,6 +763,15 @@ internal sealed class CellContentLayout
             return null;
         }
 
+        // §8.11: a format may show TRUE and FALSE as a check box, and any other value as ever.
+        if (site.Format.CheckBox && cell.Value is ModelValue.Boolean { Value: var ticked })
+        {
+            CellFont own = _fonts.Of(site.Format.FontId);
+            CellFont shown = site.Look?.Over(own) ?? own;
+            record.Add(Features.F_LAY_CellCheckbox, FeatureStatus.Rendered);
+            return CellCheckBox.Draw(site, ticked, shown, _fonts.ExcelOf(_fonts.Resolve(shown.Key, location)), _fonts.BaselinePt(shown));
+        }
+
         CellDisplay display = _display.Display(
             cell.Value,
             site.Format,
@@ -1570,7 +1579,11 @@ internal sealed class CellContentLayout
         return OnPage(site, new IrRect(left, framePt, Math.Max(0.0, right - left), Math.Max(0.0, site.HeightPt - (2.0 * framePt))));
     }
 
-    private static IrRect OnPage(CellSite site, IrRect allowed)
+    /// <summary>What of a rectangle of a cell this page shows (<see cref="CellSite.PaintLimit"/>).</summary>
+    /// <param name="site">The cell.</param>
+    /// <param name="allowed">The rectangle, cell-local.</param>
+    /// <returns>The part.</returns>
+    internal static IrRect OnPage(CellSite site, IrRect allowed)
     {
         // What the page shows all of keeps its rect as it is.
         if (site.PaintLimit is not IrRect slice
@@ -1665,6 +1678,22 @@ internal sealed class CellContentLayout
         }
 
         return reaches.Count;
+    }
+
+    /// <summary>Where the baseline of one upright line stands in its cell (§8.3).</summary>
+    /// <param name="site">The cell.</param>
+    /// <param name="line">How far the line reaches.</param>
+    /// <param name="rowBaselinePt">The baseline of an empty row in the font of the cell, for a row that has none of its own.</param>
+    /// <returns>The baseline, cell-local.</returns>
+    internal static double BaselineOfLine(CellSite site, LineReach line, double rowBaselinePt)
+    {
+        double pixelPt = PrintedGrid.PrinterPixelPt / site.Scale;
+        double footPt = FootPt(
+            line, site.Grid.BaselineOf?.Invoke(site.Merge?.To.Row1 ?? site.Row.Index1) ?? rowBaselinePt, pixelPt, inLines: false);
+        VerticalAlignment vertical = site.Format.Alignment.Vertical is VerticalAlignment.Justify or VerticalAlignment.Distributed
+            ? VerticalAlignment.Bottom
+            : site.Format.Alignment.Vertical;
+        return BlockTop(vertical, line, line.HeightPt, site.HeightPt, footPt, pixelPt, inLines: false) + line.UpPt;
     }
 
     /// <summary>How high above the foot of its row the last line of an upright text stands that is aligned with the bottom.</summary>

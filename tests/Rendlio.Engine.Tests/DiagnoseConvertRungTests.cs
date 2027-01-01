@@ -98,7 +98,6 @@ public sealed class DiagnoseConvertRungTests
     /// </summary>
     private static readonly string[] NothingToPrint =
     [
-        "LAY/form-control-flagged",
         "PARSE/cli-diagnose",
         "PARSE/workbook-sheets",
     ];
@@ -271,7 +270,6 @@ public sealed class DiagnoseConvertRungTests
     }
 
     [Theory]
-    [InlineData("LAY/form-control-flagged", nameof(Parting.NoPrintableSheet))]
     [InlineData("PARSE/cli-diagnose", nameof(Parting.NoPrintableSheet))]
     [InlineData("PARSE/workbook-sheets", nameof(Parting.NoPrintableSheet))]
     [InlineData("TXT/cjk-detect", nameof(Parting.TextReadings))]

@@ -69,7 +69,14 @@ public sealed class EmbeddedObjectsConversionTests
         new("metafile", "unsupported") { Media = "rId3" },
         new("in a group", "unsupported") { Attributes = Filled, Grouped = true, Lost = true },
         new("button", "skipped") { Object = false, Kind = "Button", Client = "<x:PrintObject>False</x:PrintObject>" },
-        new("check box", "unsupported") { Object = false, Kind = "Checkbox", Type = 201, Attributes = """filled="t" """, Lost = true },
+        new("check box", "rendered", Fill: "#ffffffff", Line: "0.75 #000000ff")
+        {
+            Object = false,
+            Kind = "Checkbox",
+            Type = 201,
+            Attributes = """filled="t" """,
+            Inside = ["fill #000000ff", "fill #ffffffff"],
+        },
     ];
 
     private static string InputPath => ImgGoldenTests.InputPath(Fixture);
@@ -104,11 +111,12 @@ public sealed class EmbeddedObjectsConversionTests
                 .. row.Fill is { } fill && !row.Lost ? [$"fill {fill}"] : Array.Empty<string>(),
                 .. row.Picture is { } picture ? [$"picture {picture}"] : Array.Empty<string>(),
                 .. row.Line is { } line && !row.Lost ? [$"line {line}"] : Array.Empty<string>(),
+                .. row.Inside,
             ];
             here.Select(op => Describe(op, _ir!)).ShouldBe(expected, row.Name);
 
             // Excel's place, to three quarters of a point. The line is all outside, whatever its width.
-            foreach (IrOp op in here)
+            foreach (IrOp op in here.SkipLast(row.Inside.Count))
             {
                 IrRect box = Box(op)!.Value;
                 IrRect place = Area(at);
@@ -394,6 +402,9 @@ public sealed class EmbeddedObjectsConversionTests
         internal bool Object { get; init; } = true;
 
         internal bool Shaped { get; init; } = true;
+
+        /// <summary>What is drawn inside the place, over the rest.</summary>
+        internal IReadOnlyList<string> Inside { get; init; } = [];
 
         /// <summary>Whether nothing at all is drawn of what the row states.</summary>
         internal bool Lost { get; init; }

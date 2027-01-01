@@ -334,10 +334,13 @@ public sealed class StrictFormTests
 
         IReadOnlyList<DrawingFrame> frames = WorksheetRun.Build(container).Only.Sheet.Drawings;
 
-        frames.Select(static frame => frame.Name).ShouldBe(["Box", "Object", "Late", "No id", "Group"]);
-        frames[1].Kind.ShouldBe(DrawingFrameKind.EmbeddedObject);
-        frames[1].ImagePartName.ShouldBe("xl/media/image1.png");
-        frames[^1].Content.ShouldBeOfType<GroupContent>().Members.Select(static member => member.Name).ShouldBe(["Member"]);
+        frames.Select(static frame => frame.Name).ShouldBe(["Box", "Tick", "Object", "Late", "No id", "Group"]);
+        frames[1].Kind.ShouldBe(DrawingFrameKind.FormControl);
+        frames[2].Kind.ShouldBe(DrawingFrameKind.EmbeddedObject);
+        frames[2].ImagePartName.ShouldBe("xl/media/image1.png");
+        frames[^1].Content.ShouldBeOfType<GroupContent>().Members
+            .Select(static member => (member.Name, member.Embedded?.Kind))
+            .ShouldBe([("Grouped", DrawingFrameKind.FormControl), ("Member", null)]);
     }
 
     /// <summary>Either name of a side in either form, for a cell's border and for a rule's.</summary>

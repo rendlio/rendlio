@@ -63,7 +63,7 @@ declares it *informative*.
 | `xdr:grpSp` — a group, nested ones included | M1 | drawn | **this module**, `F-LAY-group-shape` |
 | fills, lines, effects, text bodies of any of the above | — | §4–§7 | **this module** — no row of their own; a deviation is counted against the frame's id |
 | `xdr:pic` — a picture, anchored or standing in a group (§9.3) | M1S | FS-01 §2.1's; the frame's rectangle is FS-03 §14's, a member's box §9.1's | **RE-1161**, `F-IMG-picture` (FS-01) |
-| a form control's shape | M1S | FS-03 §14's `ctrlProp` count; the control's `xdr:sp` is no shape of its own (**FS-03 OPEN-53**) | **RE-1157/RE-784**, `F-LAY-form-control` (FS-03) |
+| a form control's shape | M1 | FS-03 §14.4 draws the control; its `xdr:sp` is no shape of its own (**FS-03 OPEN-53**) | `F-LAY-form-control` (FS-03) |
 | SmartArt (`xdr:graphicFrame` over diagram `graphicData`) | M1S | FS-03 §14's frame pass | **RE-784**, `F-LAY-smartart` (FS-03) |
 | a chart (`xdr:graphicFrame` over ChartML), anchored or standing in a group (§9.3) | M1S | FS-05's; a member's box is §9.1's | FS-05 |
 | a slicer or a timeline (an `mc:Choice` over slicer `graphicData`) | M1 | FS-03 §14.2 draws it; the text box beside it in the file is not drawn. In a group it is not drawn (§9.3) | `F-LAY-slicer` (FS-03) |
@@ -97,7 +97,7 @@ section fixes which elements this module reads and where the reading happens; it
   satisfiable `mc:Choice`, else the `mc:Fallback`, else a drop that is reported. `a14`
   (Office 2010 DrawingML) is understood, because Excel draws that branch: a formula (§7.3), a picture
   taken with the camera, and the stand-in of an embedded object or a form control, which FS-03 §14.3
-  takes out again. `LAY/shapes-basic` carries one that stands for nothing and is drawn as a shape.
+  and §14.4 take out again. `LAY/shapes-basic` carries one that stands for nothing and is drawn as a shape.
 - **A frame's identity** is `xdr:cNvPr/@id`, `@name` and `@hidden`, read at the frame's own depth.
   The `@name` is FS-09 §2's `objectId` for every occurrence this module records (§11).
 - **What decides a frame's kind** is the anchor's content element, and for `xdr:sp` the single

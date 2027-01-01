@@ -68,6 +68,9 @@ public sealed record CellFormat(
         CellAlignment.Default,
         CellProtection.Default,
         StyleXfId: null);
+
+    /// <summary>Whether a cell of this format shows TRUE and FALSE as a check box (FS-01 §6.10).</summary>
+    public bool CheckBox { get; init; }
 }
 
 /// <summary>

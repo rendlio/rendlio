@@ -11,7 +11,7 @@ namespace Rendlio.Ooxml;
 /// <para><b>Why this exists, and why it is a pass of its own.</b> Layer 7 of FS-03 §12 draws the
 /// four kinds RE-1162 phases 4a and 5 landed — an autoshape, a text box and its body, a connector
 /// and a group — and the picture RE-1248 landed, and no others, so every frame of a kind it does
-/// not claim — SmartArt, a form control — is anchored by the file and missing from the output.
+/// not claim — SmartArt, a slicer — is anchored by the file and missing from the output.
 /// Those are the kinds this pass still reports, and only those: a kind layer 7 draws reports itself
 /// at the moment of drawing (FS-19 §11) and falls through the switch below.
 /// Until RE-784 there was not even an id to say so with — the registry named a raster needing
@@ -74,15 +74,6 @@ public static class DrawingFrames
         + "FS-03 §12 paints no SmartArt diagram at this milestone, so the area it occupies is left "
         + "as the sheet beneath it renders.";
 
-    private const string FormControlDetail =
-        "A native form control — a button, a check box, a list box — is present and is not drawn "
-        + "(FS-03 §14): layer 7 of FS-03 §12 paints no form control at this milestone. Excel prints it, so "
-        + "this is a visible loss rather than a screen-only one.";
-
-    private const string AbsentFormControlDetail =
-        "A native form control — a button, a check box, a list box — is present and set not to print, as "
-        + "Excel sets every button, or it is hidden (FS-03 §14). A faithful absence.";
-
     private const string OtherDetail =
         "A frame is present whose content is neither a picture, a shape, a chart, a diagram nor a "
         + "slicer, such as a drawing by hand, and nothing is drawn in its place (FS-03 §14).";
@@ -125,84 +116,6 @@ public static class DrawingFrames
         }
     }
 
-    /// <summary>
-    /// Reports the native form controls one worksheet part declares.
-    /// </summary>
-    /// <param name="graph">The part graph, from <see cref="OpcPartGraph.Build"/>.</param>
-    /// <param name="worksheetPart">The part name of the sheet whose relationships are read.</param>
-    /// <param name="sheetName">That sheet's name, for the location.</param>
-    /// <param name="report">The run accumulator.</param>
-    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
-    /// <remarks>
-    /// <para><b>Off the legacy drawing first.</b> Excel writes a shape for every control there, and it says
-    /// whether the control prints: a workbook of Excel 2007 has no <c>ctrlProp</c> part at all, and a button
-    /// is set not to print. For a sheet whose legacy drawing holds no control, or could not be read, the
-    /// <c>ctrlProp</c> parts are counted that FS-01 §2.4 hands to this layer, one part per control. The
-    /// <c>xdr:sp</c> that stands in the drawing part for the control is none of the sheet's frames
-    /// (<see cref="SheetObjects.Place"/> leaves it out, FS-03 OPEN-53).</para>
-    /// <para><b>Called from the worksheet reader</b> rather than from <see cref="Report"/>, because
-    /// this is the one stage that holds both halves of the location at once: the graph knows which
-    /// worksheet <em>part</em> declared the relationship, and only the reader knows which sheet
-    /// <em>name</em> that part belongs to. Nothing on the model records a sheet's part name, and
-    /// putting one there to serve a report location would be model shape landed ahead of the
-    /// section that states it (FS-00 §15 rule 2).</para>
-    /// </remarks>
-    public static void ReportFormControls(
-        OpcPartGraph graph,
-        string worksheetPart,
-        string sheetName,
-        ReportBuilder report) =>
-        ReportFormControls(graph, worksheetPart, sheetName, forms: [], report);
-
-    /// <summary>The same report for a sheet whose legacy drawing was read.</summary>
-    /// <param name="graph">The part graph.</param>
-    /// <param name="worksheetPart">The part name of the sheet.</param>
-    /// <param name="sheetName">That sheet's name.</param>
-    /// <param name="forms">The form controls of its legacy drawing.</param>
-    /// <param name="report">The run accumulator.</param>
-    internal static void ReportFormControls(
-        OpcPartGraph graph,
-        string worksheetPart,
-        string sheetName,
-        IReadOnlyList<LegacyForm> forms,
-        ReportBuilder report)
-    {
-        ArgumentNullException.ThrowIfNull(graph);
-        ArgumentNullException.ThrowIfNull(worksheetPart);
-        ArgumentException.ThrowIfNullOrEmpty(sheetName);
-        ArgumentNullException.ThrowIfNull(report);
-
-        foreach (LegacyForm form in forms)
-        {
-            var where = new ReportLocation(sheetName, null, form.Id);
-            if (form.Printed)
-            {
-                report.Add(Features.F_LAY_FormControl, FeatureStatus.Unsupported, where, FormControlDetail);
-            }
-            else
-            {
-                report.Add(Features.F_LAY_FormControl, FeatureStatus.Skipped, where, AbsentFormControlDetail);
-            }
-        }
-
-        foreach (GraphPart part in forms.Count > 0 ? [] : graph.OfRole(PartRole.FormControl))
-        {
-            if (!OpcPartName.Comparer.Equals(part.Source, worksheetPart))
-            {
-                continue;
-            }
-
-            // The part name rather than the control's own caption: §2.4 forbids opening the part,
-            // so the only name available without reading it is the one the package gives it — the
-            // reading FS-01 OPEN-26 takes for W1021 and W1014.
-            report.Add(
-                Features.F_LAY_FormControl,
-                FeatureStatus.Unsupported,
-                new ReportLocation(sheetName, null, part.Target),
-                FormControlDetail);
-        }
-    }
-
     private static void Record(Sheet sheet, DrawingFrame frame, ReportBuilder report)
     {
         ReportLocation where = Locate(sheet, frame);
@@ -220,6 +133,7 @@ public static class DrawingFrames
             case DrawingFrameKind.GroupShape:
             case DrawingFrameKind.Picture:
             case DrawingFrameKind.EmbeddedObject:
+            case DrawingFrameKind.FormControl:
                 // FS-19 §11: "a frame kind layer 7 draws is reported by the layer at the moment of
                 // drawing; the pre-render emitter reports only the kinds it does not yet draw, and
                 // stops reporting a kind when its rendering child lands." RE-1162 phase 4a is that
@@ -310,7 +224,10 @@ public static class DrawingFrames
             {
                 if (member.AsPicture(anchored) is { } picture)
                 {
-                    yield return hidden ? picture with { Hidden = true } : picture;
+                    if (picture.Kind != DrawingFrameKind.FormControl)
+                    {
+                        yield return hidden ? picture with { Hidden = true } : picture;
+                    }
                 }
                 else if (member.Content is GroupContent nested)
                 {

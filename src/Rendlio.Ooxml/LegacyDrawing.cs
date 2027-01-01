@@ -9,14 +9,32 @@ namespace Rendlio.Ooxml;
 /// order they are painted in.
 /// </param>
 /// <param name="Forms">
-/// The buttons, check boxes and other form controls. Notes stand in the same part and are not listed.
+/// The buttons, check boxes and other form controls, in the order they are painted in. Notes stand in the same
+/// part and are not listed.
 /// </param>
 internal sealed record LegacyDrawing(IReadOnlyList<LegacyShape> Pictures, IReadOnlyList<LegacyForm> Forms);
 
-/// <summary>One form control of a legacy drawing.</summary>
+/// <summary>One form control of a legacy drawing (FS-01 §4.14).</summary>
 /// <param name="Id">The id of its shape.</param>
-/// <param name="Printed">Whether Excel prints it: it is neither hidden nor set not to print.</param>
-internal sealed record LegacyForm(string Id, bool Printed);
+/// <param name="Anchor"><c>x:Anchor</c>, or <see langword="null"/> when it is absent or no eight numbers.</param>
+/// <param name="Box">
+/// The fill and the line, or <see langword="null"/> when it has neither. Its type has no say in them.
+/// </param>
+/// <param name="Hidden">The style's <c>visibility:hidden</c>.</param>
+/// <param name="PrintObject"><c>x:PrintObject</c>; true when absent.</param>
+/// <param name="Control">
+/// What it is and shows, which counts where no <c>ctrlProp</c> part says so. <see langword="null"/> for a field to
+/// write in and for a dialog, which are not drawn.
+/// </param>
+/// <param name="Constructs">What its fill and its line state and is not drawn, by the names the markup gives them.</param>
+internal sealed record LegacyForm(
+    string Id,
+    DrawingAnchor? Anchor,
+    LegacyBox? Box,
+    bool Hidden,
+    bool PrintObject,
+    FormControl? Control,
+    IReadOnlyList<string> Constructs);
 
 /// <summary>One shape of a legacy drawing whose <c>x:ClientData/@ObjectType</c> is <c>Pict</c>.</summary>
 /// <param name="Id">

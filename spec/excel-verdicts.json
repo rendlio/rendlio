@@ -722,6 +722,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/cell-check-boxes/input.xlsx",
+      "sha256": "6c740bada6bb6dedce07c85e0e1c094da78d8a7bdb1ca45ddfab3e7a66bf2f7b",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/cell-check-boxes/README.md #Excel verdict -- made by Excel over COM: check boxes in cells, with CellControl.SetCheckbox. The same build opened the committed bytes and exported the answers of excel.json from them.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/LAY/center-continuous/input.xlsx",
       "sha256": "b4e3dcce58f5a20bb09b9e1cf0df669bf679a4e6633a32503dda45bdc8386e13",
       "verdict": "opens",
@@ -848,6 +856,14 @@
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/form-control-flagged/README.md — \"Excel verdict\" — one worksheet, Controls, holding no cells and the three halves of a native form control: an xdr:sp named Button 1 with shape id 1025 in the drawing part, a bare controls/control element in the worksheet naming the same shape id, and an xl/ctrlProps/ctrlProp1.xml declaring formControlPr objectType=Button. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, and read back over COM in the same session: one shape, classified msoFormControl rather than msoAutoShape. That classification is why this row matters — three hand-authored parts either compose into a form control or they do not, and Excel saying they do is what makes F-LAY-form-control an assertion about a real control rather than about a rectangle with a ctrlProp beside it. The control element is written bare rather than inside the mc:AlternateContent Excel itself writes, and Excel accepts that spelling.",
       "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/form-controls/input.xlsx",
+      "sha256": "393ae24bea082eccb60555e152cd2d6dad71dd4be540a04ad9f452b8556817fc",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/form-controls/README.md #Excel verdict -- made by Excel over COM: one control of every kind that Shapes.AddFormControl makes, in its states. The same build opened the committed bytes and exported the answers of excel.json from them.",
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/LAY/grid-color/input.xlsx",

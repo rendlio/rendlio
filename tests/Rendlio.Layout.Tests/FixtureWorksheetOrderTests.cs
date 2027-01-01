@@ -88,6 +88,9 @@ public sealed class FixtureWorksheetOrderTests
     /// them, they are reached through the chart's own relationship graph (FS-05 §1) rather than by
     /// position, which is the binding <c>WorkbookIntake</c> already uses and the reason the engine
     /// was never in this class.</para>
+    /// <para><b><c>LAY/cell-check-boxes</c> and <c>LAY/form-controls</c></b> were saved by Excel too. Their tests read the
+    /// sheets through the intake, by <c>r:id</c>, and take nothing but the styles from the parse by position
+    /// (<c>PrintedGridFixtureTests.Lay</c>).</para>
     /// </remarks>
     private static readonly string[] Swapped =
     [
@@ -105,6 +108,8 @@ public sealed class FixtureWorksheetOrderTests
         "CHT/stock/input.xlsx",
         "CHT/surface/input.xlsx",
         "CHT/view3d/input.xlsx",
+        "LAY/cell-check-boxes/input.xlsx",
+        "LAY/form-controls/input.xlsx",
         "LAY/hash-hinting-budget/input.xlsx",
     ];
 

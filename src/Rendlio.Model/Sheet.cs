@@ -209,10 +209,9 @@ public sealed record SheetDetections(
 /// the order the file paints them in, and the order FS-03 §12's layer 7 draws them in. Empty for a sheet
 /// that anchors no drawing and for one whose drawing part could not be read (W1005).
 /// <para>
-/// The <em>legacy</em> VML drawing a sheet may also carry (<c>legacyDrawing</c>: note shapes and
-/// form controls) is not here and is not a second list. It is already a flag,
-/// <see cref="SheetDetections.Comments"/> (FS-01 §4.9), and VML is a different grammar with no
-/// <c>xdr:</c> anchor to read, so a frame of it could not be one of these.
+/// The embedded objects and the form controls that the sheet's <em>legacy</em> drawing shows stand among them, each
+/// where its stand-in is (FS-01 §4.13, §4.14). Its notes do not: they are a flag,
+/// <see cref="SheetDetections.Comments"/> (FS-01 §4.9).
 /// </para>
 /// </param>
 /// <remarks>

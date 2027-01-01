@@ -236,12 +236,9 @@ public static class WorksheetReader
 
         WorksheetContent content = pass.Complete(sheet);
 
-        // FS-03 §14's F-LAY-form-control. Here rather than in DrawingFrames.Report because this is
-        // the one stage holding both halves of the location: the graph knows which worksheet PART
-        // declared each ctrlProp relationship, and only this method knows which sheet NAME that
-        // part is. See DrawingFrames.ReportFormControls for where a control is counted.
         LegacyDrawing? legacy = LegacyDrawingReader.Read(package, governor, report, sheet.Name, content.LegacyDrawing);
-        DrawingFrames.ReportFormControls(graph, part.Name, sheet.Name, legacy?.Forms ?? [], report);
+        Func<string, GraphPart?> ofSheet = graph.RelatedTo(part.Name);
+        var controlParts = new Dictionary<string, StatedControl?>(StringComparer.Ordinal);
 
         // §3's `drawing` r:id, followed. The relationship was resolved by the pass against the
         // graph; opening what it points at is this line, and it happens AFTER the worksheet part is
@@ -251,8 +248,8 @@ public static class WorksheetReader
         //
         // The frames land on the sheet because FS-03 §4.2(e) is stated over them and FS-03 §14
         // resolves them: a rectangle that extends the printed extent is a fact about the sheet, not
-        // about the relationship. The embedded objects come out of the legacy drawing and stand among
-        // them (§4.13).
+        // about the relationship. The embedded objects and the form controls come out of the legacy
+        // drawing and stand among them (§4.13, §4.14).
         return content with
         {
             Sheet = content.Sheet with
@@ -270,14 +267,32 @@ public static class WorksheetReader
                     pass.Objects,
                     pass.Forms,
                     legacy,
-                    graph.RelatedTo(part.Name),
-                    graph.RelatedTo(content.LegacyDrawing?.Part?.Name)),
+                    ofSheet,
+                    graph.RelatedTo(content.LegacyDrawing?.Part?.Name),
+                    OfControl),
                 Tables = TableReader.Read(package, graph, governor, report, part.Name, pass.TableRelationshipIds),
                 PivotTables = PivotTableReader.Read(package, graph, governor, report, part.Name),
                 HeaderPictures = HeaderPictureReader.Read(
                     package, graph, governor, report, part.Name, pass.HeaderPicturesRelationshipId),
             },
         };
+
+        // Once per part: a sheet may name one part for as many controls, and by as many relationships, as its bytes hold.
+        StatedControl? OfControl(string id)
+        {
+            if (ofSheet(id) is not { Part: { } properties } leads)
+            {
+                return null;
+            }
+
+            if (!controlParts.TryGetValue(properties.Name, out StatedControl? read))
+            {
+                read = FormControlReader.Read(package, governor, report, leads);
+                controlParts.Add(properties.Name, read);
+            }
+
+            return read;
+        }
     }
 
     /// <summary>
@@ -417,7 +432,7 @@ public static class WorksheetReader
         internal List<SheetObject> Objects { get; } = [];
 
         /// <summary>The ids of the shapes of its form controls, which its <c>controls</c> lists too.</summary>
-        internal List<string> Forms { get; } = [];
+        internal List<SheetControl> Forms { get; } = [];
 
         /// <summary>Assembles what the pass found, and spends the sheet's cells.</summary>
         internal WorksheetContent Complete(Sheet sheet)

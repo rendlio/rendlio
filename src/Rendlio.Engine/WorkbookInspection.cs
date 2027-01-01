@@ -507,7 +507,7 @@ public static class WorkbookInspection
                 // translator's, so it needs the two inputs a conversion's layout stage is given: the
                 // theme an SVG's MsftOfcThm_* hooks resolve against, and the governor its part is
                 // read under (RE-1254).
-                DrawingLayer.Classify(sheet, pictures, report);
+                DrawingLayer.Classify(sheet, pictures, report, workbook);
 
                 // FS-03 §14.2's slicers and timelines, which the same layer draws from parts beside the drawing.
                 slicers.Classify(sheet);

@@ -1,7 +1,8 @@
 # IMG/embedded-objects
 
 **Exercises:** FS-01 §4.13, which reads the shapes of a legacy drawing, and FS-03 §14.3, which draws an embedded
-object, an ActiveX control or a picture of the old kind; FS-19 §7.3, a formula in a text box.
+object, an ActiveX control or a picture of the old kind; FS-03 §14.4, a check box that only the legacy drawing
+states; FS-19 §7.3, a formula in a text box.
 
 **Registered under:** `F-PARSE-embedded-objects`, `F-IMG-metafile` (FS-01), `F-LAY-form-control` (FS-03) and
 `F-LAY-textbox` (FS-19).
@@ -22,9 +23,10 @@ Excel 16.0.20625, `en-US`, printed on 2026-12-30, and `Places` on 2026-12-31, th
 its PDF.
 
 - Every fill, line and picture of `Objects` is where ours is, to three quarters of a point, and has the same colour.
-- **Otherwise in Excel**, and in our report: `gradient and dashes` has both, `in a group` is drawn, and `check box`
-  shows a check box. The metafile of `metafile in a box` and `metafile` is an empty one, so nothing is missing from
-  those two here; the report says that it is, because no metafile is opened.
+- `check box` shows an empty check box in a white box with a black line, there as here (FS-03 §14.4).
+- **Otherwise in Excel**, and in our report: `gradient and dashes` has both, and `in a group` is drawn. The metafile
+  of `metafile in a box` and `metafile` is an empty one, so nothing is missing from those two here; the report says
+  that it is, because no metafile is opened.
 - `not printed`, `hidden`, `shape without a type`, `object without a shape` and `button` are not there in Excel either.
 - On `Order` the seven boxes lie over one another in the same order, and `Hidden stand-in` is not there.
 - On `Places` every box and every picture is where ours is, in the same order: the object of the group over the one

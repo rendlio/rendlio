@@ -190,7 +190,8 @@ public static partial class StyleTableReader
                 : plain;
         }
 
-        var pass = new StylesPass(report, governor, part.Name, theme, hasTables, slicers);
+        var pass = new StylesPass(
+            report, governor, part.Name, theme, hasTables, slicers, CellCheckBoxes.Read(package, graph, governor, report));
         _ = PartReader.Read(package, governor, report, part, PartRequirement.Required, reader =>
             {
                 PartRoot.Require(reader, part.Name, PartRoot.Styles);
@@ -261,7 +262,8 @@ public static partial class StyleTableReader
         string partName,
         ResolvedTheme? theme,
         bool hasTables,
-        bool slicers)
+        bool slicers,
+        IReadOnlySet<int> checkBoxes)
     {
         private readonly List<CellFormat> _cellFormats = [];
         private readonly List<CellFormat> _namedFormats = [];
@@ -1219,6 +1221,7 @@ public static partial class StyleTableReader
             CellAlignment alignment = CellAlignment.Default;
             CellProtection protection = CellProtection.Default;
             bool statedAlignment = false;
+            bool checkBox = false;
 
             if (!reader.IsEmptyElement)
             {
@@ -1251,6 +1254,10 @@ public static partial class StyleTableReader
                                 protection = ReadProtection(reader);
                                 break;
 
+                            case ExtensionListElement when checkBoxes.Count > 0:
+                                checkBox |= ShowsCheckBox(reader);
+                                continue;
+
                             default:
                                 break;
                         }
@@ -1262,8 +1269,26 @@ public static partial class StyleTableReader
 
             _entries.Advance();
             return (
-                new CellFormat(numberFormatId, fontId, fillId, borderId, alignment, protection, styleXfId),
+                new CellFormat(numberFormatId, fontId, fillId, borderId, alignment, protection, styleXfId) { CheckBox = checkBox },
                 statedAlignment);
+        }
+
+        /// <summary>Whether an <c>xf/extLst</c> names a check box (§6.10), leaving the reader on its end tag.</summary>
+        private bool ShowsCheckBox(XmlReader reader)
+        {
+            bool shows = false;
+            XmlSubtree.Children(reader, () =>
+            {
+                if (!Ours(reader)
+                    || !string.Equals(reader.GetAttribute("uri"), CellCheckBoxes.ExtensionUri, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                shows |= checkBoxes.Contains(CellCheckBoxes.EntryOf(reader));
+                return true;
+            });
+            return shows;
         }
 
         /// <summary>One <c>alignment</c> child (FS-01 §6.8).</summary>

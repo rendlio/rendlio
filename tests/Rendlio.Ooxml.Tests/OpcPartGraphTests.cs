@@ -191,14 +191,7 @@ public sealed class OpcPartGraphTests
     [Fact]
     public void A_ctrlProp_relationship_is_recorded_under_its_own_role_rather_than_the_deferred_one()
     {
-        // §2.4's ctrlProp row used to sit in the theory above, under the shared deferred role. It
-        // has its own now, because FS-03 §14 gave the drawing layer an id to report a form control
-        // with (F-LAY-form-control) and GraphPart records a part's ROLE and not the relationship
-        // type behind it — so a reporter that could not tell a ctrlProp from a diagramData could
-        // report neither. The rest of the row is unchanged and asserted here to prove it: still
-        // silent, still exit 0, still never PartRole.Unknown, and — pinned by
-        // RelationshipRegistryTests.Detect_only_roles_are_the_ones_that_are_never_followed — still
-        // never opened.
+        // §4.14 reads it, and tells it from a diagramData by its role: GraphPart records no relationship type.
         GraphRunResult result = ReadFromWorkbook(
             RelationshipRegistry.OfficeDocumentPrefix + "ctrlProp",
             "xl/ctrlProps/ctrlProp1.xml");

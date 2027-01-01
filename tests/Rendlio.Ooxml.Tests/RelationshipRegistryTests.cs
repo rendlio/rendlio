@@ -66,15 +66,13 @@ public sealed class RelationshipRegistryTests
         // whether to read a part's relationships from its read mode alone. §2.4's roles are in
         // this list for the same reason as §2.2's — being silent is not being followed, and a
         // housekeeping part whose rels were walked could still drag an unreachable part into the
-        // graph. FormControl is here for a sharper version of it: that role IS reported now
-        // (FS-03 §14's F-LAY-form-control, from DrawingFrames), which is precisely the change that
-        // could have tempted somebody to open the part — and §2.4 does not allow it.
+        // graph. The properties of a form control are read (§4.14) and are not among them.
         PartRole[] detectOnly =
         [
             PartRole.VbaProject, PartRole.ExternalLink, PartRole.Connections,
             PartRole.PivotCacheDefinition, PartRole.CustomXml, PartRole.Comments,
             PartRole.EmbeddedObject, PartRole.CalcChain,
-            PartRole.Housekeeping, PartRole.DeferredToModule, PartRole.FormControl,
+            PartRole.Housekeeping, PartRole.DeferredToModule,
         ];
 
         foreach (RelationshipDefinition row in RelationshipRegistry.All)

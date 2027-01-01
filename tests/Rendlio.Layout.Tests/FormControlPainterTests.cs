@@ -1,0 +1,475 @@
+using System.Globalization;
+using Rendlio.Ir;
+using Rendlio.Model;
+using Rendlio.NumberFormats;
+using Rendlio.Report;
+using static Rendlio.Layout.Tests.ShapeTextMarkup;
+using CellValue = Rendlio.Model.CellValue;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// FS-03 §14.4, control by control: what a linked cell, a range of entries and a size make of one. What Excel 16.0.20625
+/// prints of the same is where the numbers come from; <see cref="FormControlFixtureTests"/> holds a workbook of them
+/// against Excel's own document.
+/// </summary>
+public sealed class FormControlPainterTests
+{
+    private static readonly ReportLocation Where = new("Form", "B2", "One");
+
+    /// <summary>The cells of the sheet the controls are on: column A holds what a control is linked to, column C the entries.</summary>
+    private static readonly CellValue?[] Links =
+    [
+        null,
+        new CellValue.Number(0.0),
+        new CellValue.Number(0.99),
+        new CellValue.Number(2.9),
+        new CellValue.Number(-1.0),
+        new CellValue.Number(1e21),
+        new CellValue.Boolean(true),
+        new CellValue.Boolean(false),
+        new CellValue.Error(CellError.NA),
+        new CellValue.Error(CellError.Div0),
+        Text("3"),
+        Text("yes"),
+    ];
+
+    /// <summary>A check box follows its cell; what is neither a number nor TRUE, FALSE or #N/A leaves it as the file has it.</summary>
+    [Theory]
+    [InlineData(1, "off")]
+    [InlineData(2, "off")]
+    [InlineData(3, "off")]
+    [InlineData(4, "on")]
+    [InlineData(5, "on")]
+    [InlineData(6, "on")]
+    [InlineData(7, "on")]
+    [InlineData(8, "off")]
+    [InlineData(9, "mixed")]
+    [InlineData(10, "own")]
+    [InlineData(11, "on")]
+    [InlineData(12, "own")]
+    public void A_check_box_shows_what_its_cell_holds(int row, string expected)
+    {
+        foreach (FormControlState own in Enum.GetValues<FormControlState>())
+        {
+            string shown = Mark(Drawn(new FormControl(FormControlKind.CheckBox) { State = own, LinkedCell = $"$A${row}" }));
+
+            shown.ShouldBe(expected == "own" ? own.ToString().ToLowerInvariant() : expected, own.ToString());
+        }
+    }
+
+    /// <summary>Without a cell, or with one on a sheet that is gone, a check box keeps its state; an option button always does.</summary>
+    [Fact]
+    public void A_control_without_a_cell_of_its_own_keeps_its_state()
+    {
+        Mark(Drawn(new FormControl(FormControlKind.CheckBox) { State = FormControlState.On })).ShouldBe("on");
+        Mark(Drawn(new FormControl(FormControlKind.CheckBox) { State = FormControlState.On, LinkedCell = "Gone!$A$1" })).ShouldBe("on");
+        Mark(Drawn(new FormControl(FormControlKind.CheckBox) { State = FormControlState.On, LinkedCell = "Lists!$A$1" })).ShouldBe("off");
+        Mark(Drawn(new FormControl(FormControlKind.OptionButton) { State = FormControlState.On, LinkedCell = "$A$1" })).ShouldBe("on");
+        Mark(Drawn(new FormControl(FormControlKind.OptionButton) { LinkedCell = "$A$7" })).ShouldBe("off");
+    }
+
+    /// <summary>A drop-down shows the entry whose number its cell holds, without the fraction; the last for one past the end.</summary>
+    [Theory]
+    [InlineData(null, "Larch")]
+    [InlineData(1, "")]
+    [InlineData(3, "")]
+    [InlineData(4, "Larch")]
+    [InlineData(5, "")]
+    [InlineData(6, "Box")]
+    [InlineData(7, "Oak")]
+    [InlineData(9, "")]
+    [InlineData(10, "Larch")]
+    [InlineData(11, "Steel")]
+    public void A_drop_down_shows_the_entry_its_cell_names(int? row, string expected)
+    {
+        var control = new FormControl(FormControlKind.DropDown) { Chosen = 2, Entries = "$C$1:$C$6", LinkedCell = row is null ? null : $"$A${row}" };
+
+        Words(Drawn(control)).ShouldBe(expected);
+    }
+
+    /// <summary>Entries come out of the first column, out of hidden rows too, from any sheet and through a name, each on one line.</summary>
+    [Theory]
+    [InlineData("C1:D6", "Oak|Larch|Steel||two lines|Box", "rendered")]
+    [InlineData("Lists!$C$1:$C$2", "Elm|Yew", "rendered")]
+    [InlineData("Trees", "Elm|Yew", "rendered")]
+    [InlineData("trees", "Elm|Yew", "rendered")]
+    [InlineData("Lists!$C$2:$C$4", "Yew||", "rendered")]
+    [InlineData("Lists!#REF!", "", "rendered")]
+    [InlineData("Broken", "", "rendered")]
+    [InlineData("Gone!$C$1:$C$2", "", "rendered")]
+    [InlineData(null, "", "rendered")]
+    [InlineData("Moving", "", "unsupported")]
+    [InlineData("NoSuchName", "", "unsupported")]
+    public void A_list_takes_its_entries_from_the_cells_it_names(string? reference, string expected, string status)
+    {
+        (IReadOnlyList<IrOp> ops, FormControlPlan plan, FeatureEntry entry) = Laid(new FormControl(FormControlKind.ListBox) { Entries = reference });
+
+        string.Join('|', plan.Entries.Select(static one => string.Concat(one.Ops.OfType<IrTextOp>().Select(static op => op.Unicode)))).ShouldBe(expected);
+        entry.Status.ToString().ToLowerInvariant().ShouldBe(status);
+        ops.ShouldNotBeEmpty("its frame is there in any case");
+    }
+
+    /// <summary>A list that allows several shows them all and does not ask its cell; any other has one at most.</summary>
+    [Fact]
+    public void A_list_frames_the_entries_that_are_chosen()
+    {
+        Chosen(new FormControl(FormControlKind.ListBox) { Entries = "$C$1:$C$6", Chosen = 2 }).ShouldBe([2]);
+        Chosen(new FormControl(FormControlKind.ListBox) { Entries = "$C$1:$C$6", Chosen = 2, LinkedCell = "$A$11" }).ShouldBe([3]);
+        Chosen(new FormControl(FormControlKind.ListBox) { Entries = "$C$1:$C$6" }).ShouldBeEmpty();
+        Chosen(new FormControl(FormControlKind.ListBox) { Entries = "$C$1:$C$6", Chosen = 1, LinkedCell = "$A$11", AllChosen = [2, 5, 99] }).ShouldBe([2, 5]);
+
+        static int[] Chosen(FormControl control) =>
+            [.. Laid(control).Plan.Entries.Select(static (entry, at) => entry.IsChosen ? at + 1 : 0).Where(static at => at > 0)];
+    }
+
+    /// <summary>A list begins with the entry the file says, but leaves no row empty at its end.</summary>
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(4, 4)]
+    [InlineData(94, 94)]
+    [InlineData(95, 94)]
+    [InlineData(int.MaxValue, 94)]
+    [InlineData(-3, 0)]
+    public void A_list_is_scrolled_as_far_as_it_goes(int value, int first)
+    {
+        FormControlPlan plan = Laid(new FormControl(FormControlKind.ListBox) { Entries = "Lists!$E$1:$E$100", Value = value }).Plan;
+
+        plan.First.ShouldBe(first);
+        plan.Entries.Count.ShouldBe(6);
+        Words(plan.Entries[0].Ops).ShouldBe((first + 1).ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>A gap in the upper line as wide as the words, and none without words. It goes by the square of the scale.</summary>
+    [Fact]
+    public void The_line_of_a_group_box_has_a_gap_for_its_words()
+    {
+        var titled = new FormControl(FormControlKind.GroupBox) { Text = Body(Paragraph(null, Run("Payment"))) };
+        double words = Drawn(titled).OfType<IrTextOp>().Sum(static op => op.Glyphs.Sum(static glyph => glyph.AdvPt));
+
+        Upper(Drawn(titled), 1.0).ShouldBe([(0.0, 6.0), (Round(14.0 + words), 200.0)]);
+        Upper(Drawn(titled, scale: 0.5), 0.5).ShouldBe([(0.0, 3.0), (Round(3.0 + ((words + 8.0) * 0.5)), 200.0)]);
+        Upper(Drawn(new FormControl(FormControlKind.GroupBox)), 1.0).ShouldBe([(0.0, 200.0)]);
+
+        static (double, double)[] Upper(IReadOnlyList<IrOp> ops, double scale) =>
+        [
+            .. ops.OfType<IrFillRectOp>()
+                .Where(line => line.Rect.Y == 0.0 && Math.Abs(line.Rect.H - (0.96 * scale)) < 1e-9)
+                .Select(line => (Round(line.Rect.X / scale), Round((line.Rect.X + line.Rect.W) / scale))),
+        ];
+
+        static double Round(double value) => Math.Round(value, 6);
+    }
+
+    /// <summary>The thumb stands where the value does, never outside; without anything to scroll there is none.</summary>
+    [Theory]
+    [InlineData(0, 100, 0, 0.0)]
+    [InlineData(0, 100, 25, 0.25)]
+    [InlineData(0, 100, 900, 1.0)]
+    [InlineData(10, 20, 5, 0.0)]
+    [InlineData(int.MinValue, int.MaxValue, int.MaxValue, 1.0)]
+    [InlineData(5, 5, 5, null)]
+    [InlineData(9, 2, 5, null)]
+    public void The_thumb_of_a_scroll_bar_stands_at_its_value(int minimum, int maximum, int value, double? expected)
+    {
+        var control = new FormControl(FormControlKind.ScrollBar) { Minimum = minimum, Maximum = maximum, Value = value };
+
+        Laid(control).Plan.Position.ShouldBe(expected);
+        Laid(control with { LinkedCell = "$A$6" }).Plan.Position.ShouldBe(expected is null ? null : 1.0);
+        Laid(control with { LinkedCell = "$A$12" }).Plan.Position.ShouldBe(expected);
+    }
+
+    /// <summary>
+    /// Every kind at 100 %, 200 by 72 points: the colour and the edges of each area, worked out from the lengths that were
+    /// read off Excel's prints.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        FormControlKind.CheckBox,
+        "000000 2.16 33.3 7.56 38.7|ffffff 2.64 33.78 7.08 38.22|000000 3.72 34.86 6.24 37.38")]
+    [InlineData(
+        FormControlKind.OptionButton,
+        "000000 2.16 33.3 7.56 38.7|ffffff 2.64 33.78 7.08 38.22|000000 3.24 34.38 6.48 37.62")]
+    [InlineData(
+        FormControlKind.GroupBox,
+        "000000 0 0 200 0.96|000000 0 0 0.96 72|000000 199.04 0 200 72|000000 0 71.04 200 72")]
+    [InlineData(
+        FormControlKind.Button,
+        "ffffff 0.06 0.06 199.94 71.94|000000 0.06 0.06 199.94 71.94")]
+    [InlineData(
+        FormControlKind.DropDown,
+        "000000 0 0 200 72|ffffff 0.12 0.12 199.88 71.88|f0f0f0 128.2 0 200 72|a0a0a0 199.76 0 200 72|a0a0a0 128.2 71.88 200 72|000000 146.15 27.115 182.05 46.025")]
+    [InlineData(
+        FormControlKind.ScrollBar,
+        "ffffff 0 0 200 72|cccccc 72 0 128 72|666666 72 0 128 0.12|ffffff 83.2 0 94.28 72|aaaaaa 94.28 0 95.24 72|000000 95.24 0 95.36 72")]
+    [InlineData(
+        FormControlKind.Spinner,
+        "f0f0f0 0 0 200 72|a0a0a0 199.88 0 200 72|a0a0a0 0 35.76 200 36|a0a0a0 0 71.88 200 72|000000 91 13.52 109 23.48|000000 91 49.52 109 59.48")]
+    [InlineData(
+        FormControlKind.ListBox,
+        "000000 0 0 200 72|ffffff 0.12 0.12 199.88 71.88|"
+        + "000000 0 12.1167 185 13.0767|000000 0 23.0733 185 24.0333|000000 0 12.1167 0.96 24.0333|000000 184.04 12.1167 185 24.0333|"
+        + "ffffff 1.8 12.1167 6.1125 22.6167|000000 185 0 185.1 0.96|000000 185 71.04 185.1 72|"
+        + "f0f0f0 185.1 0 200 14.9|f0f0f0 185.1 57.1 200 72|f0f0f0 185.1 14.9 200 38.8782|"
+        + "a0a0a0 185.1 37.7982 200 38.7582|000000 185.1 38.7582 200 38.8782|c8c8c8 185.1 38.8782 200 57.1")]
+    public void Every_kind_has_the_areas_that_Excel_gives_it(FormControlKind kind, string expected)
+    {
+        var control = new FormControl(kind)
+        {
+            State = FormControlState.On,
+            Chosen = 2,
+            Entries = kind == FormControlKind.ListBox ? "Lists!$E$1:$E$11" : null,
+            Horizontal = true,
+            Value = 1,
+            Maximum = 4,
+        };
+        if (kind == FormControlKind.ListBox)
+        {
+            control = control with { Value = 0 };
+        }
+
+        string drawn = string.Join('|', Drawn(control).Where(static op => Colour(op) is not null).Select(static op => string.Join(
+            ' ',
+            [
+                (Colour(op)!.Value >> 8).ToString("x6", CultureInfo.InvariantCulture),
+                .. Edges(op).Select(static edge => Math.Round(edge, 4).ToString(CultureInfo.InvariantCulture)),
+            ])));
+
+        drawn.ShouldBe(expected);
+    }
+
+    /// <summary>The bar of a list is narrower by the square of the scale, and has a thumb only when there are more entries than rows.</summary>
+    [Fact]
+    public void The_bar_of_a_list_goes_by_the_square_of_the_scale()
+    {
+        Bar("Lists!$E$1:$E$11", 1.0).ShouldBe((14.9, true));
+        Bar("Lists!$E$1:$E$11", 0.5).ShouldBe((3.725, true));
+        Bar("Lists!$E$1:$E$6", 1.0).ShouldBe((14.9, false));
+        Bar(null, 1.0).ShouldBe((14.9, false));
+
+        static (double Width, bool HasThumb) Bar(string? entries, double scale)
+        {
+            IReadOnlyList<IrOp> ops = Drawn(new FormControl(FormControlKind.ListBox) { Entries = entries }, scale: scale);
+            double[] end = Edges(ops.First(static op => Colour(op) == 0xF0F0F0FFu));
+            return (Math.Round(end[2] - end[0], 6), ops.Any(static op => Colour(op) == 0xA0A0A0FFu));
+        }
+    }
+
+    /// <summary>The white behind a chosen entry is as high in low rows as in high ones, and ends where the bar begins.</summary>
+    [Fact]
+    public void The_white_behind_a_chosen_entry_lies_over_its_frame()
+    {
+        // Seven rows in 76 points, 10.79 each; the entry is "two lines".
+        IReadOnlyList<IrOp> ops = Drawn(new FormControl(FormControlKind.ListBox) { Entries = "$C$1:$C$6", Chosen = 5 }, 30.0, 76.0);
+        double[] line = Edges(ops.Last(static op => Colour(op) == 0x000000FFu && Edges(op)[3] - Edges(op)[1] > 10.0));
+        double[] white = Edges(ops.Last(static op => Colour(op) == 0xFFFFFFFFu && Edges(op)[0] > 1.0 && Edges(op)[0] < 2.0));
+
+        line[2].ShouldBe(15.0, 1e-9);
+        white[2].ShouldBe(15.0, 1e-9);
+        (white[3] - white[1]).ShouldBe(10.5, 1e-9);
+        (line[3] - white[3]).ShouldBe((75.5 / 7.0) - 10.5, 1e-9);
+    }
+
+    /// <summary>
+    /// Words that need more lines than there is room for: a label shows the line that begins in it as far as it goes, and a
+    /// check box leaves that line out.
+    /// </summary>
+    [Fact]
+    public void Only_a_label_cuts_its_last_line()
+    {
+        TextBody words = Body(Paragraph(null, Run(string.Join(' ', Enumerable.Repeat("words", 40)))));
+        IReadOnlyList<IrOp> label = Drawn(new FormControl(FormControlKind.Label) { Text = words }, 60.0, 30.0);
+        double lines = Feet(label)[^1] - Feet(label)[^2];
+
+        Feet(label)[^1].ShouldBeInRange(30.0 - (0.5 * lines), 30.0 + lines);
+        Feet(Drawn(new FormControl(FormControlKind.CheckBox) { Text = words }, 60.0, 30.0))[^1].ShouldBeLessThan(30.0);
+        label.OfType<IrClipRectOp>().ShouldHaveSingleItem().Rect.ShouldBe(new IrRect(0.0, 0.0, 60.0, 30.0));
+
+        static double[] Feet(IReadOnlyList<IrOp> ops) => [.. ops.OfType<IrTextOp>().Select(static op => op.YBaselinePt).Distinct().Order()];
+    }
+
+    /// <summary>What is not drawn has its entry in the report, and a diagnose, which has no page, says the same.</summary>
+    [Fact]
+    public void The_report_says_what_became_of_a_control()
+    {
+        FormControl check = new(FormControlKind.CheckBox) { Text = Body(Paragraph(null, Run("Week 1"))) };
+        (string Name, DrawingFrame Frame, FeatureStatus Status, bool IsDrawn)[] rows =
+        [
+            ("drawn", Frame(check), FeatureStatus.Rendered, true),
+            ("not set to print", Frame(check) with { PrintsWithSheet = false }, FeatureStatus.Skipped, false),
+            ("a kind that is only named", Frame(check) with { Control = null }, FeatureStatus.Unsupported, false),
+            ("a dashed line", Frame(check) with { Constructs = new PictureConstructs(["v:stroke/@dashstyle"]) }, FeatureStatus.Approximated, true),
+            ("entries of a formula", Frame(new FormControl(FormControlKind.DropDown) { Entries = "Moving" }), FeatureStatus.Unsupported, true),
+        ];
+
+        foreach ((string name, DrawingFrame frame, FeatureStatus status, bool isDrawn) in rows)
+        {
+            var report = new ReportBuilder(LayoutEngineRun.Messages);
+            using var stage = ShapeTextStage.Create(report);
+            FormControlSheet sheet = Sheet(stage);
+            (FormControlPainter.Plan(frame, new IrRect(0.0, 0.0, 200.0, 72.0), Where, sheet, stage.Layout, report) is not null).ShouldBe(isDrawn, name);
+            FeatureEntry planned = Entry(report);
+            planned.Status.ShouldBe(status, name);
+
+            var asked = new ReportBuilder(LayoutEngineRun.Messages);
+            FormControlPainter.Grade(frame, Where, sheet, asked);
+            (Entry(asked).Status, Entry(asked).Detail).ShouldBe((planned.Status, planned.Detail), name);
+        }
+    }
+
+    /// <summary>Of all lists and drop-downs of a document so many entries are drawn and no more, and the report says so.</summary>
+    [Fact]
+    public void The_entries_of_one_document_have_an_end()
+    {
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var stage = ShapeTextStage.Create(report);
+        FormControlSheet sheet = Sheet(stage);
+        DrawingFrame list = Frame(new FormControl(FormControlKind.ListBox) { Entries = "Lists!$E$1:$E$100" });
+        DrawingFrame drop = Frame(new FormControl(FormControlKind.DropDown) { Entries = "Lists!$E$1:$E$100", Chosen = 1 });
+        sheet.Cells.Take(FormControlCells.MostRows - 7).ShouldBe(FormControlCells.MostRows - 7);
+
+        int[] shown = [.. new[] { list, drop, drop, list }.Select(frame =>
+            FormControlPainter.Plan(frame, new IrRect(0.0, 0.0, 200.0, 72.0), Where, sheet, stage.Layout, report).ShouldBeOfType<FormControlPlan>().Entries.Count)];
+
+        shown.ShouldBe([6, 1, 0, 0]);
+        FeatureEntry[] entries = [.. LayoutReport.Seal(report).Features.Where(static entry => entry.Id == Features.F_LAY_FormControl)];
+        entries.ShouldContain(static entry => entry.Status == FeatureStatus.Unsupported && entry.Count == 2 && entry.Detail!.Contains("20,000", StringComparison.Ordinal));
+    }
+
+    /// <summary>A control as small as a dot or as large as a sheet, on a page of 10 or of 400 %: every number is finite, and nothing is without an area.</summary>
+    [Theory]
+    [InlineData(0.01, 0.01)]
+    [InlineData(0.5, 400.0)]
+    [InlineData(400.0, 0.5)]
+    [InlineData(30.0, 20.0)]
+    [InlineData(2e6, 1e8)]
+    public void A_control_of_any_size_is_drawn(double width, double height)
+    {
+        foreach (FormControlKind kind in Enum.GetValues<FormControlKind>())
+        {
+            foreach (double scale in (double[])[0.1, 1.0, 4.0])
+            {
+                var control = new FormControl(kind)
+                {
+                    State = FormControlState.On,
+                    Entries = "Lists!$E$1:$E$9",
+                    Chosen = 1,
+                    Maximum = 10,
+                    Value = 5,
+                    Text = Body(Paragraph(null, Run("Send"))),
+                };
+
+                foreach (IrOp op in Drawn(control, width, height, scale).Where(static op => Colour(op) is not null))
+                {
+                    double[] edges = Edges(op);
+                    edges.ShouldAllBe(static edge => double.IsFinite(edge), $"{kind} {scale}");
+                    (edges[2] > edges[0] && edges[3] > edges[1]).ShouldBeTrue($"{kind} {scale}: {op}");
+                }
+            }
+        }
+    }
+
+    private static CellValue.Text Text(string text) => new(RichText.Plain(text));
+
+    private static DrawingFrame Frame(FormControl control) => new(
+        DrawingFrameKind.FormControl,
+        GraphicFrameContent.None,
+        new DrawingAnchor(DrawingAnchorKind.Absolute, null, null, new EmuVector(0L, 0L), new EmuVector(0L, 0L)),
+        Name: "One",
+        Hidden: false,
+        ChartPartName: null,
+        ImagePartName: null,
+        PictureSource.None,
+        Content: null,
+        PrintsWithSheet: true)
+    {
+        Control = control,
+    };
+
+    private static FormControlSheet Sheet(ShapeTextStage stage)
+    {
+        string?[] trees = ["Oak", "Larch", "Steel", null, "two\r\n lines", "Box"];
+        Row[] rows =
+        [
+            .. Enumerable.Range(1, Links.Length).Select(row => TestSheets.PlainRow(
+                row,
+                [
+                    .. Links[row - 1] is { } link ? [new Cell(new CellRef(row, 1), link, XfIndex: null, Formula: null)] : Array.Empty<Cell>(),
+                    .. row <= trees.Length && trees[row - 1] is { } tree ? [new Cell(new CellRef(row, 3), Text(tree), null, null)] : Array.Empty<Cell>(),
+                    new Cell(new CellRef(row, 4), Text("second column"), null, null),
+                ]) with { Hidden = row == 2 }),
+        ];
+        Sheet form = TestSheets.Of(rows, name: "Form");
+        Sheet lists = TestSheets.Of(
+            [
+                .. Enumerable.Range(1, 100).Select(static row => TestSheets.PlainRow(
+                    row,
+                    [
+                        .. row <= 2 ? [new Cell(new CellRef(row, 3), Text(row == 1 ? "Elm" : "Yew"), null, null)] : Array.Empty<Cell>(),
+                        new Cell(new CellRef(row, 5), new CellValue.Number(row), null, null),
+                    ])),
+            ],
+            name: "Lists",
+            index: 1);
+        var workbook = new WorkbookModel(
+            DateSystem.Date1900,
+            [form, lists],
+            [
+                new DefinedName("Trees", null, "Lists!$C$1:$C$2", [new NameArea("Lists", NameAreaKind.Rectangle, new CellRange(new CellRef(1, 3), new CellRef(2, 3)))]),
+                new DefinedName("Moving", null, "OFFSET(Lists!$C$1,0,0,2,1)", []),
+                new DefinedName("Broken", null, "Lists!#REF!", []),
+            ],
+            DocProps: null,
+            WorkbookDetections.None);
+        var display = new CellDisplayFormatter(StyleTable.Synthetic, CultureSpec.EnUs, DateSystem.Date1900, new ReportBuilder(LayoutEngineRun.Messages));
+        return new FormControlSheet(form, new FormControlCells(workbook, StyleTable.Synthetic, display));
+    }
+
+    private static (IReadOnlyList<IrOp> Ops, FormControlPlan Plan, FeatureEntry Entry) Laid(
+        FormControl control, double width = 200.0, double height = 72.0, double scale = 1.0)
+    {
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var stage = ShapeTextStage.Create(report);
+        FormControlPlan plan = FormControlPainter.Plan(
+            Frame(control), new IrRect(0.0, 0.0, width, height), Where, Sheet(stage), stage.Layout, report).ShouldBeOfType<FormControlPlan>();
+        return (plan.Paint(new FrameTransform(0.0, 0.0, scale), new IrRect(0.0, 0.0, 600.0, 800.0)), plan, Entry(report));
+    }
+
+    private static IReadOnlyList<IrOp> Drawn(FormControl control, double width = 200.0, double height = 72.0, double scale = 1.0) =>
+        Laid(control, width, height, scale).Ops;
+
+    private static FeatureEntry Entry(ReportBuilder report) =>
+        LayoutReport.Seal(report).Features.Where(static entry => entry.Id == Features.F_LAY_FormControl).ShouldHaveSingleItem();
+
+    private static string Words(IEnumerable<IrOp> ops) => string.Concat(ops.OfType<IrTextOp>().Select(static op => op.Unicode));
+
+    /// <summary>The colours of a mark from the outside in: its line, its middle, and what is chosen.</summary>
+    private static string Mark(IReadOnlyList<IrOp> ops) => ops.Select(Colour).ToArray() switch
+    {
+        [0x000000FFu, 0xFFFFFFFFu] => "off",
+        [0x000000FFu, 0xFFFFFFFFu, 0x000000FFu] => "on",
+        [0x000000FFu, 0x808080FFu] => "mixed",
+        var other => string.Join(' ', other),
+    };
+
+    private static uint? Colour(IrOp op) => op switch
+    {
+        IrFillRectOp fill => fill.Rgba,
+        IrFillPathOp path => path.Rgba,
+        IrStrokePathOp line => line.Rgba,
+        _ => null,
+    };
+
+    private static double[] Edges(IrOp op)
+    {
+        if (op is IrFillRectOp { Rect: var rect })
+        {
+            return [rect.X, rect.Y, rect.X + rect.W, rect.Y + rect.H];
+        }
+
+        IReadOnlyList<IrPathSeg> path = op is IrFillPathOp fill ? fill.Path : ((IrStrokePathOp)op).Path;
+        double[] x = [.. path.SelectMany(static seg => seg.Args.Where(static (_, at) => at % 2 == 0))];
+        double[] y = [.. path.SelectMany(static seg => seg.Args.Where(static (_, at) => at % 2 == 1))];
+        return [x.Min(), y.Min(), x.Max(), y.Max()];
+    }
+}

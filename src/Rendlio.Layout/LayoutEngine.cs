@@ -348,6 +348,14 @@ public sealed class LayoutEngine : ILayoutEngine
                 new CellFonts(_inputs.Styles, _inputs.Fonts, _inputs.NormalFace, _inputs.NormalSizePt),
                 new TextDecorator(report)));
 
+        // §14.4's form controls ask their linked cells and their entries, and what a cell with a code of its own
+        // says about that code is said where the cell is drawn.
+        var controlCells = new FormControlCells(
+            model,
+            _inputs.Styles,
+            new CellDisplayFormatter(
+                _inputs.Styles, options.Culture, model.DateSystem, new ReportBuilder(report.Messages), _inputs.Regional));
+
         // §15's links. After pass 1, because a jump leads to a page and all of them are known now.
         LinkLayer? links = options.Links ? new LinkLayer(model, paginated, report) : null;
 
@@ -393,7 +401,8 @@ public sealed class LayoutEngine : ILayoutEngine
                 _inputs.Theme,
                 _inputs.Governor,
                 report,
-                slicers);
+                slicers,
+                controlCells);
 
             // Before the guard for the same reason: what is said about a link does not turn on whether a
             // page happens to hold its cell.

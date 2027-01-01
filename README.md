@@ -67,8 +67,11 @@ What does not work yet, or is not built:
   slicers of a data model and those inside a group, and the report names each;
 - EMF and WMF pictures are not drawn; their place stays empty, and the report names them. Embedded
   objects and ActiveX controls nearly always show themselves by such a picture: the current source
-  prints the box around it and the ones with another kind of picture, 1.0.2 none of them. Check boxes
-  and the other form controls that Excel prints are left out, and the report names them too;
+  prints the box around it and the ones with another kind of picture, 1.0.2 none of them;
+- **1.0.2 leaves out check boxes, option buttons, lists and the other form controls,** which its report
+  names, and prints TRUE or FALSE in a cell that shows a check box. The current source draws them, ticked
+  or not, with their words and the entry that is chosen, and leaves out what is set not to print. A list
+  whose entries a formula finds is drawn empty, and the report names it;
 - a mathematical formula in a shape prints as one line of text, with a slash for the fraction bar
   (after 1.0.2), and the report names it;
 - **1.0.2 prints no page for a chart sheet,** which is a sheet that holds nothing but a chart. The current

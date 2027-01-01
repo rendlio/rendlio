@@ -87,28 +87,35 @@ internal sealed class LinkTargets
         : Address(sheet, address, fragment: null);
 
     /// <summary>A place in the workbook: a cell or a range, with or without a sheet, or a defined name.</summary>
-    private LinkTarget Place(Sheet from, string location)
+    private LinkTarget Place(Sheet from, string location) =>
+        Area(from, location) is { } area && SheetNamed(area.Sheet) is { } sheet
+            ? new LinkTarget(LinkVerdict.Place, Sheet: sheet, Cell: area.Range.From)
+            : new LinkTarget(LinkVerdict.Nowhere);
+
+    /// <summary>The cells a reference means: a cell or a range, with or without a sheet, or a defined name.</summary>
+    /// <param name="from">The sheet it is written on, for a reference without one and for the names of that sheet.</param>
+    /// <param name="reference">The reference.</param>
+    /// <returns>The first area, whose sheet may not be there; <see langword="null"/> for anything else.</returns>
+    internal NameArea? Area(Sheet from, string reference)
     {
-        if (DefinedNameGrammar.TryParse(location, out IReadOnlyList<NameArea>? areas))
+        if (DefinedNameGrammar.TryParse(reference, out IReadOnlyList<NameArea>? areas))
         {
-            return At(areas[0]);
+            return areas[0];
         }
 
-        string here = "'" + from.Name.Replace("'", "''", StringComparison.Ordinal) + "'!" + location;
-        if (DefinedNameGrammar.TryParse(here, out areas))
-        {
-            return At(areas[0]);
-        }
-
-        // A name of the sheet itself goes before one of the whole workbook.
-        DefinedName? name = _names[location].FirstOrDefault(one => one.LocalSheetId == from.Index)
-            ?? _names[location].FirstOrDefault(static one => one.LocalSheetId is null);
-        return name is { IsReferenceUnion: true } ? At(name.Areas[0]) : new LinkTarget(LinkVerdict.Nowhere);
+        string here = "'" + from.Name.Replace("'", "''", StringComparison.Ordinal) + "'!" + reference;
+        return DefinedNameGrammar.TryParse(here, out areas) ? areas[0]
+            : Named(from, reference) is { IsReferenceUnion: true } name ? name.Areas[0]
+            : null;
     }
 
-    private LinkTarget At(NameArea area) => SheetNamed(area.Sheet) is { } sheet
-        ? new LinkTarget(LinkVerdict.Place, Sheet: sheet, Cell: area.Range.From)
-        : new LinkTarget(LinkVerdict.Nowhere);
+    /// <summary>The defined name that a sheet means: its own goes before one of the whole workbook.</summary>
+    /// <param name="from">The sheet.</param>
+    /// <param name="name">The name.</param>
+    /// <returns>The defined name, or <see langword="null"/>.</returns>
+    internal DefinedName? Named(Sheet from, string name) =>
+        _names[name].FirstOrDefault(one => one.LocalSheetId == from.Index)
+        ?? _names[name].FirstOrDefault(static one => one.LocalSheetId is null);
 
     /// <summary>An address, with the place behind it if the link names one.</summary>
     private LinkTarget Address(Sheet from, string address, string? fragment)

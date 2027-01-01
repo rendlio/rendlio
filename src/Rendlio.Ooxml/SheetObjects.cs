@@ -19,9 +19,20 @@ namespace Rendlio.Ooxml;
 /// </param>
 internal sealed record SheetObject(string ShapeId, string? Name, string? ImageId, DrawingAnchor? Anchor, bool? Print);
 
+/// <summary>One <c>control</c> of a sheet whose relationship leads to a <c>ctrlProp</c> part (FS-01 §4.14).</summary>
+/// <param name="ShapeId">The id of the legacy shape it is, as <see cref="SheetObject.ShapeId"/>.</param>
+/// <param name="Name"><c>control/@name</c>.</param>
+/// <param name="PropertiesId">The relationship id of its <c>ctrlProp</c> part.</param>
+/// <param name="Anchor">Its own <c>anchor</c>, or <see langword="null"/> when it states not both corners.</param>
+/// <param name="Print">
+/// <c>controlPr/@print</c>, true where the element does not state it; <see langword="null"/> without the element,
+/// and then Excel prints nothing of the control.
+/// </param>
+internal sealed record SheetControl(string ShapeId, string? Name, string PropertiesId, DrawingAnchor? Anchor, bool? Print);
+
 /// <summary>
 /// Joins what a worksheet, its drawing part and its legacy drawing each say about an embedded object, an
-/// ActiveX control or a picture of the old kind to one frame (FS-01 §4.13).
+/// ActiveX control, a picture of the old kind (FS-01 §4.13) or a form control (§4.14) to one frame.
 /// </summary>
 /// <remarks>
 /// <b>Why three parts.</b> The worksheet names the object and since Excel 2010 its picture and its place;
@@ -40,7 +51,7 @@ internal static class SheetObjects
     /// <summary>Reads one <c>oleObjects</c> or <c>controls</c>, leaving the reader on its end tag.</summary>
     /// <param name="reader">The reader, on the element.</param>
     /// <param name="objects">Where the objects go, in document order.</param>
-    /// <param name="forms">Where the ids of the form controls' shapes go; nothing else of one is read here.</param>
+    /// <param name="forms">Where the form controls go, in document order.</param>
     /// <param name="isForm">Whether a control's <c>@r:id</c> leads to a form control.</param>
     /// <param name="governor">The run's governor: a checkpoint per object.</param>
     /// <param name="report">The run accumulator, for W2010.</param>
@@ -48,7 +59,7 @@ internal static class SheetObjects
     internal static void Read(
         XmlReader reader,
         List<SheetObject> objects,
-        List<string> forms,
+        List<SheetControl> forms,
         Func<string?, bool> isForm,
         ResourceGovernor governor,
         ReportBuilder report,
@@ -63,13 +74,18 @@ internal static class SheetObjects
             }
 
             checkpoints.Advance();
-            if (isForm(reader.GetAttribute("id", OoxmlNamespaces.OfficeDocumentRelationships)))
+            string? leads = reader.GetAttribute("id", OoxmlNamespaces.OfficeDocumentRelationships);
+            Stated stated = ReadStated(reader, report, where);
+            if (leads is not null && isForm(leads))
             {
-                forms.Add(ShapeName(reader.GetAttribute("shapeId")));
-                return false;
+                forms.Add(new SheetControl(stated.ShapeId, stated.Name, leads, stated.Anchor, stated.Print));
+                return true;
             }
 
-            SheetObject one = ReadObject(reader, report, where);
+            // Excel passes over an objectPr that names no picture, with its place and its print.
+            SheetObject one = stated.ImageId is null
+                ? new SheetObject(stated.ShapeId, stated.Name, null, null, null)
+                : new SheetObject(stated.ShapeId, stated.Name, stated.ImageId, stated.Anchor, stated.Print);
             if (one.ImageId is not null
                 && objects.Count(static held => held.ImageId is not null) >= governor.Limits.MaxImagesPerSheet)
             {
@@ -86,8 +102,9 @@ internal static class SheetObjects
     /// <param name="objects">The objects.</param>
     /// <param name="forms">The form controls.</param>
     /// <returns>The ids, as a stand-in names one (<see cref="LegacyLink"/>).</returns>
-    internal static IReadOnlySet<string> Listed(IEnumerable<SheetObject> objects, IEnumerable<string> forms) =>
-        new HashSet<string>(objects.Select(static one => one.ShapeId).Concat(forms), StringComparer.Ordinal);
+    internal static IReadOnlySet<string> Listed(IEnumerable<SheetObject> objects, IEnumerable<SheetControl> forms) =>
+        new HashSet<string>(
+            objects.Select(static one => one.ShapeId).Concat(forms.Select(static one => one.ShapeId)), StringComparer.Ordinal);
 
     /// <summary>The id of the legacy shape that goes by a number in the sheet and in its drawing part.</summary>
     /// <param name="number"><c>oleObject/@shapeId</c>, <c>control/@shapeId</c> or <c>cNvPr/@id</c>.</param>
@@ -97,22 +114,24 @@ internal static class SheetObjects
     /// <summary>Puts the objects among the frames of the sheet's drawing part.</summary>
     /// <param name="anchored">The frames of the drawing part, its stand-ins among them.</param>
     /// <param name="objects">The objects the worksheet names.</param>
-    /// <param name="sheetForms">The ids of the shapes of the form controls it names.</param>
+    /// <param name="controls">The form controls it names.</param>
     /// <param name="legacy">The legacy drawing, or <see langword="null"/> when it could not be read.</param>
     /// <param name="ofSheet">Resolves a relationship id of the worksheet.</param>
     /// <param name="ofLegacy">Resolves a relationship id of the legacy drawing.</param>
+    /// <param name="ofControl">Reads the <c>ctrlProp</c> part that a relationship id of the worksheet leads to.</param>
     /// <returns>
     /// The frames, in the order they are painted: an object where its stand-in is, also inside a group, if the
-    /// worksheet names its picture, and any other above everything else.
+    /// worksheet names its picture, a form control where its stand-in is, and any other above everything else.
     /// </returns>
     internal static IReadOnlyList<DrawingFrame> Place(
         IReadOnlyList<AnchoredFrame> anchored,
         IReadOnlyList<SheetObject> objects,
-        IReadOnlyList<string> sheetForms,
+        IReadOnlyList<SheetControl> controls,
         LegacyDrawing? legacy,
         Func<string, GraphPart?> ofSheet,
-        Func<string, GraphPart?> ofLegacy) =>
-        new Joining(objects, sheetForms, legacy, ofSheet, ofLegacy).Frames(anchored);
+        Func<string, GraphPart?> ofLegacy,
+        Func<string, StatedControl?> ofControl) =>
+        new Joining(objects, controls, legacy, ofSheet, ofLegacy, ofControl).Frames(anchored);
 
     /// <summary>One sheet's join: which of its objects and legacy shapes have found their place.</summary>
     private sealed class Joining
@@ -120,8 +139,15 @@ internal static class SheetObjects
         private readonly IReadOnlyList<SheetObject> _objects;
         private readonly Func<string, GraphPart?> _ofSheet;
         private readonly Func<string, GraphPart?> _ofLegacy;
+        private readonly Func<string, StatedControl?> _ofControl;
         private readonly bool _legacyRead;
-        private readonly HashSet<string> _forms;
+
+        // The form controls: the first of each id, as the worksheet lists it and as the legacy drawing draws it, and
+        // the ids of those that are among the frames already.
+        private readonly IReadOnlyList<LegacyForm> _forms;
+        private readonly Dictionary<string, LegacyForm> _drawn = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, SheetControl> _controls = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _placed = new(StringComparer.Ordinal);
         private readonly Dictionary<string, SheetObject> _stated = new(StringComparer.Ordinal);
 
         // The shapes stand in a list and not by their ids: Excel paints both of two with one id, and the first
@@ -132,17 +158,28 @@ internal static class SheetObjects
 
         internal Joining(
             IReadOnlyList<SheetObject> objects,
-            IReadOnlyList<string> sheetForms,
+            IReadOnlyList<SheetControl> controls,
             LegacyDrawing? legacy,
             Func<string, GraphPart?> ofSheet,
-            Func<string, GraphPart?> ofLegacy)
+            Func<string, GraphPart?> ofLegacy,
+            Func<string, StatedControl?> ofControl)
         {
             _objects = objects;
             _ofSheet = ofSheet;
             _ofLegacy = ofLegacy;
+            _ofControl = ofControl;
             _legacyRead = legacy is not null;
-            _forms = new HashSet<string>(
-                (legacy?.Forms ?? []).Select(static form => form.Id).Concat(sheetForms), StringComparer.Ordinal);
+            _forms = legacy?.Forms ?? [];
+            foreach (LegacyForm form in _forms)
+            {
+                _drawn.TryAdd(form.Id, form);
+            }
+
+            foreach (SheetControl control in controls)
+            {
+                _controls.TryAdd(control.ShapeId, control);
+            }
+
             _shapes = legacy?.Pictures ?? [];
             _taken = new bool[_shapes.Count];
             for (int at = 0; at < _shapes.Count; at++)
@@ -190,6 +227,14 @@ internal static class SheetObjects
                 {
                     _stated.Remove(_shapes[at].Id, out SheetObject? one);
                     frames.Add(Shaped(_shapes[at], one, standIn: null));
+                }
+            }
+
+            foreach (string id in _forms.Select(static form => form.Id).Concat(_controls.Keys))
+            {
+                if (_placed.Add(id))
+                {
+                    frames.Add(Control(id, standIn: null, words: null, Nowhere));
                 }
             }
 
@@ -279,9 +324,68 @@ internal static class SheetObjects
                 _stated.Remove(id);
             }
 
-            // A form control is reported where its shape is read, and any other object at the end.
-            return _forms.Contains(id) || (hidden && (IsLeft(id) || _stated.ContainsKey(id)));
+            if (_drawn.ContainsKey(id) || _controls.ContainsKey(id))
+            {
+                if (_placed.Add(id))
+                {
+                    held = Control(id, name, (content as ShapeContent)?.Text, anchor);
+                }
+
+                return true;
+            }
+
+            // Any other object is reported at the end.
+            return hidden && (IsLeft(id) || _stated.ContainsKey(id));
         }
+
+        /// <summary>
+        /// A form control (§4.14). Its shape in the legacy drawing has to be there, whatever else says that it is; the
+        /// worksheet says where it stands and whether it prints, and its own part what it shows.
+        /// </summary>
+        /// <param name="id">The id of its shape.</param>
+        /// <param name="standIn">The name of its stand-in, or <see langword="null"/> without one.</param>
+        /// <param name="words">The words of its stand-in.</param>
+        /// <param name="anchor">Where the stand-in, or its group, stands.</param>
+        private DrawingFrame Control(string id, string? standIn, TextBody? words, DrawingAnchor anchor)
+        {
+            SheetControl? stated = _controls.GetValueOrDefault(id);
+            LegacyForm? form = _drawn.GetValueOrDefault(id);
+            FormControl? control = stated is not null && _ofControl(stated.PropertiesId) is { } part ? part.Control : form?.Control;
+            (LegacyBox? box, IReadOnlyList<string> constructs) = BoxOf(control?.Kind, form);
+            return new DrawingFrame(
+                DrawingFrameKind.FormControl,
+                GraphicFrameContent.None,
+                stated?.Anchor ?? (ReferenceEquals(anchor, Nowhere) ? form?.Anchor ?? Nowhere : anchor),
+                standIn ?? stated?.Name ?? id,
+
+                // Without a shape, or with a control element that says nothing more, Excel prints nothing. Of a
+                // legacy drawing that cannot be read nobody can say.
+                _legacyRead && (form is null or { Hidden: true } || stated is { Print: null }),
+                ChartPartName: null,
+                ImagePartName: null,
+                PictureSource.None,
+                Content: null,
+                stated?.Print ?? form?.PrintObject ?? true,
+                Constructs: box is null ? null : Named(constructs))
+            {
+                Box = box,
+                Control = _legacyRead && control is not null ? control with { Text = words ?? form?.Control?.Text } : null,
+            };
+        }
+
+        /// <summary>
+        /// What Excel prints of the fill and the line that the legacy drawing gives a control: both of a check box and an
+        /// option button, the fill of a label, and nothing of the others, whatever is stated there.
+        /// </summary>
+        private static (LegacyBox? Box, IReadOnlyList<string> Constructs) BoxOf(FormControlKind? kind, LegacyForm? form) =>
+            (kind, form?.Box) switch
+            {
+                (FormControlKind.CheckBox or FormControlKind.OptionButton, { } box) => (box, form!.Constructs),
+                (FormControlKind.Label, { Fill: not null } box) => (
+                    box with { Line = null },
+                    [.. form!.Constructs.Where(static name => !name.Contains("stroke", StringComparison.Ordinal))]),
+                _ => (null, []),
+            };
 
         private bool IsLeft(string id) => _first.TryGetValue(id, out int at) && !_taken[at];
 
@@ -462,7 +566,10 @@ internal static class SheetObjects
     private static DrawingAnchor Nowhere { get; } =
         new(DrawingAnchorKind.TwoCell, From: null, To: null, Position: null, Extent: null);
 
-    private static SheetObject ReadObject(XmlReader reader, ReportBuilder report, ReportLocation where)
+    /// <summary>What an <c>oleObject</c> or a <c>control</c> says, before it is known which of the two kinds it is.</summary>
+    private readonly record struct Stated(string ShapeId, string? Name, string? ImageId, DrawingAnchor? Anchor, bool? Print);
+
+    private static Stated ReadStated(XmlReader reader, ReportBuilder report, ReportLocation where)
     {
         string? name = IsMain(reader, ControlElement) ? reader.GetAttribute("name") : null;
         string shape = ShapeName(reader.GetAttribute("shapeId"));
@@ -497,10 +604,7 @@ internal static class SheetObjects
             return true;
         });
 
-        // Excel passes over an objectPr that names no picture, with its place and its print.
-        return image is null
-            ? new SheetObject(shape, name, null, null, null)
-            : new SheetObject(shape, name, image, anchor, print);
+        return new Stated(shape, name, image, anchor, print);
     }
 
     private static DrawingAnchor? ReadAnchor(XmlReader reader, ReportBuilder report, ReportLocation where)

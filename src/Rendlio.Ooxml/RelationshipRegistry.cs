@@ -124,6 +124,14 @@ public static class RelationshipRegistry
             PartReadMode.Detected,
             PartRequirement.Optional),
 
+        // §4.14 and §6.10: what a form control shows, and which cells show a check box.
+        Office("ctrlProp", PartRole.FormControl, PartReadMode.FullyParsed, PartRequirement.Optional),
+        new(
+            MicrosoftOfficePrefix + "2022/11/relationships/FeaturePropertyBag",
+            PartRole.FeatureProperties,
+            PartReadMode.FullyParsed,
+            PartRequirement.Optional),
+
         // The one §2.1 row that is a full Microsoft URI rather than an officeDocument/2006
         // suffix, because Excel reaches a chartEx part by a type of its own. Measured on the
         // FS-13 §2 rig at build 16.0.20326 over all six chartEx kinds — treemap, sunburst,
@@ -223,14 +231,8 @@ public static class RelationshipRegistry
         // the module that will render it owns the report entry. W1009 would say "FS-01 has never
         // seen this" about a construct FS-01 has a milestone for.
         //
-        // `ctrlProp` is the first of them whose owning module has claimed it: FS-03 §14 reports a
-        // native form control under F-LAY-form-control, so the row confers PartRole.FormControl
-        // rather than the shared deferred one. The read mode does not move — a reported part is
-        // still never opened — and the role exists only because GraphPart records a role and not
-        // the relationship type behind it (see PartRole.FormControl). The five diagram* rows stay
-        // deferred: a SmartArt frame is reported from the drawing model's own graphicFrame, so
-        // nothing has to tell those five parts apart.
-        Office("ctrlProp", PartRole.FormControl, PartReadMode.Detected, PartRequirement.Optional),
+        // The five diagram* rows share one role: a SmartArt frame is reported from the drawing model's
+        // own graphicFrame, so nothing has to tell those five parts apart.
         Office("themeOverride", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),
         Office("diagramData", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),
         Office("diagramLayout", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),

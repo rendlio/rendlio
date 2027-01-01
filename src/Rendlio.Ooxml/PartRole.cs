@@ -121,13 +121,7 @@ public enum PartRole
 
     /// <summary>
     /// §2.4's <c>ctrlProp</c>: the properties of one native form control — a button, a check box,
-    /// a list box — which §2.4's hand-off table assigns to the drawing layer. A
-    /// <see cref="DeferredToModule"/> row until the drawing layer had an id to report it under;
-    /// it now has one (FS-03 §14's <c>F-LAY-form-control</c>), and the role is split out because
-    /// the graph records a part's <em>role</em> and not the relationship type that conferred it,
-    /// so a reporter that could not tell a <c>ctrlProp</c> from a <c>diagramData</c> could not
-    /// report either. Still never opened: the read mode stays
-    /// <see cref="PartReadMode.Detected"/>, and one part is one control.
+    /// a list box. Read for what the control is and shows (§4.14); one part is one control.
     /// </summary>
     FormControl,
 
@@ -168,6 +162,9 @@ public enum PartRole
 
     /// <summary>The axis of one timeline and what is selected on it (§4.14).</summary>
     TimelineCache,
+
+    /// <summary>The feature property bags. Read for the formats that show TRUE and FALSE as a check box (§6.10).</summary>
+    FeatureProperties,
 }
 
 /// <summary>

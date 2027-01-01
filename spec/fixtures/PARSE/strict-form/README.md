@@ -24,9 +24,9 @@ another way in the strict form:
 
 ## Expected outcome
 
-Exit 2. The check box (`F-LAY-form-control`) is not drawn and is reported, in both files; the picture in the
-header is drawn in both. `common.xlsx` has one entry more, `F-PARSE-mc-compat`: Excel wraps its sheet's
-`controls` in an `mc:Choice` for programs that know Excel 2010, without an `mc:Fallback`.
+Exit 1. The check box, the chart and the picture in the header are drawn in both files. A `diagnose` answers 2, because
+it draws no chart and says so of every one. `common.xlsx` has one entry more, `F-PARSE-mc-compat`: Excel wraps its
+sheet's `controls` in an `mc:Choice` for programs that know Excel 2010, without an `mc:Fallback`.
 
 ## Excel verdict
 

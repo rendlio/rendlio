@@ -117,6 +117,9 @@ internal sealed class ShapeFramePainter
     /// <summary>Who draws the charts standing in a group, or <see langword="null"/> where nobody does.</summary>
     private readonly GroupedCharts? _charts;
 
+    /// <summary>What the form controls standing in a group ask the workbook, or <see langword="null"/> where nobody has it.</summary>
+    private readonly FormControlSheet? _controls;
+
     /// <summary>
     /// Whether the box the walk was given has the frame's own proportions: always for a conversion, and
     /// for a diagnose wherever the markup states an extent (FS-09 §5).
@@ -130,9 +133,11 @@ internal sealed class ShapeFramePainter
         ShapeTextLayout? text,
         PictureSources? pictures,
         bool extentKnown,
-        GroupedCharts? charts = null)
+        GroupedCharts? charts = null,
+        FormControlSheet? controls = null)
     {
         _charts = charts;
+        _controls = controls;
         _report = report;
         _frame = frame;
         _where = where;
@@ -195,6 +200,7 @@ internal sealed class ShapeFramePainter
     /// Who draws the charts standing in a group, or <see langword="null"/> when the run composed no chart
     /// painter: such a chart is then left to FS-05 §12's sentence, as an anchored one is.
     /// </param>
+    /// <param name="controls">What the form controls standing in a group ask the workbook (FS-03 §14.4).</param>
     /// <returns>
     /// The plan, or <see langword="null"/> when the frame paints nothing at all — a
     /// <c>@fPrintsWithSheet="0"</c> frame, a group whose child space is degenerate or absent, a
@@ -210,7 +216,8 @@ internal sealed class ShapeFramePainter
         ReportBuilder report,
         ShapeTextLayout text,
         PictureSources pictures,
-        GroupedCharts? charts = null)
+        GroupedCharts? charts = null,
+        FormControlSheet? controls = null)
     {
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(where);
@@ -218,7 +225,7 @@ internal sealed class ShapeFramePainter
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(pictures);
 
-        var painter = new ShapeFramePainter(report, frame, where, text, pictures, extentKnown: true, charts);
+        var painter = new ShapeFramePainter(report, frame, where, text, pictures, extentKnown: true, charts, controls);
         return painter.Run(TurnedBox.Unturned(rect, Rotation(frame)));
     }
 
@@ -234,6 +241,7 @@ internal sealed class ShapeFramePainter
     /// <param name="where">FS-09 §2's location for the frame (<c>DrawingFrames.Locate</c>).</param>
     /// <param name="pictures">Where the pictures standing in a group get their payloads (FS-03 §14.1).</param>
     /// <param name="report">The run accumulator.</param>
+    /// <param name="controls">What the form controls standing in a group ask the workbook (FS-03 §14.4).</param>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// <para>
@@ -269,7 +277,8 @@ internal sealed class ShapeFramePainter
     /// number W4202 carries, and FS-09 §5 says so.
     /// </para>
     /// </remarks>
-    internal static void Grade(DrawingFrame frame, ReportLocation where, PictureSources pictures, ReportBuilder report)
+    internal static void Grade(
+        DrawingFrame frame, ReportLocation where, PictureSources pictures, ReportBuilder report, FormControlSheet? controls = null)
     {
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(where);
@@ -291,7 +300,7 @@ internal sealed class ShapeFramePainter
             box = new IrRect(0.0, 0.0, flatWidth ? 0.0 : box.W, flatHeight ? 0.0 : box.H);
         }
 
-        _ = new ShapeFramePainter(report, frame, where, text: null, pictures, stated is not null).Run(box);
+        _ = new ShapeFramePainter(report, frame, where, text: null, pictures, stated is not null, charts: null, controls).Run(box);
     }
 
     /// <summary>
@@ -1035,11 +1044,24 @@ internal sealed class ShapeFramePainter
         var placed = PictureBox.Of(box, transform, turned);
         IChartFramePlan? plan = EmbeddedObjectPainter.Draws(picture.Kind)
             ? EmbeddedObjectPainter.Plan(picture, placed.Map(placed.Local), where, sources, _report)
+            : FormControlPainter.Draws(picture.Kind) ? Control(picture, placed.Map(placed.Local), where)
             : PictureFramePainter.PlanIn(picture, placed, _extentKnown, where, sources, _report);
         if (plan is not null)
         {
             _ops.Add(new ShapePictureOp(plan, Bounds(new IrRect(0.0, 0.0, box.W, box.H), PictureBox.Of(box, transform, turned).Place)));
         }
+    }
+
+    /// <summary>One form control standing in the group (FS-03 §14.4), at its place and never turned.</summary>
+    private IChartFramePlan? Control(DrawingFrame control, IrRect rect, ReportLocation where)
+    {
+        if (_text is not null)
+        {
+            return FormControlPainter.Plan(control, rect, where, _controls, _text, _report);
+        }
+
+        FormControlPainter.Grade(control, where, _controls, _report);
+        return null;
     }
 
     /// <summary>
@@ -1086,6 +1108,10 @@ internal sealed class ShapeFramePainter
         if (EmbeddedObjectPainter.Draws(picture.Kind))
         {
             EmbeddedObjectPainter.Skip(picture, where, _report, reason);
+        }
+        else if (FormControlPainter.Draws(picture.Kind))
+        {
+            FormControlPainter.Skip(picture, where, _report, reason);
         }
         else
         {

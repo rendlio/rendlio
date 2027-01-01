@@ -248,7 +248,7 @@ public static class WorkbookLoading
         // FS-03 §14, and it has to be here rather than beside the three passes above: a frame is on
         // the model, and the sheet it sits on and the cell its anchor hangs off are what let the
         // report say which frame rather than which part. A frame of a kind FS-03 §12's layer 7
-        // does not draw — a text box's body, SmartArt, a form control — is a loss the report owes
+        // does not draw — SmartArt, a slicer — is a loss the report owes
         // a sentence (FS-00 §7); RE-784 minted the seven ids and emitted none of them, and this
         // call is the emission for the kinds still on that list. The three RE-1162 phase 4a draws,
         // and the picture RE-1248 draws, report themselves at the moment of drawing and fall

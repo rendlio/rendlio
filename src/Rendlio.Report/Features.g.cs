@@ -167,6 +167,9 @@ public static class Features
     /// <summary>blackAndWhite / draft options (FS-03, milestone M5).</summary>
     public const string F_LAY_BwDraft = "F-LAY-bw-draft";
 
+    /// <summary>TRUE and FALSE shown as a check box in the cell (FS-03, milestone M1).</summary>
+    public const string F_LAY_CellCheckbox = "F-LAY-cell-checkbox";
+
     /// <summary>horizontal/vertical centering (FS-03, milestone M1).</summary>
     public const string F_LAY_Centering = "F-LAY-centering";
 
@@ -197,7 +200,7 @@ public static class Features
     /// <summary>fit-to-width/height (FS-03, milestone M1).</summary>
     public const string F_LAY_Fit = "F-LAY-fit";
 
-    /// <summary>form-control shapes in a worksheet drawing (button, checkbox, list box) (FS-03, milestone M1S).</summary>
+    /// <summary>form-control shapes in a worksheet drawing (button, checkbox, list box) (FS-03, milestone M1).</summary>
     public const string F_LAY_FormControl = "F-LAY-form-control";
 
     /// <summary>printed gridlines (FS-03, milestone M1).</summary>
@@ -748,6 +751,7 @@ public static class Features
         F_LAY_Borders,
         F_LAY_Breaks,
         F_LAY_BwDraft,
+        F_LAY_CellCheckbox,
         F_LAY_Centering,
         F_LAY_Chartsheet,
         F_LAY_CliSheetExport,
@@ -978,6 +982,7 @@ public static class Features
         new(F_LAY_Borders, "M1"),
         new(F_LAY_Breaks, "M1"),
         new(F_LAY_BwDraft, "M5"),
+        new(F_LAY_CellCheckbox, "M1"),
         new(F_LAY_Centering, "M1"),
         new(F_LAY_Chartsheet, "M1"),
         new(F_LAY_CliSheetExport, "M1"),
@@ -988,7 +993,7 @@ public static class Features
         new(F_LAY_Connector, "M1"),
         new(F_LAY_DrawingLinks, "M4"),
         new(F_LAY_Fit, "M1"),
-        new(F_LAY_FormControl, "M1S"),
+        new(F_LAY_FormControl, "M1"),
         new(F_LAY_Gridlines, "M1"),
         new(F_LAY_GroupShape, "M1"),
         new(F_LAY_Halign, "M1"),

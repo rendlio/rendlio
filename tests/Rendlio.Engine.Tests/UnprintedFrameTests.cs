@@ -3,7 +3,7 @@ using Rendlio.Report;
 namespace Rendlio.Engine.Tests;
 
 /// <summary>
-/// A picture, a shape, a group, a chart, a diagram or an embedded object that is set not to print: Excel paints none of
+/// A picture, a shape, a group, a chart, a diagram, an embedded object or a form control that is set not to print: Excel paints none of
 /// it, and it makes no page either, wherever on the sheet it stands (FS-03 §4.2(e), OPEN-50).
 /// </summary>
 public sealed class UnprintedFrameTests
@@ -19,7 +19,7 @@ public sealed class UnprintedFrameTests
     private const string Rectangle =
         $"""<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="Shape"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm>{Box}</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></xdr:spPr></xdr:sp>""";
 
-    public static TheoryData<string> Kinds { get; } = new("picture", "shape", "group", "chart", "diagram", "object");
+    public static TheoryData<string> Kinds { get; } = new("picture", "shape", "group", "chart", "diagram", "object", "control");
 
     /// <summary>Beside the cells or below them, a frame that prints is on a page of its own.</summary>
     [Theory]
@@ -118,21 +118,28 @@ public sealed class UnprintedFrameTests
         string anchors = content.Length == 0
             ? string.Empty
             : Anchor(client) + (kind == "chart twice" ? Anchor(string.Empty) : string.Empty);
-        string objects = kind != "object"
-            ? string.Empty
-            : $"""<oleObjects><oleObject progId="Excel.Sheet.12" shapeId="1025" r:id="rId3"><objectPr r:id="rId2"{client.Replace("fPrintsWithSheet", "print", StringComparison.Ordinal)}><anchor>{corners.Replace("<xdr:from>", "<from>", StringComparison.Ordinal).Replace("</xdr:from>", "</from>", StringComparison.Ordinal).Replace("<xdr:to>", "<to>", StringComparison.Ordinal).Replace("</xdr:to>", "</to>", StringComparison.Ordinal)}</anchor></objectPr></oleObject></oleObjects>""";
+        string print = client.Replace("fPrintsWithSheet", "print", StringComparison.Ordinal);
+        string place = $"""<anchor>{corners.Replace("<xdr:from>", "<from>", StringComparison.Ordinal).Replace("</xdr:from>", "</from>", StringComparison.Ordinal).Replace("<xdr:to>", "<to>", StringComparison.Ordinal).Replace("</xdr:to>", "</to>", StringComparison.Ordinal)}</anchor>""";
+        string objects = kind switch
+        {
+            "object" => $"""<oleObjects><oleObject progId="Excel.Sheet.12" shapeId="1025" r:id="rId3"><objectPr r:id="rId2"{print}>{place}</objectPr></oleObject></oleObjects>""",
+            "control" => $"""<legacyDrawing r:id="rId4"/><controls><control shapeId="1025" r:id="rId5" name="Check Box 1"><controlPr{print}>{place}</controlPr></control></controls>""",
+            _ => string.Empty,
+        };
 
         return ZipBuilder.BuildStored(
         [
-            ZipEntrySpec.Text("[Content_Types].xml", $"""<Types xmlns="{Package}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="bin" ContentType="application/vnd.openxmlformats-officedocument.oleObject"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/><Override PartName="/xl/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>"""),
+            ZipEntrySpec.Text("[Content_Types].xml", $"""<Types xmlns="{Package}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/><Default Extension="bin" ContentType="application/vnd.openxmlformats-officedocument.oleObject"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/><Override PartName="/xl/ctrlProps/ctrlProp1.xml" ContentType="application/vnd.ms-excel.controlproperties+xml"/><Override PartName="/xl/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>"""),
             ZipEntrySpec.Text("_rels/.rels", Relationships(("officeDocument", "xl/workbook.xml"))),
             ZipEntrySpec.Text("xl/workbook.xml", $"""<workbook xmlns="{Main}" xmlns:r="{Office}"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>"""),
             ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", Relationships(("worksheet", "worksheets/sheet1.xml"))),
             ZipEntrySpec.Text("xl/worksheets/sheet1.xml", $"""<worksheet xmlns="{Main}" xmlns:r="{Office}" xmlns:xdr="{Drawing}"><sheetData>{(cells ? "<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>" : string.Empty)}</sheetData><drawing r:id="rId1"/>{objects}</worksheet>"""),
-            ZipEntrySpec.Text("xl/worksheets/_rels/sheet1.xml.rels", Relationships(("drawing", "../drawings/drawing1.xml"), ("image", "../media/image1.png"), ("oleObject", "../embeddings/oleObject1.bin"))),
+            ZipEntrySpec.Text("xl/worksheets/_rels/sheet1.xml.rels", Relationships(("drawing", "../drawings/drawing1.xml"), ("image", "../media/image1.png"), ("oleObject", "../embeddings/oleObject1.bin"), ("vmlDrawing", "../drawings/vmlDrawing1.vml"), ("ctrlProp", "../ctrlProps/ctrlProp1.xml"))),
             ZipEntrySpec.Text("xl/drawings/drawing1.xml", $"""<xdr:wsDr xmlns:xdr="{Drawing}" xmlns:a="{DrawingMl}" xmlns:r="{Office}">{anchors}</xdr:wsDr>"""),
             ZipEntrySpec.Text("xl/drawings/_rels/drawing1.xml.rels", Relationships((kind.StartsWith("chart", StringComparison.Ordinal) ? "chart" : "hyperlink", "../charts/chart1.xml"), ("image", "../media/image1.png"))),
             ZipEntrySpec.Text("xl/embeddings/oleObject1.bin", "x"),
+            ZipEntrySpec.Text("xl/drawings/vmlDrawing1.vml", """<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shape id="_x0000_s1025" filled="f" stroked="f"><x:ClientData ObjectType="Checkbox"/></v:shape></xml>"""),
+            ZipEntrySpec.Text("xl/ctrlProps/ctrlProp1.xml", """<formControlPr xmlns="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" objectType="CheckBox"/>"""),
             new ZipEntrySpec("xl/media/image1.png", System.Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")),
             ZipEntrySpec.Text("xl/charts/chart1.xml", $"""<c:chartSpace xmlns:c="{Chart}"><c:chart><c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:ser><c:idx val="0"/><c:order val="0"/><c:val><c:numRef><c:f>Data!$A$1</c:f><c:numCache><c:ptCount val="1"/><c:pt idx="0"><c:v>1</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser><c:axId val="1"/><c:axId val="2"/></c:barChart><c:catAx><c:axId val="1"/><c:axPos val="b"/><c:crossAx val="2"/></c:catAx><c:valAx><c:axId val="2"/><c:axPos val="l"/><c:crossAx val="1"/></c:valAx></c:plotArea></c:chart></c:chartSpace>"""),
         ]);

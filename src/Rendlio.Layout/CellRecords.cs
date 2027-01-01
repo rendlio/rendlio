@@ -28,7 +28,7 @@ namespace Rendlio.Layout;
 /// cell's format and its value: §8.2–§8.4's alignment, justify and
 /// indent entries with their <b>W3010</b> pair, §8.6's rotation and stacked arms, §8.5's
 /// <c>F-LAY-wrap</c> <em>trigger</em> ("wrapped, or more than one line" — the hard breaks are the
-/// text's), and §8.11's <c>F-LAY-print-errors</c>.
+/// text's), and <c>F-LAY-print-errors</c>.
 /// </para>
 /// </remarks>
 internal enum CellRecordArm

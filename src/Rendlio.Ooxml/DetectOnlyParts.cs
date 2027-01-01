@@ -220,7 +220,6 @@ public static class DetectOnlyParts
 
             case PartRole.Housekeeping:
             case PartRole.DeferredToModule:
-            case PartRole.FormControl:
             case PartRole.PivotTable:
             case PartRole.Table:
                 // §2.4's roles, named here for the same reason calcChain is: their silence is a
@@ -230,11 +229,6 @@ public static class DetectOnlyParts
                 // put FS-01's name on a gap that is the drawing or pivot layer's to close. None of
                 // them is PartRole.Unknown, so none reaches W1009. A pivot table is read (§4.11), and
                 // like the deferred parts its entry comes with the module that paints its style.
-                //
-                // FormControl is the case where that hand-off has completed rather than been
-                // promised: FS-03 §14 reports a ctrlProp part under F-LAY-form-control, and
-                // DrawingFrames is where that happens — beside the sheet name, which this stage
-                // does not have. So the silence here is still right, and now for a second reason.
                 break;
 
             default:

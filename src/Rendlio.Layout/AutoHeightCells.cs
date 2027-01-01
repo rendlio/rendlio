@@ -91,8 +91,9 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         CellAlignment alignment = site.Format.Alignment;
         if ((site.Cell.Value as CellValue.Text)?.Value is not RichText text)
         {
-            // Of everything that is no text, only what is turned asks for more than a line of its font.
-            string shown = alignment.TextRotation == 0 ? string.Empty : Shown(site);
+            // Of everything that is no text, only what is turned asks for more than a line of its font. A check box never turns.
+            bool turned = alignment.TextRotation != 0 && !(site.Format.CheckBox && site.Cell.Value is CellValue.Boolean);
+            string shown = turned ? Shown(site) : string.Empty;
             if (shown.Length == 0)
             {
                 return null;

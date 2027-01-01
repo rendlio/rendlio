@@ -208,8 +208,16 @@ internal sealed record ExcelFont(
     private int StatedPrintedLinePx(double sizePt)
     {
         int em = EmPx(sizePt, PrintedGrid.PrinterDpi);
-        int ascent = Round(Ascent * em);
-        return ascent + Round(Descent * em) + Round(Leading * em) + PrintedPaddingPx + Math.Max(0, ascent - em);
+        return Round(Ascent * em) + Round(Descent * em) + Round(Leading * em) + PrintedPaddingPx + PrintedOverhangPx(sizePt);
+    }
+
+    /// <summary>What a line gets below its text because the font stands higher than its em (Segoe UI).</summary>
+    /// <param name="sizePt">The font size in points.</param>
+    /// <returns>The printer pixels; 0 for most fonts.</returns>
+    internal int PrintedOverhangPx(double sizePt)
+    {
+        int em = EmPx(sizePt, PrintedGrid.PrinterDpi);
+        return Math.Max(0, Round(Ascent * em) - em);
     }
 
     private int? MeasuredPrintedLinePx(double sizePt)

@@ -17,8 +17,8 @@ namespace Rendlio.Ooxml;
 /// one. The style's <c>rotation</c>, <c>flip</c> and margins change nothing.
 /// </para>
 /// <para>
-/// <b>Of a form control, only whether it prints is taken</b> (FS-03 §14): a button does not, as Excel makes
-/// one, and a check box does. A note stands in the same part and is FS-03 §7.4's.
+/// <b>A form control prints without a type,</b> and has a fill and a line unless it states <c>f</c> for them,
+/// whatever its type says (31 December 2026, FS-01 §4.14). A note stands in the same part and is FS-03 §7.4's.
 /// </para>
 /// </remarks>
 internal static class LegacyDrawingReader
@@ -92,7 +92,7 @@ internal static class LegacyDrawingReader
     {
         var types = new Dictionary<string, ShapeType>(StringComparer.Ordinal);
         var pictures = new List<(LegacyShape Shape, int Order)>();
-        var forms = new List<LegacyForm>();
+        var forms = new List<(LegacyForm Form, int Order)>();
         var checkpoints = CheckpointCounter.PerEntry(governor, PipelineStage.Parse);
 
         // The type of a shape may stand behind it, so every picture is composed when the part is read.
@@ -112,7 +112,9 @@ internal static class LegacyDrawingReader
         }
 
         // OrderBy is stable: of two with one z-index the later stands above.
-        return new LegacyDrawing([.. pictures.OrderBy(static one => one.Order).Select(static one => one.Shape)], forms);
+        return new LegacyDrawing(
+            [.. pictures.OrderBy(static one => one.Order).Select(static one => one.Shape)],
+            [.. forms.OrderBy(static one => one.Order).Select(static one => one.Form)]);
 
         void Walk(XmlReader inside, bool grouped) => XmlSubtree.Children(inside, () =>
         {
@@ -142,7 +144,7 @@ internal static class LegacyDrawingReader
                     {
                         if (draft.IsForm)
                         {
-                            forms.Add(new LegacyForm(draft.Id, draft.Printed));
+                            forms.Add((draft.Form(), draft.Order));
                         }
                     }
                     else if (drafts.Count >= governor.Limits.MaxImagesPerSheet)
@@ -319,6 +321,20 @@ internal static class LegacyDrawingReader
         private DrawingAnchor? _anchor;
         private bool _hidden;
         private bool _print = true;
+        private FormControlKind? _kind;
+        private FormControlState _state;
+        private string? _link;
+        private string? _entries;
+        private int _chosen;
+        private IReadOnlyList<int>? _allChosen;
+        private bool _several;
+        private int _value;
+        private int _minimum;
+        private int _maximum;
+        private bool _horizontal;
+        private string? _across;
+        private string? _down;
+        private IReadOnlyList<TextParagraph> _text = [];
 
         internal string Id { get; private set; } = string.Empty;
 
@@ -327,8 +343,6 @@ internal static class LegacyDrawingReader
         internal bool IsPicture { get; private set; }
 
         internal bool IsForm { get; private set; }
-
-        internal bool Printed => !_hidden && _print;
 
         internal int Order { get; private set; }
 
@@ -381,6 +395,34 @@ internal static class LegacyDrawingReader
                 _hidden,
                 _print,
                 _grouped,
+                _constructs);
+        }
+
+        internal LegacyForm Form()
+        {
+            Rgba? fill = _filled ?? true ? Stated(_fillColour, Rgba.White, "fillcolor") : null;
+            Rgba? line = _stroked ?? true ? Stated(_lineColour, Rgba.Black, "strokecolor") : null;
+            return new LegacyForm(
+                Id,
+                _grouped ? null : _anchor,
+                fill is null && line is null ? null : new LegacyBox(fill, line, Points(_weight) ?? DefaultLinePt),
+                _hidden,
+                _print,
+                _kind is not { } kind
+                    ? null
+                    : new FormControl(kind)
+                    {
+                        State = _state,
+                        LinkedCell = _link,
+                        Entries = _entries,
+                        Chosen = _chosen,
+                        AllChosen = _several ? _allChosen ?? [] : null,
+                        Value = _value,
+                        Minimum = _minimum,
+                        Maximum = _maximum,
+                        Horizontal = _horizontal,
+                        Text = LegacyText.Body(_text, kind, _across, _down),
+                    },
                 _constructs);
         }
 
@@ -457,6 +499,10 @@ internal static class LegacyDrawingReader
                     Undrawn(reader, "v:stroke", "linestyle", "single");
                     break;
 
+                case "textbox":
+                    _text = LegacyText.Read(reader, Colour);
+                    return true;
+
                 case "path":
                     _fillable = Flag(reader.GetAttribute("fillok"));
                     _strokable = Flag(reader.GetAttribute("strokeok"));
@@ -525,6 +571,19 @@ internal static class LegacyDrawingReader
                 case "Button" or "Checkbox" or "Dialog" or "Drop" or "Edit" or "GBox" or "Label" or "List"
                     or "Radio" or "Scroll" or "Spin":
                     IsForm = true;
+                    _kind = reader.GetAttribute("ObjectType") switch
+                    {
+                        "Button" => FormControlKind.Button,
+                        "Checkbox" => FormControlKind.CheckBox,
+                        "Drop" => FormControlKind.DropDown,
+                        "GBox" => FormControlKind.GroupBox,
+                        "Label" => FormControlKind.Label,
+                        "List" => FormControlKind.ListBox,
+                        "Radio" => FormControlKind.OptionButton,
+                        "Scroll" => FormControlKind.ScrollBar,
+                        "Spin" => FormControlKind.Spinner,
+                        _ => null,
+                    };
                     break;
 
                 default:
@@ -548,6 +607,59 @@ internal static class LegacyDrawingReader
                         _print = Flag(XmlText.Read(reader)) ?? true;
                         return true;
 
+                    case "Checked":
+                        _state = Whole(reader) switch
+                        {
+                            1 => FormControlState.On,
+                            2 => FormControlState.Mixed,
+                            _ => FormControlState.Off,
+                        };
+                        return true;
+
+                    case "FmlaLink":
+                        _link = Reference(reader);
+                        return true;
+
+                    case "FmlaRange":
+                        _entries = Reference(reader);
+                        return true;
+
+                    case "Sel":
+                        _chosen = Whole(reader);
+                        return true;
+
+                    case "SelType":
+                        _several = XmlText.Read(reader).Trim() is "Multi" or "Extend";
+                        return true;
+
+                    case "MultiSel":
+                        _allChosen = FormControlReader.Chosen(XmlText.Read(reader));
+                        return true;
+
+                    case "Val":
+                        _value = Whole(reader);
+                        return true;
+
+                    case "Min":
+                        _minimum = Whole(reader);
+                        return true;
+
+                    case "Max":
+                        _maximum = Whole(reader);
+                        return true;
+
+                    case "Horiz":
+                        _horizontal = Flag(XmlText.Read(reader)) ?? true;
+                        return true;
+
+                    case "TextHAlign":
+                        _across = XmlText.Read(reader).Trim();
+                        return true;
+
+                    case "TextVAlign":
+                        _down = XmlText.Read(reader).Trim();
+                        return true;
+
                     case "Camera":
                         // A picture that shows cells. Excel paints the cells anew, and what the file holds is
                         // the picture of the last time.
@@ -563,6 +675,12 @@ internal static class LegacyDrawingReader
                 }
             });
         }
+
+        /// <summary>A number of a list or a scroll bar, none of which is below nought; anything else is nought.</summary>
+        private static int Whole(XmlReader reader) => int.TryParse(
+            XmlText.Read(reader).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int number) ? number : 0;
+
+        private static string? Reference(XmlReader reader) => XmlText.Read(reader).Trim() is { Length: > 0 } text ? text : null;
 
         /// <summary>
         /// Eight whole numbers: the column, the pixels into it, the row and the pixels into it, for each of the

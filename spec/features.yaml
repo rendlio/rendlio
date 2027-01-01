@@ -96,6 +96,7 @@ features:
   - { id: F-LAY-borders,         area: LAY, title: "border conflict resolution & painting",             milestone: M1,  fs: FS-03, fixtures: [LAY/border-conflict, LAY/assembly-order, LAY/page-windows] }
   - { id: F-LAY-breaks,          area: LAY, title: "manual row/column breaks",                          milestone: M1,  fs: FS-03, fixtures: [LAY/manual-breaks] }
   - { id: F-LAY-bw-draft,        area: LAY, title: "blackAndWhite / draft options",                     milestone: M5,  fs: FS-03 }
+  - { id: F-LAY-cell-checkbox,   area: LAY, title: "TRUE and FALSE shown as a check box in the cell",   milestone: M1,  fs: FS-03, fixtures: [LAY/cell-check-boxes] }
   - { id: F-LAY-centering,       area: LAY, title: "horizontal/vertical centering",                     milestone: M1,  fs: FS-03, fixtures: [LAY/centering] }
   - { id: F-LAY-chartsheet,      area: LAY, title: "chartsheet single-page print",                      milestone: M1,  fs: FS-03, fixtures: [LAY/chartsheet-page, CHT/chartsheet-chart] }
   - { id: F-LAY-cli-sheet-export, area: LAY, title: "sheet export modes: split, active sheet, range override", milestone: M1,  fs: FS-10, fixtures: [LAY/cli-split-sheets, LAY/cli-active-sheet, LAY/cli-range-override, LAY/hidden-sheet-selection] }
@@ -106,7 +107,7 @@ features:
   - { id: F-LAY-connector,       area: LAY, title: "DrawingML connector (xdr:cxnSp) drawn in its anchor rectangle", milestone: M1,  fs: FS-19, fixtures: [LAY/shapes-flagged, LAY/connectors, LAY/group-shapes, LAY/shape-rules] }
   - { id: F-LAY-drawing-links,   area: LAY, title: "links of pictures and shapes in the PDF",           milestone: M4,  fs: FS-03 }
   - { id: F-LAY-fit,             area: LAY, title: "fit-to-width/height",                               milestone: M1,  fs: FS-03, fixtures: [LAY/fit-to-width, LAY/drawing-frame-pages, LAY/printed-pages] }
-  - { id: F-LAY-form-control,    area: LAY, title: "form-control shapes in a worksheet drawing (button, checkbox, list box)", milestone: M1S, fs: FS-03, fixtures: [IMG/embedded-objects, LAY/form-control-flagged] }
+  - { id: F-LAY-form-control,    area: LAY, title: "form-control shapes in a worksheet drawing (button, checkbox, list box)", milestone: M1,  fs: FS-03, fixtures: [IMG/embedded-objects, LAY/form-control-flagged, LAY/form-controls] }
   - { id: F-LAY-gridlines,       area: LAY, title: "printed gridlines",                                 milestone: M1,  fs: FS-03, fixtures: [LAY/gridlines-print, LAY/grid-color, LAY/assembly-order, LAY/page-windows] }
   - { id: F-LAY-group-shape,     area: LAY, title: "DrawingML group shape (xdr:grpSp) and its child transform", milestone: M1,  fs: FS-19, fixtures: [LAY/shapes-flagged, LAY/group-shapes, LAY/shape-rules, LAY/grouped-chart] }
   - { id: F-LAY-halign,          area: LAY, title: "general/left/center/right alignment",               milestone: M1,  fs: FS-03, fixtures: [LAY/halign-general, LAY/indent-units] }

@@ -509,5 +509,5 @@ internal static class ArrowheadGeometry
     /// Spelled from <see cref="Math.Sqrt(double)"/> rather than as a decimal literal so the value is
     /// the correctly rounded one on every platform and the derivation is on the page.
     /// </remarks>
-    private static readonly double Kappa = 4.0 / 3.0 * (Math.Sqrt(2.0) - 1.0);
+    internal static readonly double Kappa = 4.0 / 3.0 * (Math.Sqrt(2.0) - 1.0);
 }

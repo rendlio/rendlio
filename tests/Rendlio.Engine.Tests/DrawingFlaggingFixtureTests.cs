@@ -73,8 +73,8 @@ public sealed class DrawingFlaggingFixtureTests
     /// was <c>unsupported</c> until FS-19 §7 laid the body out; it states one run of plain text in
     /// the default insets and nothing §7's rules approximate, so it is <c>rendered</c> now and the
     /// package's exit code follows it to 0 (<see cref="ExitCodes"/>).
-    /// <c>LAY/form-control-flagged</c> keeps its <c>F-LAY-form-control</c> and stays at FS-09 §4's
-    /// exit 2. What would have been a silence is still not one.
+    /// <c>LAY/form-control-flagged</c> keeps its <c>F-LAY-form-control</c>, as <c>skipped</c> since form controls
+    /// are drawn: no shape of a legacy drawing shows its button, and Excel prints nothing of it (FS-03 §14.4).
     /// </para>
     /// </remarks>
     public static TheoryData<string, string, FeatureStatus, int> Occurrences => new()
@@ -96,9 +96,9 @@ public sealed class DrawingFlaggingFixtureTests
         { ShapesFlagged, Features.F_LAY_GroupShape, FeatureStatus.Rendered, 1 },
         { ShapesFlagged, Features.F_LAY_Shape, FeatureStatus.Skipped, 1 },
 
-        // One button is one sentence. The control is counted off its ctrlProp part, by this pass; the
-        // xdr:sp with the control's id is not a shape of the sheet (FS-03 OPEN-53).
-        { FormControlFlagged, Features.F_LAY_FormControl, FeatureStatus.Unsupported, 1 },
+        // One button is one sentence: the xdr:sp with the control's id is not a shape of the sheet
+        // (FS-03 OPEN-53).
+        { FormControlFlagged, Features.F_LAY_FormControl, FeatureStatus.Skipped, 1 },
 
         { SmartArtFlagged, Features.F_LAY_Smartart, FeatureStatus.Unsupported, 1 },
     };
@@ -148,7 +148,7 @@ public sealed class DrawingFlaggingFixtureTests
     {
         { AnchoredPicture, ReportStatus.Success, 0 },
         { ShapesFlagged, ReportStatus.Success, 0 },
-        { FormControlFlagged, ReportStatus.UnsupportedContent, 2 },
+        { FormControlFlagged, ReportStatus.Success, 0 },
         { SmartArtFlagged, ReportStatus.UnsupportedContent, 2 },
     };
 
@@ -342,18 +342,18 @@ public sealed class DrawingFlaggingFixtureTests
     }
 
     [Fact]
-    public void The_form_controls_occurrence_names_its_ctrlProp_part()
+    public void The_form_controls_occurrence_names_its_place_and_its_name()
     {
-        // A control's shape is left out of the frames (FS-03 OPEN-53), so its objectId is the part
-        // FS-01 §2.4 hands to this layer — and the sheet is still named, which is the half a
-        // part-graph stage could not have supplied.
+        // The place and the name are those of its stand-in in the drawing part, which is no shape
+        // of its own (FS-03 OPEN-53).
         ReportLocation location = Entries(FormControlFlagged)
             .Single(static entry => entry.Id == Features.F_LAY_FormControl)
             .Locations
             .ShouldHaveSingleItem();
 
         location.Sheet.ShouldBe("Controls");
-        location.ObjectId.ShouldBe("xl/ctrlProps/ctrlProp1.xml");
+        location.Ref.ShouldBe("B2");
+        location.ObjectId.ShouldBe("Button 1");
         Entries(FormControlFlagged).ShouldNotContain(static entry => entry.Id == Features.F_LAY_Shape);
     }
 

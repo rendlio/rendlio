@@ -1,6 +1,5 @@
 using System.Globalization;
 using Rendlio.Model;
-using Rendlio.Report;
 
 namespace Rendlio.Ooxml.Tests;
 
@@ -144,27 +143,6 @@ public sealed class LegacyDrawingReaderTests
         Only(Shape(Boxed, id: """id="CheckBox1" o:spid="_x0000_s1025" """)).Name.ShouldBe("_x0000_s1025");
         Only(Shape(Boxed, id: """id="CheckBox1" o:spid="_x0000_s1025" """), Control("Agree")).Name.ShouldBe("Agree");
         Only(Shape(Boxed), Object("""<objectPr r:id="rId4"/>"""), StandIn("Object 1", hidden: true)).Name.ShouldBe("Object 1");
-    }
-
-    /// <summary>
-    /// A button does not print, as Excel makes it, and a check box does: each has its own entry, and a
-    /// workbook of Excel 2007, which has no <c>ctrlProp</c> part, has them too.
-    /// </summary>
-    [Fact]
-    public void A_form_control_is_reported_by_whether_it_prints()
-    {
-        const string Off = "<x:PrintObject>False</x:PrintObject>";
-        WorksheetRunResult run = Run(Part(
-            Shape(Boxed, client: Off, kind: "Button", id: """id="b1" """)
-            + Shape(Boxed, client: Off, kind: "Button", id: """id="b2" """)
-            + Shape(Boxed, kind: "Checkbox", id: """id="c1" """)
-            + Shape(Boxed, kind: "Drop", id: """id="d1" """, style: "visibility:hidden")
-            + Shape(Boxed, kind: "Note", id: """id="n1" """)));
-
-        run.Only.Sheet.Drawings.ShouldBeEmpty();
-        Ids(run, Features.F_LAY_FormControl, FeatureStatus.Skipped).ShouldBe(["b1", "b2", "d1"]);
-        Ids(run, Features.F_LAY_FormControl, FeatureStatus.Unsupported).ShouldBe(["c1"]);
-        run.Features.ShouldNotContain(static entry => entry.Id == Features.F_PARSE_EmbeddedObjects);
     }
 
     /// <summary>
@@ -352,8 +330,11 @@ public sealed class LegacyDrawingReaderTests
     {
         const string Text = "<v:textbox><div>one<br>two<br>über</div></v:textbox>";
 
-        Read(Part(Kind + Shape(Boxed, kind: "Button", inner: Text, id: """id="b" """) + Shape(Boxed, Text)))
-            .ShouldHaveSingleItem().Box.ShouldNotBeNull();
+        IReadOnlyList<DrawingFrame> frames =
+            Read(Part(Kind + Shape(Boxed, kind: "Button", inner: Text, id: """id="b" """) + Shape(Boxed, Text)));
+
+        frames.Select(static frame => frame.Kind).ShouldBe([DrawingFrameKind.EmbeddedObject, DrawingFrameKind.FormControl]);
+        frames[0].Box.ShouldNotBeNull();
     }
 
     [Theory]
@@ -412,9 +393,6 @@ public sealed class LegacyDrawingReaderTests
 
     private static string ShapeOf(string anchor) =>
         anchor[anchor.IndexOf("<xdr:sp>", StringComparison.Ordinal)..(anchor.IndexOf("</xdr:sp>", StringComparison.Ordinal) + "</xdr:sp>".Length)];
-
-    private static string[] Ids(WorksheetRunResult run, string id, FeatureStatus status) =>
-        [.. run.Feature(id, status).Locations.Select(static location => location.ObjectId ?? string.Empty)];
 
     private static DrawingFrame Only(string shape, string objects = "", string drawing = "") =>
         Read(Part(Kind + shape), objects, drawing).ShouldHaveSingleItem();
