@@ -56,20 +56,21 @@ public sealed class NumberFormatInspectionTests
     }
 
     /// <summary>
-    /// FS-01 §6.2's <c>s(cell)</c> and not the cell's own <c>@s</c> alone: a cell stating none takes a
-    /// <c>customFormat</c> row's, else a covering <c>cols</c> span's — which is the format a
-    /// conversion lays the cell out under, and so the code it compiles.
+    /// The code is that of the cell's own format (FS-01 §6.2), which is what a conversion compiles: a
+    /// whole row's or a whole column's format is for the places without a cell, and those have no number.
     /// </summary>
     [Fact]
-    public void The_code_is_the_one_the_cells_format_ladder_resolves_to()
+    public void The_code_of_a_whole_row_or_column_is_not_that_of_the_cells_in_it()
     {
-        CompatibilityReport fromRow = Classify(DroppedStyles, Of(rows: [StyledRow(1, styleXf: 1, Number("A1", 1))]));
-        CompatibilityReport fromColumn = Classify(
+        CompatibilityReport inRow = Classify(DroppedStyles, Of(rows: [StyledRow(1, styleXf: 1, Number("A1", 1, style: 0))]));
+        CompatibilityReport inColumn = Classify(
             DroppedStyles,
-            Of(rows: [PlainRow(1, Number("C1", 1))], columns: [StyledColumns(3, 3, styleXf: 1)]));
+            Of(rows: [PlainRow(1, Number("C1", 1, style: 0))], columns: [StyledColumns(3, 3, styleXf: 1)]));
+        CompatibilityReport own = Classify(DroppedStyles, Of(rows: [StyledRow(1, styleXf: 0, Number("A1", 1, style: 1))]));
 
-        fromRow.Feature(Features.F_NUM_LangModifier, FeatureStatus.Unsupported).ShouldNotBeNull();
-        fromColumn.Feature(Features.F_NUM_LangModifier, FeatureStatus.Unsupported).ShouldNotBeNull();
+        inRow.Features.ShouldBeEmpty();
+        inColumn.Features.ShouldBeEmpty();
+        own.Feature(Features.F_NUM_LangModifier, FeatureStatus.Unsupported).ShouldNotBeNull();
     }
 
     /// <summary>

@@ -16,19 +16,18 @@ public sealed class StyleTableTests
     /// </summary>
     public static TheoryData<int?, bool, int, int?, int, string> SelectionCases => new()
     {
-        // cell @s present → the cell's own, whatever the row and column say.
+        // A cell of the file → its own format, whatever the row and column say; 0 is one like the others.
         { 1, true, 2, 3, 1, "cell @s beats a customFormat row and a styled column" },
         { 1, false, 2, 3, 1, "cell @s beats a styled column" },
+        { 0, true, 2, 3, 0, "format 0 beats a customFormat row" },
+        { 0, false, 2, 3, 0, "format 0 beats a styled column" },
 
-        // An explicit s="0" is present, so it wins — the whole reason XfIndex is nullable.
-        { 0, true, 2, 3, 0, "an explicit s=0 beats a customFormat row" },
-
-        // No cell @s: the row, but only when it says customFormat.
+        // No cell in the file: the row, but only when it says customFormat.
         { null, true, 2, 3, 2, "row @s wins when the row is customFormat" },
         { null, false, 2, 3, 3, "row @s is ignored without customFormat" },
         { null, true, 0, 3, 0, "a customFormat row with no @s of its own still wins, at 0" },
 
-        // No cell @s and no customFormat row: the column span, when one covering it states @style.
+        // No cell and no customFormat row: the column span, when one covering it states @style.
         { null, false, 0, 3, 3, "a covering span's @style applies" },
         { null, false, 0, null, 0, "a covering span that states no @style leaves the default" },
     };

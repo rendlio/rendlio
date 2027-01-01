@@ -129,16 +129,16 @@ public sealed class GridlineLayerTests
     [Fact]
     public void A_fill_the_row_or_the_column_declares_is_an_effective_fill()
     {
-        // "Effective" is FS-01 §6.2's, so the ladder's second and third rungs count: a `row/@s` with
-        // @customFormat and a covering `cols/col/@style`. This is where §7 differs from §4.2(b),
-        // whose carve-out is the cell's own @s alone — a resolver that reused that rule would leave
-        // every edge of both rigs drawn.
+        // "Effective" is FS-01 §6.2's, so the ladder's second and third rungs count where the file has
+        // no cell: a `row/@s` with @customFormat and a covering `cols/col/@style`. This is where §7
+        // differs from §4.2(b), whose carve-out is the cell's own format alone — a resolver that reused
+        // that rule would leave every edge of both rigs drawn.
         StyleTable styles = Styles([Xf(), Xf(fillId: 1)], fills: Painting);
 
-        Sheet byRow = Of([StyledRow(1, 1, Blank("A1", null))]);
+        Sheet byRow = Of([StyledRow(1, 1)]);
         Draw(byRow, styles, Slice(1, 1, 1, 1)).ShouldBeEmpty();
 
-        Sheet byColumn = Of([PlainRow(1, Blank("A1", null))], columns: [StyledColumns(1, 1, 1)]);
+        Sheet byColumn = Of([PlainRow(1)], columns: [StyledColumns(1, 1, 1)]);
         Draw(byColumn, styles, Slice(1, 1, 1, 1)).ShouldBeEmpty();
     }
 

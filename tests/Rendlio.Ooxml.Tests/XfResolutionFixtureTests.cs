@@ -215,8 +215,8 @@ public sealed class XfResolutionFixtureTests
     [MemberData(nameof(PrecedenceCases))]
     public void The_style_index_of_a_cell_follows_section_6_2s_order(string reference, int expected, string markup)
     {
-        // STY/rowcol-precedence, resolved the way a consumer will: the worksheet pass supplies the
-        // cell, its row and the sheet's cols spans, and StyleTable.StyleIndexFor picks the index.
+        // STY/rowcol-precedence, resolved the way a consumer will: the worksheet pass supplies the cell
+        // or its absence, the row and the sheet's cols spans, and StyleTable.StyleIndexFor picks the index.
         Sheet sheet = WorksheetRun.BuildFile(RepoPaths.FixtureInput(StyleFixtures.RowColPrecedence)).Only.Sheet;
         (Row row, Cell cell) = Find(sheet, reference);
 
@@ -603,6 +603,12 @@ public sealed class XfResolutionFixtureTests
     {
         A1Reference.TryParse(reference, out int column, out int rowIndex).ShouldBe(A1TokenKind.Cell, reference);
         Row row = sheet.Rows.Single(candidate => candidate.Index1 == rowIndex);
+        if (StyleFixtures.PrecedencePlacesWithoutACell.Contains(reference))
+        {
+            row.Cells.ShouldNotContain(cell => cell.Ref.Col1 == column, reference);
+            return (row, new Cell(new CellRef(rowIndex, column), Model.CellValue.Blank.Instance, XfIndex: null, Formula: null));
+        }
+
         return (row, row.Cells.Single(cell => cell.Ref.Col1 == column));
     }
 

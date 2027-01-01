@@ -708,8 +708,7 @@ internal static class PrintRegions
     /// then to the column's <c>@style</c> — §4.2's carve-out is normative and says so in its own
     /// words: "Row/column default styles (<c>col/@style</c>, <c>row/@s</c> with
     /// <c>customFormat</c>) do NOT make their cells significant — otherwise fully-styled columns
-    /// would explode the range". <see cref="Cell.XfIndex"/> is nullable precisely because FS-01
-    /// §6.2's <c>s(cell)</c> turns on presence, so "cell-level <c>@s</c>" is exactly a non-null one.
+    /// would explode the range". A cell that the file holds without <c>@s</c> has format 0 (FS-01 §6.2).
     /// </remarks>
     private static bool StatesPaintedStyle(Cell cell, StyleTable styles)
     {

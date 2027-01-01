@@ -4,19 +4,18 @@ namespace Rendlio.Model;
 /// <param name="Ref">Where the cell is.</param>
 /// <param name="Value">Its value — <see cref="CellValue.Blank"/> when it has none.</param>
 /// <param name="XfIndex">
-/// <c>@s</c>: the index into the cell-format table, or <see langword="null"/> when the cell
-/// states none.
+/// <c>@s</c>: the index into the cell-format table, 0 for a cell that the file holds without one.
+/// <see langword="null"/> stands for a place the file has no cell at, and for nothing else.
 /// </param>
 /// <param name="Formula">
 /// The cell's formula, or <see langword="null"/> when it holds a literal value (§4.5).
 /// </param>
 /// <remarks>
-/// <para><see cref="XfIndex"/> is nullable because FS-01 §6.2's <c>s(cell)</c> turns on presence:
-/// "cell.@s <b>if present</b>", and only otherwise the row's or the column's. The schema's own
-/// default for <c>c/@s</c> is 0, so an explicit <c>s="0"</c> carries the same <em>value</em> as an
-/// absent attribute and only presence separates a cell that asks for format 0 from one that
-/// inherits its row's or column's (FS-01 OPEN-28). Resolve it through
-/// <see cref="StyleTable.StyleIndexFor"/> rather than reading it directly.</para>
+/// <para>In a formatted row or column a cell of the file keeps its own format, and that is 0 when it
+/// states no <c>@s</c>: Excel makes no difference between <c>&lt;c r="A1"/&gt;</c> and
+/// <c>&lt;c r="A1" s="0"/&gt;</c> (FS-01 §6.2, measured). Only a place without a cell takes the format of
+/// its row or column, and a pass that asks for that one builds a cell with <see langword="null"/> here
+/// and resolves it through <see cref="StyleTable.StyleIndexFor"/>.</para>
 /// </remarks>
 public sealed record Cell(CellRef Ref, CellValue Value, int? XfIndex, CellFormula? Formula)
 {

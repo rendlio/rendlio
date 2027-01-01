@@ -292,12 +292,11 @@ public sealed class StyleTable
     /// <returns>The style index; <see cref="DefaultStyleIndex"/> when nothing states one.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     /// <remarks>
-    /// <para>The order is the section's, verbatim: the cell's own <c>@s</c> <b>if present</b>, else
-    /// the row's <c>@s</c> when the row carries <c>@customFormat="1"</c>, else the <c>@style</c> of
-    /// a <c>cols/col</c> span covering the column, else 0. "If present" is why
-    /// <see cref="Cell.XfIndex"/> is nullable — the schema's own default for <c>c/@s</c> is 0, so
-    /// an explicit <c>s="0"</c> and an absent <c>@s</c> are the same value and only presence
-    /// separates them (FS-01 OPEN-28).</para>
+    /// <para>The order is the section's: a cell that the file holds has its own format, 0 where it
+    /// states no <c>@s</c>; a place without a cell — <see cref="Cell.XfIndex"/> is
+    /// <see langword="null"/> — takes the row's <c>@s</c> when the row carries
+    /// <c>@customFormat="1"</c>, else the <c>@style</c> of a <c>cols/col</c> span covering the column,
+    /// else 0.</para>
     /// <para>A covering span that states no <c>@style</c> does not end the search: §6.2's condition
     /// is that a covering span <em>defines</em> <c>@style</c>. Where two spans overlap and both
     /// define one, the earlier in document order wins — <c>cols</c> spans do not overlap in a valid

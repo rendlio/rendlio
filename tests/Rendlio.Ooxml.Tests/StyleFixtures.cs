@@ -304,11 +304,12 @@ internal static class StyleFixtures
     /// <summary>
     /// <see cref="RowColPrecedence"/>'s four <c>cellXfs</c> entries. Each marker carries its own
     /// custom <c>numFmtId</c>, so which one a cell resolved to is one unambiguous read-back rather
-    /// than an inference from several attributes at once.
+    /// than an inference from several attributes at once, and its own fill, which shows it on the page
+    /// also where the file has no cell.
     /// </summary>
     internal static class PrecedenceXf
     {
-        /// <summary>The schema default, and what "nothing states a format" resolves to.</summary>
+        /// <summary>The schema default: a cell without <c>@s</c>, and a place where nothing states a format.</summary>
         internal const int Default = 0;
 
         /// <summary>Named by <c>c/@s</c>.</summary>
@@ -328,15 +329,23 @@ internal static class StyleFixtures
     internal static IReadOnlyList<PrecedenceCase> PrecedenceCases { get; } =
     [
         new("A1", "cell @s=1, row customFormat s=2, col style=3", PrecedenceXf.Cell),
-        new("B1", "no cell @s, row customFormat s=2, col style=3", PrecedenceXf.Row),
+        new("B1", "cell without @s, row customFormat s=2, col style=3", PrecedenceXf.Default),
         new("C1", "cell @s=0 written out, row customFormat s=2, col style=3", PrecedenceXf.Default),
-        new("A2", "no cell @s, row s=2 but no customFormat, col style=3", PrecedenceXf.Column),
-        new("D2", "no cell @s, no customFormat, covering col span states no @style", PrecedenceXf.Default),
-        new("E2", "no cell @s, no customFormat, no col span covers the column", PrecedenceXf.Default),
-        new("A3", "no cell @s, row states nothing, col style=3", PrecedenceXf.Column),
-        new("E3", "no cell @s, row states nothing, no col span", PrecedenceXf.Default),
-        new("A4", "no cell @s, row customFormat with no @s of its own, col style=3", PrecedenceXf.Default),
+        new("D1", "no cell, row customFormat s=2, col style=3", PrecedenceXf.Row),
+        new("E1", "no cell, row customFormat s=2, covering col span states no @style", PrecedenceXf.Row),
+        new("A2", "cell without @s, row s=2 but no customFormat, col style=3", PrecedenceXf.Default),
+        new("D2", "no cell, row s=2 but no customFormat, col style=3", PrecedenceXf.Column),
+        new("E2", "no cell, no customFormat, covering col span states no @style", PrecedenceXf.Default),
+        new("F2", "no cell, no customFormat, no col span covers the column", PrecedenceXf.Default),
+        new("A3", "cell without @s, row states nothing, col style=3", PrecedenceXf.Default),
+        new("D3", "no cell, row states nothing, col style=3", PrecedenceXf.Column),
+        new("G3", "cell without @s, row states nothing, no col span", PrecedenceXf.Default),
+        new("A4", "cell without @s, row customFormat with no @s of its own, col style=3", PrecedenceXf.Default),
+        new("D4", "no cell, row customFormat with no @s of its own, col style=3", PrecedenceXf.Default),
     ];
+
+    /// <summary>The cases of <see cref="PrecedenceCases"/> that ask for a place the sheet has no cell at.</summary>
+    internal static IReadOnlyList<string> PrecedencePlacesWithoutACell { get; } = ["D1", "E1", "D2", "E2", "F2", "D3", "D4"];
 
     /// <summary>
     /// The built-in <c>numFmtId</c>s <see cref="NumFmtBuiltInIds"/> puts on cells: FS-02 §16's
@@ -596,16 +605,22 @@ internal static class StyleFixtures
         AppendFonts(styles, []);
         var fills = new StringBuilder();
         AppendBaseFills(fills);
-        AppendFills(styles, fills, 2);
+        foreach (string rgb in (string[])["FFFFC0C0", "FFC0FFC0", "FFC0C0FF"])
+        {
+            AppendSolidFill(fills, FormattableString.Invariant($"""<fgColor rgb="{rgb}"/><bgColor indexed="64"/>"""));
+        }
+
+        AppendFills(styles, fills, BaseFillCount + 3);
         AppendBorders(styles);
         AppendCellStyleXfs(styles);
         styles.Append("""<cellXfs count="4">""");
         styles.Append("""<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>""");
-        foreach (int id in (int[])[164, 165, 166])
+        for (int marker = 0; marker < 3; marker++)
         {
             styles.Append(
                 CultureInfo.InvariantCulture,
-                $"""<xf numFmtId="{id}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>""");
+                $"""<xf numFmtId="{164 + marker}" fontId="0" fillId="{BaseFillCount + marker}" borderId="0" xfId="0" """);
+            styles.Append("""applyNumberFormat="1" applyFill="1"/>""");
         }
 
         styles.Append("</cellXfs>");
@@ -615,11 +630,11 @@ internal static class StyleFixtures
         sheet.Append("<cols>");
         sheet.Append(
             CultureInfo.InvariantCulture,
-            $"""<col min="1" max="3" width="14" customWidth="1" style="{PrecedenceXf.Column}"/>""");
+            $"""<col min="1" max="4" width="14" customWidth="1" style="{PrecedenceXf.Column}"/>""");
 
-        // Covers column D and states no @style: §6.2's condition is that a covering span *defines*
-        // @style, so this one has to leave D2 at the default rather than end the search.
-        sheet.Append("""<col min="4" max="4" width="14" customWidth="1"/>""");
+        // Covers column E and states no @style: §6.2's condition is that a covering span *defines*
+        // @style, so this one has to leave E2 at the default rather than end the search.
+        sheet.Append("""<col min="5" max="5" width="14" customWidth="1"/>""");
         sheet.Append("</cols><sheetData>");
         sheet.Append(CultureInfo.InvariantCulture, $"""<row r="1" s="{PrecedenceXf.Row}" customFormat="1">""");
         sheet.Append(Cell("A1", PrecedenceXf.Cell));
@@ -627,10 +642,10 @@ internal static class StyleFixtures
         sheet.Append(Cell("C1", PrecedenceXf.Default));
         sheet.Append("</row>");
         sheet.Append(CultureInfo.InvariantCulture, $"""<row r="2" s="{PrecedenceXf.Row}">""");
-        sheet.Append(Cell("A2", null)).Append(Cell("D2", null)).Append(Cell("E2", null));
+        sheet.Append(Cell("A2", null));
         sheet.Append("</row>");
         sheet.Append("""<row r="3">""");
-        sheet.Append(Cell("A3", null)).Append(Cell("E3", null));
+        sheet.Append(Cell("A3", null)).Append(Cell("G3", null));
         sheet.Append("</row>");
         sheet.Append("""<row r="4" customFormat="1">""");
         sheet.Append(Cell("A4", null));

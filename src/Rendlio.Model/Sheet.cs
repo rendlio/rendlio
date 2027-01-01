@@ -93,8 +93,8 @@ public sealed record SheetFormat(
 /// <param name="Hidden"><c>@hidden</c>: the span is not displayed and prints nothing.</param>
 /// <param name="CustomWidth"><c>@customWidth</c>: the width was set by the user, not derived.</param>
 /// <param name="StyleXf">
-/// <c>@style</c> — an index into the cell-format table applied to cells in the span that carry
-/// no <c>@s</c> of their own, or <see langword="null"/> when the element states none.
+/// <c>@style</c> — an index into the cell-format table applied to the places in the span that have
+/// no cell (FS-01 §6.2), or <see langword="null"/> when the element states none.
 /// </param>
 /// <param name="OutlineLevel"><c>@outlineLevel</c>: grouping depth, 0 when ungrouped.</param>
 public sealed record ColumnSpan(

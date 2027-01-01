@@ -344,33 +344,32 @@ public sealed class WorksheetReaderTests
     }
 
     [Fact]
-    public void Superseding_a_cell_that_states_only_an_explicit_style_is_a_loss()
+    public void Superseding_a_cell_that_states_only_a_format_is_a_loss_unless_it_is_format_0()
     {
-        // The line between the placeholder above and this one moved when `c/@s` became nullable
-        // (FS-01 OPEN-28 (b)): an explicit `s="0"` states "format 0, do not inherit", which is a
-        // declaration the file makes and the superseding element — carrying no `@s` — does not
-        // repeat. So it is a loss and OPEN-23 (d)'s rule reports it, where the same cell written
-        // `<c r="A1"/>` loses nothing. `Carries` is the one predicate that separates the two, and
-        // this is the only place the difference is observable in the report.
-        WorksheetRunResult run = Run(
+        // OPEN-23 (d)'s rule reports what the dropped cell stated and the later one does not repeat.
+        // Format 0 is what the later cell has as well, written out or not, so nothing goes with it.
+        WorksheetRunResult styled = Run(
+            """<sheetData><row r="1"><c r="A1" s="4"/><c r="A1"><v>7</v></c></row></sheetData>""");
+        WorksheetRunResult zero = Run(
             """<sheetData><row r="1" s="4" customFormat="1"><c r="A1" s="0"/><c r="A1"><v>7</v></c></row></sheetData>""");
 
-        Cell survivor = run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem();
-        survivor.Value.ShouldBe(new CellValue.Number(7));
-        survivor.XfIndex.ShouldBeNull("the later element states no @s, so the row's format applies");
+        foreach (WorksheetRunResult run in (WorksheetRunResult[])[styled, zero])
+        {
+            Cell survivor = run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem();
+            survivor.Value.ShouldBe(new CellValue.Number(7));
+            survivor.XfIndex.ShouldBe(0);
+        }
 
-        run.Feature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated)
+        styled.Feature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated)
             .Locations.ShouldHaveSingleItem().Ref.ShouldBe("A1");
+        zero.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated).ShouldBeFalse();
     }
 
     [Fact]
-    public void A_malformed_cell_style_index_is_W2010_and_the_schema_default()
+    public void A_cell_style_index_that_is_malformed_or_absent_is_format_0_and_only_the_first_is_W2010()
     {
-        // §6.2's ladder turns on `c/@s` being *present*, and absent and malformed part ways there:
-        // an absent `@s` falls through to the row, while a value outside the lexical space is
-        // present but unreadable and takes the attribute's schema default 0 (OPEN-19's established
-        // reading). Collapsing the two — the `?? null` a later refactor might reach for — would
-        // silently hand this cell the row's ROW format instead of format 0.
+        // Both have the attribute's schema default, in a row with a format of its own too (§6.2,
+        // OPEN-19); only the one that cannot be read is worth a warning.
         WorksheetRunResult run = Run(
             """<sheetData><row r="1" s="4" customFormat="1"><c r="A1" s="nope"><v>1</v></c><c r="B1"><v>2</v></c></row></sheetData>""");
 
@@ -381,12 +380,12 @@ public sealed class WorksheetReaderTests
         Cell malformed = row.Cells.Single(static cell => cell.Ref.Col1 == 1);
         Cell absent = row.Cells.Single(static cell => cell.Ref.Col1 == 2);
 
-        malformed.XfIndex.ShouldBe(0, "present but unreadable takes the schema default");
-        absent.XfIndex.ShouldBeNull("absent falls through to the row");
+        malformed.XfIndex.ShouldBe(0);
+        absent.XfIndex.ShouldBe(0);
 
-        // And the consequence the reading exists for, through §6.2's own selector.
+        // And the consequence, through §6.2's own selector: neither takes the row's.
         StyleTable.StyleIndexFor(malformed, row, sheet.Columns).ShouldBe(0);
-        StyleTable.StyleIndexFor(absent, row, sheet.Columns).ShouldBe(4);
+        StyleTable.StyleIndexFor(absent, row, sheet.Columns).ShouldBe(0);
     }
 
     [Fact]

@@ -2538,11 +2538,11 @@
     },
     {
       "path": "spec/fixtures/STY/rowcol-precedence/input.xlsx",
-      "sha256": "ceccfe8e9f1de99ab42b8339ae9da136bcc6d2762632e7e45b8d053e2685f03b",
+      "sha256": "497d3554307fc8b86748e69e3731c9e37e41418043fbd1bc4d07ed1147b41cc8",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/rowcol-precedence/README.md §Provenance — a valid hand-authored six-part package from StyleFixtures exercising FS-01 §6.2 row/col style-index precedence; nothing in it is meant to be refused.",
-      "excelBuild": "16.0.20326"
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/STY/table-style-built-in/input.xlsx",

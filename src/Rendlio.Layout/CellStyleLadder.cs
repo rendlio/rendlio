@@ -12,9 +12,9 @@ namespace Rendlio.Layout;
 /// <see cref="StyleTable.StyleIndexFor"/> takes a <see cref="Cell"/> and a <see cref="Row"/>, and a
 /// layer pass meets neither for most of a page: selecting a whole column in Excel and adding a
 /// border or a fill writes <c>cols/col/@style</c> and no <c>c</c> elements at all
-/// (<see cref="ColumnSpan.StyleXf"/> is "applied to cells in the span that carry no <c>@s</c> of
-/// their own"). So the ladder is spelled here over what exists — the cell's own <c>@s</c> if the
-/// cell is stated and states one, else the row's <c>@s</c> when the row is stated and carries
+/// (<see cref="ColumnSpan.StyleXf"/> is the format of every place in the span that has no cell). So
+/// the ladder is spelled here over what exists — the cell's own format if the file holds the cell, 0
+/// where it states no <c>@s</c>, else the row's <c>@s</c> when the row is stated and carries
 /// <c>@customFormat</c>, else a covering <c>cols/col</c>'s <c>@style</c>, else 0 — which is §6.2's
 /// order with each rung skipped when its element is absent. A pass that only walked stated cells
 /// would drop every border and every fill a fully-styled column declares.

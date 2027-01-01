@@ -41,16 +41,15 @@ public sealed class SheetFillsTests
     [Fact]
     public void A_fill_the_row_or_the_column_declares_is_an_effective_fill()
     {
-        // FS-01 §6.2's second and third rungs. A cell that states no @s of its own takes the row's
-        // when the row carries @customFormat, else a covering `cols/col`'s @style — and either one
-        // paints over the gridline exactly like a fill on the cell itself.
+        // FS-01 §6.2's second and third rungs. A place without a cell takes the row's format when the
+        // row carries @customFormat, else a covering `cols/col`'s @style — and either one paints over
+        // the gridline exactly like a fill on the cell itself.
         StyleTable styles = Styles([Xf(), Xf(fillId: 1)], fills: [Fill.None, Solid]);
 
-        new SheetFills(Of([StyledRow(1, 1, Blank("A1", null))]), styles).At(Ref("A1")).ShouldBeTrue();
-        new SheetFills(Of([PlainRow(1, Blank("A1", null))], columns: [StyledColumns(1, 1, 1)]), styles)
-            .At(Ref("A1")).ShouldBeTrue();
+        new SheetFills(Of([StyledRow(1, 1)]), styles).At(Ref("A1")).ShouldBeTrue();
+        new SheetFills(Of([PlainRow(1)], columns: [StyledColumns(1, 1, 1)]), styles).At(Ref("A1")).ShouldBeTrue();
 
-        // The rung above wins: a cell that states its own unfilled @s is not filled by its row.
+        // The rung above wins: a cell of the file has its own format, and its row does not fill it.
         new SheetFills(Of([StyledRow(1, 1, Blank("A1", 0))]), styles).At(Ref("A1")).ShouldBeFalse();
     }
 
@@ -59,7 +58,7 @@ public sealed class SheetFillsTests
     {
         // FS-01 §6.2's condition on the second rung, verbatim: the row's @s applies only when the
         // row carries @customFormat="1". PlainRow states a style index of 0 and no flag.
-        Sheet sheet = Of([new Row(1, null, false, false, StyleXf: 1, CustomFormat: false, 0, [Blank("A1", null)])]);
+        Sheet sheet = Of([new Row(1, null, false, false, StyleXf: 1, CustomFormat: false, 0, [])]);
 
         new SheetFills(sheet, Styles([Xf(), Xf(fillId: 1)], fills: [Fill.None, Solid]))
             .At(Ref("A1")).ShouldBeFalse();

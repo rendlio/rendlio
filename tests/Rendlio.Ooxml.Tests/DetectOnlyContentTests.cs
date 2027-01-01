@@ -408,7 +408,7 @@ public sealed class DetectOnlyContentTests
         run.Only.Sheet.Rows[2].Cells[1].ShouldBe(new Cell(
             new CellRef(3, 2),
             new CellValue.Number(4),
-            XfIndex: null,
+            XfIndex: 0,
             new CellFormula(FormulaKind.Shared, HasCachedValue: true, Text: null)));
     }
 

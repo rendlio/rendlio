@@ -87,10 +87,10 @@ public sealed class StyledTableTests
     }
 
     [Fact]
-    public void A_cell_that_names_no_format_keeps_what_its_column_says()
+    public void A_heading_of_format_0_does_not_take_what_its_column_says()
     {
         StyleTable styles = Texts(FontRecord.Default, FontRecord.Default with { Italic = true }, DxfFont.None with { Bold = true });
-        Sheet sheet = Sheet([TestSheets.PlainRow(2, TestSheets.Text("B2", "Heading"))]) with
+        Sheet sheet = Sheet([TestSheets.PlainRow(2, TestSheets.Text("B2", "Heading", style: 0))]) with
         {
             Columns = [new ColumnSpan(2, 2, WidthChars: null, Hidden: false, CustomWidth: false, StyleXf: 1, OutlineLevel: 0)],
         };
@@ -100,7 +100,7 @@ public sealed class StyledTableTests
 
         Cell heading = dressed!.Sheets[0].Rows[0].Cells[0];
         FontRecord font = extended!.ResolveFont(extended.Resolve(heading.XfIndex!.Value).FontId);
-        (font.Bold, font.Italic).ShouldBe((true, true));
+        (font.Bold, font.Italic).ShouldBe((true, false));
     }
 
     [Theory]

@@ -111,8 +111,9 @@ cannot.** Two US Letter pages, and the last `fillRect` on the first — `(155.04
 the cell that carries a fill and **no value**, the one whose whole job
 here is to extend §4.2's rectangle. Until §12's layer 3 landed, that cell's effect on the range was
 observable only as the range's own numbers; now the reason the range reaches it is drawn on the page.
-The eight before it are row 2's: its default style makes no cell significant, and is painted all the
-same, because the row is on the page; the ninth, `J2`'s, is on the second. Beside them each page holds one
+The one before it is row 2's, from column C on: its default style makes no cell significant, and is painted
+where the row has no cell, because the row is on the page; `A2` and `B2` are cells and stay without it. The
+rest of it, `J2`'s, is on the second. Beside them each page holds one
 `line` in the workbook's own border colour (layer 5), and the first four `text` ops — including the
 whitespace-only cell, which draws a single space rather than nothing. No row is grown by §3.2 (no `F-LAY-row-auto` occurrence), so **OPEN-3** cannot re-baseline
 it.

@@ -69,9 +69,9 @@ internal static class CenterContinuousRuns
                 break;
             }
 
-            // "whose style is also centerContinuous": the effective xf, through FS-01 §6.2's ladder —
-            // the cell's own @s, else the row's when it states customFormat, else the column's, else 0.
-            // An absent cell has no @s of its own and takes the same ladder from its second rung.
+            // "whose style is also centerContinuous": the effective xf, through FS-01 §6.2's ladder. A cell
+            // that the file holds has its own, 0 without an @s; a place without a cell takes the row's when it
+            // states customFormat, else the column's, else 0.
             Cell probe = cell ?? new Cell(new CellRef(row.Index1, column), CellValue.Blank.Instance, XfIndex: null, Formula: null);
             if (styles.Resolve(StyleTable.StyleIndexFor(probe, row, sheet.Columns)).Alignment.Horizontal
                 != HorizontalAlignment.CenterContinuous)

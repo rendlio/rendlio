@@ -10,8 +10,8 @@ namespace Rendlio.Model;
 /// <param name="CustomHeight"><c>@customHeight</c>: the height was set by the user, not derived.</param>
 /// <param name="StyleXf"><c>@s</c>: the row's default cell format index.</param>
 /// <param name="CustomFormat">
-/// <c>@customFormat</c>: whether <paramref name="StyleXf"/> actually applies to the row's cells
-/// (FS-01 §6.2 owns the precedence).
+/// <c>@customFormat</c>: whether <paramref name="StyleXf"/> applies at all, and then to the places of
+/// the row that have no cell (FS-01 §6.2 owns the precedence).
 /// </param>
 /// <param name="OutlineLevel"><c>@outlineLevel</c>: grouping depth, 0 when ungrouped.</param>
 /// <param name="Cells">The cells that exist, sparse and ascending by column.</param>

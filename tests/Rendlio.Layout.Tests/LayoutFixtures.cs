@@ -1459,8 +1459,7 @@ internal static class LayoutFixtures
         Format: SheetFormat.Unspecified,
 
         // Column K is styled through `col/@style` — §4.2's carve-out names this attribute — and K3
-        // below is a cell with no `@s` of its own sitting in it. FS-01 §6.2's s(cell) would resolve
-        // K3 to the filled xf; §4.2(b) reads the cell's own `@s` and finds none.
+        // below is a cell with no `@s` sitting in it, which is one of format 0 (FS-01 §6.2).
         // Without a width: the column has none in Excel.
         Columns: [StyledColumns(StyledColumn, StyledColumn, FillXf) with { WidthChars = null }],
         Rows:
@@ -1469,8 +1468,9 @@ internal static class LayoutFixtures
             // has to exclude, and the one no predicate can accidentally keep.
             //
             // Row 2 carries `@s` + `@customFormat="1"`, the other half of the carve-out. A2 states
-            // its own font-only `@s` and B2 states none at all, so neither is significant: one for
-            // the "font-only ... does not count" clause and one for the row-default rule.
+            // its own font-only `@s` and B2 states none at all, which is format 0, so neither is
+            // significant: one for the "font-only ... does not count" clause and one for the row-default
+            // rule.
             StyledRow(2, FillXf, Blank("A2", FontOnlyXf), Blank("B2", style: null)),
 
             // A3 is number-format-only. B3 states `s="0"` explicitly, which is a present `@s`

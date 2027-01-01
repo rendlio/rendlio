@@ -65,13 +65,13 @@ public static class WorksheetReader
     private const string PictureElement = "picture";
 
     /// <summary>
-    /// Whether dropping this cell loses something the file states. A blank, unformatted,
-    /// formula-less cell is a placeholder, and superseding one changes no output — so it is not a
-    /// deviation to report. On the outer class because both the streamed pass and
+    /// Whether dropping this cell loses something the file states. A blank, formula-less cell of
+    /// format 0, written out or not, is a placeholder, and superseding one changes no output — so it
+    /// is not a deviation to report. On the outer class because both the streamed pass and
     /// <c>RowDraft.NormaliseCells</c> ask the question.
     /// </summary>
     private static bool Carries(Cell cell) =>
-        cell.Value is not CellValue.Blank || cell.Formula is not null || cell.XfIndex is not null;
+        cell.Value is not CellValue.Blank || cell.Formula is not null || cell.XfIndex != StyleTable.DefaultStyleIndex;
 
     /// <summary>
     /// Reads a worksheet part into the sheet it belongs to.
@@ -1236,18 +1236,11 @@ public static class WorksheetReader
             var cellRef = new CellRef(draft.Index1, column);
             var cellLocation = ReportLocation.ForCell(sheetName, Reference(cellRef));
 
-            // @s is the cell's own format index; §6.2 owns its precedence against the row and
-            // column defaults, so nothing is resolved here. Read before the value seam runs: that
-            // call consumes the element, and an XmlReader's attributes go with its position.
-            //
-            // Absent and malformed part ways here, which is why this is not one `?? 0`. §6.2's
-            // s(cell) turns on the attribute being *present*, so an absent @s stays null and the
-            // row or column decides; a value outside the lexical space is present but unreadable,
-            // and OPEN-19's established reading gives it the attribute's schema default — which for
-            // c/@s is 0, not "inherit".
-            int? xf = reader.GetAttribute("s") is { } declaredXf
-                ? XmlAttributes.ReadIndex(declaredXf, "c/@s", report, cellLocation) ?? 0
-                : null;
+            // A cell without @s has format 0, also in a row or a column with a format of its own: only a
+            // place without a cell takes theirs (§6.2, measured). Excel writes such cells itself, mostly in
+            // pivot tables. An @s that cannot be read is W2010 and 0 too. Read before the value seam runs:
+            // that call consumes the element, and an XmlReader's attributes go with its position.
+            int xf = XmlAttributes.ReadIndex(reader.GetAttribute("s"), "c/@s", report, cellLocation) ?? StyleTable.DefaultStyleIndex;
 
             // §4.3: "the @ph phonetic display flag is routed to §4.9's detect-only channel and is
             // read there, not here". This is that read, and §4.9's "flag set on a rendered cell"
