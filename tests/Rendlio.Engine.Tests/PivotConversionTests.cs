@@ -106,7 +106,7 @@ public sealed class PivotConversionTests
     [Theory]
     [InlineData("<pivotCacheDefinition ", "<other ")]
     [InlineData("<cacheFields ", "<cacheFields")]
-    [InlineData("<cacheField name=", "<cacheField caption=")]
+    [InlineData("<cacheField name=", "<cacheField propertyName=")]
     public void A_cache_that_cannot_be_read_costs_the_buttons_and_not_the_chart(string part, string damaged)
     {
         using var scratch = new OutputDirectory();
