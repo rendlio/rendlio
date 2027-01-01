@@ -62,6 +62,64 @@ public sealed class ShapeFrameLooksTests
         across.Max(static pixel => pixel.R).ShouldBeGreaterThan((byte)0x90);
     }
 
+    /// <summary>
+    /// A shape is mirrored about the lower edge of its own ink, with a shadow that reaches below it as without one, and
+    /// whether the reflection turns with the shape or not.
+    /// </summary>
+    /// <param name="turns">The reflection's <c>@rotWithShape</c>.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_reflection_begins_at_the_shape_and_not_at_its_shadow(bool turns)
+    {
+        ShapePaintOp[] ops = Painted(
+            ShapeEffects.None with
+            {
+                Shadow = new ShapeShadow(ShapeColor.Of(Rgba.Black), 0, 101_600, 5_400_000),
+                Reflection = new ShapeReflection(
+                    0, 100_000, 0, 100_000, 100_000, 0, 0, -100_000, RectangleAlignment.Bottom, turns),
+            },
+            lined: false);
+
+        // The shape ends at 70 and its shadow at 78: two points below the shape is its mirror, and not yet the shadow's.
+        ops.Length.ShouldBe(3);
+        Pixel(ops[0], 60.0, 72.0).ShouldBe(((byte)0x44, (byte)0x72, (byte)0xC4, (byte)0xFF));
+        Pixel(ops[0], 60.0, 118.0).ShouldBe(((byte)0x44, (byte)0x72, (byte)0xC4, (byte)0xFF));
+    }
+
+    /// <summary>A reflection is blurred as a shadow is: it reaches beyond the sides of the shape, and fades there.</summary>
+    [Fact]
+    public void A_reflection_is_as_blurred_as_it_states()
+    {
+        ShapePaintOp[] ops = Painted(
+            ShapeEffects.None with
+            {
+                Reflection = new ShapeReflection(
+                    127_000, 100_000, 0, 100_000, 100_000, 0, 0, -100_000, RectangleAlignment.Bottom, RotatesWithShape: true),
+            },
+            lined: false);
+
+        Pixel(ops[0], 60.0, 95.0).A.ShouldBe((byte)255);
+        Pixel(ops[0], 8.0, 95.0).A.ShouldBeInRange((byte)30, (byte)110);
+        Pixel(ops[0], 12.0, 95.0).A.ShouldBeInRange((byte)145, (byte)225);
+    }
+
+    /// <summary>A shadow leans downwards by <c>@ky</c> about the middle of the lower side, where it names no point.</summary>
+    [Fact]
+    public void A_shadow_leans_by_the_angles_it_states()
+    {
+        ShapePaintOp[] ops = Painted(
+            ShapeEffects.None with { Shadow = new ShapeShadow(ShapeColor.Of(Rgba.Black), 0, 0, 0, SkewY: 600_000) },
+            lined: false);
+
+        // Fifty points to the right of that middle the tangent of 10° makes 8.8 points, and as many up on the left.
+        ops.Length.ShouldBe(2);
+        Pixel(ops[0], 107.0, 76.0).A.ShouldBe((byte)255);
+        Pixel(ops[0], 107.0, 26.0).A.ShouldBe((byte)0);
+        Pixel(ops[0], 13.0, 14.0).A.ShouldBe((byte)255);
+        Pixel(ops[0], 13.0, 64.0).A.ShouldBe((byte)0);
+    }
+
     private static (byte R, byte G, byte B, byte A) Pixel(ShapePaintOp op, double x, double y)
     {
         ShapePictureOp picture = op.ShouldBeOfType<ShapePictureOp>();

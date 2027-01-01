@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Xml;
 using Rendlio.Model;
@@ -412,6 +413,9 @@ public sealed class DrawingReaderTests
         styled.Effects.HasDrawn.ShouldBeTrue();
 
         Look(Styled("<a:effectLst/>")).Effects.ShouldBe(ShapeEffects.None);
+
+        // The other form of the same element takes it away too, and nothing is drawn of its own.
+        Look(Styled("<a:effectDag/>")).Effects.ShouldBe(ShapeEffects.None with { HasOtherEffect = true });
         Styled("<a:ln><a:noFill/></a:ln><a:effectLst/>").Constructs.ShouldBeNull();
     }
 
@@ -440,6 +444,12 @@ public sealed class DrawingReaderTests
         effects.InnerShadow.ShouldNotBeNull().Color.ShouldBe(red);
         effects.Glow.ShouldNotBeNull().Color.ShouldBe(red);
         DrawingMlReader.ResolveEffects(new StyleReference(2, red), scheme).ShouldBe(ShapeEffects.None);
+
+        // A list of the frame's own stands in the place of the style's. A bevel of the style is no part of the list, and
+        // stays to be reported.
+        new StatedEffects(ShapeEffects.None, Listed: true)
+            .Over(effects with { HasShape3D = true })
+            .ShouldBe(ShapeEffects.None with { HasShape3D = true });
         DrawingMlReader.ResolveEffects(new StyleReference(0, red), scheme).ShouldBe(ShapeEffects.None);
     }
 
@@ -481,6 +491,33 @@ public sealed class DrawingReaderTests
                 6_350, 50_000, 0, 300, 55_500, 50_800, 5_400_000, -100_000, RectangleAlignment.BottomLeft, RotatesWithShape: false),
             SoftEdge = 12_700,
         });
+    }
+
+    /// <summary>
+    /// The percentages of a picture's look mean the same with their sign, <c>60%</c> for <c>60000</c>, as a strict
+    /// workbook writes them: in a tile, a fill rectangle, a blip's effects, a shadow and a reflection.
+    /// </summary>
+    [Fact]
+    public void Percentages_with_a_sign_are_the_same_look()
+    {
+        DrawingFrame Written(Func<int, string> share) => Picture(
+            $"""<a:blip r:embed="rId1"><a:lum bright="{share(-6_000)}" contrast="{share(18_500)}"/><a:biLevel thresh="{share(50_000)}"/><a:alphaModFix amt="{share(25_000)}"/></a:blip>"""
+            + $"""<a:srcRect l="{share(4_444)}" b="{share(-2_333)}"/>"""
+            + $"""<a:tile tx="1" ty="2" sx="{share(40_000)}" sy="{share(150_000)}" algn="ctr"/><a:stretch><a:fillRect l="{share(1_000)}" t="{share(-2_500)}"/></a:stretch>""",
+            $"""<a:effectLst><a:outerShdw dist="2" sx="{share(90_000)}" sy="{share(-23_000)}"><a:srgbClr val="000000"><a:alpha val="{share(40_000)}"/></a:srgbClr></a:outerShdw>"""
+            + $"""<a:reflection stA="{share(52_000)}" stPos="{share(5_000)}" endA="{share(300)}" endPos="{share(35_000)}" sx="{share(100_000)}" sy="{share(-100_000)}"/></a:effectLst>""");
+
+        DrawingFrame plain = Written(static share => share.ToString(CultureInfo.InvariantCulture));
+        DrawingFrame signed = Written(static share => (share / 1000m).ToString(CultureInfo.InvariantCulture) + "%");
+
+        PictureLook look = Look(plain);
+        look.Tile.ShouldBe(new BlipTile(1, 2, 40_000, 150_000, RectangleAlignment.Center));
+        look.Effects.Shadow.ShouldNotBeNull().ScaleX.ShouldBe(90_000);
+        look.Effects.Reflection.ShouldNotBeNull().EndPosition.ShouldBe(35_000);
+
+        Look(signed).ShouldBe(look);
+        signed.Crop.ShouldBe(plain.Crop.ShouldNotBeNull());
+        signed.Constructs!.Recolour.ShouldBe(plain.Constructs!.Recolour.ShouldNotBeNull());
     }
 
     /// <summary>What FS-19 §6 has no rule for is not read as something it is not.</summary>

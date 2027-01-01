@@ -72,6 +72,7 @@ public sealed class StrictFormConversionTests
         ["shade"] = ["val"],
         ["spcPct"] = ["val"],
         ["srcRect"] = ["l", "t", "r", "b"],
+        ["tileRect"] = ["l", "t", "r", "b"],
         ["tint"] = ["val"],
     };
 
@@ -115,7 +116,8 @@ public sealed class StrictFormConversionTests
     /// The names alone, over workbooks that between them have every part we read: cells and styles, tables,
     /// conditional formats with their extensions, shapes, groups, pictures, charts, a sheet that is only a
     /// chart, slicers and timelines, whose names come from the branch that is not taken, embedded objects and
-    /// controls, whose shapes stand in a legacy drawing, and formulas in a text box.
+    /// controls, whose shapes stand in a legacy drawing, diagrams, whose shapes stand in a part of their own,
+    /// shadows and reflections, and formulas in a text box.
     /// </summary>
     /// <param name="fixture">The workbook.</param>
     [Theory]
@@ -131,10 +133,12 @@ public sealed class StrictFormConversionTests
     [InlineData("IMG/grouped-pictures")]
     [InlineData("IMG/svg-icons")]
     [InlineData("LAY/connectors")]
+    [InlineData("LAY/shape-looks")]
     [InlineData("LAY/shape-rules")]
     [InlineData("LAY/shapes-basic")]
     [InlineData("LAY/slicer-flagged")]
     [InlineData("LAY/slicers")]
+    [InlineData("LAY/smartart")]
     [InlineData("LAY/timelines")]
     [InlineData("PARSE/tables")]
     [InlineData("REAL/invoice")]
@@ -148,15 +152,17 @@ public sealed class StrictFormConversionTests
     /// stays too, beside a saturation and a luminance that do not: so Excel writes <c>LAY/shape-rules</c>.
     /// </summary>
     /// <param name="fixture">The workbook.</param>
+    /// <param name="sheet">The one sheet that is compared, where painting all of them takes long.</param>
     [Theory]
     [InlineData("IMG/grouped-pictures")]
     [InlineData("IMG/picture-crop")]
+    [InlineData("LAY/shape-fills", "Contours")]
     [InlineData("LAY/shape-rules")]
     [InlineData("LAY/shapes-basic")]
     [InlineData("LAY/textbox-rich")]
     [InlineData("REAL/sales-report")]
-    public void Percentages_with_a_sign_give_the_pages_of_the_same_ones_in_thousandths(string fixture) =>
-        SamePages(fixture, WithPercentSigns);
+    public void Percentages_with_a_sign_give_the_pages_of_the_same_ones_in_thousandths(string fixture, string? sheet = null) =>
+        SamePages(fixture, WithPercentSigns, sheet);
 
     /// <summary>FS-02 §10.1 rule 8 beside a chart: the axis of the workbook's one chart, from 0 to 14, as dates.</summary>
     [Fact]
@@ -260,14 +266,15 @@ public sealed class StrictFormConversionTests
     /// <summary>Converts a committed workbook as it is and rewritten, and compares what is on the pages.</summary>
     /// <param name="fixture">The workbook.</param>
     /// <param name="rewrite">Changes one part, and says in how many places.</param>
-    private static void SamePages(string fixture, Func<XDocument, int> rewrite)
+    /// <param name="sheet">The one sheet to convert, or null for all.</param>
+    private static void SamePages(string fixture, Func<XDocument, int> rewrite, string? sheet = null)
     {
         using var directory = new OutputDirectory();
         string path = directory.PathTo("input.xlsx");
         Rewrite(Input(fixture), path, rewrite).ShouldBePositive("a workbook that was not rewritten compares nothing");
 
-        (DocumentIr before, string[] codes, string[] features) = Read(Input(fixture));
-        (DocumentIr after, string[] codesAfter, string[] featuresAfter) = Read(path);
+        (DocumentIr before, string[] codes, string[] features) = Read(Input(fixture), sheet);
+        (DocumentIr after, string[] codesAfter, string[] featuresAfter) = Read(path, sheet);
 
         // Only the hash of the file may differ.
         IrJson.WriteUtf8(after with { Meta = before.Meta }).AsSpan().SequenceEqual(IrJson.WriteUtf8(before))
@@ -340,9 +347,9 @@ public sealed class StrictFormConversionTests
     private static string CommonForm => Path.Combine(RepoPaths.Fixture(Form), "common.xlsx");
 
     /// <summary>The pages of a workbook, the codes of its warnings, and what the report says of it and where.</summary>
-    private static (DocumentIr Ir, string[] Codes, string[] Features) Read(string path)
+    private static (DocumentIr Ir, string[] Codes, string[] Features) Read(string path, string? sheet = null)
     {
-        using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: path);
+        using ConversionRunResult run = ConversionRun.Run(sheet is null ? null : ConversionRun.Options() with { Sheets = [sheet] }, emitIr: true, path: path);
         return (
             IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName))),
             [.. run.Report.Warnings.Select(static warning => warning.Code)],

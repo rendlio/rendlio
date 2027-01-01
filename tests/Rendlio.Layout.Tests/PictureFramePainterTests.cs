@@ -515,14 +515,29 @@ public sealed class PictureFramePainterTests : IDisposable
     /// <c>unsupported</c> once per picture, and W4103 once for the part.
     /// </summary>
     [Fact]
-    public void A_cropped_picture_that_does_not_decode_is_refused_once_per_part()
+    public void A_cropped_picture_that_does_not_decode_is_refused_once_per_part() => RefusedOnce(
+        Picture(PictureSource.Embedded, JpegPart) with { Crop = new PictureCrop(0, 0, 50_000, 0) },
+        Picture(PictureSource.Embedded, JpegPart) with { Crop = new PictureCrop(50_000, 0, 0, 0) });
+
+    /// <summary>The same for one that is turned by 33°, and for one that an outline cuts: their pixels are painted.</summary>
+    [Fact]
+    public void A_turned_or_cut_picture_that_does_not_decode_is_refused_once_per_part() => RefusedOnce(
+        Picture(PictureSource.Embedded, JpegPart) with
+        {
+            Transform = new PictureTransform(1_980_000, FlipHorizontal: false, FlipVertical: false, new EmuVector(1_428_750, 508_000)),
+        },
+        Picture(PictureSource.Embedded, JpegPart) with
+        {
+            Constructs = new PictureConstructs([]) { Look = new PictureLook(new ShapeGeometry.Preset("ellipse", [])) },
+        });
+
+    private void RefusedOnce(DrawingFrame one, DrawingFrame other)
     {
         var images = new ImageTable(Media(JpegPart));
         var builder = new ReportBuilder(LayoutStageMessages.Messages);
-        DrawingFrame frame = Picture(PictureSource.Embedded, JpegPart) with { Crop = new PictureCrop(0, 0, 50_000, 0) };
 
-        PictureFramePainter.Plan(frame, SheetRect, Where, Sources(images), builder).ShouldBeNull();
-        PictureFramePainter.Plan(frame with { Crop = new PictureCrop(50_000, 0, 0, 0) }, SheetRect, Where, Sources(images), builder).ShouldBeNull();
+        PictureFramePainter.Plan(one, SheetRect, Where, Sources(images), builder).ShouldBeNull();
+        PictureFramePainter.Plan(other, SheetRect, Where, Sources(images), builder).ShouldBeNull();
 
         CompatibilityReport report = LayoutReport.Seal(builder);
         FeatureEntry entry = report.Features.ShouldHaveSingleItem();
@@ -807,6 +822,90 @@ public sealed class PictureFramePainterTests : IDisposable
         Row(picture, 31.0).ShouldBeInRange(20, 21);
     }
 
+    /// <summary>A tile is as wide as <c>@sx</c> makes it and as high as <c>@sy</c> does: here sixty points by fifteen.</summary>
+    [Fact]
+    public void A_tile_has_a_scale_of_its_own_on_each_axis()
+    {
+        ShapeFramePlan plan = Planned(new PictureLook(Tile: new BlipTile(ScaleY: 50_000)));
+
+        ShapePictureOp picture = plan.Ops.ShouldHaveSingleItem().ShouldBeOfType<ShapePictureOp>();
+        Column(picture, 30.0).ShouldBeInRange(39, 41);
+        Column(picture, 58.5).ShouldBeInRange(77, 79);
+        Row(picture, 7.5).ShouldBeInRange(19, 21);
+        Row(picture, 14.5).ShouldBeInRange(37, 39);
+        Row(picture, 15.5).ShouldBeInRange(0, 2);
+    }
+
+    /// <summary>The preset that cuts a picture has the adjusts the file states, and not the ones of its own.</summary>
+    [Fact]
+    public void A_picture_is_cut_by_the_adjusts_it_states()
+    {
+        // Three points from both sides lie within a corner of 6.7 points, the preset's own, and outside of one of twenty.
+        Corner().ShouldBe((byte)255);
+        Corner(new GeometryGuide("adj", "val 50000")).ShouldBe((byte)0);
+
+        byte Corner(params GeometryGuide[] adjusts)
+        {
+            ShapePictureOp picture = Planned(new PictureLook(new ShapeGeometry.Preset("roundRect", adjusts)))
+                .Ops.ShouldHaveSingleItem().ShouldBeOfType<ShapePictureOp>();
+            return Alpha(picture, 3.0, 3.0);
+        }
+    }
+
+    /// <summary>
+    /// The line of a picture lies outside of it whatever <c>@algn</c> says (measured), so that an inset one is drawn as
+    /// Excel draws it and is nothing to report. In a shape it would be.
+    /// </summary>
+    [Fact]
+    public void An_inset_line_about_a_picture_is_no_approximation()
+    {
+        ModelShapeLine line = ModelShapeLine.Empty with
+        {
+            Width = 50_800,
+            Alignment = LineAlignment.Inset,
+            Fill = new ModelShapeFill.Solid(ShapeColor.Of(Rgba.Black)),
+        };
+        ReportBuilder report = LayoutReport.Builder();
+
+        PictureFramePainter.Plan(
+                Picture() with { Constructs = new PictureConstructs([]) { Look = new PictureLook { Line = line } } },
+                SheetRect,
+                Where,
+                Sources(new ImageTable(MediaSized(PngPart, 80, 40))),
+                report)
+            .ShouldNotBeNull();
+
+        CompatibilityReport sealed_ = LayoutReport.Seal(report);
+        sealed_.Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Rendered);
+        sealed_.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>A picture that its effects make half transparent throws a shadow of half the strength.</summary>
+    [Fact]
+    public void A_picture_that_is_made_transparent_throws_a_fainter_shadow()
+    {
+        Shadow(new PictureRecolour()).ShouldBe((byte)255);
+        Shadow(new PictureRecolour { Alpha = 50_000 }).ShouldBeInRange((byte)126, (byte)129);
+
+        byte Shadow(PictureRecolour recolour)
+        {
+            var look = new PictureLook
+            {
+                Effects = ShapeEffects.None with { Shadow = new ShapeShadow(ShapeColor.Of(Rgba.Black), 0, 50_800, 0) },
+            };
+            ShapeFramePlan plan = PictureFramePainter.Plan(
+                    Picture() with { Constructs = new PictureConstructs([], recolour) { Look = look } },
+                    SheetRect,
+                    Where,
+                    Sources(new ImageTable(MediaSized(PngPart, 80, 40))),
+                    LayoutReport.Builder())
+                .ShouldBeOfType<ShapeFramePlan>();
+
+            plan.Ops.Length.ShouldBe(2);
+            return Alpha(plan.Ops[0].ShouldBeOfType<ShapePictureOp>(), 60.0, 20.0);
+        }
+    }
+
     /// <summary>
     /// The three cases <see cref="DrawingLayer"/> decides before it asks for a plan, each graded as
     /// itself — with a picture that does not print graded as one whatever its anchor says, and a
@@ -1057,6 +1156,15 @@ public sealed class PictureFramePainterTests : IDisposable
     {
         DecodedImage image = Decoded(((PictureFramePlan)picture.Picture).Image.Bytes.ToArray());
         return Pixel(image, 0, (int)((SheetRect.Y + fromTop - picture.Box.Y) * image.Height / picture.Box.H)).Row;
+    }
+
+    /// <summary>How opaque a payload is so many points from the frame's left edge and from its upper one.</summary>
+    private static byte Alpha(ShapePictureOp picture, double fromLeft, double fromTop)
+    {
+        DecodedImage image = Decoded(((PictureFramePlan)picture.Picture).Image.Bytes.ToArray());
+        int column = (int)((SheetRect.X + fromLeft - picture.Box.X) * image.Width / picture.Box.W);
+        int row = (int)((SheetRect.Y + fromTop - picture.Box.Y) * image.Height / picture.Box.H);
+        return image.Alpha.ShouldNotBeNull()[(row * image.Width) + column];
     }
 
     private static ShapeGeometry.Custom Paths(params ModelGeometryPath[] paths) => new([], [], null, paths);

@@ -220,6 +220,25 @@ public sealed class InkCanvasTests
         RasterDensity.Of([]).ShouldHave((96.0, 96.0), 0.0);
     }
 
+    /// <summary>
+    /// A run its host cancelled stops while a picture or a mask is painted, and does not go on to its last row: a grid of
+    /// twelve thousand rows is looked at once on the way.
+    /// </summary>
+    [Fact]
+    public void A_cancelled_run_stops_inside_of_what_it_paints()
+    {
+        var tall = new InkGrid(0.0, 0.0, 1.0, 1, ResourceGovernor.EntryCheckpointInterval + 2_000);
+        InkLayer[] layers = [new InkLayer(Outline((0, 0), (1, 0), (1, tall.Height), (0, tall.Height)), Rgba.Black)];
+        using var cancellation = new CancellationTokenSource();
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, cancellation.Token);
+        InkCanvas.Mask(layers, tall, governor).Sum().ShouldBe(tall.Height);
+
+        cancellation.Cancel();
+
+        Should.Throw<OperationCanceledException>(() => InkCanvas.Mask(layers, tall, governor));
+        Should.Throw<OperationCanceledException>(() => InkCanvas.Paint(layers, tall, governor));
+    }
+
     private static ResourceGovernor Governor() => new(ResourceLimits.Defaults, CancellationToken.None);
 
     private static InkOutline Outline(params (double X, double Y)[] corners)

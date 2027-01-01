@@ -420,6 +420,35 @@ public sealed class ShapeFrameGradientTests
     }
 
     /// <summary>
+    /// A group in the group counts as it lies on the sheet: turned by 90° about its middle, its member that reached from
+    /// 120 to 160 reaches from 25 to 75, and the own one of 50 and that one are 75 wide together.
+    /// </summary>
+    [Fact]
+    public void A_groups_gradient_spans_a_turned_group_as_it_lies()
+    {
+        var solid = new ModelShapeFill.Solid(ShapeColor.Of(Rgba.Black));
+        GroupContent inner = GroupFrame(null, Member("other", solid, 120.0, 40.0)).Content.ShouldBeOfType<GroupContent>();
+        var turned = new GroupMember(
+            DrawingFrameKind.GroupShape,
+            GraphicFrameContent.None,
+            "turned",
+            Hidden: false,
+            inner with { Transform = inner.Transform! with { Rotation = 5_400_000 } },
+            ChartPartName: null,
+            ImagePartName: null,
+            PictureSource.None);
+
+        IrFillPathOp[] bands =
+        [
+            .. Fills(GroupFrame(Linear(0), Member("own", new ModelShapeFill.Group(), 0.0, 50.0), turned), Frame)
+                .Where(static fill => fill.Rgba != Rgba.Black.Value),
+        ];
+
+        Left(bands[1]).ShouldBe(75.0 / 64.0, 1e-6);
+        bands.Length.ShouldBe((int)Math.Ceiling(50.0 / (75.0 / 64.0)));
+    }
+
+    /// <summary>
     /// How many members are looked at for that is bounded over a whole drawing: groups in groups, each with a gradient
     /// of its own, would have every member looked at once for every group around it.
     /// </summary>
@@ -534,6 +563,24 @@ public sealed class ShapeFrameGradientTests
         CompatibilityReport sealed_ = LayoutReport.Seal(report);
         sealed_.Feature(Features.F_LAY_Shape, FeatureStatus.Rendered).ShouldNotBeNull();
         sealed_.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>A line whose gradient has one usable stop is drawn in the colour of it, and the entry says why.</summary>
+    [Fact]
+    public void A_gradient_line_with_one_usable_stop_has_the_colour_of_it()
+    {
+        ReportBuilder report = Report();
+        ModelShapeFill one = new ModelShapeFill.Gradient(
+            [new GradientStopEntry(0, null), new GradientStopEntry(100_000, ShapeColor.Of(new Rgba(0xC000_00FFu)))],
+            new GradientShading.Linear(0, false),
+            true,
+            null);
+
+        Plan(ShapeFrame(fill: ModelShapeFill.Nothing, line: ModelShapeLine.Empty with { Width = 12_700, Fill = one }), report)
+            .ShouldNotBeNull().Ops.ShouldHaveSingleItem().ShouldBeOfType<ShapeStrokeOp>().Style.Rgba.ShouldBe(0xC000_00FFu);
+
+        LayoutReport.Seal(report).Feature(Features.F_LAY_Shape, FeatureStatus.Approximated)
+            .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldContain("fewer than two usable stops");
     }
 
     [Fact]

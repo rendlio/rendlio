@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Ir;
 using Rendlio.Layout;
 using Rendlio.Ooxml;
@@ -38,6 +39,7 @@ public sealed class LooksReportTests
     [InlineData(Solid, """<a:effectLst><a:prstShdw prst="shdw13" dist="50800"><a:srgbClr val="000000"/></a:prstShdw></a:effectLst>""", "", true)]
     [InlineData(Solid, """<a:effectLst><a:reflection stA="50000" sx="50000" sy="-100000"/></a:effectLst>""", "", true)]
     [InlineData(Solid, "<a:effectDag/>", "", true)]
+    [InlineData(Solid, """<a:sp3d prstMaterial="metal"/>""", "", true)]
     [InlineData(Solid, "<a:effectLst>" + Mirror + "</a:effectLst>", Words, true)]
     [InlineData(NoFill, "<a:effectLst>" + Shadow + "</a:effectLst>", Words, true)]
     [InlineData(NoFill, "<a:effectLst>" + Shadow + "</a:effectLst>", "", false)]
@@ -81,8 +83,31 @@ public sealed class LooksReportTests
         run.Outcome.Failure.ShouldBeNull();
         Page(run).Ops.OfType<IrImageOp>().Count().ShouldBe(drawn ? 1 : 0);
         run.Report.Warnings.Count(static warning => warning.Code == ShapeWarnings.PictureFillNotRendered).ShouldBe(drawn ? 0 : 1);
+        Approximated(run, Features.F_LAY_Shape).ShouldBe(drawn ? 0 : 1);
         run.Outcome.ExitCode.ShouldBe(drawn ? 0 : 1);
     }
+
+    /// <summary>
+    /// A picture fill that is drawn without one of its blip's effects, or from the raster beside an SVG, is an
+    /// approximation, and the report has it.
+    /// </summary>
+    /// <param name="inside">What stands in the <c>a:blip</c>.</param>
+    /// <param name="feature">The entry that says so.</param>
+    [Theory]
+    [InlineData("""<a:duotone><a:srgbClr val="000000"/><a:srgbClr val="FFFFFF"/></a:duotone>""", Features.F_LAY_Shape)]
+    [InlineData("""<a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"><asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="rId1"/></a:ext></a:extLst>""", Features.F_IMG_Svg)]
+    public void What_is_missing_of_a_picture_fill_is_reported(string inside, string feature)
+    {
+        using ConversionRunResult run = Convert(
+            Shape("""<a:blipFill><a:blip r:embed="rId1">""" + inside + "</a:blip>" + Whole + "</a:blipFill>"), emitIr: true);
+
+        Page(run).Ops.OfType<IrImageOp>().Count().ShouldBe(1);
+        Approximated(run, feature).ShouldBe(1);
+        run.Outcome.ExitCode.ShouldBe(1);
+    }
+
+    private static int Approximated(ConversionRunResult run, string feature) =>
+        run.Report.Features.Count(entry => entry.Id == feature && entry.Status == FeatureStatus.Approximated);
 
     /// <summary>
     /// Every number of an effect and of a tile at the end of its range: the page is drawn or a limit ends the run, and
@@ -137,6 +162,54 @@ public sealed class LooksReportTests
         run.Outcome.Failure.ShouldBeOfType<ResourceLimitException>().Kind.ShouldBe(LimitKind.EditedPixels);
         run.Report.Result.ExitCode.ShouldBe(4);
         run.Report.Warnings.ShouldHaveSingleItem(SecurityWarnings.EditedPixelsExceeded).Message.ShouldStartWith("Edited pictures and painted effects total ");
+    }
+
+    /// <summary>
+    /// A computer that writes a comma in its numbers, or has an I without a dot, prints the same pages down to the
+    /// pixels, and says the same of them: diagrams, shadows, reflections and gradients.
+    /// </summary>
+    /// <param name="fixture">The workbook.</param>
+    /// <param name="sheet">The one sheet that is converted, or null for all.</param>
+    [Theory]
+    [InlineData("LAY/smartart", null)]
+    [InlineData("LAY/shape-looks", "Reflections")]
+    [InlineData("LAY/shape-fills", "Contours")]
+    public void A_foreign_culture_changes_no_page_and_no_entry(string fixture, string? sheet)
+    {
+        (byte[] ir, string[] said) = Under(CultureInfo.InvariantCulture);
+        said.ShouldNotBeEmpty();
+
+        foreach (string culture in (string[])["de-DE", "tr-TR"])
+        {
+            (byte[] foreign, string[] saidThere) = Under(CultureInfo.GetCultureInfo(culture));
+
+            foreign.AsSpan().SequenceEqual(ir).ShouldBeTrue($"{fixture} under {culture}: the pages differ");
+            saidThere.ShouldBe(said, culture);
+        }
+
+        (byte[] Ir, string[] Said) Under(CultureInfo culture)
+        {
+            CultureInfo before = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = culture;
+                using ConversionRunResult run = ConversionRun.Run(
+                    sheet is null ? null : ConversionRun.Options() with { Sheets = [sheet] },
+                    emitIr: true,
+                    path: Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx"));
+                run.Outcome.Failure.ShouldBeNull();
+                return (
+                    File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)),
+                    [
+                        .. run.Report.Features.Select(static entry => $"{entry.Id} {entry.Status} {entry.Count} {entry.Detail}"),
+                        .. run.Report.Warnings.Select(static warning => $"{warning.Code} {warning.Message}"),
+                    ]);
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = before;
+            }
+        }
     }
 
     private const string Sheet = """<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><drawing r:id="rId1"/>""";

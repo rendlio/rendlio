@@ -90,6 +90,32 @@ public sealed class SmartArtConversionTests
             [("Row", "Steps"), ("Tree", "People"), ("Turned", "Tags"), ("Group", "Inner"), ("Pictures", "Photos")],
             ignoreOrder: true);
         run.Outcome.ExitCode.ShouldBe(1);
+
+        // The group round one of them is drawn as it is: what its diagram lacks is the diagram's.
+        run.Report.Features.ShouldNotContain(static feature =>
+            feature.Id == Features.F_LAY_GroupShape && feature.Status != FeatureStatus.Rendered);
+    }
+
+    /// <summary>
+    /// A diagram in a group that has no box there, or one without an area, is left out under its own name, and the shape
+    /// beside it is drawn.
+    /// </summary>
+    /// <param name="pattern">What to look for in the group's drawing.</param>
+    /// <param name="replacement">What to put there.</param>
+    [Theory]
+    [InlineData("<xdr:xfrm>.*?</xdr:xfrm>", "<xdr:xfrm/>")]
+    [InlineData("<a:ext cx=\"4064000\" cy=\"1524000\"/>", "<a:ext cx=\"0\" cy=\"1524000\"/>")]
+    public void A_diagram_without_a_box_in_its_group_is_skipped(string pattern, string replacement)
+    {
+        using var directory = new OutputDirectory();
+        string input = Changed(directory, ("xl/drawings/drawing4.xml", text => Once(text, pattern, replacement)));
+        using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: input);
+        IrPage page = Pages(run)[3];
+
+        Boxes(page, Blue).ShouldBeEmpty();
+        Boxes(page, Green).ShouldMatch((264, 102, 36, 60));
+        run.Report.Features.Single(static feature => feature.Id == Features.F_LAY_Smartart && feature.Status == FeatureStatus.Skipped)
+            .Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("Inner");
     }
 
     /// <summary>
