@@ -255,7 +255,7 @@ public sealed partial class ChartRenderFixtureTests
         ChartConversion run = ChartConversionRun.Convert(ChartRenderFixtures.NoCacheDetect);
 
         ReportWarning warning = run.All(ChartWarnings.SeriesHasNoCache).ShouldHaveSingleItem();
-        warning.Message.ShouldContain(ChartFixtureExpectations.NoCacheSeriesName);
+        warning.Message.ShouldBe("Series 2 has no cached values; rendered as no-data");
         warning.Severity.ShouldBe(WarningSeverity.Warn);
 
         // The slot is kept: the plotted series is accent1 and the no-data one is accent2, so the

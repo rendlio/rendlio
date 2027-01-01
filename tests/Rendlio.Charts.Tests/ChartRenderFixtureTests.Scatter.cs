@@ -276,7 +276,7 @@ public sealed partial class ChartRenderFixtureTests
         IReadOnlyList<IrOp> page = ScatterPage("TextX");
         (double x, double _, double w, double _) = ChartFixtureExpectations.TextXPlot;
 
-        run.All(ChartWarnings.SeriesHasNoCache).ShouldHaveSingleItem().Message.ShouldContain("'gamma'");
+        run.All(ChartWarnings.SeriesHasNoCache).ShouldHaveSingleItem().Message.ShouldStartWith("Series 3 ");
 
         // accent3 is gamma's slot — kept — and every op in it is right of the plot: the legend's.
         List<double> gamma =

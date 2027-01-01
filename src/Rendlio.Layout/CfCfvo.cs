@@ -11,7 +11,7 @@ namespace Rendlio.Layout;
 /// <see cref="CfWarnings.MalformedCfvo"/> (W2505) — §4 splits the two by cfvo type.
 /// </param>
 /// <param name="MessageArgument">
-/// The single hole the row's template takes: W2501's <c>{formula}</c> or W2505's <c>{detail}</c>.
+/// The single hole the row's template takes: W2501's <c>{operand}</c> or W2505's <c>{detail}</c>.
 /// </param>
 internal readonly record struct CfCfvoRefusal(string Code, string MessageArgument);
 
@@ -144,7 +144,7 @@ internal static class CfCfvo
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="position"/> is below 1.</exception>
     /// <remarks>
     /// §4 fixes this spelling for all three holes that identify a threshold — W2501's
-    /// <c>{formula}</c>, W2505's <c>{detail}</c> and W2502's <c>{reason}</c> "when the construct
+    /// <c>{operand}</c>, W2505's <c>{detail}</c> and W2502's <c>{reason}</c> "when the construct
     /// refused is a cfvo" — so the three cannot spell one position three ways.
     /// </remarks>
     internal static string Identify(Cfvo cfvo, int position)
@@ -164,7 +164,7 @@ internal static class CfCfvo
     /// <exception cref="ArgumentNullException"><paramref name="cfvo"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="position"/> is below 1.</exception>
     /// <remarks>
-    /// <para>W2501's hole is <c>{formula}</c> and the hole carries what <em>identifies</em> the
+    /// <para>W2501's hole is <c>{operand}</c> and the hole carries what <em>identifies</em> the
     /// refused operand rather than quoting it: its place among the rule's value objects and its
     /// type. That was once forced — §2's <see cref="Cfvo"/> held the type and the parsed number
     /// and nothing else, so there was no text to quote — and since RE-1177 put the text on

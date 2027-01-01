@@ -593,9 +593,14 @@ public sealed class NativeRecalcEngine : IRecalcEngine
                 // reproduces — and that ends the rule rather than one cell of it.
                 // FormattingEvaluation turns this into §2.7 (g)
                 // case 2's per-rule refusal and discards every batch already answered.
-                throw status == ShimAbi.ErrRefused
-                    ? new RecalcEngineException(status, ReadLastError())
-                    : Fault(status, "rendlio_recalc_v1_evaluate_formatting (evaluating form)");
+                //
+                // What the library says of any other fault stays here: it may quote the value it
+                // stumbled over, and this sentence reaches the report (FS-09 §5).
+                throw new RecalcEngineException(
+                    status,
+                    status == ShimAbi.ErrRefused
+                        ? ReadLastError()
+                        : "rendlio_recalc_v1_evaluate_formatting (evaluating form) returned " + StatusName(status));
             }
 
             ReadValues(payload, count, values);

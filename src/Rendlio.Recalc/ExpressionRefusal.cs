@@ -156,7 +156,8 @@ public sealed record ExpressionRefusal(ExpressionRefusalKind Kind, string Subjec
         ExpressionRefusalKind.ExternalReference => WithSubject("the formula reaches an external reference"),
         ExpressionRefusalKind.ArrayFormula => WithSubject("the formula is an array formula"),
         ExpressionRefusalKind.StructuredReference => WithSubject("the formula carries a structured reference"),
-        ExpressionRefusalKind.ParserRejected => WithDetail("the engine's parser rejected the formula"),
+        // Without the parser's own words, which quote the formula (FS-09 §5). They stay on Detail.
+        ExpressionRefusalKind.ParserRejected => "the engine's parser rejected the formula",
         ExpressionRefusalKind.StructuralLimit => WithDetail("the formula breaches a structural limit"),
         ExpressionRefusalKind.OutOfSheetReanchor => WithDetail("re-anchoring would leave the sheet"),
         _ => throw new ArgumentOutOfRangeException(

@@ -53,8 +53,8 @@ W2502"* and not this fixture's to choose; **W2501 cannot take the case**, becaus
 states a *cause* — the operand "is not a literal or a single-cell reference" — which after the
 amendment is no longer a cause of anything. The wording is `{reason}`'s, and a cause that belongs to
 the rule as a whole is stated **alone**, "because naming a construct would suggest the others were
-fine" (§5.11) — so on an engine-less run **no operand is quoted** and nothing here prints
-`SUM(A1:A2)`. The per-operand shape `operand '…': {cause}` is reachable only through an injected
+fine" (§5.11) — so on an engine-less run **no operand is named**. The per-operand shape
+`operand 1: {cause}` is reachable only through an injected
 evaluator, and is asserted that way below.
 
 **With the library loaded** the operand is evaluated, `SUM` being certified in the `formatting` scope of
@@ -94,9 +94,9 @@ by *Rendlio Sheets at M1*, not by Excel.
 - The sheet's rules come back as 8 + 8 + 8 + 2 `cellIs` rules in that priority order.
 - Numbers, strings and booleans match per §5.1's comparison table; `B2` and `B4` match identically.
 - **W2502** fires **once** — not once per cell of `D1:D3` — with FS-04's wording, stating its cause
-  alone and quoting no operand; **no W2501** anywhere on this workbook.
+  alone and naming no operand; **no W2501** anywhere on this workbook.
 - Through an **injected** evaluator refusing `SUM(A1:A2)` with a cause of its own, the same
-  `{reason}` takes the per-operand shape instead — `operand 'SUM(A1:A2)': {cause}` — which is the
+  `{reason}` takes the per-operand shape instead — `operand 1: {cause}` — which is the
   form §5.11 spells out and which no engine-less run can reach.
 - `F-CF-cellis-expr` is recorded `unsupported`, count 1, located at `Ops!D1:D3`.
 - `D1:D3` claim `font.italic` and `font.color` from priority 32 and nothing from 31.

@@ -403,7 +403,7 @@ internal sealed partial class ChartPlanBuilder
         bool hasCache = one.YValues is { HasCache: true };
         if (!hasCache)
         {
-            Warn(ChartWarnings.SeriesHasNoCache, [name]);
+            Warn(ChartWarnings.SeriesHasNoCache, [index + 1]);
             Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, NoCacheDetail);
         }
 

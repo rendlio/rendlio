@@ -807,7 +807,7 @@ internal sealed partial class ChartPlanBuilder
             return true;
         }
 
-        Warn(ChartWarnings.SeriesHasNoCache, [one.Name ?? PlottedData.FallbackName(index)]);
+        Warn(ChartWarnings.SeriesHasNoCache, [index + 1]);
         Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, NoCacheDetail);
         return false;
     }

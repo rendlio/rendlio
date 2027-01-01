@@ -111,7 +111,7 @@ meant to be refused.
 | run | what is expected | asserted by |
 |---|---|---|
 | without the formula library | every one of the four rules is refused, the `cellIs` operand included. Sheet1: **W2502 ×3**, `F-CF-cellis-expr` `unsupported` ×1 and `F-CF-expression` `unsupported` ×2. Sheet2: **W2502 ×1**, `F-CF-expression` `unsupported` ×1. Every message states its cause alone, because an unavailable engine "belongs to the rule as a whole" (§5.11). **No W1023 anywhere**, all six names recorded as `F-PARSE-defined-names` `skipped`, and no cell claims a facet from any rule | `tests/Rendlio.Layout.Tests/DefinedNameTodayFixtureTests.cs` |
-| with a stand-in that names one operand's cause | the per-formula shape of `{reason}`, `operand '…': {cause}` | the same file |
+| with a stand-in that names one operand's cause | the per-formula shape of `{reason}`, `operand 1: {cause}` | the same file |
 | with the library, at `--reference-date 2026-09-11` | the `cellIs` rule applies to `A2 A3 A5` and the Sheet1 `=A2=today` rule matches `A2`; on **Sheet2** `=A2=today` resolves the **sheet-scoped** name and applies to `A5` alone. **`=A2>bad` stays refused**, with one W2502 naming the function its name calls: `function INDIRECT is on the excluded-by-design list` | `CfFixtureEngineTests` and, through `convert` as it ships, `ConversionTests` in `native/tests/Rendlio.Recalc.Native.Tests` |
 
 ### What `today` does not draw, and why that is the point

@@ -75,13 +75,12 @@ internal sealed record PrintTitles(PageBand? Rows, PageBand? Columns)
         {
             // §6.1: "Invalid → W3012, titles ignored". FS-01 §4.6 decides what "invalid" is — a text
             // that is not a reference union, or a union that is not at most one row range and one
-            // column range — and PrintNames carries the verdict; only the {ref} hole is read back
-            // off the name list, because PrintNames carries the bands a name produced and not the
-            // text they came from.
+            // column range — and PrintNames carries the verdict. The text of the name is a formula
+            // and is not quoted (FS-09 §5).
             report.Warn(
                 LayoutWarnings.InvalidPrintTitles,
                 LayoutWarnings.Severity(LayoutWarnings.InvalidPrintTitles),
-                [DeclaredText(definedNames, sheet.Index)],
+                [],
                 location);
             report.Add(Features.F_LAY_Titles, FeatureStatus.Approximated, location, InvalidTitlesDetail);
             return None;
@@ -118,25 +117,5 @@ internal sealed record PrintTitles(PageBand? Rows, PageBand? Columns)
 
         report.Add(Features.F_LAY_Titles, FeatureStatus.Rendered, location);
         return band;
-    }
-
-    /// <summary>The text of the sheet-scoped <c>_xlnm.Print_Titles</c>, for W3012's <c>{ref}</c> hole.</summary>
-    /// <remarks>
-    /// The same selection <see cref="PrintNames.For"/> makes — sheet-scoped, matched on
-    /// <c>@localSheetId</c>, first in document order — so it is the text of the very name the flag
-    /// was raised about. Empty only if called when the flag is clear, which the one call site never does.
-    /// </remarks>
-    private static string DeclaredText(IReadOnlyList<DefinedName> names, int sheetIndex)
-    {
-        foreach (DefinedName name in names)
-        {
-            if (name.LocalSheetId == sheetIndex
-                && string.Equals(name.Name, DefinedName.PrintTitles, StringComparison.Ordinal))
-            {
-                return name.Text;
-            }
-        }
-
-        return string.Empty;
     }
 }

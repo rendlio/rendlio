@@ -635,7 +635,7 @@ public sealed class PrintRegionsTests
         CompatibilityReport report = LayoutReport.Seal(builder);
         ReportWarning warning = report.Warnings(LayoutWarnings.InvalidPrintArea).ShouldHaveSingleItem();
         warning.Severity.ShouldBe(WarningSeverity.Warn);
-        warning.Message.ShouldBe($"Print area '{AreaText}' is no plain range of this sheet and was not used; used range substituted");
+        warning.Message.ShouldBe("The print area is no plain range of this sheet and was not used; used range substituted");
 
         FeatureEntry entry = report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Approximated).ShouldNotBeNull();
         entry.Count.ShouldBe(1);
@@ -1052,7 +1052,7 @@ public sealed class PrintRegionsTests
         ReportWarning warning = LayoutReport.Seal(builder)
             .Warnings(LayoutWarnings.InvalidPrintArea).ShouldHaveSingleItem();
         warning.Message.ShouldBe(
-            "Print area 'Second!$B$2:#REF!' is no plain range of this sheet and was not used; used range substituted");
+            "The print area is no plain range of this sheet and was not used; used range substituted");
         warning.Location.ShouldBe(ReportLocation.ForSheet("Second"));
     }
 
@@ -1081,7 +1081,7 @@ public sealed class PrintRegionsTests
         regions.Areas.ShouldBe([Range("A1", "C3")]);
 
         LayoutReport.Seal(builder).Warnings(LayoutWarnings.InvalidPrintArea).ShouldHaveSingleItem()
-            .Message.ShouldBe("Print area 'Sheet1!#REF!' is no plain range of this sheet and was not used; used range substituted");
+            .Message.ShouldBe("The print area is no plain range of this sheet and was not used; used range substituted");
     }
 
     [Fact]
@@ -1226,7 +1226,7 @@ public sealed class PrintRegionsTests
         regions.Source.ShouldBe(PrintRegionSource.UsedRange);
         regions.Areas.ShouldBe([Range("A1", "C9")]);
         CompatibilityReport report = LayoutReport.Seal(builder);
-        report.Warnings(LayoutWarnings.InvalidPrintArea).ShouldHaveSingleItem().Message.ShouldBe("Print area 'the text' is no plain range of this sheet and was not used; used range substituted");
+        report.Warnings(LayoutWarnings.InvalidPrintArea).ShouldHaveSingleItem().Message.ShouldBe("The print area is no plain range of this sheet and was not used; used range substituted");
         report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Approximated).ShouldBeNull();
         report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Rendered)!.Locations.ShouldBe([ReportLocation.ForSheet("Sheet1")]);
     }

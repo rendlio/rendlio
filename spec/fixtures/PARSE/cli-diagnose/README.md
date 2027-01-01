@@ -55,9 +55,8 @@ Plus `F-PARSE-workbook` **rendered** for `xl/workbook.xml` itself and `F-REC-sta
 
 **No cell carries any content.** Every sheet part is a stub, which is what lets the privacy half of
 the assertions below be about the command rather than about this workbook's luck: the report cannot
-contain a cell's contents because there are none. The FS-09 §5 sentinel leak test — a workbook whose
-cells hold known strings, asserted absent from the output — is the `PARSE/report-diagnose-privacy`
-fixture's, and is not this one.
+contain a cell's contents because there are none. The workbook of FS-09 §5, with a word of its own in
+every place where a person types, is made in the test `ReportPrivacyTests`.
 
 **`sheets[].printed`** is `false` for all six, and **`sheets[].hidden`** is a fact about the file (FS-09 §2): `true`
 for `Beta` and `Gamma` and `false` for the other four (RE-1489).

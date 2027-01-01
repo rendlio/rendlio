@@ -199,12 +199,11 @@ internal static class PrintRegions
         {
             // §4.1: "Unresolvable/#REF!/malformed value → W3006, fall back to §4.2". Which of the
             // two states the sheet is in is PrintNames' to say — FS-01 §4.6 carries the flag for
-            // exactly this — and only the {ref} hole is read back off the name list, because
-            // PrintNames carries the areas a name produced and not the text they came from.
+            // exactly this. The text of the name is a formula and is not quoted (FS-09 §5).
             Warn(
                 report,
                 LayoutWarnings.InvalidPrintArea,
-                [DeclaredPrintAreaText(definedNames, sheet.Index)],
+                [],
                 ReportLocation.ForSheet(sheet.Name));
 
             // FS-03 states no status for this row, so it is FS-09 §3's definitions applied to what
@@ -225,7 +224,7 @@ internal static class PrintRegions
             Warn(
                 report,
                 LayoutWarnings.InvalidPrintArea,
-                [DeclaredPrintAreaText(definedNames, sheet.Index)],
+                [],
                 ReportLocation.ForSheet(sheet.Name));
             report.Add(Features.F_LAY_PrintArea, FeatureStatus.Rendered, ReportLocation.ForSheet(sheet.Name));
         }
@@ -765,30 +764,6 @@ internal static class PrintRegions
             Fill.Gradient gradient => gradient.M1Solid is not null,
             _ => false,
         };
-    }
-
-    /// <summary>
-    /// The text of the sheet-scoped <c>_xlnm.Print_Area</c>, for W3006's <c>{ref}</c> hole.
-    /// </summary>
-    /// <remarks>
-    /// The same rule <see cref="PrintNames.For"/> selects the name by — sheet-scoped, matched on
-    /// <c>@localSheetId</c>, first in document order — because it has to be the same name the flag
-    /// was raised about. The empty string is unreachable from the one call site: it asks only when
-    /// <see cref="PrintNames.AreaUnresolved"/> is true, which is true only when that very name is
-    /// on the list.
-    /// </remarks>
-    private static string DeclaredPrintAreaText(IReadOnlyList<DefinedName> names, int sheetIndex)
-    {
-        foreach (DefinedName name in names)
-        {
-            if (name.LocalSheetId == sheetIndex
-                && string.Equals(name.Name, DefinedName.PrintArea, StringComparison.Ordinal))
-            {
-                return name.Text;
-            }
-        }
-
-        return string.Empty;
     }
 
     /// <summary>§4.1's clamp: every corner inside the sheet's addressable range.</summary>

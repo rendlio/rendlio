@@ -67,7 +67,7 @@ public sealed class PrintTitlesTests
         ReportWarning warning = report.Warnings.ShouldHaveSingleItem();
         warning.Code.ShouldBe(LayoutWarnings.InvalidPrintTitles);
         warning.Severity.ShouldBe(WarningSeverity.Warn);
-        warning.Message.ShouldBe("Print titles 'Sheet1!$A$1:$B$2' invalid; ignored");
+        warning.Message.ShouldBe("The print titles are no range of whole rows and columns of this sheet; ignored");
         warning.Location.ShouldBe(ReportLocation.ForSheet("Sheet1"));
 
         FeatureEntry entry = report.Feature(Features.F_LAY_Titles, FeatureStatus.Approximated).ShouldNotBeNull();
@@ -84,7 +84,7 @@ public sealed class PrintTitlesTests
 
         PrintTitles.Resolve(Of(), [name], builder).ShouldBeSameAs(PrintTitles.None);
         LayoutReport.Seal(builder).Warnings.ShouldHaveSingleItem().Message
-            .ShouldBe("Print titles 'Sheet1!#REF!' invalid; ignored");
+            .ShouldBe("The print titles are no range of whole rows and columns of this sheet; ignored");
     }
 
     [Fact]

@@ -195,7 +195,7 @@ internal sealed partial class ChartPlanBuilder
         ChartSeries series = plot.Series[0];
         if (series.Values is not { HasCache: true })
         {
-            Warn(ChartWarnings.SeriesHasNoCache, [series.Name ?? PlottedData.FallbackName(0)]);
+            Warn(ChartWarnings.SeriesHasNoCache, [1]);
             Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, NoCacheDetail);
         }
 

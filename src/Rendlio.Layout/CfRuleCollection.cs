@@ -830,7 +830,7 @@ internal static class CfRuleCollection
     /// </summary>
     /// <param name="refusal">The preflight's cause.</param>
     /// <param name="construct">
-    /// How this rule names the formula the cause belongs to — <c>operand '…'</c> or
+    /// How this rule names the formula the cause belongs to — <c>operand 1</c> or
     /// <c>cfvo 2 (formula)</c> — or <see langword="null"/> for a rule whose only formula is its own
     /// <c>cfRule/formula[1]</c>, which "has nothing to disambiguate and states the cause alone".
     /// </param>
@@ -1449,13 +1449,14 @@ internal static class CfRuleCollection
             if (prepared is null)
             {
                 // §5.1: "When the engine refuses one, the rule is refused whole: W2502, once per
-                // rule, naming the first operand in document order that could not be evaluated. …
+                // rule, naming the first operand in document order that could not be evaluated, by
+                // its place: what it says is the user's own text, and no report quotes that. …
                 // A rule stating two unevaluable operands is one refusal with one cause to quote,
                 // not two." Hence the return rather than a second lap.
                 CfWarnings.Warn(
                     report,
                     CfWarnings.ExpressionNeedsRecalc,
-                    [Reason(refusal, "operand '" + text + "'")],
+                    [Reason(refusal, FormattableString.Invariant($"operand {at + 1}"))],
                     location);
                 report.Add(
                     Features.F_CF_CellisExpr,

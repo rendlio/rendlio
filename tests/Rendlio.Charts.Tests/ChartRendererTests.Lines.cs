@@ -707,7 +707,7 @@ public sealed partial class ChartRendererTests
         report.Warnings.Where(static warning =>
             string.Equals(warning.Code, ChartWarnings.SeriesHasNoCache, StringComparison.Ordinal))
             .ShouldHaveSingleItem()
-            .Message.ShouldContain("forecast");
+            .Message.ShouldBe("Series 2 has no cached values; rendered as no-data");
         Status(report, Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Approximated);
     }
 

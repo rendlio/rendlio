@@ -246,15 +246,15 @@ public sealed class CellIsComputedFixtureTests
     }
 
     [Fact]
-    public void A_cause_belonging_to_one_operand_names_that_operand_verbatim()
+    public void A_cause_belonging_to_one_operand_names_that_operand_by_its_place()
     {
         // §5.11's per-formula shape, reachable through an injected evaluator until an engine exists:
         // "A cause that belongs to one formula among several names that formula first and then the
-        // cause: `operand '=INDIRECT("A1")': function INDIRECT is outside the formatting profile`."
+        // cause: `operand 1: function INDIRECT is outside the formatting profile`."
         //
-        // `between`'s entry quotes `$B$1*4` and NOT the literal `10` that precedes it: §5.1 names
-        // "the first operand in document order that could not be evaluated", and a literal that
-        // satisfies the grammar is not one of those.
+        // `between`'s entry names `$B$1*4`, its second operand, and NOT the literal `10` that
+        // precedes it: §5.1 names "the first operand in document order that could not be
+        // evaluated", and a literal that satisfies the grammar is not one of those.
         const string cause = "function X is outside the formatting profile";
 
         CfFakeExpressionEvaluator fake = new();
@@ -277,13 +277,11 @@ public sealed class CellIsComputedFixtureTests
         warnings.Select(static warning => warning.Message)
             .ShouldBe(
                 [
-                    .. RefusedOperands.Select(operand =>
-                        $"CF expression not evaluated (operand '{operand}': {cause}); rule not applied"),
+                    .. RefusedOperands.Select(static operand => string.Equals(operand, "$B$1*4", StringComparison.Ordinal)
+                        ? $"CF expression not evaluated (operand 2: {cause}); rule not applied"
+                        : $"CF expression not evaluated (operand 1: {cause}); rule not applied"),
                 ],
                 ignoreOrder: true);
-
-        warnings.ShouldContain(warning => warning.Message.Contains("'$B$1*4'", StringComparison.Ordinal));
-        warnings.ShouldNotContain(warning => warning.Message.Contains("'10'", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -131,7 +131,7 @@ public static class ChartWarnings
     /// </summary>
     internal static IReadOnlyList<ChartWarning> Rows { get; } =
     [
-        new(SeriesHasNoCache, WarningSeverity.Warn, "Series '{0}' has no cached values; rendered as no-data"),
+        new(SeriesHasNoCache, WarningSeverity.Warn, "Series {0} has no cached values; rendered as no-data"),
         new(ChartTypeNotSupported, WarningSeverity.Warn, "Chart type {0} not supported; plot omitted"),
         new(GroupingNotSupported, WarningSeverity.Warn, "Grouping '{0}' not supported; series not rendered"),
         new(SmoothRenderedStraight, WarningSeverity.Info, "Smoothed line rendered as straight segments"),

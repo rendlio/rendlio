@@ -153,8 +153,8 @@ public sealed class CellIsOperatorsFixtureTests
     {
         // §5.11's other shape, reachable only through an injected evaluator until an engine exists:
         // "A cause that belongs to one formula among several names that formula first and then the
-        // cause: `operand '=INDIRECT("A1")': function INDIRECT is outside the formatting profile`."
-        // The quoted text is the operand's own, verbatim from the file.
+        // cause: `operand 1: function INDIRECT is outside the formatting profile`." By its place:
+        // what it says is the user's own text, and no report quotes that (FS-09 §5).
         const string cause = "function SUM is outside the formatting profile";
 
         CfRunResult run = CfRun.Of(
@@ -162,7 +162,7 @@ public sealed class CellIsOperatorsFixtureTests
             expressions: new CfFakeExpressionEvaluator().Refusing("SUM(A1:A2)", cause));
 
         run.Warning(CfWarnings.ExpressionNeedsRecalc).Message.ShouldBe(
-            "CF expression not evaluated (operand 'SUM(A1:A2)': " + cause + "); rule not applied");
+            "CF expression not evaluated (operand 1: " + cause + "); rule not applied");
     }
 
     [Fact]

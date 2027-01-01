@@ -191,9 +191,9 @@ Two further claims are asserted against an **injected fake** that looks values u
 helper block and never parses or computes a formula:
 
 - the **per-formula** shape of `{reason}` — a cause belonging to one operand reads
-  `operand '$B$1*4': {cause}`, naming for column `H` the first operand in document order the grammar
-  does not admit and not the literal `10` that precedes it (FS-04 §5.11's own worked example of that
-  shape is `operand '=INDIRECT("A1")': function INDIRECT is outside the formatting profile`);
+  `operand 2: {cause}` for column `H`, whose second operand is the first in document order the grammar
+  does not admit, and not the literal `10` that precedes it (FS-04 §5.11's own worked example of that
+  shape is `operand 1: function INDIRECT is on the excluded-by-design list`);
 - the **request shape** §5.1's Δ rests on — one prepare per computed operand at its rule's own
   anchor, and an evaluation naming the cell being asked about with the origin unmoved, so the
   re-anchoring is the engine's and never a rewrite of this module's. The shape asserted here is the
@@ -245,7 +245,7 @@ assertion needing the library present may not live in a `rendlio.sln` assembly. 
 
 Measured, over the seven computed operands: `F-CF-cellis-expr` `rendered` six times and
 `unsupported` once, with a **single** W2502 whose text is
-`CF expression not evaluated (operand 'INDIRECT("A1")': function INDIRECT is on the
+`CF expression not evaluated (operand 1: function INDIRECT is on the
 excluded-by-design list); rule not applied` — FS-04 §5.11's per-formula `{reason}` shape, from a real
 preflight rather than a stand-in, naming the operand the cause belongs to.
 

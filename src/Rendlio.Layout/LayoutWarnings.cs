@@ -134,7 +134,7 @@ public static class LayoutWarnings
             WarningSeverity.Info,
             "Row {0} ({1} pt) is higher than the page; what does not fit on its page is not printed (matches Excel)"),
         new(ManualBreaksIgnoredInFitMode, WarningSeverity.Info, "Manual page breaks ignored (fit-to-page active)"),
-        new(InvalidPrintArea, WarningSeverity.Warn, "Print area '{0}' is no plain range of this sheet and was not used; used range substituted"),
+        new(InvalidPrintArea, WarningSeverity.Warn, "The print area is no plain range of this sheet and was not used; used range substituted"),
         new(
             HeaderFooterPictureNotRendered,
             WarningSeverity.Warn,
@@ -145,7 +145,7 @@ public static class LayoutWarnings
             "alignWithMargins=false treated as true"),
         new(AlignmentApproximated, WarningSeverity.Warn, "Alignment '{0}' is not drawn yet; '{1}' is used"),
         new(ShrinkToFitFloorReached, WarningSeverity.Info, "Shrink-to-fit floor reached in {0}; text clipped"),
-        new(InvalidPrintTitles, WarningSeverity.Warn, "Print titles '{0}' invalid; ignored"),
+        new(InvalidPrintTitles, WarningSeverity.Warn, "The print titles are no range of whole rows and columns of this sheet; ignored"),
         new(
             MergeCrossesPageBreak,
             WarningSeverity.Info,

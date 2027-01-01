@@ -1435,12 +1435,12 @@ All ids live in `spec/features.yaml` before implementation (CONTRIBUTING.md rule
 | W3003 | info | `Column {col} ({pt} pt) is wider than the page; what does not fit on its page is not printed (matches Excel)` | §6.6 |
 | W3004 | info | `Row {row} ({pt} pt) is higher than the page; what does not fit on its page is not printed (matches Excel)` | §6.6 |
 | W3005 | info | `Manual page breaks ignored (fit-to-page active)` | §5.3 step 3 |
-| W3006 | warn | `Print area '{ref}' is no plain range of this sheet and was not used; used range substituted` | §4.1 |
+| W3006 | warn | `The print area is no plain range of this sheet and was not used; used range substituted` | §4.1 |
 | W3008 | warn | `Header/footer picture (&G) not rendered: {reason}` | §11.5 |
 | W3009 | info | `alignWithMargins=false treated as true` | **no longer emitted since 2026-12-30** (RE-1939): §11.4 has the rule. Allocated, not reused |
 | W3010 | warn | `Alignment '{align}' is not drawn yet; '{fallback}' is used` | §8.2/§8.3 |
 | W3011 | info | `Shrink-to-fit floor reached in {ref}; text clipped` | §8.7 step 4 |
-| W3012 | warn | `Print titles '{ref}' invalid; ignored` | §6.1 |
+| W3012 | warn | `The print titles are no range of whole rows and columns of this sheet; ignored` | §6.1 |
 | W3013 | info | `Merged range {ref} crosses a page break; drawn clipped per page` | §8.9 |
 | W3014 | warn | `Fit-to-page target {fw}x{fh} unreachable at 10%; emitting {nx}x{ny} pages` | §5.3 step 7 |
 | W3015 | info | `Sheet background image not printed (matches Excel)` | §10 |

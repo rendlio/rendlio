@@ -472,7 +472,9 @@ internal static class ChartFixtureAssertions
         raised.Count.ShouldBe(chart.NoCacheSeries.Count, $"{Name(chart)}: one W4001 per no-data series");
         foreach (string name in chart.NoCacheSeries)
         {
-            raised.ShouldContain(warning => warning.Message.Contains(name, StringComparison.Ordinal), $"{Name(chart)}: W4001 names '{name}'");
+            // By its place in the chart: its name is the text of a cell, and no report quotes one (FS-09 §5).
+            string start = $"Series {chart.Series.TakeWhile(series => series.Name != name).Count() + 1} ";
+            raised.ShouldContain(warning => warning.Message.StartsWith(start, StringComparison.Ordinal), $"{Name(chart)}: W4001 names '{name}'");
         }
 
         if (chart.NoCacheSeries.Count > 0)

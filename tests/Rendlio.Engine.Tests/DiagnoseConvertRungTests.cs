@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Rendlio.Images.Tests;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -236,6 +237,24 @@ public sealed class DiagnoseConvertRungTests
         diagnosed.ExitCode.ShouldBe(ReportStatus.ResourceLimit.ToExitCode());
         diagnosed.FailureCode.ShouldBe(SecurityWarnings.PagesExceeded);
         Said(diagnosed).ShouldBe(Said(Convert(input, limits)));
+    }
+
+    /// <summary>A picture whose header reads and whose stream does not is found out where it is drawn, in both commands.</summary>
+    [Fact]
+    public void Both_commands_name_a_picture_that_only_the_drawing_finds_broken()
+    {
+        using var folder = new OutputDirectory();
+        string input = folder.PathTo("input.xlsx");
+        File.WriteAllBytes(input, MediaPackages.Build(
+            "Logos",
+            [new MediaPart("xl/media/image1.jpg", "jpg", "image/jpeg", System.Convert.FromBase64String(AnchoredPicturesConversionTests.MisframedJpegBase64))],
+            [new PictureFrame("Logo", MediaPart.EmbedId(0))]));
+
+        ConversionOutcome diagnosed = Diagnose(input);
+
+        diagnosed.ExitCode.ShouldBe(2);
+        diagnosed.Report.Warnings.ShouldContain(static warning => warning.Code == Rendlio.Render.Pdf.PdfWarnings.ImageNotDrawn);
+        Said(diagnosed).ShouldBe(Said(Convert(input)));
     }
 
     /// <summary>What a report says to a reader, without what only one of the two commands has: its rendered entries, its pages and its times.</summary>

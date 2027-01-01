@@ -108,10 +108,9 @@ public sealed class CfFixtureEngineTests
         Feature(run, Features.F_CF_CellisExpr, FeatureStatus.Unsupported).ShouldBe(1);
 
         // FS-04 §5.11's per-formula `{reason}` shape, from a real preflight rather than a
-        // stand-in: a cause belonging to ONE operand names that operand.
+        // stand-in: a cause belonging to ONE operand names that operand, by its place.
         ReportWarning warning = W2502(run).ShouldHaveSingleItem();
-        warning.Message.ShouldContain("operand 'INDIRECT(\"A1\")'");
-        warning.Message.ShouldContain("INDIRECT is on the excluded-by-design list");
+        warning.Message.ShouldContain("operand 1: function INDIRECT is on the excluded-by-design list");
 
         // Column D's operand is `B1*2`, relative on both parts, and the fixture's helper block
         // records six different values for it — so a front that asked once at the rule's anchor

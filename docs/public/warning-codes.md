@@ -87,7 +87,7 @@ The rules, and what of them was not evaluated.
 
 | Code | Severity | Message |
 |---|---|---|
-| W2501 | warn | `CF rule operand '{formula}' is not a literal or a single-cell reference on the rule's own sheet; rule not applied` |
+| W2501 | warn | `CF rule operand '{operand}' is not a literal or a single-cell reference on the rule's own sheet; rule not applied` |
 | W2502 | warn | `CF expression not evaluated ({reason}); rule not applied` |
 | W2503 | info | `timePeriod rule evaluated against reference date {date}; result is date-dependent` |
 | W2504 | error | `CF rule references missing dxfId {id}; formatting skipped` |
@@ -113,12 +113,12 @@ Pages, breaks, scaling, headers and footers.
 | W3003 | info | `Column {col} ({pt} pt) is wider than the page; what does not fit on its page is not printed (matches Excel)` |
 | W3004 | info | `Row {row} ({pt} pt) is higher than the page; what does not fit on its page is not printed (matches Excel)` |
 | W3005 | info | `Manual page breaks ignored (fit-to-page active)` |
-| W3006 | warn | `Print area '{ref}' is no plain range of this sheet and was not used; used range substituted` |
+| W3006 | warn | `The print area is no plain range of this sheet and was not used; used range substituted` |
 | W3008 | warn | `Header/footer picture (&G) not rendered: {reason}` |
 | W3009 | info | `alignWithMargins=false treated as true` |
 | W3010 | warn | `Alignment '{align}' is not drawn yet; '{fallback}' is used` |
 | W3011 | info | `Shrink-to-fit floor reached in {ref}; text clipped` |
-| W3012 | warn | `Print titles '{ref}' invalid; ignored` |
+| W3012 | warn | `The print titles are no range of whole rows and columns of this sheet; ignored` |
 | W3013 | info | `Merged range {ref} crosses a page break; drawn clipped per page` |
 | W3014 | warn | `Fit-to-page target {fw}x{fh} unreachable at 10%; emitting {nx}x{ny} pages` |
 | W3015 | info | `Sheet background image not printed (matches Excel)` |
@@ -136,7 +136,7 @@ Kinds of charts and parts of them.
 
 | Code | Severity | Message |
 |---|---|---|
-| W4001 | warn | `Series '{name}' has no cached values; rendered as no-data` |
+| W4001 | warn | `Series {n} has no cached values; rendered as no-data` |
 | W4002 | warn | `Chart type {element} not supported; plot omitted` |
 | W4003 | warn | `Grouping '{grouping}' not supported; series not rendered` |
 | W4004 | info | `Smoothed line rendered as straight segments` |

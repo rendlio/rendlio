@@ -50,7 +50,7 @@ public sealed class AnchoredPicturesConversionTests
     /// segment is a byte shorter than its own length field and a reader takes the next marker's
     /// <c>FF</c> for the component's quantization table.
     /// </summary>
-    private const string MisframedJpegBase64 =
+    internal const string MisframedJpegBase64 =
         "/9j/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/"
         + "wAALCAABAAEBEQD/xAAUAAABAAAAAAAAAAAAAAAAAAAA/8QAFBAAAQAAAAAAAAAAAAAAAAAAAP/aAAgBAQAAPwAP/9k=";
 

@@ -36,7 +36,7 @@ public sealed partial class FormattingPreflightTests
             "function VLOOKUP with several cells as argument 1",
             string.Empty).Reason);
         published.ShouldContain(
-            "operand '=INDIRECT(\"A1\")': "
+            "operand 1: "
             + new ExpressionRefusal(ExpressionRefusalKind.ExcludedByDesign, "INDIRECT", string.Empty).Reason);
         published.ShouldContain(
             new ExpressionRefusal(ExpressionRefusalKind.UnresolvableName, "today", string.Empty).Reason);
@@ -151,6 +151,18 @@ public sealed partial class FormattingPreflightTests
             "FS-11 §2.7 (h) rule 3 counts a rule as prepared when PrepareExpression RETURNED, with "
             + "or without a populated Refusal.");
         evaluation.ExpressionEvaluator.Refused.ShouldBe(1);
+    }
+
+    /// <summary>A parser quotes the formula it stumbled over, and a report quotes none (FS-09 §5).</summary>
+    [Fact]
+    public void The_reason_of_a_rejected_formula_leaves_out_what_the_parser_said()
+    {
+        var refusal = new ExpressionRefusal(
+            ExpressionRefusalKind.ParserRejected,
+            string.Empty,
+            "unexpected token at 12 in =$A1=\"Salary\"((");
+
+        refusal.Reason.ShouldBe("the engine's parser rejected the formula");
     }
 
     /// <summary>

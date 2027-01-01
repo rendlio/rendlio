@@ -206,8 +206,7 @@ public sealed class CliDiagnoseFixtureTests : IDisposable
     {
         // ENG-12 / FS-09 §5. This workbook has no cells at all, so the check is exact rather than
         // a sample: every string in the report is an identifier, a sheet name, a part name or the
-        // FS's own prose. The sentinel leak test over a workbook that DOES have cells is the
-        // PARSE/report-diagnose-privacy fixture's, not this one's.
+        // FS's own prose. ReportPrivacyTests asks the same over a workbook that does have cells.
         var run = CliRun.Of("sheets", "diagnose", _input, "--report", Path.Combine(_scratch, "r.json"));
 
         string report = File.ReadAllText(Path.Combine(_scratch, "r.json"));

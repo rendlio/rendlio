@@ -520,7 +520,7 @@ public sealed partial class ChartRendererTests
         ChartPlan plan = Plan(ScatterChart([ScatterPlotOf(ScatterStyle.LineMarker, ScatterSeriesOf(0, [1, 2], [3, 4], null), empty)])).ShouldNotBeNull();
 
         CompatibilityReport report = Report();
-        report.Warnings.Single(static warning => warning.Code == ChartWarnings.SeriesHasNoCache).Message.ShouldContain("'Series2'");
+        report.Warnings.Single(static warning => warning.Code == ChartWarnings.SeriesHasNoCache).Message.ShouldStartWith("Series 2 ");
         Status(report, Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Approximated);
         SeriesPolylines(plan).ShouldHaveSingleItem("only the cached series plots");
     }

@@ -30,9 +30,8 @@ namespace Rendlio.Cli.Tests;
 /// has them.
 /// </para>
 /// <para>
-/// It is one fixture's regression net and not the FS-09 §5 CI sentinel gate: that gate and its
-/// <c>PARSE/report-diagnose-privacy</c> fixture stay REPORT-front scope, and this class neither
-/// adds a fixture nor sweeps across them.
+/// It is one fixture's regression net. <see cref="ReportPrivacyTests"/> asks it of every place of a workbook where a
+/// person types, for both commands.
 /// </para>
 /// </remarks>
 public sealed class DiagnoseCellContentPrivacyTests : IDisposable

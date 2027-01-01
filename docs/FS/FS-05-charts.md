@@ -810,7 +810,7 @@ same evidence.
 
 | code | severity | message template | when |
 |---|---|---|---|
-| W4001 | warn | Series '{name}' has no cached values; rendered as no-data | numCache/strCache absent |
+| W4001 | warn | Series {n} has no cached values; rendered as no-data | numCache/strCache absent |
 | W4002 | warn | Chart type {element} not supported; plot omitted | a chart-type child this milestone does not draw beside one it does; at M6 the five §3.10 keeps — `c:ofPieChart`, `c:bubbleChart`, the two surface elements, the four 3-D elements and a chartEx part — each for the measured reason stated there |
 | W4003 | warn | Grouping '{grouping}' not supported; series not rendered | not raised any more: §3.1, §3.2 and §3.4 draw both stacked groupings |
 | W4004 | info | Smoothed line rendered as straight segments | not raised any more: §3.6's curve is drawn |
