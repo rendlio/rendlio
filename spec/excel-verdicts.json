@@ -2570,10 +2570,10 @@
     },
     {
       "path": "spec/fixtures/STY/pivot-style-parts/input.xlsx",
-      "sha256": "9a9e65557c7576bfe42bdb8f7d24cca43feaa74553b8befdd84cda55bd09641b",
+      "sha256": "2a042c41ab1f8fb4a148d3f399d4fb72bec8a0a65c5c61b456483b8790fb40eb",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/STY/pivot-style-parts/README.md §Excel verdict — pivot tables that Excel made itself, with the styles of the probe written in. Observed, not argued: desktop Excel 16.0.20625 opened the committed file and exported its pages on 2026-12-31 (tools/oracle-probe/fs01-pivot-paint.py).",
+      "evidence": "spec/fixtures/STY/pivot-style-parts/README.md §Excel verdict — pivot tables that Excel made itself, with the styles of the probe written in. Observed, not argued: desktop Excel 16.0.20625 opened the committed file and exported its pages on 2027-01-01 (tools/oracle-probe/fs01-pivot-paint.py).",
       "excelBuild": "16.0.20625"
     },
     {
@@ -2626,7 +2626,7 @@
     },
     {
       "path": "spec/fixtures/STY/table-style-normal/input.xlsx",
-      "sha256": "07fcf30d0be34036a6662c9e7af1935d2fca86b7c3863437b6994313ba7fd412",
+      "sha256": "d4df7b0cfb829daf533df2a4c6f2abab5d8675147b7cf1feabc8c49e26ea6c5c",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/table-style-normal/README.md §Excel verdict — written part by part by tools/oracle-probe/fs01-table-paint.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
@@ -2634,7 +2634,7 @@
     },
     {
       "path": "spec/fixtures/STY/table-style-own/input.xlsx",
-      "sha256": "80d050fa310b4ab2bded2e6fc8248cadcc0bd8efd375822e9067512d86aba475",
+      "sha256": "821dcb48c199f0ef1a89504565d1d16f1d76f2f0219a52fd6af5363b14ce177d",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/table-style-own/README.md §Excel verdict — written part by part by tools/oracle-probe/fs01-table-paint.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
