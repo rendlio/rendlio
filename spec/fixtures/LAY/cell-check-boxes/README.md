@@ -11,7 +11,7 @@ A workbook that Excel made, with 364 check boxes in cells and what changes them.
 | sheet | what it holds |
 |---|---|
 | `Places` | at 100 %: Calibri, Arial, Segoe UI and Times New Roman in 8, 11 and 18 pt, each in eleven alignments, ticked and empty by turns |
-| `Values` | a ticked and an empty box for each of: a red bold font, top and middle, a fill, the alignments fill, centre across the columns, justify and distributed, an indent, two turns, wrapping, shrinking, the formats `;;;` and `@`, an underlined and crossed out font, a row that is too low, and a rule that colours the font, with three plain empty boxes beside them; then an empty cell, numbers, a text and `#N/A`, two formulas, a merged cell, and TRUE and FALSE without a check box |
+| `Values` | a ticked and an empty box for each of: a red bold font, top and middle, a fill, the alignments fill, centre across the columns, justify and distributed, an indent, two turns, wrapping, shrinking, the formats `;;;` and `@`, an underlined and crossed out font, a row that is too low, and a rule that colours the font, with three plain empty boxes beside them; then FALSE, which Excel writes into an empty cell that gets a check box, numbers, a text and `#N/A`, two formulas, a merged cell, and TRUE and FALSE without a check box |
 | `Half` | Calibri and Segoe UI as on `Places`, at 50 % |
 | `Large` | the same at 120 % |
 
