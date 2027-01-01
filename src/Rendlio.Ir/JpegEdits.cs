@@ -51,6 +51,9 @@ public static class JpegEdits
     /// <summary>The largest AC coefficient a baseline frame codes: category 10 (T.81 Table F.2).</summary>
     private const int MaxAc = 1023;
 
+    /// <summary>What the two passes of <see cref="JpegDecoder.Cosines"/> carry: 2^32 is one.</summary>
+    internal const int KernelBits = 32;
+
     /// <summary>The largest side a frame header states.</summary>
     private const int MaxSide = ushort.MaxValue;
 
@@ -80,7 +83,41 @@ public static class JpegEdits
         int height,
         PixelWindow window,
         ImageOrientation orientation,
-        long maxPixels)
+        long maxPixels) => Edit(jpeg, width, height, window, orientation, maxPixels, grey: false);
+
+    /// <summary>
+    /// <see cref="Rearrange"/>, and the result in grey: one component, with the luminance's own quantization, in
+    /// which every sample is Rec. 709's sum of the photograph's red, green and blue (<see cref="JpegGrey"/>).
+    /// </summary>
+    /// <param name="jpeg">The photograph.</param>
+    /// <param name="width">Its width, as <see cref="Rearrange"/> takes it.</param>
+    /// <param name="height">Its height, likewise.</param>
+    /// <param name="window">The pixels to keep, in its own columns and rows.</param>
+    /// <param name="orientation">How they lie in the result.</param>
+    /// <param name="maxPixels">The most pixels the photograph may have.</param>
+    /// <returns>
+    /// The new file, or <see langword="null"/> when a baseline frame cannot carry it or the photograph's first
+    /// component has fewer samples than another one. A photograph of one component is grey, and is only
+    /// rearranged.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">As on <see cref="Rearrange"/>.</exception>
+    /// <exception cref="InvalidDataException">As on <see cref="Rearrange"/>.</exception>
+    public static JpegEdit? Grey(
+        ReadOnlySpan<byte> jpeg,
+        int width,
+        int height,
+        PixelWindow window,
+        ImageOrientation orientation,
+        long maxPixels) => Edit(jpeg, width, height, window, orientation, maxPixels, grey: true);
+
+    private static JpegEdit? Edit(
+        ReadOnlySpan<byte> jpeg,
+        int width,
+        int height,
+        PixelWindow window,
+        ImageOrientation orientation,
+        long maxPixels,
+        bool grey)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxPixels);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
@@ -105,20 +142,32 @@ public static class JpegEdits
                 $"JPEG SOFn: the frame is {frame.Width} x {frame.Height}, and the header said {width} x {height}."));
         }
 
+        JpegDecoder.Component[] components = frame.Components;
+        bool isMadeGrey = grey && components.Length > 1;
+        if (isMadeGrey)
+        {
+            if (!JpegGrey.Write(frame, state, window))
+            {
+                return null;
+            }
+
+            components = [components[0]];
+        }
+
         // T.81 §A.2.2: a scan of one component has no MCU, so its factors mean nothing and one block is the unit.
-        bool alone = frame.Components.Length == 1;
+        bool alone = components.Length == 1;
         int maxH = alone ? 1 : frame.MaxH;
         int maxV = alone ? 1 : frame.MaxV;
-        if (!alone && frame.Components.Sum(static component => component.H * component.V) > JpegDecoder.MaxBlocksPerMcu)
+        if (!alone && components.Sum(static component => component.H * component.V) > JpegDecoder.MaxBlocksPerMcu)
         {
             return null;
         }
 
         var region = Region.Around(window, BlockSide * maxH, BlockSide * maxV);
-        var parts = new Part[frame.Components.Length];
+        var parts = new Part[components.Length];
         for (int index = 0; index < parts.Length; index++)
         {
-            JpegDecoder.Component component = frame.Components[index];
+            JpegDecoder.Component component = components[index];
             int[] quantization = JpegDecoder.Quantization(component, state);
             parts[index] = new Part(component, quantization, alone ? 1 : component.H, alone ? 1 : component.V, region);
             Blank(parts[index], window, frame, maxH, maxV);
@@ -143,7 +192,7 @@ public static class JpegEdits
 
         byte[]? bytes = JpegWriter.Write(
             jpeg,
-            state.ColourSegments,
+            isMadeGrey ? [] : state.ColourSegments,
             parts,
             new JpegWriter.Layout(
                 across,
@@ -221,6 +270,22 @@ public static class JpegEdits
     /// </summary>
     private static void Forward(ReadOnlySpan<byte> samples, ReadOnlySpan<int> quantization, Span<int> coefficients)
     {
+        Span<int> shifted = stackalloc int[BlockSamples];
+        for (int index = 0; index < BlockSamples; index++)
+        {
+            shifted[index] = samples[index] - JpegDecoder.LevelShift;
+        }
+
+        Span<long> sums = stackalloc long[BlockSamples];
+        Transform(shifted, sums);
+        Quantize(sums, quantization, KernelBits, coefficients);
+    }
+
+    /// <summary>The transform alone, whose two passes carry <see cref="KernelBits"/> bits.</summary>
+    /// <param name="samples">The samples, level-shifted.</param>
+    /// <param name="sums">Where the coefficients go.</param>
+    internal static void Transform(ReadOnlySpan<int> samples, Span<long> sums)
+    {
         ReadOnlySpan<int> cosines = JpegDecoder.Cosines;
         Span<long> rowPass = stackalloc long[BlockSamples];
 
@@ -231,7 +296,7 @@ public static class JpegEdits
                 long sum = 0;
                 for (int x = 0; x < BlockSide; x++)
                 {
-                    sum += (samples[(y * BlockSide) + x] - JpegDecoder.LevelShift) * (long)cosines[(u * BlockSide) + x];
+                    sum += samples[(y * BlockSide) + x] * (long)cosines[(u * BlockSide) + x];
                 }
 
                 rowPass[(y * BlockSide) + u] = sum;
@@ -248,12 +313,25 @@ public static class JpegEdits
                     sum += rowPass[(y * BlockSide) + u] * cosines[(v * BlockSide) + y];
                 }
 
-                // The two passes carry 2^32; the step is divided out with it, a half away from zero. A
-                // table entry of zero is no T.81 table and would dequantize to nothing whatever is here.
-                long step = (long)Math.Max(1, quantization[(v * BlockSide) + u]) << 32;
-                long magnitude = (Math.Abs(sum) + (step / 2)) / step;
-                coefficients[(v * BlockSide) + u] = (int)Math.Clamp(sum < 0 ? -magnitude : magnitude, -MaxAc, MaxAc);
+                sums[(v * BlockSide) + u] = sum;
             }
+        }
+    }
+
+    /// <summary>One block's quantization, a half away from zero and held to what a baseline scan codes.</summary>
+    /// <param name="sums">The coefficients in fixed point.</param>
+    /// <param name="quantization">The component's table.</param>
+    /// <param name="bits">How many bits of the fixed point are the fraction.</param>
+    /// <param name="coefficients">Where the quantized ones go.</param>
+    internal static void Quantize(ReadOnlySpan<long> sums, ReadOnlySpan<int> quantization, int bits, Span<int> coefficients)
+    {
+        for (int index = 0; index < BlockSamples; index++)
+        {
+            // A table entry of zero is no T.81 table and would dequantize to nothing whatever is here.
+            // The sums of a malformed file wrap, and Math.Abs would throw for the one of them that has no positive.
+            long step = (long)Math.Max(1, quantization[index]) << bits;
+            long magnitude = unchecked((sums[index] < 0 ? -sums[index] : sums[index]) + (step / 2)) / step;
+            coefficients[index] = (int)Math.Clamp(sums[index] < 0 ? -magnitude : magnitude, -MaxAc, MaxAc);
         }
     }
 
@@ -320,6 +398,6 @@ public static class JpegEdits
 
         /// <summary>One block's coefficients, by its row and column in the component's array.</summary>
         internal Span<int> Block(int row, int column) =>
-            component.Coefficients.AsSpan(((row * component.BlocksPerLine) + column) * BlockSamples, BlockSamples);
+            component.Block(row, column);
     }
 }

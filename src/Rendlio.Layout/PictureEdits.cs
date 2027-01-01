@@ -161,9 +161,9 @@ internal sealed record EditedPicture(MediaImage Image, int Left = 0, int Top = 0
 /// changing one, so the edited payload is the same picture.
 /// </para>
 /// <para>
-/// <b>A photograph is cut and turned as a photograph</b> (<see cref="JpegEdits"/>): its samples written
-/// without loss are ten times its file, and twenty of them a gigabyte. What has no such form — a PNG, a
-/// recoloured picture, a photograph no baseline file can carry — is written without loss.
+/// <b>A photograph is cut, turned and made grey as a photograph</b> (<see cref="JpegEdits"/>): its samples
+/// written without loss are ten times its file, and twenty of them a gigabyte. What has no such form — a PNG,
+/// a picture its effects recolour, a photograph no baseline file can carry — is written without loss.
 /// <see cref="EditBudget"/> bounds how much of all this one document may hold.
 /// </para>
 /// <para>
@@ -253,6 +253,11 @@ internal sealed class PictureEdits
             return new EditedPicture(source);
         }
 
+        if (edit is { IsGrey: true, Recolour: null } && IsGreyPhotograph(source))
+        {
+            return Make(source, edit with { IsGrey = false }, governor, out firstRefusal);
+        }
+
         string name = source.PartName + edit.Key();
         if (!_made.TryGetValue(name, out EditedPicture? made))
         {
@@ -270,6 +275,10 @@ internal sealed class PictureEdits
 
         return made;
     }
+
+    /// <summary>Whether a payload is a JPEG of one component: a sheet in black and white shows what every sheet does.</summary>
+    private static bool IsGreyPhotograph(MediaImage source) =>
+        ImageHeader.TryRead(source.Bytes.Span, out ImageHeader header) && header is { Codec: ImageCodec.Jpeg, Components: 1 };
 
     /// <summary>A part's samples, for a frame that paints with them.</summary>
     /// <param name="source">A <c>jpeg</c> or <c>png</c> payload.</param>
@@ -446,7 +455,7 @@ internal sealed class PictureEdits
         }
 
         long kept = (long)edit.Window.Width * edit.Window.Height;
-        bool photograph = edit.Recolour is null && !edit.IsGrey && header.Codec == ImageCodec.Jpeg;
+        bool photograph = edit.Recolour is null && header.Codec == ImageCodec.Jpeg;
         bool first = photograph && _photographs.Add(source.PartName);
         if (!first)
         {
@@ -475,7 +484,7 @@ internal sealed class PictureEdits
         }
     }
 
-    /// <summary>The photograph's own coefficients, moved; or null when a baseline JPEG cannot hold them.</summary>
+    /// <summary>The photograph's own coefficients, moved and made grey; or null when a baseline JPEG cannot hold them.</summary>
     private static EditedPicture? Rearrange(
         MediaImage source,
         PictureEdit edit,
@@ -486,13 +495,11 @@ internal sealed class PictureEdits
         // Reading the coefficients costs less than the decode the header prices, and the new file is about
         // as large as the old one; it is held twice while it grows.
         using Registration registration = new(governor, header.PeakDecodeBytes, 4L * source.Bytes.Length);
-        JpegEdit? moved = JpegEdits.Rearrange(
-            source.Bytes.Span,
-            source.Width,
-            source.Height,
-            edit.Window,
-            edit.Orientation,
-            MaxPixels(source, governor));
+        ReadOnlySpan<byte> bytes = source.Bytes.Span;
+        long maxPixels = MaxPixels(source, governor);
+        JpegEdit? moved = edit.IsGrey
+            ? JpegEdits.Grey(bytes, source.Width, source.Height, edit.Window, edit.Orientation, maxPixels)
+            : JpegEdits.Rearrange(bytes, source.Width, source.Height, edit.Window, edit.Orientation, maxPixels);
         governor.Checkpoint(PipelineStage.Layout);
         return moved is null
             ? null

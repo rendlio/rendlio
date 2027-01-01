@@ -132,6 +132,145 @@ public sealed class JpegEditsTests
         }
     }
 
+    /// <summary>
+    /// A photograph made grey is a photograph of one component that is smaller than it was, and shows Rec. 709's
+    /// grey of every sample, cut and turned like the one in colours. What its own quantization takes is a few
+    /// levels, and more only in the blocks that the window cuts.
+    /// </summary>
+    /// <param name="name">The photograph.</param>
+    /// <param name="mirrored">Whether it is mirrored first.</param>
+    /// <param name="turns">How many quarter turns follow.</param>
+    [Theory]
+    [MemberData(nameof(Everything))]
+    public void A_photograph_made_grey_has_the_grey_of_its_samples(string name, bool mirrored, int turns)
+    {
+        byte[] jpeg = Load(name);
+        DecodedImage source = JpegDecoder.Decode(jpeg, Cap);
+        var whole = new PixelWindow(0, 0, source.Width, source.Height);
+        var orientation = new ImageOrientation(mirrored, turns);
+
+        foreach (PixelWindow window in Windows(source).Prepend(whole))
+        {
+            JpegEdit edit = Greyed(jpeg, window, orientation);
+            DecodedImage shown = Shown(edit);
+            DecodedImage expected = ImageEdits.Apply(source, window, orientation);
+
+            Assert.True(ImageHeader.TryRead(edit.Bytes, out ImageHeader header));
+            Assert.Equal((1, JpegProcess.Baseline), (header.Components, header.JpegProcess));
+            Assert.InRange(edit.Bytes.Length, 1, jpeg.Length);
+            AssertGrey(expected, shown, $"{name} {window}", most: window == whole ? 5 : 16);
+        }
+    }
+
+    /// <summary>
+    /// The three weights, over flat photographs: the greys are exact, however the chroma is sampled, and
+    /// where the samples are red, green and blue already.
+    /// </summary>
+    /// <param name="h">The first component's horizontal factor.</param>
+    /// <param name="v">Its vertical one.</param>
+    /// <param name="blue">The second component's level.</param>
+    /// <param name="red">The third one's.</param>
+    [Theory]
+    [InlineData(1, 1, 200, 128)]
+    [InlineData(1, 1, 128, 200)]
+    [InlineData(2, 1, 60, 128)]
+    [InlineData(1, 2, 128, 60)]
+    [InlineData(2, 2, 90, 170)]
+    [InlineData(4, 1, 170, 90)]
+    [InlineData(3, 1, 100, 100)]
+    public void The_grey_of_a_flat_photograph_is_exact(int h, int v, int blue, int red)
+    {
+        int[] luminance = [.. Enumerable.Repeat(8 * (130 - 128), h * v)];
+        byte[] jpeg = JpegWriter.Sampled([(h, v), (1, 1), (1, 1)], [luminance, [8 * (blue - 128)], [8 * (red - 128)]]);
+
+        AssertGrey(
+            JpegDecoder.Decode(jpeg, Cap),
+            Shown(Greyed(jpeg, new PixelWindow(0, 0, 8 * h, 8 * v), ImageOrientation.Upright)),
+            "flat",
+            most: 1);
+    }
+
+    /// <summary>Components that are red, green and blue themselves are weighed as such, by either way a file says so.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Red_green_and_blue_components_have_their_own_weights(bool marked)
+    {
+        int[][] colours = [[90, -60, 20], [-120, 100, 0], [0, 0, 120]];
+        foreach (int[] colour in colours)
+        {
+            byte[] jpeg = JpegWriter.ThreeComponentDcOnly(
+                [.. colour.Select(static level => level * 8)],
+                marked ? [1, 2, 3] : ['R', 'G', 'B'],
+                marked ? 0 : null);
+
+            AssertGrey(
+                JpegDecoder.Decode(jpeg, Cap),
+                Shown(Greyed(jpeg, new PixelWindow(0, 0, 8, 8), ImageOrientation.Upright)),
+                string.Join(',', colour),
+                most: 1);
+        }
+    }
+
+    /// <summary>
+    /// The luminance of a photograph that has no colour passes through no second quantization: it is the grey,
+    /// sample for sample.
+    /// </summary>
+    [Fact]
+    public void A_photograph_without_colour_keeps_its_luminance()
+    {
+        byte[] jpeg = Load("baseline-420-flat-chroma.jpg");
+        DecodedImage source = JpegDecoder.Decode(jpeg, Cap);
+
+        DecodedImage shown = Shown(Greyed(jpeg, new PixelWindow(0, 0, source.Width, source.Height), ImageOrientation.Upright));
+
+        AssertGrey(source, shown, "flat chroma", most: 0);
+    }
+
+    /// <summary>What is grey already is only rearranged, to the byte, with the profile that says which greys they are.</summary>
+    [Theory]
+    [InlineData("baseline-grey.jpg")]
+    [InlineData("progressive-grey.jpg")]
+    public void A_photograph_of_one_component_is_grey_already(string name)
+    {
+        byte[] jpeg = Load(name);
+        byte[] profile = [.. "ICC_PROFILE\0"u8, 1, 1, 0x5A, 0xA5];
+        byte[] tagged = [.. jpeg[..2], .. Segment(0xE2, profile), .. jpeg[2..]];
+        var window = new PixelWindow(1, 2, 9, 7);
+        var orientation = new ImageOrientation(true, 1);
+
+        byte[] bytes = Greyed(tagged, window, orientation).Bytes;
+
+        Assert.Equal(Rearranged(tagged, window, orientation).Bytes, bytes);
+        Assert.True(bytes.AsSpan().IndexOf(profile) > 0, "the profile");
+    }
+
+    /// <summary>
+    /// The grey stands in the first component's blocks: ones that stand for more than a pixel each cannot hold
+    /// it.
+    /// </summary>
+    [Fact]
+    public void The_first_component_has_to_have_a_sample_for_every_pixel()
+    {
+        byte[] coarse = JpegWriter.Sampled([(1, 1), (2, 1), (1, 1)], [[8], [8, 16], [24]]);
+
+        Assert.Null(JpegEdits.Grey(coarse, 16, 8, new PixelWindow(0, 0, 16, 8), ImageOrientation.Upright, Cap));
+    }
+
+    /// <summary>What says how to read the colours does not stand in a file that has none.</summary>
+    [Fact]
+    public void A_photograph_made_grey_keeps_no_marker_about_colours()
+    {
+        byte[] jpeg = Load("adobe-cmyk.jpg");
+        byte[] profile = [.. "ICC_PROFILE\0"u8, 1, 1, 0x5A, 0xA5];
+        byte[] tagged = [.. jpeg[..2], .. Segment(0xE2, profile), .. jpeg[2..]];
+
+        byte[] bytes = Greyed(tagged, new PixelWindow(1, 1, 5, 5), ImageOrientation.Upright).Bytes;
+
+        Assert.True(bytes.AsSpan().IndexOf(profile) < 0, "the profile");
+        Assert.True(bytes.AsSpan().IndexOf("Adobe"u8) < 0, "Adobe's transform");
+    }
+
     /// <summary>The colours stay what the photograph's own markers say, and a thumbnail does not survive a crop.</summary>
     [Fact]
     public void Markers_about_colour_are_kept_and_the_rest_is_not()
@@ -246,6 +385,29 @@ public sealed class JpegEditsTests
         JpegEdit? edit = JpegEdits.Rearrange(jpeg, header.Width, header.Height, window, orientation, Cap);
         Assert.NotNull(edit);
         return edit;
+    }
+
+    private static JpegEdit Greyed(byte[] jpeg, PixelWindow window, ImageOrientation orientation)
+    {
+        Assert.True(ImageHeader.TryRead(jpeg, out ImageHeader header));
+        JpegEdit? edit = JpegEdits.Grey(jpeg, header.Width, header.Height, window, orientation, Cap);
+        Assert.NotNull(edit);
+        return edit;
+    }
+
+    /// <summary>Holds a grey picture to Rec. 709's grey of one in colours.</summary>
+    private static void AssertGrey(DecodedImage colours, DecodedImage grey, string context, int most)
+    {
+        Assert.Equal((colours.Width, colours.Height), (grey.Width, grey.Height));
+        for (int at = 0; at < grey.Rgb.Length; at += 3)
+        {
+            (int r, int g, int b) = (colours.Rgb[at], colours.Rgb[at + 1], colours.Rgb[at + 2]);
+            int expected = ((2126 * r) + (7152 * g) + (722 * b) + 5000) / 10000;
+            Assert.Equal((grey.Rgb[at], grey.Rgb[at]), (grey.Rgb[at + 1], grey.Rgb[at + 2]));
+            Assert.True(
+                Math.Abs(expected - grey.Rgb[at]) <= most,
+                $"{context} sample {at / 3}: ({r}, {g}, {b}) became {grey.Rgb[at]} and not {expected}");
+        }
     }
 
     /// <summary>The part of a new file its drawer shows.</summary>

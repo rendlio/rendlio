@@ -32,9 +32,9 @@ namespace Rendlio.Fuzz;
 /// refusal above it costs.</para>
 /// <para><strong>What decodes is edited too.</strong> A cropped or turned photograph is written again from
 /// its own coefficients (<see cref="JpegEdits"/>, FS-03 §14.1), and every block of a hostile file reaches
-/// that writer. So the target turns the whole picture and cuts its middle, and holds the two results to
-/// what they promise: the turn decodes to exactly the turned samples, and the cut to its own size. The
-/// windows come from <see cref="ImageHeader"/>, as the layout's do, and its size is held to the
+/// that writer. So the target turns the whole picture, cuts its middle and cuts that once more in grey, and
+/// holds the results to what they promise: the turn decodes to exactly the turned samples, and a cut to its
+/// own size. The windows come from <see cref="ImageHeader"/>, as the layout's do, and its size is held to the
 /// decoder's: a file that shows the two readers different pictures is a finding.</para>
 /// </remarks>
 internal static class JpegDecode
@@ -116,6 +116,15 @@ internal static class JpegDecode
             if (found.Width != middle.Width || found.Height != middle.Height)
             {
                 throw new InvalidOperationException("JpegEdits cut a photograph to another size.");
+            }
+        }
+
+        if (JpegEdits.Grey(bytes, image.Width, image.Height, middle, turned, MaxPixels) is { } grey)
+        {
+            DecodedImage found = Kept(grey);
+            if (found.Width != middle.Height || found.Height != middle.Width)
+            {
+                throw new InvalidOperationException("JpegEdits made a photograph of another size grey.");
             }
         }
     }

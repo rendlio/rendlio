@@ -15,9 +15,9 @@ namespace Rendlio.Layout;
 /// apart, and each costs a decode, a compression and what is left of it until the document is written.
 /// </para>
 /// <para>
-/// <b>The first edit of a photograph is not charged.</b> It is cut in its own coefficients and stays as large
-/// as it was (<see cref="Rendlio.Ir.JpegEdits"/>), so the file's own size bounds a report whose photographs
-/// are each cropped or turned once, however many they are. Every further crop of the same photograph is one
+/// <b>The first edit of a photograph is not charged.</b> It is cut, turned and made grey in its own coefficients
+/// and stays about as large as it was (<see cref="Rendlio.Ir.JpegEdits"/>), so the file's own size bounds a report
+/// whose photographs are each edited once, however many they are. Every further crop of the same photograph is one
 /// more payload of that size, and counts like any other.
 /// </para>
 /// <para>

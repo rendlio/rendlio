@@ -436,6 +436,86 @@ public sealed class PictureFramePainterTests : IDisposable
     }
 
     /// <summary>
+    /// A photograph on a sheet in black and white (FS-03 §5.5) stays a photograph too: a JPEG no larger than it was,
+    /// in grey, turned as its frame says.
+    /// </summary>
+    [Fact]
+    public void A_photograph_in_black_and_white_stays_a_JPEG()
+    {
+        byte[] photograph = Photograph();
+        PictureFramePlan plan = PlanOver(photograph, Picture(PictureSource.Embedded, JpegPart) with
+        {
+            Transform = new PictureTransform(5_400_000, false, false),
+            InBlackAndWhite = true,
+        });
+
+        plan.Image.Codec.ShouldBe("jpeg");
+        plan.Image.Bytes.Length.ShouldBeLessThan(photograph.Length);
+        ImageHeader.TryRead(plan.Image.Bytes.Span, out ImageHeader header).ShouldBeTrue();
+        header.Components.ShouldBe(1);
+
+        DecodedImage before = ImageEdits.Apply(
+            JpegDecoder.Decode(photograph, 1_000_000), new PixelWindow(0, 0, 32, 32), new ImageOrientation(false, 1));
+        DecodedImage after = JpegDecoder.Decode(plan.Image.Bytes.Span, 1_000_000);
+        for (int at = 0; at < after.Rgb.Length; at += 3)
+        {
+            Rgba grey = Rgba.FromRgb(before.Rgb[at], before.Rgb[at + 1], before.Rgb[at + 2]).ToGrey();
+            ((int)after.Rgb[at]).ShouldBeInRange(grey.R - 3, grey.R + 3);
+        }
+    }
+
+    /// <summary>
+    /// So a report's photographs cost no pixels of the workbook's number on such a sheet either, whatever their
+    /// components. A picture that is none costs them.
+    /// </summary>
+    [Theory]
+    [InlineData("baseline-420-colour.jpg")]
+    [InlineData("adobe-cmyk.jpg")]
+    public void The_grey_of_a_photograph_is_not_counted(string name)
+    {
+        byte[] bytes = File.ReadAllBytes(RepoPaths.File("spec/jpeg-cases/" + name));
+        ImageHeader.TryRead(bytes, out ImageHeader header).ShouldBeTrue();
+        var photograph = new MediaImage(JpegPart, "jpeg", bytes, header.Width, header.Height, HasAlpha: false);
+        MediaImage screenshot = MediaSized(PngPart, 64, 32)[PngPart];
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults with { MaxEditedPixels = 1 }, CancellationToken.None);
+        var edits = new PictureEdits();
+
+        EditedPicture made = edits.Make(photograph, Grey(photograph), governor, out bool refused).ShouldNotBeNull();
+
+        refused.ShouldBeFalse();
+        made.Image.Codec.ShouldBe("jpeg");
+        ReferenceEquals(made.Image, photograph).ShouldBeFalse();
+        Should.Throw<ResourceLimitException>(() => edits.Make(screenshot, Grey(screenshot), governor, out _))
+            .Kind.ShouldBe(LimitKind.EditedPixels);
+
+        static PictureEdit Grey(MediaImage image) =>
+            new(new PixelWindow(0, 0, image.Width, image.Height), ImageOrientation.Upright, IsGrey: true);
+    }
+
+    /// <summary>
+    /// A photograph that has no colours is the same payload on every sheet: the part itself when it is shown whole,
+    /// and one crop of it, not two. What its effects colour is made grey after them.
+    /// </summary>
+    [Fact]
+    public void A_grey_photograph_is_the_same_on_a_sheet_in_black_and_white()
+    {
+        byte[] bytes = File.ReadAllBytes(RepoPaths.File("spec/jpeg-cases/baseline-grey.jpg"));
+        var photograph = new MediaImage(JpegPart, "jpeg", bytes, 16, 16, HasAlpha: false);
+        var whole = new PictureEdit(new PixelWindow(0, 0, 16, 16), ImageOrientation.Upright, IsGrey: true);
+        PictureEdit cropped = whole with { Window = new PixelWindow(2, 3, 9, 10) };
+        PictureEdit coloured = whole with
+        {
+            Recolour = new PictureRecolour(Key: new PictureColourKey(Rgba.White, Rgba.FromRgb(255, 0, 0))),
+        };
+        var edits = new PictureEdits();
+
+        edits.Make(photograph, whole, _governor, out _).ShouldNotBeNull().Image.ShouldBeSameAs(photograph);
+        edits.Make(photograph, cropped, _governor, out _)
+            .ShouldBeSameAs(edits.Make(photograph, cropped with { IsGrey = false }, _governor, out _));
+        edits.Make(photograph, coloured, _governor, out _).ShouldNotBeNull().Image.Codec.ShouldBe("png");
+    }
+
+    /// <summary>
     /// What a JPEG cannot carry is written without loss, and the workbook has a number of pixels for it:
     /// a photograph in other colours counts, one in its own does not, and one edit counts once.
     /// </summary>

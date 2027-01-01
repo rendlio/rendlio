@@ -494,6 +494,10 @@ public static class JpegDecoder
 
         /// <summary>Bytes one row of <see cref="Samples"/> occupies — <c>BlocksPerLine × 8</c>.</summary>
         internal int SampleStride => BlocksPerLine * BlockSide;
+
+        /// <summary>One block's coefficients, by its row and column in <see cref="Coefficients"/>.</summary>
+        internal Span<int> Block(int row, int column) =>
+            Coefficients.AsSpan(((row * BlocksPerLine) + column) * BlockSamples, BlockSamples);
     }
 
     /// <summary>
@@ -1777,7 +1781,7 @@ public static class JpegDecoder
     /// well-formed file cannot tell the difference, because §B.2.4.1 has a table defined before the
     /// scan that uses it and nothing obliges an encoder to redefine one.
     /// </remarks>
-    private static DecodedImage Reconstruct(Frame frame, DecodeState state)
+    internal static DecodedImage Reconstruct(Frame frame, DecodeState state)
     {
         foreach (Component component in frame.Components)
         {
@@ -1795,7 +1799,7 @@ public static class JpegDecoder
     /// <param name="component">The component.</param>
     /// <param name="quantization">Its table, in natural order.</param>
     /// <returns>The component's samples, row-major at <see cref="Component.SampleStride"/>.</returns>
-    private static byte[] InverseTransform(Component component, int[] quantization)
+    internal static byte[] InverseTransform(Component component, int[] quantization)
     {
         int stride = component.SampleStride;
         byte[] samples = new byte[(long)stride * component.BlocksPerColumn * BlockSide];
@@ -1988,7 +1992,7 @@ public static class JpegDecoder
     /// down. Everything else — a JFIF <c>APP0</c>, an Adobe <c>transform = 1</c>, or no marker at
     /// all — is YCbCr, which is what T.81's own default and JFIF both state.
     /// </remarks>
-    private static bool IsAlreadyRgb(Frame frame, DecodeState state)
+    internal static bool IsAlreadyRgb(Frame frame, DecodeState state)
     {
         if (state.HasAdobeMarker)
         {
