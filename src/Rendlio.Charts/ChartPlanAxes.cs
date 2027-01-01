@@ -245,7 +245,9 @@ internal sealed partial class ChartPlanBuilder
                 {
                     // A slanted label reaches past its tick by its length on one side and by its line on the other. One
                     // on end reaches nowhere (measured, dates and names alike). Over the plot it is the other way round.
-                    double along = (leftmost * ChartMath.Cos(fit.TurnDeg)) - half;
+                    // Turned anticlockwise they lean to the left and the first counts, clockwise to the right and the last.
+                    double length = SideLines(fit.TurnDeg < 0.0 ? first : last, text, new SideFit(1, 1, fit.RoomPt))[0].WidthPt;
+                    double along = (length * ChartMath.Cos(fit.TurnDeg)) - half;
                     double across = (text.LineHeightPt * Math.Abs(ChartMath.Sin(fit.TurnDeg))) - half;
                     (toLeft, toRight) = fit.TurnDeg < 0.0 ? (along, across) : (across, along);
                 }

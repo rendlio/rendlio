@@ -344,6 +344,38 @@ public sealed partial class ChartRendererTests
         (210.0 - plot.X - plot.W).ShouldBe(11.0 + reach, 0.05);
     }
 
+    /// <summary>
+    /// A slanted row is kept inside the chart by the name that leans out of it: turned anticlockwise by the one at the left,
+    /// clockwise by the one at the right, wherever in the file that stands.
+    /// </summary>
+    [Theory]
+    [InlineData(45.0, 4, false, true)]
+    [InlineData(45.0, 0, false, false)]
+    [InlineData(45.0, 0, true, true)]
+    [InlineData(-45.0, 0, false, true)]
+    [InlineData(-45.0, 4, false, false)]
+    public void A_slanted_row_is_kept_inside_by_the_name_that_leans_out(double turn, int at, bool reversed, bool gives)
+    {
+        string[] names = Times(5, "B");
+        double plain = PlotOf(Row(names)).W;
+        names[at] = "A much longer name than the others";
+
+        double given = plain - PlotOf(Row(names)).W;
+
+        (given > 10.0).ShouldBe(gives);
+        (given == 0.0).ShouldBe(!gives);
+
+        IReadOnlyList<IrOp> Row(string[] of)
+        {
+            ChartSpace chart = Columns(of, turn);
+            ChartAxis axis = chart.PlotArea.Axes[0];
+            return PaintIn(360.0, 220.0, chart with
+            {
+                PlotArea = chart.PlotArea with { Axes = [axis with { Scaling = new AxisScaling(null, null, null, reversed) }, chart.PlotArea.Axes[1]] },
+            });
+        }
+    }
+
     // ------------------------------------------------ words that are broken ---
 
     /// <summary>What is left of a word that is longer than a line shares the next with the words behind it.</summary>
