@@ -100,6 +100,33 @@ public sealed class FirstWindowTests
         Last(rows, new SheetWindow(top, 100, true, new LowerPane(lower, frozen, 0.0))).ShouldBe(last);
     }
 
+    /// <summary>
+    /// A row that states no height counts as high as an empty one under the formats of the columns, 43 pixels where one of them is
+    /// in 14 pt, 37 in 12 and 25 where all are in 8. What has to be seen of the last row stays a line of the workbook's own font.
+    /// </summary>
+    [Theory]
+    [InlineData(43, 100, true, 31)]
+    [InlineData(37, 100, true, 36)]
+    [InlineData(25, 100, true, 53)]
+    [InlineData(43, 80, true, 39)]
+    [InlineData(43, 130, true, 24)]
+    [InlineData(43, 100, false, 32)]
+    public void Rows_that_state_no_height_are_as_high_as_the_columns_make_an_empty_one(int emptyPx, int zoom, bool headings, int last)
+    {
+        Last(".*120", new SheetWindow(1, zoom, headings, null), emptyPx: emptyPx).ShouldBe(last);
+        Last("d*120", new SheetWindow(1, zoom, headings, null), emptyPx: emptyPx).ShouldBe(last, "the sheet's own height, which is not fixed");
+    }
+
+    /// <summary>The pane under frozen rows has five pixels less than a window without them: nothing of a 37th row of 37 pixels is seen.</summary>
+    [Theory]
+    [InlineData(37, 1, 2, 37)]
+    [InlineData(43, 3, 4, 34)]
+    [InlineData(43, 5, 20, 50)]
+    public void The_pane_under_frozen_rows_has_five_pixels_less(int emptyPx, int frozen, int lower, int last)
+    {
+        Last(".*120", new SheetWindow(1, 100, true, new LowerPane(lower, frozen, 0.0)), emptyPx: emptyPx).ShouldBe(last);
+    }
+
     [Fact]
     public void A_pane_that_is_not_frozen_takes_its_height_from_the_one_below()
     {
@@ -115,11 +142,23 @@ public sealed class FirstWindowTests
             .ShouldBe(40);
     }
 
-    /// <summary>Rows that the file does not list are hidden where the sheet says so.</summary>
-    [Fact]
-    public void Rows_that_are_hidden_unless_they_are_listed_take_no_room()
+    /// <summary>
+    /// Rows that the file does not list are hidden where the sheet says so. One that is listed without a height is then as high as
+    /// the sheet says, whatever the columns hold, and does not end the first look.
+    /// </summary>
+    [Theory]
+    [InlineData(". -*9 .*60", 15.0, LinePx, 0, 48)]
+    [InlineData(". -*9 .*60", 15.0, LinePx, 1, 49)]
+    [InlineData(".*120", 12.0, LinePx, 0, 47)]
+    [InlineData(".*120", 12.0, 43, 0, 47)]
+    [InlineData(".*120", 15.0, 43, 0, 38)]
+    [InlineData(".*120", 20.25, 43, 0, 31)]
+    [InlineData(". .' . .' . .' . .' . .' . .' . .' . .' . .' . .' . .' . .' . .' . .' . .' . .' . .' . .' . .' . .' .*50", 15.0, LinePx, 0, 38)]
+    [InlineData(". .' . .' . .' . .' . .' . .' . .' . .' . .' . .' . .' . .' . .' . .' . .' . .' . .' . .' . .' . .' .*50", 20.25, LinePx, 0, 28)]
+    public void Rows_that_are_hidden_unless_they_are_listed_take_no_room(string rows, double defaultPt, int emptyPx, int frozen, int last)
     {
-        Last(". -*9 .*60", SheetWindow.Unspecified, SheetFormat.Unspecified with { DefaultRowHeightPt = 15.0, ZeroHeight = true }).ShouldBe(48);
+        SheetWindow window = SheetWindow.Unspecified with { Lower = frozen == 0 ? null : new LowerPane(frozen + 1, frozen, 0.0) };
+        Last(rows, window, SheetFormat.Unspecified with { DefaultRowHeightPt = defaultPt, ZeroHeight = true }, emptyPx).ShouldBe(last);
     }
 
     [Theory]
@@ -140,7 +179,7 @@ public sealed class FirstWindowTests
         Last("x", window, SheetFormat.Unspecified with { ZeroHeight = true }).ShouldBeInRange(0, CellRef.MaxRow);
     }
 
-    private static int Last(string rows, SheetWindow window, SheetFormat? format = null)
+    private static int Last(string rows, SheetWindow window, SheetFormat? format = null, int emptyPx = LinePx)
     {
         SheetFormat own = format ?? SheetFormat.Unspecified with { DefaultRowHeightPt = rows.Contains('D', StringComparison.Ordinal) ? 14.4 : 15.0 };
         List<Row> listed = [];
@@ -167,7 +206,8 @@ public sealed class FirstWindowTests
         return new FirstWindow(
             Of(listed, format: own) with { Window = window },
             LinePx,
-            row => row.CustomHeight ? null : high.Contains(row.Index1) ? FiveLinesPx : LinePx).LastRow;
+            emptyPx,
+            row => row.CustomHeight ? null : high.Contains(row.Index1) ? FiveLinesPx : Math.Max(LinePx, emptyPx)).LastRow;
     }
 
     private static Row Kind(int index, char kind, SheetFormat own) => kind switch

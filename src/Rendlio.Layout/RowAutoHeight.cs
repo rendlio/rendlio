@@ -310,16 +310,13 @@ internal sealed class RowAutoHeight
 
     /// <summary>The height of a row with no <c>row</c> element, under the sheet's column formats.</summary>
     /// <returns>The height in points.</returns>
-    private double EmptyRowPt()
-    {
-        if (_emptyRowPt is not double heightPt)
-        {
-            Tallest row = default;
-            AddColumns(ref row, []);
-            _emptyRowPt = heightPt = _printed.FittedRowHeightPt(Math.Min(MaxRowPx, AtLeastDefault(row).HeightPx));
-        }
+    private double EmptyRowPt() => _emptyRowPt ??= _printed.FittedRowHeightPt(EmptyRowPx());
 
-        return heightPt;
+    private int EmptyRowPx()
+    {
+        Tallest row = default;
+        AddColumns(ref row, []);
+        return Math.Min(MaxRowPx, AtLeastDefault(row).HeightPx);
     }
 
     /// <summary>The height one row that the file lists is fitted to.</summary>
@@ -350,6 +347,7 @@ internal sealed class RowAutoHeight
             _lastRowOfWindow = last = new FirstWindow(
                 _sheet,
                 _printed.DisplayLinePx,
+                unreported.EmptyRowPx(),
                 entry => KeepsItsHeight(entry) ? null : unreported.Fit(entry, grid, isSaved: true).DisplayPx).LastRow;
         }
 

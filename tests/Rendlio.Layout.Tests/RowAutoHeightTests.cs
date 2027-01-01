@@ -141,6 +141,22 @@ public sealed class RowAutoHeightTests
         ];
     }
 
+    /// <summary>A column in a larger font makes the rows higher that state no height, so that the window ends sooner.</summary>
+    [Fact]
+    public void A_column_in_a_larger_font_shortens_the_window()
+    {
+        Cell calculated = TestSheets.Text("A1", "x", WrappedXf) with { SavedValue = CellValue.Blank.Instance };
+        var cells = new Measured(new AutoHeightCell(60, 4, OnBaseline: true));
+        Sheet sheet = Of(
+            [.. Enumerable.Range(1, 90).Select(place => Row(place, calculated with { Ref = new CellRef(place, 1) }))],
+            columns: [StyledColumns(3, 3, LargeXf)]);
+
+        // Of 34 pixels 39 rows are in it, where 66 of 20 would be.
+        Pass(sheet, cells)
+            .Grow(Grid([.. Enumerable.Range(39, 2).Select(static place => new RowMetric(place, 99.0, Hidden: false, AutoGrown: false))]), Range("A1", "C90"))
+            .Rows.Select(static row => (int)Math.Round(row.HeightPt / PrintedGrid.PrinterPixelPt)).ShouldBe([34, 63], "56 pixels above the baseline and 7 of the larger font below");
+    }
+
     /// <summary>
     /// The window shows rows that are not printed as well. They are measured beside the report: a font that only they have is on
     /// no page.

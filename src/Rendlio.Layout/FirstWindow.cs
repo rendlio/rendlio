@@ -8,10 +8,10 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Read off the pages of some nine hundred sheets, 360 of them put together by chance (Excel 16.0.20625, 2027-01-01, with the
+/// Read off the pages of some twelve hundred sheets, 584 of them put together by chance (Excel 16.0.20625, 2027-01-01, with the
 /// updating of the screen switched off, as programs do). Excel looks at its window twice. First each row is as high as the file
-/// says, and it fits those that state a height, down to the first one that states none. Then it goes on from row to row, each
-/// as high as it has become, and fits what there is still room for.
+/// says, or as the formats of the columns make an empty one, and it fits those that state a height, down to the first one that
+/// states none. Then it goes on from row to row, each as high as it has become, and fits what there is still room for.
 /// </para>
 /// <para>
 /// Not followed: the one or two rows more of a workbook whose tabs are switched off, a row that states a height of nothing
@@ -26,25 +26,34 @@ internal sealed class FirstWindow
     /// <summary>The bar between two panes of which none is frozen, in the same pixels.</summary>
     private const int SplitBarPx = 3;
 
+    /// <summary>What the pane under frozen rows has less than a window without them, in the same pixels.</summary>
+    private const int FrozenEdgePx = 5;
+
     /// <summary>The highest row Excel makes, in points.</summary>
     private const double MaxRowPt = 409.5;
 
     private readonly Sheet _sheet;
     private readonly int _linePx;
-    private readonly int _unlistedPx;
+    private readonly int _ownPx;
+    private readonly bool _isOwnFixed;
 
     /// <summary>Finds the rows.</summary>
     /// <param name="sheet">The sheet.</param>
     /// <param name="linePx">The height of a row in the workbook's own font, in pixels of the display.</param>
+    /// <param name="emptyPx">The height of an empty row under the formats of the columns, in the same pixels.</param>
     /// <param name="fittedPx">
     /// How high a row becomes, in the same pixels, or <see langword="null"/> for one that Excel does not fit. Only asked of rows
     /// that the window may show.
     /// </param>
-    internal FirstWindow(Sheet sheet, int linePx, Func<Row, int?> fittedPx)
+    internal FirstWindow(Sheet sheet, int linePx, int emptyPx, Func<Row, int?> fittedPx)
     {
         _sheet = sheet;
         _linePx = linePx;
-        _unlistedPx = sheet.Format.ZeroHeight ? 0 : OwnPx;
+
+        // What a row is that states no height: as high as the sheet says where it fixes that, or hides the rows that are not listed.
+        double? fixedPt = sheet.Format.CustomHeight || sheet.Format.ZeroHeight ? sheet.Format.DefaultRowHeightPt : null;
+        _isOwnFixed = fixedPt is not null;
+        _ownPx = fixedPt is { } stated ? RowPx(stated) : emptyPx;
 
         int asStated = LastAsStated();
         int asFitted = LastWith(row => row.Hidden ? 0 : fittedPx(row) ?? StatedPx(row));
@@ -54,12 +63,6 @@ internal sealed class FirstWindow
     /// <summary>The last row that Excel fits before it calculates, 0 where there is no room for the first one.</summary>
     internal int LastRow { get; }
 
-    /// <summary>The height of a row that states none.</summary>
-    private int OwnPx => _sheet.Format is { CustomHeight: true, DefaultRowHeightPt: { } stated } ? RowPx(stated) : _linePx;
-
-    /// <summary>Whether the sheet fixes the height of the rows that state none: none of them then ends the first look.</summary>
-    private bool IsOwnFixed => _sheet.Format is { CustomHeight: true, DefaultRowHeightPt: not null };
-
     /// <summary>The last row in the window while each is as high as the file says.</summary>
     private int LastAsStated()
     {
@@ -68,8 +71,8 @@ internal sealed class FirstWindow
             return LastWith(StatedPx);
         }
 
-        // The pane under frozen rows then has the room of a window without them, and a row of which one pixel is in it counts.
-        int room = HeightPx;
+        // The pane under frozen rows then has nearly the room of a window without them, and a row of which one pixel is in it counts.
+        int room = HeightPx - FrozenEdgePx;
         return Down(lower.TopRow1, CellRef.MaxRow, 1, ref room, StatedPx);
     }
 
@@ -106,7 +109,7 @@ internal sealed class FirstWindow
     private int Down(int from, int to, int least, ref int room, Func<Row, int> heightPx)
     {
         IReadOnlyList<Row> rows = _sheet.Rows;
-        int unlisted = Zoomed(_unlistedPx);
+        int unlisted = _sheet.Format.ZeroHeight ? 0 : Zoomed(_ownPx);
         int row = from;
         for (int at = IndexFrom(rows, from); at < rows.Count && rows[at].Index1 <= to; at++)
         {
@@ -137,7 +140,7 @@ internal sealed class FirstWindow
     {
         { Hidden: true } => 0,
         { HeightPt: { } stated } when !IsOfOwnHeight(row) => RowPx(stated),
-        _ => _sheet.Format.ZeroHeight ? _linePx : OwnPx,
+        _ => _ownPx,
     };
 
     /// <summary>Whether a row states no height, or the sheet's own without fixing it, which is the same to Excel.</summary>
@@ -157,7 +160,7 @@ internal sealed class FirstWindow
     /// </summary>
     private int FirstOfOwnHeight()
     {
-        if (IsOwnFixed)
+        if (_isOwnFixed)
         {
             return CellRef.MaxRow + 1;
         }
