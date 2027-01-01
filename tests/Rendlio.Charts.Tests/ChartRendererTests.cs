@@ -371,7 +371,7 @@ public sealed partial class ChartRendererTests : IDisposable
 
         axis.Status.ShouldBe(FeatureStatus.Approximated);
         axis.Detail.ShouldNotBeNull();
-        axis.Detail.ShouldContain("0 to 1 in steps of 0.1");
+        axis.Detail.ShouldContain("drawn from 0 to 1 in their place");
     }
 
     /// <summary>

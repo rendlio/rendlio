@@ -211,8 +211,7 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>The detail §5's non-finite-span arm carries — FS-05 OPEN-32(q).</summary>
     private const string SpanNotFiniteDetail =
         "The lowest and the highest value of this axis lie so far apart that their difference is not a finite "
-        + "number. The axis is drawn from 0 to 1 in steps of 0.1 in their place, and every plotted value is held "
-        + "inside it.";
+        + "number. The axis is drawn from 0 to 1 in their place, and every plotted value is held inside it.";
 
     /// <summary>The detail §2's clamped-count arm carries — FS-05 OPEN-32(n).</summary>
     private const string CategoryCountClampedDetail =

@@ -591,7 +591,12 @@ internal sealed partial class ChartPlanBuilder
             path.Add(new IrPathSeg('Z', []));
             if (!one.NoFill)
             {
+                // How Excel lays a gradient, a pattern or a picture here is not measured: one colour, and the report says so.
                 body.Add(new IrFillPathOp(path, one.Color.Value, IrFillRule.Nonzero));
+                if (one.RichFill is { } rich)
+                {
+                    Simplified(rich);
+                }
             }
 
             if (one.Outline is { } outline)

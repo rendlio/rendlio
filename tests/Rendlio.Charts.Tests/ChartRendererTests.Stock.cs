@@ -75,6 +75,24 @@ public sealed partial class ChartRendererTests
             .ShouldBeLessThan(FirstIndex(ops, static op => op is IrFillRectOp { Rgba: 0x00FF00FF }));
     }
 
+    /// <summary>A gradient fills an up bar in its first colour and a picture leaves it empty; the report says so of each that is there (§7.1).</summary>
+    [Fact]
+    public void A_gradient_in_an_up_bar_is_one_colour_and_reported()
+    {
+        ChartPlot plot = Stock(UpDown, Quotes) with { UpDownBars = new UpDownBars(100, Banded(Down, RedGoldBlue), NoEdge, Solid(0x0000FF), NoEdge) };
+
+        Rects(Paint(Chart(plot, Axes())), FillRed.Value).ShouldHaveSingleItem();
+        Report().Warnings.ShouldContain(static warning => warning.Code == ChartWarnings.FillApproximatedAsSolid);
+
+        using var pictured = new ChartRendererTests();
+        pictured.Paint(Chart(plot with { UpDownBars = plot.UpDownBars! with { UpFill = Pictured() } }, Axes()));
+        pictured.Report().Warnings.ShouldContain(static warning => warning.Code == ChartWarnings.FillApproximatedAsSolid);
+
+        using var falling = new ChartRendererTests();
+        falling.Paint(Chart(Stock(UpDown, Quote(0, "first", [30.0]), Quote(1, "last", [10.0])) with { UpDownBars = plot.UpDownBars }, Axes()));
+        falling.Report().Warnings.ShouldNotContain(static warning => warning.Code == ChartWarnings.FillApproximatedAsSolid, "no bar goes up");
+    }
+
     /// <summary>A gap is a percentage of the bar; one that is absent or that the format does not allow is 150.</summary>
     [Theory]
     [InlineData(null, 2.5)]

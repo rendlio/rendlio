@@ -555,6 +555,20 @@ public sealed partial class ChartRendererTests
         LastIndex(ops, static op => op is IrFillPathOp).ShouldBeLessThan(FirstIndex(ops, static op => op is IrLineOp), "the spokes");
     }
 
+    /// <summary>A gradient fills a radar in its first colour, and the report says so once for each fill (§7.1).</summary>
+    [Fact]
+    public void A_gradient_in_a_filled_radar_is_one_colour_and_reported()
+    {
+        ChartSeries rich = Line(0, "first", [40.0, 10.0, 30.0]) with { Fill = Banded(Down, RedGoldBlue) };
+
+        Paint(Chart(Radar(rich) with { RadarStyle = RadarStyle.Filled }, RadarAxes()))
+            .OfType<IrFillPathOp>().ShouldHaveSingleItem().Rgba.ShouldBe(FillRed.Value);
+
+        CompatibilityReport report = Report();
+        report.Warnings.Where(static warning => warning.Code == ChartWarnings.FillApproximatedAsSolid).ShouldHaveSingleItem();
+        Status(report, Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Approximated);
+    }
+
     /// <summary>
     /// A line has the markers its series states; <c>c:radarStyle</c> <c>standard</c> and <c>marker</c> are one thing, and a
     /// curve is drawn straight.

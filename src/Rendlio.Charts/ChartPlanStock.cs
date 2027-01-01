@@ -144,6 +144,12 @@ internal sealed partial class ChartPlanBuilder
 
                 (double top, double foot) = (Y(Math.Max(open, close)), Y(Math.Min(open, close)));
                 var bar = new IrRect(group.Slots.Centre(slot) - (width / 2.0), Math.Min(top, foot), width, Math.Abs(foot - top));
+                if (bar.H > 0.0 && Rich(fill) is { } rich)
+                {
+                    // As in a filled radar: not measured, so one colour or none, and the report says so.
+                    Simplified(rich);
+                }
+
                 if (painted is { } color && bar.H > 0.0)
                 {
                     body.Add(new IrFillRectOp(bar, color.Value));

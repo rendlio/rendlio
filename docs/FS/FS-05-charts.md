@@ -682,6 +682,7 @@ A gradient is painted in bands of one colour each, as many as make a step of two
 - A gradient that is partly clear: Excel's colours, with a fine line where two bands meet, light or dark as the viewer draws it, for neither may lie under the other. No band is narrower than 2.25 pt there.
 - An `a:lin` in a tile smaller than the box: once, with the end colours beyond it.
 - Another effect on a picture than `a:alphaModFix`: the picture without it.
+- A gradient, a pattern or a picture in a filled radar (§3.8) or in an up or down bar (§3.9), where Excel's drawing is not measured: the gradient's first colour, the pattern's foreground; a picture leaves the radar the colour of the cycle and the bar nothing.
 - An `a:srcRect` with a side below nought under a `stack` or an `a:tile`: with the room that it adds beside each picture, where Excel lays one at the other.
 - More bands or pictures than a chart may have: fewer bands, one picture. A gradient with a stop that cannot be read: without that stop. Any other fill that cannot be read: one colour, or none.
 

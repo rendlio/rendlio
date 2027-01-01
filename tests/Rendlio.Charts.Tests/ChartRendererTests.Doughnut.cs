@@ -199,6 +199,21 @@ public sealed partial class ChartRendererTests
         series.OfType<IrFillPathOp>().Select(static op => op.Rgba).ShouldBe([Accent1, Accent1, Accent2, Accent2, Accent2]);
     }
 
+    /// <summary>The entry of a ring that is filled with a gradient shows the gradient, as its points do (§7.1).</summary>
+    [Fact]
+    public void A_rings_entry_has_its_gradient()
+    {
+        ChartPlot plot = Doughnut(50, PieSeries(0, "inner", [50.0, 50.0]) with { Fill = Banded(Down, RedGoldBlue) }, PieSeries(1, "outer", [50.0, 50.0]));
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(plot with { VaryColors = false }) with { Legend = RightLegend() });
+
+        IrRect plain = Rects(ops, Accent2).ShouldHaveSingleItem();
+        IrRect[] bands = [.. ops.OfType<IrFillRectOp>().Select(static op => op.Rect).Where(rect => rect.X >= plain.X - 0.01 && rect.Y < plain.Y - 0.01 && rect.W <= plain.W + 0.01)];
+        bands.Length.ShouldBeGreaterThan(2);
+        bands.Min(static rect => rect.X).ShouldBe(plain.X, 0.01);
+        Report().Warnings.ShouldNotContain(static warning => warning.Code == ChartWarnings.FillApproximatedAsSolid);
+    }
+
     /// <summary>
     /// A gauge: a doughnut of which a part is hidden, and a pie over it for the needle. Both stand on one centre with the
     /// room for labels kept, each with its own start, and the legend lists the series.

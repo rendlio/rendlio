@@ -271,6 +271,7 @@ internal sealed partial class ChartPlanBuilder
                 Line: null)
             {
                 Outline = OutlineOf(points.GetValueOrDefault(0)?.Line ?? series.Line, index),
+                RichFill = Rich(points.GetValueOrDefault(0)?.Fill ?? series.Fill),
             },
         };
     }
