@@ -345,6 +345,27 @@ public sealed class JpegEditsTests
             () => JpegEdits.Rearrange(jpeg.AsSpan(0, jpeg.Length / 2), 16, 16, new PixelWindow(0, 0, 1, 1), ImageOrientation.Upright, Cap));
     }
 
+    /// <summary>A photograph that is made grey is refused for the same mistakes as one that is only rearranged.</summary>
+    [Fact]
+    public void A_grey_of_what_is_not_in_the_photograph_is_refused()
+    {
+        byte[] jpeg = Load("baseline-420-colour.jpg");
+        DecodedImage source = JpegDecoder.Decode(jpeg, Cap);
+        (int width, int height) = (source.Width, source.Height);
+        var corner = new PixelWindow(0, 0, 1, 1);
+
+        foreach (PixelWindow window in new PixelWindow[] { new(0, 0, 0, 1), new(-1, 0, 1, 1), new(1, 0, width, 1), new(0, 1, 1, height) })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => JpegEdits.Grey(jpeg, width, height, window, ImageOrientation.Upright, Cap));
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => JpegEdits.Grey(jpeg, width, height, corner, new ImageOrientation(false, 4), Cap));
+        Assert.Throws<ArgumentOutOfRangeException>(() => JpegEdits.Grey(jpeg, width, height, corner, ImageOrientation.Upright, 0));
+        Assert.Throws<InvalidDataException>(() => JpegEdits.Grey(jpeg, width, height, corner, ImageOrientation.Upright, ((long)width * height) - 1));
+        Assert.Throws<InvalidDataException>(() => JpegEdits.Grey(jpeg, width + 1, height, corner, ImageOrientation.Upright, Cap));
+        Assert.Throws<InvalidDataException>(() => JpegEdits.Grey(jpeg.AsSpan(0, jpeg.Length / 2), width, height, corner, ImageOrientation.Upright, Cap));
+    }
+
     /// <summary>
     /// A frame of another size than the header reader found is a broken picture: the window was chosen by
     /// the other size. A larger frame is refused by the pixel count, before anything is allocated for it.

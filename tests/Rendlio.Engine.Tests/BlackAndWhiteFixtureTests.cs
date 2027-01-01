@@ -1,5 +1,8 @@
 using System.Globalization;
+using System.IO.Compression;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Rendlio.Layout;
 using Rendlio.Report;
 using SkiaSharp;
@@ -10,7 +13,7 @@ namespace Rendlio.Engine.Tests;
 /// <c>spec/fixtures/LAY/black-and-white</c>: one sheet asked for as it is, in black and white, in draft and in both,
 /// and a chart sheet that asks for both, against the colours on Excel's own pages (FS-03 §5.5, FS-05 §7.1).
 /// </summary>
-public sealed class BlackAndWhiteFixtureTests : IClassFixture<BlackAndWhiteFixtureTests.Pages>
+public sealed partial class BlackAndWhiteFixtureTests : IClassFixture<BlackAndWhiteFixtureTests.Pages>
 {
     private const string Directory = "LAY/black-and-white";
 
@@ -124,6 +127,63 @@ public sealed class BlackAndWhiteFixtureTests : IClassFixture<BlackAndWhiteFixtu
             .Detail.ShouldNotBeNull().ShouldContain("pattern of black dots");
     }
 
+    /// <summary>
+    /// No sheet changes what another one prints: the same four sheets, which share a picture and every format, asked for
+    /// in the reverse order, are the same pages in the reverse order.
+    /// </summary>
+    [Fact]
+    public void The_four_ways_in_the_reverse_order_are_the_same_pages()
+    {
+        using var directory = new OutputDirectory();
+        string path = directory.PathTo("input.xlsx");
+        File.Copy(_ours.Path, path);
+        File.SetAttributes(path, FileAttributes.Normal);
+        using (ZipArchive package = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            string[] parts = [.. Enumerable.Range(1, 4).Select(static number => string.Create(CultureInfo.InvariantCulture, $"xl/worksheets/sheet{number}.xml"))];
+            string[] sheets = [.. parts.Select(part => Encoding.UTF8.GetString(Bytes(package.GetEntry(part).ShouldNotBeNull(part))))];
+            string[] asked = [.. sheets.Select(static sheet => Asked().Match(sheet).Value)];
+            asked.Distinct().Count().ShouldBe(4);
+            for (int index = 0; index < parts.Length; index++)
+            {
+                package.GetEntry(parts[index])!.Delete();
+                using Stream into = package.CreateEntry(parts[index]).Open();
+                into.Write(Encoding.UTF8.GetBytes(Asked().Replace(sheets[index], asked[^(index + 1)])));
+            }
+        }
+
+        using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: path);
+        using var ir = JsonDocument.Parse(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)));
+        string[] before = Shown(_ours.Ir);
+
+        before.Distinct().Count().ShouldBe(5);
+        Shown(ir.RootElement).ShouldBe([.. before.Take(4).Reverse(), before[4]]);
+
+        // The number of a picture or a font goes by the page that first shows it, so what it stands for is compared.
+        static string[] Shown(JsonElement document) =>
+        [
+            .. document.GetProperty("pages").EnumerateArray().Select(page => string.Join(
+                '\n',
+                page.GetProperty("ops").EnumerateArray().SelectMany(static op => op.EnumerateObject()).Select(part => part.Name switch
+                {
+                    "fontId" => document.GetProperty("fonts")[part.Value.GetInt32()].GetProperty("sourceSha256").GetString(),
+                    "imageId" => document.GetProperty("images")[part.Value.GetInt32()].GetProperty("sha256").GetString(),
+                    _ => $"{part.Name} {part.Value.GetRawText()}",
+                }))),
+        ];
+
+        static byte[] Bytes(ZipArchiveEntry entry)
+        {
+            using Stream from = entry.Open();
+            using var to = new MemoryStream();
+            from.CopyTo(to);
+            return to.ToArray();
+        }
+    }
+
+    [GeneratedRegex("<pageSetup [^>]*>", RegexOptions.CultureInvariant)]
+    private static partial Regex Asked();
+
     private static bool IsText(JsonElement op) => op.GetProperty("op").GetString() == "text";
 
     private static SKColor Mean(IReadOnlyList<SKColor> dots) => new(
@@ -169,7 +229,9 @@ public sealed class BlackAndWhiteFixtureTests : IClassFixture<BlackAndWhiteFixtu
             _document.Dispose();
         }
 
-        internal IEnumerable<JsonElement> Ops(string sheet) => _ir.RootElement.GetProperty("pages")[Array.IndexOf(Names, sheet)].GetProperty("ops").EnumerateArray();
+        internal JsonElement Ir => _ir.RootElement;
+
+        internal IEnumerable<JsonElement> Ops(string sheet) => Ir.GetProperty("pages")[Array.IndexOf(Names, sheet)].GetProperty("ops").EnumerateArray();
 
         internal IReadOnlyList<SKColor> Dots(string sheet, double[] place)
         {
