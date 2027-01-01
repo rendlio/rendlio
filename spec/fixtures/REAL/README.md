@@ -77,4 +77,5 @@ Two of them no Excel would write, so a script writes the file itself and Excel o
 that is stated rather than accidental (FS-09 §5). The one has a clustered column chart in its summary, the other
 stacked bars. A conversion draws them; a
 diagnose lays nothing out, offers the chart to no renderer and keeps FS-05 §12's sentence, which is "not
-supported". `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` holds the difference and fails when it is gone.
+supported". `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` reads the difference off the
+two reports.

@@ -189,6 +189,5 @@ cells a run shapes is which cells it renders, which is FS-03 §4's answer and th
 OPEN-6 that is still open.
 
 This is therefore the one committed workbook whose diagnose verdict the remaining half of OPEN-6
-would move. `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries it as a stated row and
-**asserts that the two verbs differ**, so the day that half is decided is a red row rather than a
-silent widening.
+would move. `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` asks for the difference over
+this workbook by name, so the day that half is decided is a red test rather than a silent widening.

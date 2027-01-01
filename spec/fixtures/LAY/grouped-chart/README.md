@@ -43,8 +43,8 @@ FS-05's, and would move this directory whenever a chart does.
 ## Both verbs
 
 `rendlio sheets convert` draws the four charts and answers **exit 0**. `rendlio sheets diagnose` lays nothing
-out, so it offers no chart to its painter and keeps FS-05 §12's sentence for each: **exit 2**. The row that
-holds the difference is `DiagnoseConvertRungTests`' `Stated`.
+out, so it offers no chart to its painter and keeps FS-05 §12's sentence for each: **exit 2**.
+`DiagnoseConvertRungTests` reads the difference off the two reports.
 
 ## Excel verdict
 

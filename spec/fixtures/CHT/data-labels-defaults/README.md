@@ -82,8 +82,8 @@ on it. On the three pies `F-CHT-data-labels` is `approximated` with **W4013**, f
 `rendlio sheets diagnose` over these bytes answers **exit 2** where a conversion answers **exit 1**, and
 the difference is stated rather than accidental (FS-09 §5): a diagnose runs no LAYOUT, so it offers no
 chart part to a renderer and each keeps FS-05 §12's sentence — **W4021**, one per part, and every
-construct `unsupported` — which is FS-05 Open 32 (l)'s documented fallback. The row is
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs`', and it asserts that the two verbs differ.
+construct `unsupported` — which is FS-05 Open 32 (l)'s documented fallback.
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` reads that difference off the two reports.
 
 ## Do not re-pack this file
 

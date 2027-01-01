@@ -84,9 +84,7 @@ every construct §12's table keys on reported `unsupported`, three times — `F-
 32 (l)'s documented fallback for a verb that runs no LAYOUT, and it is why FS-09 §4 makes a
 diagnose's exit 2 a statement about the file and not a forecast of a conversion's exit.
 
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries this fixture as a stated row and
-**asserts that the two verbs differ**, so the day a diagnose grades a chart without a page the row
-reddens rather than rotting.
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` reads that difference off the two reports.
 
 ## Do not re-pack this file
 

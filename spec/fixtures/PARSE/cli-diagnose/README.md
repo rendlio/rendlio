@@ -127,7 +127,6 @@ part is a stub — so `rendlio sheets convert` is refused by FS-10 §2's pre-fli
 chart, dialog and macro sheets `unsupported`.
 
 `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` sweeps both verbs over every committed
-workbook fixture and asserts that the exit-2 rung agrees; this fixture is one of its stated rows,
-where the difference is asserted instead. That sweep is what RE-1458 added after eight
-fixtures were found diagnosing **exit 0** against a conversion's **exit 2** with nothing in the tree
-to see it.
+workbook fixture and asserts that the exit-2 rung agrees; this fixture stands there by name, as one
+whose conversion has no sheet to print. That sweep is what RE-1458 added after eight fixtures were
+found diagnosing **exit 0** against a conversion's **exit 2** with nothing in the tree to see it.

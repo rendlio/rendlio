@@ -125,8 +125,7 @@ W5002; its terminal condition is FS-09 §4's **`unsupported-content`, exit 2**.
 nothing else from FS-05 — **exit 2**.
 
 `diagnose` over `input.xlsx` also answers exit 2 — every part keeps §12's sentence there — so the two
-verbs agree on the rung and this fixture is not a row of
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs`.
+verbs agree on the rung (`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs`).
 
 ## Provenance
 

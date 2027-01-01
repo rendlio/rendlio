@@ -50,5 +50,5 @@ that to these exact bytes.
 
 `rendlio sheets diagnose` over these bytes answers **exit 0** where `rendlio sheets convert` without the folder
 answers **exit 2**, for the reason `TXT/cjk-detect` gives: `F-TXT-cjk` is a fact about the fonts of this run and
-not about the file, and FS-09 §5 rules it outside a diagnose (FS-09 **OPEN-6**). The row is in
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs`.
+not about the file, and FS-09 §5 rules it outside a diagnose (FS-09 **OPEN-6**).
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` reads that off the two reports.

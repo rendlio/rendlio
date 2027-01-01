@@ -87,5 +87,4 @@ refusal is "no face in this run's resolved stack covers these characters" (FS-06
 the **host's fonts** rather than about the file, so the same bytes would diagnose one way on a box
 carrying a CJK face and another without it.
 
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries this fixture as a stated row and
-**asserts that the two verbs differ**, so the difference cannot quietly stop being true.
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` reads that difference off the two reports.

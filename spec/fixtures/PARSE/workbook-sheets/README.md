@@ -134,5 +134,5 @@ without ever reading the ladder. `rendlio sheets diagnose` has no such pre-fligh
 ladder normally: the dialog sheet and the macro sheet are `unsupported` (FS-01 §4.9), and so is the
 chartsheet, which has no chart to print (FS-03 OPEN-64), so it answers **exit 2**.
 
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries this fixture as a stated row and
-asserts the difference, so it cannot be mistaken for the silence RE-1458 closed.
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` asks for the difference over this workbook
+by name, so it cannot be mistaken for the silence RE-1458 closed.

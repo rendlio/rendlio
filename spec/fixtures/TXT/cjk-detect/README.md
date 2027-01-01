@@ -146,6 +146,5 @@ diagnose already reads every cell value. The consequence, written down so a cons
 it, is FS-09 §4's: exit 2 from a diagnose is a statement about the file and not a forecast of a
 conversion's exit, and a `diagnose` below 2 is not the claim that a conversion will be.
 
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries this fixture as a stated row and
-**asserts that the two verbs differ**, so the day FS-09 §5 changes its mind the row reddens rather
-than rotting.
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` reads that difference off the two reports
+and asks for it over this workbook by name, so the day FS-09 §5 changes its mind is a red test.

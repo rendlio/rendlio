@@ -153,6 +153,4 @@ draws §8's cycle. §12's markers row has two arms — a `c:symbol` that is not 
 under `c:ser` with no `c:symbol` child — and every marker here is the second; the pass keys on the
 first alone, which `tests/Rendlio.Charts.Tests/ChartPartsTests.cs` pins as a negative arm.
 
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries this fixture as a stated row and
-**asserts that the two verbs differ**, so the day a diagnose grades a chart without a page the row
-reddens rather than rotting.
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` reads that difference off the two reports.

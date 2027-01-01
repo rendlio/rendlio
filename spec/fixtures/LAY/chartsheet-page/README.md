@@ -127,6 +127,4 @@ stands in (W5001).
 `F-LAY-chartsheet` is `rendered` at `Chart` in the diagnose (FS-09 §3 keeps it out of a conversion's
 report), and both report the chartsheet `printed: true`.
 
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries this fixture as a stated row and
-**asserts that the two verbs differ**, so the day a diagnose grades a chart without a page the row
-reddens rather than rotting.
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` reads that difference off the two reports.

@@ -83,9 +83,7 @@ That is FS-05 Open 32 (l)'s documented fallback for a verb that runs no LAYOUT, 
 §4 makes a diagnose's exit 2 a statement about the file and not a forecast of a conversion's exit.
 
 `spec/fixtures/LAY/hash-hinting-budget` holds these same bytes and states the same verdicts.
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries both as stated rows and **asserts
-that the two verbs differ**, so the day a diagnose grades a chart without a page the rows redden
-rather than rotting.
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` reads the difference off the two reports.
 
 ## Do not re-pack this file
 

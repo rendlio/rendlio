@@ -5,8 +5,8 @@ namespace Rendlio.Engine.Tests;
 
 /// <summary>
 /// FS-09 §4's exit-2 rung read from both verbs over <b>every</b> committed workbook fixture:
-/// <c>diagnose</c> reaches <c>unsupported-content</c> exactly when <c>convert</c> does, except on the
-/// rows this class states and for the reason it states them (RE-1458).
+/// <c>diagnose</c> reaches <c>unsupported-content</c> exactly when <c>convert</c> does, except in the
+/// three cases of FS-09 §5 that a committed workbook shows, each read off the two reports (RE-1458).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -62,139 +62,46 @@ namespace Rendlio.Engine.Tests;
 public sealed class DiagnoseConvertRungTests
 {
     /// <summary>
-    /// The committed fixtures whose two verbs are <em>meant</em> to differ on FS-09 §4's exit-2
-    /// rung, each with the sentence that makes the difference a design rather than a defect.
+    /// The cases of FS-09 §5 in which the two verbs part over a committed workbook. Each is read off the
+    /// two reports and holds nothing else, so a workbook that shows one needs no entry here, and a
+    /// difference that is none of them is red.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// A row that stops disagreeing fails
-    /// <see cref="The_two_verbs_agree_on_the_exit_2_rung"/> — which asserts the difference for a
-    /// stated fixture rather than excusing it — so the table cannot outlive its reason.
-    /// </para>
-    /// <para>
-    /// <b>Three shapes, and only three.</b> FS-10 §2's pre-flight: the workbook has no sheet with
-    /// printable content, so a <em>conversion</em> never reaches FS-09 §4's ladder at all and answers
-    /// <c>invalid-input</c>/3, while the diagnose it cannot stop reads the ladder normally. FS-09
-    /// <b>OPEN-6</b>'s text half: the only unsupported ids are FS-06's two text readings, which FS-09
-    /// §5 rules outside a diagnose — one turns on this host's fonts rather than on the file, the other
-    /// on which cells a run shapes. And FS-05's chart sentence: a <c>c:barChart</c>, <c>c:lineChart</c>,
-    /// <c>c:areaChart</c>, <c>c:pieChart</c> or <c>c:scatterChart</c> a conversion draws and grades, which a verb that runs no LAYOUT offers to no
-    /// renderer and so leaves at §12's <c>W4021</c> with every construct of the part
-    /// <c>unsupported</c> — FS-05 Open 32 (l)'s documented fallback.
-    /// </para>
-    /// </remarks>
-    private static readonly IReadOnlyDictionary<string, string> Stated = new Dictionary<string, string>(StringComparer.Ordinal)
+    private enum Parting
     {
-        ["NUM/calendars"] =
-            "its only unsupported ids are F-TXT-cjk and F-TXT-rtl, FS-06's two text readings: the numerals of "
-            + "China and Japan and the Muslim months need a face the bundled fonts are not, and FS-09 §5 rules "
-            + "both outside a diagnose (FS-09 OPEN-6).",
-        ["PARSE/cli-diagnose"] =
-            "no sheet carries printable content, so a conversion is refused by FS-10 §2's pre-flight "
-            + "(invalid-input, exit 3) before FS-09 §4's ladder is read at all; the diagnose reads it "
-            + "and finds the dialog sheet and macro sheet unsupported (W1024), and its chartsheet, "
-            + "which holds no chart, too (FS-03 OPEN-64).",
-        ["PARSE/workbook-sheets"] =
-            "same pre-flight; this is the workbook PARSE/cli-diagnose is a byte-for-byte copy of.",
-        ["LAY/form-control-flagged"] =
-            "same pre-flight: its one sheet holds a form control and nothing else, a control is not drawn, "
-            + "and the diagnose finds it unsupported.",
-        ["TXT/cjk-detect"] =
-            "its only unsupported id is F-TXT-cjk, whose refusal is 'no face in this run's resolved "
-            + "stack covers these characters' — a fact about the host's fonts and not about the file, "
-            + "which FS-09 §5 rules outside a diagnose (FS-09 OPEN-6).",
-        ["TXT/cjk-fallback"] =
-            "same: F-TXT-cjk alone, and the same ruling. With the font folder beside it the conversion refuses nothing.",
-        ["TXT/linebreak-uax14"] =
-            "same: F-TXT-cjk alone, and the same ruling.",
-        ["TXT/rtl-detect-m1"] =
-            "its only unsupported id is F-TXT-rtl, a fact about the file's characters that FS-06 §6.3 "
-            + "nonetheless raises once per shaped cell — and which cells a run shapes is FS-03 §4's "
-            + "answer, the half of FS-09 OPEN-6 still open.",
-        ["CHT/area-basic"] =
-            "an area chart, and an area plot beside a line plot on one axis pair, that ChartRenderer "
-            + "draws: the conversion grades what it drew and refuses nothing, while a diagnose runs no "
-            + "LAYOUT, offers the parts to no renderer and keeps FS-05 §12's sentence — W4021 and every "
-            + "construct unsupported (FS-05 Open 32 (l)).",
-        ["LAY/drawing-frame-pages"] =
-            "same, over four column charts that the conversion draws; the fifth is hidden and skipped by both "
-            + "verbs, because Excel does not print it either (FS-03 OPEN-50).",
-        ["LAY/grouped-chart"] =
-            "four c:barChart parts ChartRenderer draws, each in a group: the conversion grades what it drew, "
-            + "while a diagnose runs no LAYOUT, offers the parts to no renderer and keeps FS-05 §12's "
-            + "sentence — W4021 and every construct unsupported (FS-05 Open 32 (l)).",
-        ["CHT/bar-clustered-negative"] =
-            "a c:barChart ChartRenderer draws: the conversion grades what it drew and refuses nothing, "
-            + "while a diagnose runs no LAYOUT, offers the part to no renderer and keeps FS-05 §12's "
-            + "sentence — W4021 and every construct unsupported (FS-05 Open 32 (l)).",
-        ["CHT/category-label-skip"] =
-            "same, over two clustered column charts whose sixty category labels §5 thins by its own "
-            + "formula and by an explicit c:tickLblSkip, which the conversion draws and a diagnose "
-            + "leaves at FS-05 §12's sentence.",
-        ["CHT/chartsheet-chart"] =
-            "same: CHT/column-clustered-basic's chart, hosted on a chartsheet — the conversion draws it "
-            + "on the chartsheet's own page and a diagnose, which the chartsheet relationship now leads "
-            + "to the chart part, leaves it at FS-05 §12's sentence.",
-        ["CHT/column-clustered-basic"] =
-            "same: a clustered column chart the conversion draws and a diagnose leaves at FS-05 §12's "
-            + "sentence.",
-        ["CHT/data-labels-defaults"] =
-            "same, over eighteen charts of the five drawn families with their data labels, those of the three "
-            + "pies placed by best fit (W4013), and all left by a diagnose at FS-05 §12's sentence.",
-        ["CHT/date-axis"] =
-            "same, for a c:lineChart: three line charts on a c:dateAx, which the conversion draws on a time "
-            + "scale and a diagnose leaves at FS-05 §12's sentence.",
-        ["CHT/legend-positions"] =
-            "same, over eight clustered column charts whose legends sit at every c:legendPos, overlay "
-            + "the plot, wrap and clip (W4012) — all drawn by the conversion, all left at FS-05 §12's "
-            + "sentence by a diagnose.",
-        ["CHT/line-markers-gaps"] =
-            "same: three line charts with markers, one per c:dispBlanksAs value, which the conversion "
-            + "draws and a diagnose leaves at FS-05 §12's sentence.",
-        ["CHT/manual-layout"] =
-            "same, over three clustered column charts carrying manual layouts.",
-        ["CHT/no-cache-detect"] =
-            "same, over two clustered column charts — one whose series carries no value cache, which "
-            + "the conversion draws as no-data with W4001, and one stating no series at all.",
-        ["CHT/numfmt-sourcelinked"] =
-            "same, over four clustered column charts whose axis labels FS-05 §5 formats through FS-02 "
-            + "— linked, explicit, absent, and dates — which the conversion draws and a diagnose "
-            + "leaves at FS-05 §12's sentence.",
-        ["CHT/scatter-styles"] =
-            "the same sentence for FS-05 §3.5's family: seven c:scatterChart parts the conversion draws "
-            + "and grades — W4009, W4014, W4001 and W4022 at info and warn, nothing unsupported "
-            + "— which a diagnose offers to no renderer and leaves at FS-05 §12's sentence.",
-        ["CHT/secondary-axis"] =
-            "same, over two column charts and a line chart whose series stand on two pairs of axes, all drawn by "
-            + "the conversion since RE-1272.",
-        ["CHT/stacked-groupings"] =
-            "same, over thirteen stacked charts and a clustered one, all drawn by the conversion since RE-1272.",
-        ["CHT/series-color-cycle"] =
-            "same: an eighteen-series line chart the conversion draws, clipping its legend with W4012, "
-            + "and a diagnose leaves at FS-05 §12's sentence.",
-        ["CHT/smooth-curves"] =
-            "same, over two line and two scatter charts, whose curves the conversion draws.",
-        ["CHT/title-legend-text"] =
-            "same, over one clustered column chart with a two-run rich title and its own text "
-            + "properties on both axes and the legend, which the conversion draws with its turned text as "
-            + "outlines (W4022) and a diagnose leaves at FS-05 §12's sentence.",
-        ["LAY/chartsheet-page"] =
-            "same: one clustered column chart on a chartsheet, which the conversion draws on the "
-            + "chartsheet's page and a diagnose leaves at FS-05 §12's sentence.",
-        ["LAY/hash-hinting-budget"] =
-            "same bytes as CHT/date-axis, so the same three line charts and the same reason.",
-        ["CHT/pie-explosion"] =
-            "same, over five pie charts since RE-1163 drew FS-05 §3.3's pie: the conversion draws them, "
-            + "exploded slices and all, while a diagnose leaves all five at FS-05 §12's sentence.",
-        ["CHT/pie-firstsliceang"] =
-            "same, over the three pies of FS-05 §3.3's render fixture.",
-        ["REAL/survey"] =
-            "same: a whole workbook whose answers stand in a chart of stacked bars, and nothing else that either verb "
-            + "refuses.",
-        ["REAL/yearly-budget"] =
-            "same: a whole workbook whose summary has one clustered column chart, and nothing else that either "
-            + "verb refuses.",
-    };
+        /// <summary>None of them: a defect, or a case FS-09 §5 has no sentence for.</summary>
+        None,
+
+        /// <summary>
+        /// No sheet has printable content: FS-10 §2's pre-flight ends the conversion at
+        /// <c>invalid-input</c>, exit 3, before FS-09 §4's ladder is read, and the diagnose reads it.
+        /// </summary>
+        NoPrintableSheet,
+
+        /// <summary>
+        /// The conversion refuses FS-06's two text readings and nothing else. One turns on the fonts of
+        /// this host and the other on which cells a run shapes, and FS-09 §5 rules both outside a
+        /// diagnose (OPEN-6).
+        /// </summary>
+        TextReadings,
+
+        /// <summary>
+        /// The diagnose refuses charts and nothing else, and the conversion says of each feature it refuses
+        /// that it drew it, right or nearly. A diagnose runs no LAYOUT, so a chart keeps FS-05 §12's
+        /// sentence there (FS-05 Open 32 (l)).
+        /// </summary>
+        DrawnChart,
+    }
+
+    /// <summary>
+    /// The workbooks with nothing to print, by name: a conversion that says so of any other loses a whole
+    /// document, and no report could tell the two apart.
+    /// </summary>
+    private static readonly string[] NothingToPrint =
+    [
+        "LAY/form-control-flagged",
+        "PARSE/cli-diagnose",
+        "PARSE/workbook-sheets",
+    ];
 
     /// <summary>
     /// The one-edit probes, each a shape FS-09 §5 makes a statement about and no committed workbook
@@ -324,26 +231,23 @@ public sealed class DiagnoseConvertRungTests
     {
         string input = Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx");
 
-        bool diagnosed = Refused(Diagnose(input));
-        bool converted = Refused(Convert(input));
+        ConversionOutcome diagnosed = Diagnose(input);
+        ConversionOutcome converted = Convert(input);
 
-        if (Stated.TryGetValue(fixture, out string? reason))
+        if (Refused(diagnosed) == Refused(converted))
         {
-            diagnosed.ShouldNotBe(
-                converted,
-                $"{fixture} is a stated exception and no longer differs — delete its row here and "
-                + $"the sentence in its README. The row said: {reason}");
             return;
         }
 
-        diagnosed.ShouldBe(
-            converted,
+        CaseOf(fixture, diagnosed, converted).ShouldNotBe(
+            Parting.None,
             $"FS-09 §4 gives diagnose's exit 2 one meaning — 'this file contains content Rendlio "
             + $"Sheets would not fully render' — so {fixture} may not be unsupported-content from one "
-            + "verb and clean from the other. Either the refusal is knowable without a page and FS-09 "
-            + "§5 owes it a pass, or it is not and this fixture owes a row in DiagnoseConvertRungTests "
-            + "and a sentence in its README (FS-09 OPEN-6). A chart a conversion now draws is the "
-            + "second case on FS-05 Open 32 (l)'s ground, stated as the CHT rows here are.");
+            + $"verb and clean from the other. A diagnose refuses [{string.Join(", ", Unsupported(diagnosed))}], a "
+            + $"conversion [{string.Join(", ", Unsupported(converted))}], and of what the diagnose refuses the conversion's report "
+            + $"has [{string.Join(", ", Unsupported(diagnosed).Except(Drawn(converted)))}] not as drawn. "
+            + "Either the refusal is knowable without a page and FS-09 §5 owes it a pass, or it is not and FS-09 §5 owes it a "
+            + "sentence, the fixture's README the same and this class a case (FS-09 OPEN-6).");
     }
 
     [Theory]
@@ -366,49 +270,87 @@ public sealed class DiagnoseConvertRungTests
             + "this shape moves with it.");
     }
 
-    [Fact]
-    public void Every_stated_row_names_a_committed_fixture()
+    [Theory]
+    [InlineData("LAY/form-control-flagged", nameof(Parting.NoPrintableSheet))]
+    [InlineData("PARSE/cli-diagnose", nameof(Parting.NoPrintableSheet))]
+    [InlineData("PARSE/workbook-sheets", nameof(Parting.NoPrintableSheet))]
+    [InlineData("TXT/cjk-detect", nameof(Parting.TextReadings))]
+    [InlineData("TXT/rtl-detect-m1", nameof(Parting.TextReadings))]
+    [InlineData("CHT/column-clustered-basic", nameof(Parting.DrawnChart))]
+    public void A_committed_workbook_shows_each_case_in_which_the_verbs_part(string fixture, string expected)
     {
-        IReadOnlyList<string> committed = CommittedWorkbooks();
+        string input = Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx");
+        ConversionOutcome diagnosed = Diagnose(input);
+        ConversionOutcome converted = Convert(input);
 
-        foreach (string fixture in Stated.Keys)
-        {
-            committed.ShouldContain(
-                fixture,
-                $"{fixture} is stated as an exception here and has no committed input.xlsx; a row "
-                + "that names nothing exempts nothing.");
-        }
+        Refused(diagnosed).ShouldNotBe(Refused(converted), $"{fixture} no longer shows the case FS-09 §5 states.");
+        CaseOf(fixture, diagnosed, converted).ToString().ShouldBe(expected);
     }
 
     [Fact]
-    public void Adding_a_stated_exception_is_an_FS09_section_5_decision()
+    public void A_chart_of_which_the_conversion_says_nothing_is_not_a_drawn_one()
     {
-        // A speed bump rather than a proof, and it is the one thing the theory above cannot be: that
-        // theory already fails a row that stops disagreeing (ShouldNotBe), so a row cannot outlive
-        // its reason — but it would pass a THIRTY-FIFTH row added to silence a real gap, because
-        // silencing is exactly what a row does. This number is what makes that edit visible, and the
-        // sentence beside it is what the next author has to answer before moving it. The eleventh
-        // and twelfth answered it with FS-09 §5's own sentence: "A chart a conversion draws" is
-        // stated for a family FS-05 draws, and since RE-1163 the pie is one.
-        Stated.Count.ShouldBe(
-            34,
-            "thirty-four stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
-            + "reaches FS-09 §4's ladder; the four FS-06 text-shaping workbooks and the FS-02 one of "
-            + "other calendars, whose letters no bundled face has, which FS-09 §5 rules outside a "
-            + "diagnose; and twenty-six fixtures whose charts a conversion draws and a diagnose "
-            + "leaves at FS-05 §12's sentence (FS-05 Open 32 (l)) — twelve of bar charts, two of "
-            + "those on a chart sheet, four of "
-            + "line charts, two of the line ones the same bytes under two paths, one of an area chart "
-            + "beside an area-and-line combo, two of pies, one of scatters, "
-            + "four of several families, and two whole workbooks. A thirty-fifth is an "
-            + "FS-09 §5 decision — either the refusal is knowable without a page and §5 owes it a "
-            + "pass, or §5 owes it a sentence — and not a table edit.");
+        const string Fixture = "CHT/column-clustered-basic";
+        string input = Path.Combine(RepoPaths.Fixture(Fixture), "input.xlsx");
+        ConversionOutcome diagnosed = Diagnose(input);
+        ConversionOutcome converted = Convert(input);
+        string one = Unsupported(diagnosed)[0];
+
+        // Every word on the chart gone, and one of its features alone: dropped in silence, both times.
+        CaseOf(Fixture, diagnosed, Without(converted, id => id.StartsWith("F-CHT-", StringComparison.Ordinal))).ShouldBe(Parting.None);
+        CaseOf(Fixture, diagnosed, Without(converted, id => id == one)).ShouldBe(Parting.None, one);
+
+        static ConversionOutcome Without(ConversionOutcome run, Func<string, bool> gone) =>
+            run with { Report = run.Report with { Features = [.. run.Report.Features.Where(feature => !gone(feature.Id))] } };
+    }
+
+    [Fact]
+    public void Another_workbook_that_ends_in_nothing_to_print_is_none_of_the_cases()
+    {
+        string input = Path.Combine(RepoPaths.Fixture("PARSE/workbook-sheets"), "input.xlsx");
+
+        CaseOf("PARSE/some-other-workbook", Diagnose(input), Convert(input)).ShouldBe(Parting.None);
     }
 
     /// <summary>FS-09 §4's exit-2 rung for one run.</summary>
-    private static bool Refused(ReportStatus status) => status == ReportStatus.UnsupportedContent;
+    private static bool Refused(ConversionOutcome run) => run.Status == ReportStatus.UnsupportedContent;
 
-    private static ReportStatus Diagnose(string input) =>
+    /// <summary>The feature ids one run could not render at all.</summary>
+    private static string[] Unsupported(ConversionOutcome run) => Ids(run, static status => status == FeatureStatus.Unsupported);
+
+    /// <summary>The feature ids one run says it drew, right or nearly.</summary>
+    private static string[] Drawn(ConversionOutcome run) => Ids(run, static status => status is FeatureStatus.Rendered or FeatureStatus.Approximated);
+
+    private static string[] Ids(ConversionOutcome run, Func<FeatureStatus, bool> wanted) =>
+        [.. run.Report.Features.Where(feature => wanted(feature.Status)).Select(feature => feature.Id).Distinct()];
+
+    /// <summary>Which case of FS-09 §5 two runs of one workbook show, when their rungs differ.</summary>
+    private static Parting CaseOf(string fixture, ConversionOutcome diagnosed, ConversionOutcome converted)
+    {
+        if (converted.Failure is NoPrintableContentException)
+        {
+            return NothingToPrint.Contains(fixture) ? Parting.NoPrintableSheet : Parting.None;
+        }
+
+        string[] refused = Refused(diagnosed) ? Unsupported(diagnosed) : Unsupported(converted);
+        if (refused.Length == 0)
+        {
+            return Parting.None;
+        }
+
+        if (!Refused(diagnosed))
+        {
+            return refused.All(id => id is Features.F_TXT_Cjk or Features.F_TXT_Rtl) ? Parting.TextReadings : Parting.None;
+        }
+
+        string[] drawn = Drawn(converted);
+        return converted.Status is ReportStatus.Success or ReportStatus.Warnings
+            && refused.All(id => id.StartsWith("F-CHT-", StringComparison.Ordinal) && drawn.Contains(id))
+                ? Parting.DrawnChart
+                : Parting.None;
+    }
+
+    private static ConversionOutcome Diagnose(string input) =>
         ConversionEngine.Convert(
             new ConversionRequest
             {
@@ -421,20 +363,22 @@ public sealed class DiagnoseConvertRungTests
                 Options = new ConvertOptions { ReferenceDate = ConversionRun.ReferenceDate },
             },
             WorkbookInspection.ForFile(input, RecalcEngineSources.None),
-            static _ => { }).Status;
+            static _ => { });
 
-    private static ReportStatus Convert(string input)
+    private static ConversionOutcome Convert(string input)
     {
         using var output = new OutputDirectory();
 
         return ConversionEngine.Convert(
-            ConversionRun.Request(input, ConversionRun.Options()),
+            // The mode is the report's alone: in this one it keeps what was drawn right, which FS-09 §3 leaves
+            // out of a conversion's report and no verdict depends on.
+            ConversionRun.Request(input, ConversionRun.Options()) with { Mode = ReportMode.Diagnose },
             WorkbookConversion.ForFile(
                 input,
                 ConversionDestination.ToFile(output.PathTo(ConversionRun.DocumentName), null),
 
                 RecalcEngineSources.None),
-            static _ => { }).Status;
+            static _ => { });
     }
 
     private static InputInfo Identify(string path) =>
