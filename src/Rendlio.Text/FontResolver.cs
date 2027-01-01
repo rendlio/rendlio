@@ -235,6 +235,26 @@ public sealed class FontResolver
     }
 
     /// <summary>
+    /// A resolver over the same sources that tells another accumulator what it finds: for text that is measured and may never
+    /// be drawn.
+    /// </summary>
+    /// <param name="report">The other accumulator, of which the constructor asks the same.</param>
+    /// <returns>A resolver with ids and a memory of its own. Files that this one has found are not looked for again.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="report"/> is <see langword="null"/>.</exception>
+    public FontResolver ReportingTo(ReportBuilder report)
+    {
+        lock (_gate)
+        {
+            return new FontResolver(_options, report)
+            {
+                _userDirectoryFaces = _userDirectoryFaces,
+                _systemFaces = _systemFaces,
+                _bundledFaces = _bundledFaces,
+            };
+        }
+    }
+
+    /// <summary>
     /// Every distinct face resolved so far, in <c>IrFontId</c> order — the IR's <c>fonts[]</c>
     /// (FS-08 §3).
     /// </summary>

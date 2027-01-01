@@ -464,6 +464,56 @@ public sealed class RowAutoSeamContractTests
     }
 
     /// <summary>
+    /// What may not print is measured alike, in a font that nobody has too, and neither the report nor the document's fonts hear
+    /// of it. It ends with the measurement it belongs to.
+    /// </summary>
+    [Fact]
+    public void What_is_measured_unreported_leaves_no_trace()
+    {
+        LayoutFixtureRunResult parse = Parse();
+        using var text = TextStage.Create();
+        LayoutInputs inputs = LayoutEngineRun.Inputs(parse, [], text) with
+        {
+            Styles = TestSheets.Styles([TestSheets.Xf()], fonts: [FontRecord.Default with { Name = "No Such Family", SizePt = 20.0 }]),
+        };
+        var cells = new AutoHeightCells(inputs, LayoutEngineRun.Options.Culture, parse.Workbook.DateSystem, text.Report);
+        CellSite plain = Site(parse);
+        CellSite wrapped = plain with
+        {
+            WidthPt = 60.0,
+            Cell = plain.Cell with { Value = TestSheets.Text("A1", "a text of some words").Value },
+            Format = plain.Format with { Alignment = CellAlignment.Default with { WrapText = true } },
+        };
+        var place = ReportLocation.ForSheet("Sheet1");
+        IReadOnlyList<ResolvedFont> before = text.Fonts.Faces;
+
+        IAutoHeightCells unreported = cells.Unreported;
+        AutoHeightCell? asked = unreported.Of(wrapped);
+        ExcelLine? line = unreported.Line(0, place);
+
+        unreported.ShouldBeSameAs(cells.Unreported);
+        text.Fonts.Faces.Count.ShouldBe(before.Count);
+        Missing().ShouldBeEmpty();
+
+        cells.Of(wrapped).ShouldBe(asked.ShouldNotBeNull());
+        cells.Line(0, place).ShouldBe(line.ShouldNotBeNull());
+        Missing().ShouldBe(["No Such Family"]);
+
+        cells.Dispose();
+        Should.Throw<ObjectDisposedException>(() => unreported.Of(wrapped));
+        Should.Throw<ObjectDisposedException>(() => cells.Unreported);
+
+        IReadOnlyList<string> Missing() => text.Report.Build(new ReportEnvelope(
+            new EngineInfo("0.0.0", "1970-01-01"),
+            new InputInfo(new string('0', 64), 0, "input.xlsx"),
+            [],
+            ReportMode.Diagnose,
+            0,
+            FormulaReport.None,
+            Timings.Zero)).Fonts.Missing;
+    }
+
+    /// <summary>
     /// The plain cases cell as <see cref="RowAutoHeight"/> hands it over: one column wide.
     /// </summary>
     /// <param name="parse">The fixture parse.</param>

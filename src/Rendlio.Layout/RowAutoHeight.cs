@@ -23,6 +23,9 @@ internal readonly record struct AutoHeightCell(int HeightPx, int DescentPx, bool
 /// </remarks>
 internal interface IAutoHeightCells
 {
+    /// <summary>The same measurement for rows that may not print: the run's report and the document's fonts do not hear of it.</summary>
+    public IAutoHeightCells Unreported { get; }
+
     /// <summary>One line of a font of the workbook, as Excel measures it on the display.</summary>
     /// <param name="fontId">The index into <c>styles.xml</c>'s <c>fonts</c>.</param>
     /// <param name="drawnAt">
@@ -47,6 +50,9 @@ internal sealed class NoAutoHeightCells : IAutoHeightCells
 {
     /// <summary>The single instance; the type has no state.</summary>
     internal static NoAutoHeightCells Instance { get; } = new();
+
+    /// <inheritdoc/>
+    public IAutoHeightCells Unreported => this;
 
     /// <inheritdoc/>
     public ExcelLine? Line(int fontId, ReportLocation? drawnAt) => null;
@@ -335,10 +341,20 @@ internal sealed class RowAutoHeight
     }
 
     /// <summary>The last row that Excel fits before it calculates, to what the file holds for its cells.</summary>
-    private int LastRowOfWindow(SheetGrid grid) => _lastRowOfWindow ??= new FirstWindow(
-        _sheet,
-        _printed.DisplayLinePx,
-        entry => KeepsItsHeight(entry) ? null : Fit(entry, grid, isSaved: true).DisplayPx).LastRow;
+    private int LastRowOfWindow(SheetGrid grid)
+    {
+        if (_lastRowOfWindow is not int last)
+        {
+            // The window shows rows that do not print as well, so this pass reports nothing. A row that prints is fitted again.
+            var unreported = new RowAutoHeight(_sheet, _styles, _cells.Unreported, _errors, _printed, _report);
+            _lastRowOfWindow = last = new FirstWindow(
+                _sheet,
+                _printed.DisplayLinePx,
+                entry => KeepsItsHeight(entry) ? null : unreported.Fit(entry, grid, isSaved: true).DisplayPx).LastRow;
+        }
+
+        return last;
+    }
 
     private FittedRow Fit(Row entry, SheetGrid grid, bool isSaved)
     {

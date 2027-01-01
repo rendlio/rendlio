@@ -432,6 +432,30 @@ public sealed class FontResolverTests
         platform.Enumerations.ShouldBe(1);
     }
 
+    /// <summary>What is only measured is resolved as what is drawn, with ids of its own, and the run's report does not hear of it.</summary>
+    [Fact]
+    public void A_resolver_that_reports_elsewhere_finds_the_same_and_looks_for_no_source_again()
+    {
+        FakeSystemFontSource platform = new FakeSystemFontSource().With(TextFixtures.SansRegular);
+        var run = new ResolverRun(
+            TestOptions.Default with { SystemFonts = platform, UseSystemFonts = true });
+        ResolvedFont drawn = run.Resolve(TextFixtures.SansFamily);
+        var elsewhere = new ReportBuilder(TextWarnings.Messages);
+
+        FontResolver other = run.Resolver.ReportingTo(elsewhere);
+        other.Resolve(new FontKey(UnknownFamily, false, false), TestLocations.Cell).UsedFamily.ShouldBe(FontResolver.LastResortFamily);
+        other.Resolve(new FontKey(TextFixtures.SansFamily, false, false), TestLocations.Cell).SourceSha256.ShouldBe(drawn.SourceSha256);
+
+        other.Faces.Count.ShouldBe(2);
+        platform.Enumerations.ShouldBe(1);
+        run.Resolver.Faces.ShouldHaveSingleItem();
+        run.Report.Fonts.Missing.ShouldBeEmpty();
+        run.Warnings(TextWarnings.FontNotAvailable).ShouldBeEmpty();
+        run.Resolve(UnknownFamily);
+        run.Report.Fonts.Missing.ShouldBe([UnknownFamily], "it is told as soon as something is drawn in it");
+        Should.Throw<ArgumentNullException>(() => run.Resolver.ReportingTo(null!));
+    }
+
     [Fact]
     public void The_scan_keeps_no_face_the_workbook_did_not_ask_for()
     {

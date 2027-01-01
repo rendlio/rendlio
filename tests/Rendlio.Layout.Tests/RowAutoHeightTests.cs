@@ -141,6 +141,23 @@ public sealed class RowAutoHeightTests
         ];
     }
 
+    /// <summary>
+    /// The window shows rows that are not printed as well. They are measured beside the report: a font that only they have is on
+    /// no page.
+    /// </summary>
+    [Fact]
+    public void What_only_the_window_shows_is_measured_unreported()
+    {
+        Cell calculated = TestSheets.Text("A1", "x", WrappedXf) with { SavedValue = TestSheets.Text("A1", "longer").Value };
+        var cells = new Measured(new AutoHeightCell(60, 4, OnBaseline: true)) { Apart = new Measured(new AutoHeightCell(60, 4, OnBaseline: true)) };
+        Sheet sheet = Of([.. Enumerable.Range(1, 3).Select(place => Row(place, calculated with { Ref = new CellRef(place, 1) }))]);
+
+        Pass(sheet, cells).Grow(Grid([new RowMetric(3, 99.0, Hidden: false, AutoGrown: false)]), Range("A3", "C3"));
+
+        cells.Asked.ShouldBe([Ref("A3")]);
+        cells.Apart.Asked.ShouldBe([Ref("A1"), Ref("A2"), Ref("A3")]);
+    }
+
     [Fact]
     public void A_cell_that_asks_for_nothing_leaves_its_row_as_it_is_whatever_its_font()
     {
@@ -362,6 +379,11 @@ public sealed class RowAutoHeightTests
 
         /// <summary>The height each of them was asked in.</summary>
         internal List<double> RoomsPt { get; } = [];
+
+        /// <summary>What is asked where nothing may be reported, or <see langword="null"/> for this one.</summary>
+        internal Measured? Apart { get; init; }
+
+        public IAutoHeightCells Unreported => Apart ?? this;
 
         public ExcelLine? Line(int fontId, ReportLocation? drawnAt) => Lines[fontId];
 

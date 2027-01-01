@@ -23,7 +23,8 @@ namespace Rendlio.Layout;
 /// the run's own report; the entries of the measurement are dropped, or each would be there twice. The
 /// resolver is the conversion's, so the faces keep one numbering. It writes to the run's report, so this
 /// pass says that it draws nothing, and a character that goes to another font (FS-06 §6.4) is counted where
-/// it is drawn and not here as well.
+/// it is drawn and not here as well. What may not print at all goes through <see cref="Unreported"/>, whose
+/// resolver is its own.
 /// </para>
 /// <para>
 /// Disposable, because the shaper holds HarfBuzz faces. One instance per <see cref="ILayoutEngine.Layout"/>.
@@ -47,6 +48,8 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
     private readonly CheckpointCounter? _checkpoints;
     private readonly PrintedGrid _printed;
     private readonly ExcelTextWidths _widths;
+    private readonly Func<AutoHeightCells> _another;
+    private AutoHeightCells? _unreported;
     private bool _disposed;
 
     /// <summary>Builds the seam over one conversion's inputs, culture and date system.</summary>
@@ -75,6 +78,17 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
             : null;
         _printed = PrintedGrid.For(inputs.NormalFace, inputs.NormalSizePt);
         _widths = new ExcelTextWidths(_fonts, _shaper);
+        _another = () => new AutoHeightCells(inputs with { Fonts = inputs.Fonts.ReportingTo(measured) }, culture, dateSystem, measured);
+    }
+
+    /// <inheritdoc/>
+    public IAutoHeightCells Unreported
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _unreported ??= _another();
+        }
     }
 
     /// <inheritdoc/>
@@ -369,6 +383,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         }
 
         _disposed = true;
+        _unreported?.Dispose();
         _shaper.Dispose();
     }
 }
