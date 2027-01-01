@@ -133,24 +133,16 @@ public sealed class MarkerGeometryTests
         star[5].Args.ShouldBe([Cx, Cy + 2.5]);
     }
 
-    /// <summary>§8's dash: a horizontal line 0.75 × the size.</summary>
+    /// <summary>
+    /// §8's dash and dot: a filled bar as long as the size and a fifth of it tall, and its right half, which begins at
+    /// the point (measured: 2.52 × 0.96 pt at 5).
+    /// </summary>
     [Fact]
-    public void The_dash_is_three_quarters_of_the_size_long()
+    public void The_dot_is_the_right_half_of_the_dash()
     {
-        (double left, double top, double right, double bottom) = Box(MarkerGeometry.Path(MarkerSymbol.Dash, Cx, Cy, Size));
-
-        (right - left).ShouldBe(0.75 * Size, 1e-12);
-        (bottom - top).ShouldBe(0.0);
-    }
-
-    /// <summary>§8's dot: a bar 0.5 × the size long and 0.19 × tall — measured 2.52 × 0.96 pt at 5.</summary>
-    [Fact]
-    public void The_dot_is_a_bar_half_the_size_long_and_nineteen_hundredths_tall()
-    {
-        (double left, double top, double right, double bottom) = Box(MarkerGeometry.Path(MarkerSymbol.Dot, Cx, Cy, Size));
-
-        (right - left).ShouldBe(2.5, 1e-12);
-        (bottom - top).ShouldBe(0.95, 1e-12);
+        Box(MarkerGeometry.Path(MarkerSymbol.Dash, Cx, Cy, Size)).ShouldBe((Cx - 2.5, Cy - 0.5, Cx + 2.5, Cy + 0.5));
+        Box(MarkerGeometry.Path(MarkerSymbol.Dot, Cx, Cy, Size)).ShouldBe((Cx, Cy - 0.5, Cx + 2.5, Cy + 0.5));
+        MarkerGeometry.IsFilled(MarkerSymbol.Dash).ShouldBeTrue("a filled bar");
         MarkerGeometry.IsFilled(MarkerSymbol.Dot).ShouldBeTrue("a filled bar");
     }
 
@@ -217,8 +209,7 @@ public sealed class MarkerGeometryTests
     public void The_filled_polygons_walk_their_outline_corner_after_corner()
     {
         double h = Size / 2.0;
-        double halfLong = 0.5 * Size / 2.0;
-        double halfTall = 0.19 * Size / 2.0;
+        double halfTall = 0.2 * Size / 2.0;
 
         Vertices(MarkerGeometry.Path(MarkerSymbol.Square, Cx, Cy, Size)).ShouldBe(
             [(Cx - h, Cy - h), (Cx + h, Cy - h), (Cx + h, Cy + h), (Cx - h, Cy + h)],
@@ -227,7 +218,7 @@ public sealed class MarkerGeometryTests
             [(Cx, Cy - h), (Cx + h, Cy), (Cx, Cy + h), (Cx - h, Cy)],
             "the box's four edge midpoints, clockwise from the top");
         Vertices(MarkerGeometry.Path(MarkerSymbol.Dot, Cx, Cy, Size)).ShouldBe(
-            [(Cx - halfLong, Cy - halfTall), (Cx + halfLong, Cy - halfTall), (Cx + halfLong, Cy + halfTall), (Cx - halfLong, Cy + halfTall)],
+            [(Cx, Cy - halfTall), (Cx + h, Cy - halfTall), (Cx + h, Cy + halfTall), (Cx, Cy + halfTall)],
             "the bar's four corners, clockwise from the top left");
 
         foreach (MarkerSymbol symbol in new[] { MarkerSymbol.Square, MarkerSymbol.Diamond, MarkerSymbol.Dot, MarkerSymbol.Triangle })

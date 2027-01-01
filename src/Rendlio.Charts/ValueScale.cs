@@ -147,6 +147,7 @@ internal static class ValueScaleFactory
     /// </param>
     /// <param name="scatter">Whether the axis is one of a scatter's two, which step 3 treats apart.</param>
     /// <param name="shares">Whether the data are shares of a whole: step 4 pads them no further than the whole.</param>
+    /// <param name="radar">Whether the axis is a radar's, which ends at its data: step 4 leaves them no room (§3.8).</param>
     /// <param name="digits">
     /// For an axis along the plot, how many digits stand beside each other on it: step 7 leaves each part room for those of
     /// the greatest value. Endless for one up the plot, whose room is counted in lines.
@@ -159,6 +160,7 @@ internal static class ValueScaleFactory
         int maxDivisions = ChartDefaults.MaxDivisions,
         bool scatter = false,
         bool shares = false,
+        bool radar = false,
         double digits = double.PositiveInfinity)
     {
         bool maxMin = scaling?.MaxMin ?? false;
@@ -254,6 +256,7 @@ internal static class ValueScaleFactory
     /// <param name="maxDivisions">§5 step 7's ceiling.</param>
     /// <param name="scatter">Whether the axis is one of a scatter's two.</param>
     /// <param name="shares">Whether the data are shares of a whole.</param>
+    /// <param name="radar">Whether the axis is a radar's.</param>
     /// <param name="digits">§5 step 7's room along the plot.</param>
     /// <param name="spanNotFinite">
     /// Whether the bounds steps 2–4 arrived at name a span that is not a finite number, so that
@@ -270,6 +273,7 @@ internal static class ValueScaleFactory
         int maxDivisions,
         bool scatter,
         bool shares,
+        bool radar,
         double digits,
         out bool spanNotFinite,
         out ValueRange padded)
@@ -297,7 +301,7 @@ internal static class ValueScaleFactory
             // snapping 0 to 0 for a scale with no extent at all.
             if (min == 0.0)
             {
-                return Empty(maxMin);
+                return empty;
             }
 
             min = statedMin ?? Math.Min(0.0, min);
@@ -325,7 +329,7 @@ internal static class ValueScaleFactory
 
         // Step 4. Pad by the span step 3 leaves — and only an end the file does not state, that is not already zero,
         // which is what keeps step 3's baseline exactly on the zero line, and that has not got its room there.
-        double pad = ChartDefaults.PadFraction * (max - min);
+        double pad = radar ? 0.0 : ChartDefaults.PadFraction * (max - min);
         min -= statedMin is null && min != 0.0 && !(room > 0.0 && above) ? pad : 0.0;
         max += statedMax is null && max != 0.0 && !(room > 0.0 && !above) ? pad : 0.0;
 

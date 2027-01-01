@@ -77,6 +77,9 @@ public static class Features
     /// <summary>top10 rank/percent/bottom (FS-04, milestone M1).</summary>
     public const string F_CF_Top10 = "F-CF-top10";
 
+    /// <summary>3-D bar, line, pie and area charts (c:bar3DChart, c:line3DChart, c:pie3DChart, c:area3DChart) (FS-05, milestone M6).</summary>
+    public const string F_CHT_3d = "F-CHT-3d";
+
     /// <summary>area charts (standard grouping) (FS-05, milestone M1).</summary>
     public const string F_CHT_Area = "F-CHT-area";
 
@@ -92,6 +95,12 @@ public static class Features
     /// <summary>clustered bar charts (FS-05, milestone M1).</summary>
     public const string F_CHT_BarClustered = "F-CHT-bar-clustered";
 
+    /// <summary>bubble charts (c:bubbleChart) (FS-05, milestone M6).</summary>
+    public const string F_CHT_Bubble = "F-CHT-bubble";
+
+    /// <summary>chartEx parts (cx:chartSpace: treemap, sunburst, histogram, Pareto, box and whisker, waterfall, funnel) (FS-05, milestone M6).</summary>
+    public const string F_CHT_Chartex = "F-CHT-chartex";
+
     /// <summary>clustered column charts (FS-05, milestone M1).</summary>
     public const string F_CHT_ColumnClustered = "F-CHT-column-clustered";
 
@@ -100,6 +109,9 @@ public static class Features
 
     /// <summary>true date axis behaviour (FS-05, milestone M1).</summary>
     public const string F_CHT_DateAxis = "F-CHT-date-axis";
+
+    /// <summary>doughnut charts (c:doughnutChart) (FS-05, milestone M1).</summary>
+    public const string F_CHT_Doughnut = "F-CHT-doughnut";
 
     /// <summary>major gridlines (FS-05, milestone M1).</summary>
     public const string F_CHT_Gridlines = "F-CHT-gridlines";
@@ -116,7 +128,10 @@ public static class Features
     /// <summary>line/scatter markers (FS-05, milestone M1).</summary>
     public const string F_CHT_Markers = "F-CHT-markers";
 
-    /// <summary>doughnut/radar/bubble/stock/surface/ofPie/3-D/chartEx (FS-05, milestone M6).</summary>
+    /// <summary>pie-of-pie and bar-of-pie charts (c:ofPieChart) (FS-05, milestone M6).</summary>
+    public const string F_CHT_Ofpie = "F-CHT-ofpie";
+
+    /// <summary>what a chart part holds and no other row names: a later dialect, a data table, shapes over the chart (FS-05, milestone M6).</summary>
     public const string F_CHT_Other = "F-CHT-other";
 
     /// <summary>pie charts (single series) (FS-05, milestone M1).</summary>
@@ -124,6 +139,9 @@ public static class Features
 
     /// <summary>exploded pie slices (FS-05, milestone M1).</summary>
     public const string F_CHT_PieExplosion = "F-CHT-pie-explosion";
+
+    /// <summary>radar charts (c:radarChart) (FS-05, milestone M1).</summary>
+    public const string F_CHT_Radar = "F-CHT-radar";
 
     /// <summary>XY scatter charts (FS-05, milestone M1).</summary>
     public const string F_CHT_Scatter = "F-CHT-scatter";
@@ -139,6 +157,12 @@ public static class Features
 
     /// <summary>stacked/percentStacked groupings (FS-05, milestone M1).</summary>
     public const string F_CHT_Stacked = "F-CHT-stacked";
+
+    /// <summary>stock charts (c:stockChart) (FS-05, milestone M1).</summary>
+    public const string F_CHT_Stock = "F-CHT-stock";
+
+    /// <summary>surface charts (c:surfaceChart, c:surface3DChart) (FS-05, milestone M6).</summary>
+    public const string F_CHT_Surface = "F-CHT-surface";
 
     /// <summary>chart and axis titles (FS-05, milestone M1).</summary>
     public const string F_CHT_Title = "F-CHT-title";
@@ -721,27 +745,35 @@ public static class Features
         F_CF_TextMatch,
         F_CF_TimePeriod,
         F_CF_Top10,
+        F_CHT_3d,
         F_CHT_Area,
         F_CHT_AxisCategory,
         F_CHT_AxisNumfmt,
         F_CHT_AxisValue,
         F_CHT_BarClustered,
+        F_CHT_Bubble,
+        F_CHT_Chartex,
         F_CHT_ColumnClustered,
         F_CHT_DataLabels,
         F_CHT_DateAxis,
+        F_CHT_Doughnut,
         F_CHT_Gridlines,
         F_CHT_Legend,
         F_CHT_Line,
         F_CHT_ManualLayout,
         F_CHT_Markers,
+        F_CHT_Ofpie,
         F_CHT_Other,
         F_CHT_Pie,
         F_CHT_PieExplosion,
+        F_CHT_Radar,
         F_CHT_Scatter,
         F_CHT_SecondaryAxis,
         F_CHT_SeriesColors,
         F_CHT_Smooth,
         F_CHT_Stacked,
+        F_CHT_Stock,
+        F_CHT_Surface,
         F_CHT_Title,
         F_IMG_Metafile,
         F_IMG_Picture,
@@ -952,27 +984,35 @@ public static class Features
         new(F_CF_TextMatch, "M1"),
         new(F_CF_TimePeriod, "M1"),
         new(F_CF_Top10, "M1"),
+        new(F_CHT_3d, "M6"),
         new(F_CHT_Area, "M1"),
         new(F_CHT_AxisCategory, "M1"),
         new(F_CHT_AxisNumfmt, "M1"),
         new(F_CHT_AxisValue, "M1"),
         new(F_CHT_BarClustered, "M1"),
+        new(F_CHT_Bubble, "M6"),
+        new(F_CHT_Chartex, "M6"),
         new(F_CHT_ColumnClustered, "M1"),
         new(F_CHT_DataLabels, "M1"),
         new(F_CHT_DateAxis, "M1"),
+        new(F_CHT_Doughnut, "M1"),
         new(F_CHT_Gridlines, "M1"),
         new(F_CHT_Legend, "M1"),
         new(F_CHT_Line, "M1"),
         new(F_CHT_ManualLayout, "M1"),
         new(F_CHT_Markers, "M1"),
+        new(F_CHT_Ofpie, "M6"),
         new(F_CHT_Other, "M6"),
         new(F_CHT_Pie, "M1"),
         new(F_CHT_PieExplosion, "M1"),
+        new(F_CHT_Radar, "M1"),
         new(F_CHT_Scatter, "M1"),
         new(F_CHT_SecondaryAxis, "M1"),
         new(F_CHT_SeriesColors, "M1"),
         new(F_CHT_Smooth, "M1"),
         new(F_CHT_Stacked, "M1"),
+        new(F_CHT_Stock, "M1"),
+        new(F_CHT_Surface, "M6"),
         new(F_CHT_Title, "M1"),
         new(F_IMG_Metafile, "OUT"),
         new(F_IMG_Picture, "M1"),

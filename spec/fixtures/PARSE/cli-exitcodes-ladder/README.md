@@ -25,7 +25,7 @@ pin a code nothing is specified to produce.
 |---|---|---|---|---|
 | 0 | `success` | `clean.xlsx` — three texts in Carlito, a font this engine bundles | none | live |
 | 1 | `warnings` | `calibri.xlsx` — styles requesting Calibri | W5002 metric substitution | **pending** — W5002 is `info` and sits under FS-09 §4's floor, and the run records no `approximated` entry, so this input now exits **0**; the row needs an input that earns the 1 |
-| 2 | `unsupported-content` | `charts.xlsx` — eight ChartML parts on one sheet | charts are M1S: detected → `unsupported` | live |
+| 2 | `unsupported-content` | `charts.xlsx` — four charts on two sheets | a 3-D column chart, and a doughnut behind columns: neither is drawn → `unsupported` | live |
 | 3 | `invalid-input` | `input.xlsx` | not a workbook (W1001) | live |
 | 4 | `resource-limit` | `clean.xlsx` | `RENDLIO_MAX_MEMORY=1` | live |
 
@@ -49,7 +49,7 @@ committed and already probed, and each carries its source's verdict, hash and Ex
 |---|---|---|
 | `clean.xlsx` | `spec/fixtures/TXT/metrics-default-row-height/input.xlsx` | its one font is **Carlito**, which is bundled, so nothing on FS-06 §3's substitution table fires — a run's `warnings` array is empty and so is its `features` array. Three text cells, one page |
 | `calibri.xlsx` | `spec/fixtures/LAY/pagination-basic/input.xlsx` | its styles name **Calibri**, so FS-06 §3 records W5002 at severity `info`. Seven columns over an A4 portrait sheet, two pages |
-| `charts.xlsx` | `spec/fixtures/CHT/detect-families/input.xlsx` | **eight ChartML parts** whose union is the whole `F-CHT` registry, and five text cells beside them so the sheet still paginates. Only that fixture's `input.xlsx` is copied — its `dialect.xlsx` and `malformed.xlsx` are refused by design and would give this row a parse fault where it wants a chart |
+| `charts.xlsx` | `spec/fixtures/CHT/unsupported-detect/input.xlsx` | **four charts** of which one is of a kind that is not drawn and one holds such a plot beside its columns. Only that fixture's `input.xlsx` is copied — its `dialect.xlsx` is refused by design. Until 1 January 2027 this was `CHT/detect-families`, all of whose charts are drawn now |
 
 Copied rather than authored because `XLV021` wants an **observed** verdict and only a probe run
 against desktop Excel can write one ([`spec/fixtures/README.md`](../../README.md) §4), which this
@@ -69,11 +69,7 @@ style part does not serve: Excel gives it Aptos Narrow (FS-01 §6.4), which is n
 exits 1. Of the committed workbooks, all converted on 2026-12-31, these bytes alone exit 0 with an empty `warnings` array
 (`PDF/workbook-to-pdf` and `PDF/workbook-to-pdfa` are copies of them too). Row 0 is the only place the bottom rung of FS-09 §4's ladder is
 measured. When the three were chosen, `clean.xlsx` came back with no warning of its own, `calibri.xlsx` `[W5002]`
-with two `approximated` font entries and no `unsupported` one, `charts.xlsx` with twenty-two
-`unsupported` `F-CHT-*` entries and eight W4021 sentences. Those are the values the rows assert,
-except `charts.xlsx`'s, which have moved since: RE-1244's clustered bar families and RE-1163's pie
-draw three of its eight parts, so a conversion writes five W4021 sentences and no row at all for the
-seven ids only those three charts carry — the table the exit-2 row asserts (below).
+with two `approximated` font entries and no `unsupported` one.
 
 ### Why exit 4 uses the clean workbook
 
@@ -155,12 +151,9 @@ exists.
   convert-mode filter drops it. What did not move is the report of the substitution itself, which
   the test also pins: `fonts.substitutions[]` still carries the Calibri → Carlito row, in both
   modes and under no filter.
-- `The_exit_2_row_returns_2_with_a_document_and_every_chart_id_unsupported` — `charts.xlsx` exits
+- `The_exit_2_row_returns_2_with_a_document_and_names_what_is_missing` — `charts.xlsx` exits
   **2** with a complete document, `result.status` `unsupported-content`, W4021 on stderr, and a
-  `features[]` entry for every `F-CHT-*` id **except** the ones only its drawn charts carry — whose
-  constructs are `rendered` and so absent from a convert report — each entry `unsupported` or, for a
-  drawn chart's documented deviation, `approximated`. The id list is read off the generated registry
-  rather than transcribed, so a row added to `spec/features.yaml` arrives here as a failure.
+  `features[]` entry, `unsupported`, for the doughnut, the 3-D chart and everything that chart holds.
 - `The_exit_3_row_returns_3_and_says_what_and_the_remedy` — exit 3, `W1001` on stderr, a remedy
   line.
 - `The_exit_4_row_returns_4_under_the_memory_cap` — `clean.xlsx` with `RENDLIO_MAX_MEMORY=1` exits

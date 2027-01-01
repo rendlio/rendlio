@@ -62,8 +62,8 @@ internal static class ChartUnstated
 
     private static ChartPlot Complete(ChartPlot plot, bool excel2007) => plot with
     {
-        // A pie varies whoever wrote it, and an area never does (§7): neither asks.
-        VaryColors = plot.VaryColors ?? (IsPie(plot) ? null : !excel2007),
+        // A pie and a doughnut vary whoever wrote them, and an area and a stock plot never do (§7): none of them asks.
+        VaryColors = plot.VaryColors ?? (IsPie(plot) || plot.Element is "stockChart" ? null : !excel2007),
         Labels = Complete(plot.Labels, excel2007, IsPie(plot)),
         Series =
         [
@@ -71,13 +71,13 @@ internal static class ChartUnstated
             {
                 InvertIfNegative = one.InvertIfNegative ?? !excel2007,
                 Points = [.. one.Points.Select(point => point with { InvertIfNegative = point.InvertIfNegative ?? !excel2007 })],
-                Smooth = plot.Element is "lineChart" or "scatterChart" ? IsCurve(one.Smooth, plot.Smooth, excel2007) : one.Smooth,
+                Smooth = plot.Element is "lineChart" or "scatterChart" or "stockChart" ? IsCurve(one.Smooth, plot.Smooth, excel2007) : one.Smooth,
                 Labels = Complete(one.Labels, excel2007, IsPie(plot)),
             }),
         ],
     };
 
-    private static bool IsPie(ChartPlot plot) => plot.Element is "pieChart" or "pie3DChart";
+    private static bool IsPie(ChartPlot plot) => plot.Element is "pieChart" or "pie3DChart" or "doughnutChart";
 
     /// <summary>§3.6: whether a line or a scatter series is a curve.</summary>
     /// <param name="series">What the series states, or <see langword="null"/>.</param>

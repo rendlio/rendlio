@@ -3,8 +3,9 @@ using Rendlio.Ir;
 namespace Rendlio.Charts;
 
 /// <summary>
-/// FS-05 §3.3's slice construction: a wedge from the centre, an arc split into segments of at most
-/// 90°, each one cubic Bézier with control-point factor <c>k = 4/3 × tan(θseg/4)</c>.
+/// FS-05 §3.3's slice construction — a wedge from the centre, an arc split into segments of at most
+/// 90°, each one cubic Bézier with control-point factor <c>k = 4/3 × tan(θseg/4)</c> — and §3.7's, whose
+/// slice is a piece of a ring.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -91,10 +92,7 @@ internal static class PieGeometry
             return [];
         }
 
-        int segments = SegmentCount(sweep);
-        double step = sweep / segments;
-
-        var path = new List<IrPathSeg>(segments + 3);
+        var path = new List<IrPathSeg>(SegmentCount(sweep) + 3);
         (double startX, double startY) = Point(centreX, centreY, radius, fromDegrees);
         if (fromCentre)
         {
@@ -106,6 +104,60 @@ internal static class PieGeometry
             path.Add(new IrPathSeg('M', [startX, startY]));
         }
 
+        AddArc(path, centreX, centreY, radius, fromDegrees, toDegrees);
+        path.Add(new IrPathSeg('Z', []));
+        return path;
+    }
+
+    /// <summary>
+    /// §3.7's slice: the outer arc clockwise, the edge inwards, the inner arc back, and the edge outwards that closes it.
+    /// </summary>
+    /// <param name="centreX">The ring's centre, x, in points.</param>
+    /// <param name="centreY">The ring's centre, y, in points.</param>
+    /// <param name="inner">The inner radius, in points; zero or less makes it <see cref="Slice"/>'s wedge.</param>
+    /// <param name="outer">The outer radius, in points; positive.</param>
+    /// <param name="fromDegrees">Where the slice starts, clockwise from 12 o'clock.</param>
+    /// <param name="toDegrees">Where it ends, as <see cref="Slice"/> has it.</param>
+    /// <param name="whole">Whether it is the whole ring, which is two circles — the inner one the other way round — and has no edge between them.</param>
+    /// <returns>The path, or an empty one when the sweep is not a positive number.</returns>
+    internal static IReadOnlyList<IrPathSeg> Sector(
+        double centreX,
+        double centreY,
+        double inner,
+        double outer,
+        double fromDegrees,
+        double toDegrees,
+        bool whole)
+    {
+        double sweep = toDegrees - fromDegrees;
+        if (!(inner > 0.0) || !double.IsFinite(sweep) || sweep <= 0.0)
+        {
+            return Slice(centreX, centreY, outer, fromDegrees, toDegrees, fromCentre: !whole);
+        }
+
+        var path = new List<IrPathSeg>((2 * SegmentCount(sweep)) + 4);
+        (double startX, double startY) = Point(centreX, centreY, outer, fromDegrees);
+        path.Add(new IrPathSeg('M', [startX, startY]));
+        AddArc(path, centreX, centreY, outer, fromDegrees, toDegrees);
+        if (whole)
+        {
+            path.Add(new IrPathSeg('Z', []));
+        }
+
+        (double turnX, double turnY) = Point(centreX, centreY, inner, toDegrees);
+        path.Add(new IrPathSeg(whole ? 'M' : 'L', [turnX, turnY]));
+        AddArc(path, centreX, centreY, inner, toDegrees, fromDegrees);
+        path.Add(new IrPathSeg('Z', []));
+        return path;
+    }
+
+    /// <summary>One arc, from the point the path stands at; backwards where <paramref name="toDegrees"/> is the smaller.</summary>
+    private static void AddArc(List<IrPathSeg> path, double centreX, double centreY, double radius, double fromDegrees, double toDegrees)
+    {
+        double sweep = toDegrees - fromDegrees;
+        int segments = SegmentCount(Math.Abs(sweep));
+        double step = sweep / segments;
+        (double startX, double startY) = Point(centreX, centreY, radius, fromDegrees);
         double at = fromDegrees;
         double atX = startX;
         double atY = startY;
@@ -132,8 +184,5 @@ internal static class PieGeometry
 
             (at, atX, atY) = (next, nextX, nextY);
         }
-
-        path.Add(new IrPathSeg('Z', []));
-        return path;
     }
 }

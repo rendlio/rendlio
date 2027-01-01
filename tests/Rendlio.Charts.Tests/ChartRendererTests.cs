@@ -42,14 +42,14 @@ public sealed partial class ChartRendererTests : IDisposable
     public void Dispose() => _shaper.Dispose();
 
     /// <summary>
-    /// A chart with no plot of a family this milestone draws is not drawn, and says nothing while not
+    /// A chart with no plot of a family that is drawn is not drawn, and says nothing while not
     /// drawing it.
     /// </summary>
     [Fact]
-    public void A_chart_with_no_family_this_milestone_draws_is_not_planned_and_reports_nothing()
+    public void A_chart_with_no_family_that_is_drawn_is_not_planned_and_reports_nothing()
     {
-        ChartSpace radar = Chart(new ChartPlot(
-            "radarChart",
+        ChartSpace bubbles = Chart(new ChartPlot(
+            "bubbleChart",
             BarDir: null,
             Grouping: null,
             VaryColors: false,
@@ -64,7 +64,7 @@ public sealed partial class ChartRendererTests : IDisposable
             Decorations: [],
             Smooth: null));
 
-        Plan(radar).ShouldBeNull();
+        Plan(bubbles).ShouldBeNull();
 
         CompatibilityReport report = Report();
         report.Warnings.ShouldBeEmpty("§12's sentence is the whole of what an undrawn chart gets");
@@ -95,19 +95,28 @@ public sealed partial class ChartRendererTests : IDisposable
             string.Equals(entry.Id, Features.F_CHT_Legend, StringComparison.Ordinal)).ShouldBeFalse();
     }
 
-    /// <summary>§1's combo rule: a child this milestone does not draw is omitted and reported.</summary>
-    /// <remarks>
-    /// A bubble plot, because §3.10 keeps that family unsupported for a measured reason: a family a
-    /// later child will draw would turn this row green for the wrong reason the day it lands.
-    /// </remarks>
-    [Fact]
-    public void A_child_no_family_draws_beside_a_bar_one_is_omitted_with_W4002_and_its_own_id()
+    /// <summary>§1's combo rule: a child that is not drawn is omitted and reported, each on the row of its own kind.</summary>
+    /// <param name="element">The child beside the bars.</param>
+    /// <param name="id">The row §12 gives it.</param>
+    [Theory]
+    [InlineData("bubbleChart", Features.F_CHT_Bubble)]
+    [InlineData("surfaceChart", Features.F_CHT_Surface)]
+    [InlineData("surface3DChart", Features.F_CHT_Surface)]
+    [InlineData("ofPieChart", Features.F_CHT_Ofpie)]
+    [InlineData("bar3DChart", Features.F_CHT_3d)]
+    [InlineData("line3DChart", Features.F_CHT_3d)]
+    [InlineData("area3DChart", Features.F_CHT_3d)]
+    [InlineData("pie3DChart", Features.F_CHT_3d)]
+    [InlineData("pieChart", Features.F_CHT_Pie)]
+    [InlineData("doughnutChart", Features.F_CHT_Doughnut)]
+    [InlineData("radarChart", Features.F_CHT_Radar)]
+    public void A_child_no_family_draws_beside_a_bar_one_is_omitted_with_W4002_and_its_own_id(string element, string id)
     {
         ChartSpace chart = Chart(ColumnPlot(), Axes()) with
         {
             PlotArea = new PlotArea(
                 Layout: null,
-                [ColumnPlot(), ColumnPlot() with { Element = "bubbleChart" }],
+                [ColumnPlot(), ColumnPlot() with { Element = element }],
                 Axes(),
                 Fill: null,
                 Line: null),
@@ -119,8 +128,9 @@ public sealed partial class ChartRendererTests : IDisposable
         report.Warnings.Where(static warning =>
             string.Equals(warning.Code, ChartWarnings.ChartTypeNotSupported, StringComparison.Ordinal))
             .ShouldHaveSingleItem()
-            .Message.ShouldContain("bubbleChart");
-        Status(report, Features.F_CHT_Other).ShouldBe(FeatureStatus.Unsupported);
+            .Message.ShouldContain(element);
+        Status(report, id).ShouldBe(FeatureStatus.Unsupported);
+        report.Features.ShouldNotContain(static entry => entry.Id == Features.F_CHT_Other);
         Status(report, Features.F_CHT_ColumnClustered).ShouldBe(FeatureStatus.Rendered);
     }
 

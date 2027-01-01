@@ -54,6 +54,11 @@ public sealed partial class ChartRendererTests
     [InlineData("column")]
     [InlineData("line")]
     [InlineData("combo")]
+    [InlineData("doughnut")]
+    [InlineData("gauge")]
+    [InlineData("radar")]
+    [InlineData("filled radar")]
+    [InlineData("stock")]
     public void A_chart_of_any_contents_is_drawn_and_drawn_the_same_again(string family)
     {
         for (int number = 0; number < ChartsPerRow; number++)
@@ -220,6 +225,15 @@ public sealed partial class ChartRendererTests
             {
                 "pie" => PiePlot(series) with { FirstSliceAng = Of<int?>(null, 0, 90, 359, -45) },
                 "pie3D" => PiePlot(series) with { Element = "pie3DChart" },
+                "doughnut" => Doughnut(Of<int?>(null, 0, 10, 50, 90, int.MaxValue, -3), series) with { FirstSliceAng = Of<int?>(null, 0, 359, int.MinValue) },
+                "radar" => Radar(series) with { RadarStyle = Of<RadarStyle?>(null, RadarStyle.Marker, RadarStyle.Standard, RadarStyle.Unknown) },
+                "filled radar" => Radar(series) with { RadarStyle = RadarStyle.Filled },
+                "stock" => Stock(Of<string[]>([], ["hiLowLines"], ["dropLines", "upDownBars"], ["dropLines", "hiLowLines", "upDownBars"]), series) with
+                {
+                    UpDownBars = new UpDownBars(Of<int?>(null, 0, 500, int.MaxValue, int.MinValue), null, Rarely() ? Pen() : null, Rarely() ? Solid(Red) : null, null),
+                    DropLine = Rarely() ? Pen() : null,
+                    HighLowLine = Rarely() ? Pen() : null,
+                },
                 "area" => AreaPlot(series),
                 "scatter" => ScatterPlotOf(Of<ScatterStyle?>(null, ScatterStyle.Marker, ScatterStyle.Smooth), series),
                 "line" => LinePlot(series),
@@ -260,13 +274,19 @@ public sealed partial class ChartRendererTests
             NumberFormat = Rarely() ? new NumberFormat(Of("d mmm yyyy", "yyyy", "[$-F800]", "\""), false) : null,
         };
 
-        ChartPlot[] plots = family == "combo"
-            ? [Plot("column", 0), Plot("line", 5), Plot("area", 10)]
-            : [Plot(family, 0)];
+        // A third of the radars have a second pair of axes, and a third of the stock charts a volume.
+        bool pair = family is "radar" or "filled radar" or "stock" && Pick(3) == 0;
+        ChartPlot[] plots = family switch
+        {
+            "combo" => [Plot("column", 0), Plot("line", 5), Plot("area", 10)],
+            "gauge" => [Plot("doughnut", 0), Plot("pie", 5)],
+            _ => pair ? [Plot(family == "stock" ? "column" : family, 0), Plot(family, 5) with { AxisIds = [3, 4] }] : [Plot(family, 0)],
+        };
         ChartAxis[] axes = family switch
         {
-            "pie" or "pie3D" => [],
+            "pie" or "pie3D" or "doughnut" or "gauge" => [],
             "scatter" => [Bent(ValueAxisOf(ScatterX, ScatterY)), Bent(ValueAxisOf(ScatterY, ScatterX))],
+            _ when pair => [Bent(Axes()[0]), Bent(Axes()[1]), Bent(SecondAxes()[0]), Bent(SecondAxes()[1])],
             _ => [Dated(Bent(Axes()[0])), Bent(Axes()[1])],
         };
 

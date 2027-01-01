@@ -1,8 +1,7 @@
 # CHT/view3d — the 3-D views, and the box whose projection cannot be read
 
 **Exercises:** FS-05 **§3.10**'s 3-D refusal, and §12's deliberate exclusion of `c:serAx` from the
-secondary-axis count. Registered on `F-CHT-other` (M6) — the id FS-05's "M6 registry split" section
-decides to replace with per-family ids when the implementation children land.
+secondary-axis count. Registered on `F-CHT-3d`.
 
 **Provenance: authored by desktop Excel** through its own object model and saved by Excel
 (`docProps/app.xml` names Microsoft Excel). Built by `tools/oracle-probe/fs05-charts.ps1 -Verb m6`,
@@ -71,10 +70,10 @@ driven off `c:axId` rather than off the elements *would* over-report here.
 An ordinary workbook — seven charts over three small tables. Probed with
 `tools/fixture-verdicts -- probe` on the committed bytes; Excel opened it without a repair prompt.
 
-## Expectation at this milestone
+## Expectation
 
 **One of the seven is drawn, flat.** A conversion draws `pie3d` as the flat pie of the same slices and
-reports `F-CHT-other` at `approximated` with a detail that says so. The other six are left as the sheet
+reports `F-CHT-3d` at `approximated` with a detail that says so. The other six are left as the sheet
 beneath them: each part keeps FS-05 §12's **W4021** and its constructs are `unsupported`, exit 2, and
 §3.10 says they will stay so. `tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pins the markup, and
 `ChartRendererTests.A_three_dimensional_pie_is_drawn_flat_and_named` the flat pie; the image census that

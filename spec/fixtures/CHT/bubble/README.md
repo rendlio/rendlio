@@ -1,8 +1,7 @@
 # CHT/bubble — the size law is exact, the scale is not
 
 **Exercises:** FS-05 **§3.10**'s bubble refusal, and the half of the family that IS measured.
-Registered on `F-CHT-other` (M6) — the id FS-05's "M6 registry split" section decides to replace with
-per-family ids when the implementation children land.
+Registered on `F-CHT-bubble`.
 
 **Provenance: authored by desktop Excel** through its own object model and saved by Excel
 (`docProps/app.xml` names Microsoft Excel). Built by `tools/oracle-probe/fs05-charts.ps1 -Verb m6`,
@@ -56,9 +55,9 @@ why §3.10 refuses the family rather than approximating it.
 An ordinary workbook — five charts over two small tables. Probed with
 `tools/fixture-verdicts -- probe` on the committed bytes; Excel opened it without a repair prompt.
 
-## Expectation at this milestone
+## Expectation
 
-**Not met, and it will stay unmet until Open 29 runs.** `c:bubbleChart` is not drawn: it is one of the five constructs §3.10 keeps at `unsupported` past M6.
+**Not met, and it will stay unmet until Open 29 runs.** `c:bubbleChart` is not drawn: it is one of the five constructs §3.10 keeps at `unsupported`.
 `tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pins the markup the measured half rests on, so a
 later run that settles `r_max` starts from a fixture whose other constants are already gated.
 

@@ -80,18 +80,18 @@ public sealed class ChartExFixtureTests
     }
 
     /// <summary>
-    /// README assertion 2 — two <c>F-CHT-other</c> occurrences, both <c>unsupported</c>, and one
+    /// README assertion 2 — two <c>F-CHT-chartex</c> occurrences, both <c>unsupported</c>, and one
     /// W4021 per part.
     /// </summary>
     /// <remarks>
     /// <para><b><c>{types}</c> is <c>chartSpace</c> and not <c>unknown</c>, which is measured and
     /// is not what the README said.</b> §12's pass stops at a root outside ChartML and names that
-    /// root, so the sentence carries the element the <c>F-CHT-other</c> reading was taken from.
+    /// root, so the sentence carries the element the <c>F-CHT-chartex</c> reading was taken from.
     /// The README's "<c>{types}</c> is <c>unknown</c>" was written from FS-05 §12's definition of
     /// <c>{types}</c> as "the chart-type children the pass recognised … or <c>unknown</c> when it
     /// recognises none", which a root element is not one of — but §12's own evidence table gives
     /// the dialect row "a root element outside the ChartML namespace" as the evidence for
-    /// <c>F-CHT-other</c>, and every other row's evidence element is what <c>{types}</c> names.
+    /// <c>F-CHT-chartex</c>, and every other row's evidence element is what <c>{types}</c> names.
     /// The two readings disagree, the behaviour predates this fixture — <c>dialect.xlsx</c> has
     /// reported <c>(chartSpace)</c> since §12's stage landed and <see cref="ChartPartsTests"/> pins
     /// it at unit level — and nothing in the FS argues for either. It is FS-05 <b>Open 26</b>, and
@@ -100,7 +100,7 @@ public sealed class ChartExFixtureTests
     /// union of both parts against each would pass a count assertion and fail here.</para>
     /// </remarks>
     [Fact]
-    public void One_W4021_per_part_and_two_F_CHT_other_occurrences_at_unsupported()
+    public void One_W4021_per_part_and_two_F_CHT_chartex_occurrences_at_unsupported()
     {
         ChartRunResult run = ChartRun.Fixture(Fixture, Main);
 
@@ -114,12 +114,12 @@ public sealed class ChartExFixtureTests
         // One id, and only one: a pass that kept walking a dialect it does not read would report
         // whatever ChartML-named element it found inside. Neither part holds one, but the claim is
         // about the pass rather than about these bytes.
-        run.ChartFeatureIds.ShouldBe([Features.F_CHT_Other]);
+        run.ChartFeatureIds.ShouldBe([Features.F_CHT_Chartex]);
 
-        FeatureEntry other = run.Feature(Features.F_CHT_Other);
-        other.Status.ShouldBe(FeatureStatus.Unsupported);
-        other.Count.ShouldBe(2, "one occurrence per chart part");
-        other.Locations.Select(static location => location.ObjectId).ShouldBe([ChartEx1, ChartEx2]);
+        FeatureEntry newer = run.Feature(Features.F_CHT_Chartex);
+        newer.Status.ShouldBe(FeatureStatus.Unsupported);
+        newer.Count.ShouldBe(2, "one occurrence per chart part");
+        newer.Locations.Select(static location => location.ObjectId).ShouldBe([ChartEx1, ChartEx2]);
     }
 
     /// <summary>README assertion 3 — exit 2.</summary>

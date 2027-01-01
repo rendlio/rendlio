@@ -516,8 +516,8 @@ internal static partial class ChartFixtures
         legend: false);
 
     /// <summary>
-    /// §12's other-families row, and the explosion negative arm: <c>c:explosion val="0"</c> is not
-    /// an explosion, so this part carries <c>F-CHT-other</c> and no <c>F-CHT-pie-explosion</c>.
+    /// §12's row of the doughnut, and the explosion negative arm: <c>c:explosion val="0"</c> is not
+    /// an explosion, so this part carries <c>F-CHT-doughnut</c> and no <c>F-CHT-pie-explosion</c>.
     /// </summary>
     private static string Doughnut() => ChartSpace(
         title: """<c:autoTitleDeleted val="1"/>""",

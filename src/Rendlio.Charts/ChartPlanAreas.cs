@@ -64,7 +64,7 @@ internal sealed partial class ChartPlanBuilder
     /// owe an entry for doing so.
     /// </para>
     /// </remarks>
-    private PlottedSeries ReadAreaSeries(PlannedPlot member, ChartSeries one, int index, int categoryCount)
+    private PlottedSeries ReadAreaSeries(PlannedPlot member, ChartSeries one, int index, int categoryCount, DisplayBlanks blanks)
     {
         bool hasCache = ReadCache(one, index);
 

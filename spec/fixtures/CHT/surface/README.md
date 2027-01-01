@@ -1,8 +1,6 @@
 # CHT/surface — Excel's own export draws it as a bitmap
 
-**Exercises:** FS-05 **§3.10**'s surface refusal. Registered on `F-CHT-other` (M6) — the id FS-05's
-"M6 registry split" section decides to replace with per-family ids when the implementation children
-land.
+**Exercises:** FS-05 **§3.10**'s surface refusal. Registered on `F-CHT-surface`.
 
 **Provenance: authored by desktop Excel** through its own object model and saved by Excel
 (`docProps/app.xml` names Microsoft Excel). Built by `tools/oracle-probe/fs05-charts.ps1 -Verb m6`,
@@ -51,10 +49,10 @@ All three write `c:floor`, `c:sideWall` and `c:backWall`.
 An ordinary workbook — three charts over one 5 × 5 table. Probed with
 `tools/fixture-verdicts -- probe` on the committed bytes; Excel opened it without a repair prompt.
 
-## Expectation at this milestone
+## Expectation
 
 **Not met, and §3.10 says it will stay unmet.** A surface chart is not drawn: it is
-one of the five constructs §3.10 keeps at `unsupported` past M6 — W4002, for the measured reason
+one of the five constructs §3.10 keeps at `unsupported` — W4021, for the measured reason
 above. `tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pins the markup; the image census that
 carries the refusal lives in the probe record, since the PDF it was taken from is oracle output and
 oracle output is never committed (FS-13; URS SEC-07).

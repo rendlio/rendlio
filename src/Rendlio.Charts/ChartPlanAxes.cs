@@ -1691,5 +1691,5 @@ internal readonly record struct AxisText(FontKey Font, double SizePt, Rgba Color
     internal double DropPt => ((AscentPt - DescentPt) / 2.0) - (ChartDefaults.LabelRiseShare * LeadingPt);
 
     /// <summary>What a line is higher than the text's size.</summary>
-    private double LeadingPt => Math.Max(0.0, LineHeightPt - SizePt);
+    internal double LeadingPt => Math.Max(0.0, LineHeightPt - SizePt);
 }

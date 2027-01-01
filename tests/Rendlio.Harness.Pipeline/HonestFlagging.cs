@@ -139,6 +139,13 @@ internal static class HonestFlagging
     /// </remarks>
     internal const string SubstitutionProfile = "ofl-only";
 
+    /// <summary>The one id every kind of chart beside the five common ones had until 1 January 2027, and a case's tags may still name.</summary>
+    private const string OtherCharts = "F-CHT-other";
+
+    /// <summary>What the kinds under that id are called in a report now, where they are not drawn or not drawn as they are.</summary>
+    private static readonly string[] Families =
+        ["F-CHT-3d", "F-CHT-bubble", "F-CHT-chartex", "F-CHT-doughnut", "F-CHT-ofpie", "F-CHT-radar", "F-CHT-stock", "F-CHT-surface"];
+
     /// <summary>
     /// The milestone tokens beyond a release's scope — the set <em>O(f)</em> is selected by.
     /// </summary>
@@ -295,13 +302,15 @@ internal static class HonestFlagging
     /// FS-09 §6 lets one id carry several entries ("then by status in the §3 declaration order when
     /// one id carries several"), and §8 asks that the report "contains a <c>features[]</c> entry"
     /// meeting all three conditions — so one qualifying entry is a pass whatever sits beside it, and
-    /// the reason quotes what was there when none qualifies.
+    /// the reason quotes what was there when none qualifies. A tag that was written before its feature got several ids is
+    /// met by any of them (<see cref="Families"/>).
     /// </remarks>
     private static HonestFlaggingMiss? TagMiss(string featureId, CompatReportFacts report)
     {
         ReportedFeature[] entries =
         [
-            .. report.Features.Where(entry => string.Equals(entry.Id, featureId, StringComparison.Ordinal)),
+            .. report.Features.Where(entry => string.Equals(entry.Id, featureId, StringComparison.Ordinal)
+                || (featureId == OtherCharts && Families.Contains(entry.Id, StringComparer.Ordinal))),
         ];
 
         if (entries.Length == 0)

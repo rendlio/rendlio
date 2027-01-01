@@ -366,7 +366,12 @@ internal sealed partial class ChartPlanBuilder
                 PlottedSeries read = member.Family switch
                 {
                     PlotFamily.Line => ReadLineSeries(member, one, index, categoryCount),
-                    PlotFamily.Area => ReadAreaSeries(member, one, index, categoryCount),
+                    PlotFamily.Area => ReadAreaSeries(
+                        member,
+                        one,
+                        index,
+                        categoryCount,
+                        member.Plot.Element is RadarElement && Blanks == DisplayBlanks.Gap ? DisplayBlanks.Zero : Blanks),
                     PlotFamily.Scatter => ReadOneScatterSeries(member, one, index, ordinalAxis: false, onCategories: true),
                     _ => ReadBarSeries(member, one, index, categoryCount),
                 };
@@ -607,6 +612,7 @@ internal sealed partial class ChartPlanBuilder
             if (plot.Plot.Family == PlotFamily.Area)
             {
                 PaintAreas(plotRect, group, plot, body);
+                PaintBetween(plotRect, group, plot, body);
             }
             else if (plot.Plot.Family == PlotFamily.Bar)
             {
@@ -641,6 +647,9 @@ internal sealed partial class ChartPlanBuilder
             if (plot.Plot.Family == PlotFamily.Line)
             {
                 PaintLines(plotRect, group.Slots, plot, group.Scale);
+                var between = new List<IrOp>();
+                PaintBetween(plotRect, group, plot, between);
+                Clipped(plotRect, between);
             }
             else if (plot.Plot.Family == PlotFamily.Scatter)
             {
@@ -740,6 +749,15 @@ internal sealed class AxisGroup(PlotGroup plots, ChartAxes axes, IReadOnlyList<P
 
     /// <summary>The scale its gridlines go by where that is another one, or <see langword="null"/>.</summary>
     internal ValueScale? Gridlines { get; set; }
+
+    /// <summary>Whether the pair is a radar's: its scale leaves no room over the data, and its axis is as long as the radius.</summary>
+    internal bool Radar { get; init; }
+
+    /// <summary>On a radar: where its categories stand.</summary>
+    internal RadarWheel Wheel { get; set; }
+
+    /// <summary>On a radar: its categories' names, each in its lines; none where the axis writes none.</summary>
+    internal List<(int Slot, List<(string Text, double WidthPt)> Lines)> RoundNames { get; set; } = [];
 
     /// <summary>The value the category axis crosses at, which bars and areas that are not stacked stand on.</summary>
     internal double Baseline { get; set; }

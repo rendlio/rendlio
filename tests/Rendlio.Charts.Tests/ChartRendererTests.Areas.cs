@@ -97,9 +97,9 @@ public sealed partial class ChartRendererTests
         Status(report, Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Approximated);
     }
 
-    /// <summary>§1: an M6 child beside an area plot is omitted with W4002 and F-CHT-other.</summary>
+    /// <summary>§1: a bubble child beside an area plot is omitted with W4002 and F-CHT-bubble.</summary>
     [Fact]
-    public void An_m6_child_beside_an_area_one_is_omitted_with_W4002_and_the_other_row()
+    public void A_bubble_child_beside_an_area_one_is_omitted_with_W4002_and_its_own_row()
     {
         ChartPlot bubble = AreaPlot(Sparse(1, "bubbles", [1.0, 2.0])) with { Element = "bubbleChart", Grouping = null };
         ChartPlan plan = Plan(Combo(Axes(), AreaPlot(Sparse(0, "first", [10.0, 20.0, 30.0])), bubble)).ShouldNotBeNull();
@@ -111,7 +111,7 @@ public sealed partial class ChartRendererTests
             string.Equals(warning.Code, ChartWarnings.ChartTypeNotSupported, StringComparison.Ordinal))
             .ShouldHaveSingleItem()
             .Message.ShouldBe("Chart type bubbleChart not supported; plot omitted");
-        Status(report, Features.F_CHT_Other).ShouldBe(FeatureStatus.Unsupported);
+        Status(report, Features.F_CHT_Bubble).ShouldBe(FeatureStatus.Unsupported);
         Status(report, Features.F_CHT_Area).ShouldBe(FeatureStatus.Rendered);
     }
 
@@ -319,23 +319,21 @@ public sealed partial class ChartRendererTests
         Status(Report(), Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Rendered);
     }
 
-    /// <summary>
-    /// An area plot's drop lines are not drawn and the area row says so — FS-05 <c>OPEN-35</c>(l),
-    /// whose reading holds for every plot that is not a stock plot — while the series still is.
-    /// </summary>
-    [Fact]
-    public void An_area_plots_drop_lines_are_reported_on_the_area_row()
+    /// <summary>An area has no high-low lines and no up/down bars: none is drawn, and the area row says so (FS-05 <c>OPEN-35</c>(l)).</summary>
+    [Theory]
+    [InlineData("hiLowLines")]
+    [InlineData("upDownBars")]
+    public void What_only_stands_between_lines_is_reported_on_the_area_row(string decoration)
     {
-        ChartPlot plot = AreaPlot(Sparse(0, "dropped", [10.0, 20.0, 30.0])) with { Decorations = ["dropLines"] };
+        ChartPlot plot = AreaPlot(Sparse(0, "first", [10.0, 20.0, 30.0]), Sparse(1, "second", [5.0, 6.0, 7.0])) with { Decorations = [decoration], UpDownBars = new(null, null, null, null, null) };
 
-        Polygons(Plan(Chart(plot, Axes())).ShouldNotBeNull()).ShouldHaveSingleItem("the series itself is drawn");
+        Polygons(Plan(Chart(plot, Axes())).ShouldNotBeNull()).Count.ShouldBe(2, "the series themselves are drawn");
 
         CompatibilityReport report = Report();
         FeatureEntry area = report.Features.Single(static entry =>
             string.Equals(entry.Id, Features.F_CHT_Area, StringComparison.Ordinal));
         area.Status.ShouldBe(FeatureStatus.Approximated);
-        area.Detail.ShouldNotBeNull().ShouldContain("drop lines");
-        area.Detail.ShouldContain("drop lines");
+        area.Detail.ShouldNotBeNull().ShouldContain("high-low lines");
         report.Warnings.Where(static warning => warning.Code.StartsWith("W40", StringComparison.Ordinal))
             .ShouldBeEmpty("FS-00 §15 rule 2: no code is invented for a construct FS-05's table has no row for");
     }

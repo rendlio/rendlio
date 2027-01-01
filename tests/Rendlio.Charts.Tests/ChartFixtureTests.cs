@@ -40,7 +40,21 @@ public sealed class ChartFixtureTests
     /// </summary>
     private static IReadOnlyList<string> RegisteredChartIds =>
         [.. Features.All.Where(static id => id.StartsWith("F-CHT-", StringComparison.Ordinal))
+            .Except(ElsewhereIds, StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)];
+
+    /// <summary>The ids this package has no chart for: workbooks Excel saved hold those (<see cref="ChartFamilyIdTests"/>), and the last its own <c>dialect.xlsx</c>.</summary>
+    private static readonly string[] ElsewhereIds =
+    [
+        Features.F_CHT_Radar,
+        Features.F_CHT_Stock,
+        Features.F_CHT_Ofpie,
+        Features.F_CHT_Bubble,
+        Features.F_CHT_Surface,
+        Features.F_CHT_3d,
+        Features.F_CHT_Chartex,
+        Features.F_CHT_Other,
+    ];
 
     [Fact]
     public void The_eight_chart_parts_are_reached_by_relationship_and_fully_parsed()
@@ -113,15 +127,15 @@ public sealed class ChartFixtureTests
     /// §12's read is unchanged by a family landing — it reports what a part <em>carries</em> — so
     /// every assertion below stands exactly as it did before FS-05 §3.1 was implemented. What did
     /// change is what a <c>convert</c> of the same package produces, and that is the per-part table
-    /// of <see cref="Every_chart_but_the_doughnut_renders_and_the_doughnut_keeps_section_12s_sentence"/>.
+    /// of <see cref="A_conversion_draws_all_eight_charts_and_none_keeps_section_12s_sentence"/>.
     /// </remarks>
     [Fact]
-    public void One_workbook_covers_the_whole_F_CHT_registry_at_unsupported()
+    public void One_workbook_covers_the_F_CHT_registry_at_unsupported()
     {
         ChartRunResult run = ChartRun.Fixture(Fixture, Main);
 
         // The claim that makes RUBRIC §8 satisfiable for a chart-tagged file: every id the registry
-        // declares for this area is reachable, and this one package reaches all of them. Read from
+        // declares for this area is reachable, and this one package reaches all but eight. Read from
         // Features.All rather than transcribed, so a new registry row fails here rather than being
         // quietly uncovered.
         RegisteredChartIds.Count.ShouldBe(22);
@@ -142,61 +156,22 @@ public sealed class ChartFixtureTests
     }
 
     /// <summary>
-    /// The same package through a whole conversion: a per-part table of which charts are drawn and
-    /// which keep §12's sentence.
+    /// The same package through a whole conversion: all eight charts are drawn, and what is left of the report
+    /// is what is drawn only nearly as Excel draws it.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>The red this package was built to take, taken twice.</b> Its README has said since it
-    /// landed that "landing the first family therefore has to red this package on purpose". RE-1244
-    /// landed FS-05 §3.1's two clustered bar families and took <c>chart2</c> (column) and
-    /// <c>chart3</c> (bar) off §12's sentence; RE-1163's line family (§3.2) takes two more:
-    /// <c>chart4</c>, the line with markers, and <c>chart5</c>, a percent-stacked line; and its area
-    /// family (§3.4) takes <c>chart7</c>, whose area plot is drawn on the date/value pair its
-    /// <c>c:axId</c>s name, with the line plot beside it on the second pair (§5.1). Its pie (§3.3) takes <c>chart1</c> — exploded, labelled, titled,
-    /// with a legend and a picture-filled chart area. And its scatter family (§3.5) takes <c>chart6</c>,
-    /// a <c>smoothMarker</c> scatter whose one series states <c>c:symbol val="none"</c>: drawn without
-    /// markers. The doughnut alone keeps §12's sentence.
-    /// </para>
-    /// <para>
-    /// A per-part table rather than a count, because a count cannot see two parts swapping sides.
-    /// </para>
+    /// <c>chart1</c> is the pie, <c>chart2</c> and <c>chart3</c> bars, <c>chart4</c> and <c>chart5</c> lines,
+    /// <c>chart6</c> the scatter, <c>chart7</c> an area and a line on two pairs of axes, <c>chart8</c> the doughnut.
     /// </remarks>
     [Fact]
-    public void Every_chart_but_the_doughnut_renders_and_the_doughnut_keeps_section_12s_sentence()
+    public void A_conversion_draws_all_eight_charts_and_none_keeps_section_12s_sentence()
     {
         ChartConversion run = ChartConversionRun.ConvertFile(RepoPaths.FixtureFile(Fixture, Main));
 
-        // The §3.1 to §3.5 draws. None earns W4021 any more: something IS drawn in their frames.
-        string[] drawn =
-        [
-            Chart1,
-            "xl/charts/chart2.xml",
-            "xl/charts/chart3.xml",
-            "xl/charts/chart4.xml",
-            "xl/charts/chart5.xml",
-            "xl/charts/chart6.xml",
-            "xl/charts/chart7.xml",
-        ];
+        run.All(ChartWarnings.ChartNotRendered).ShouldBeEmpty("something is drawn in every frame");
 
-        // The one still on §12's sentence.
-        string[] undrawn = [Chart8];
-
-        IReadOnlyList<string> raised =
-        [
-            .. run.All(ChartWarnings.ChartNotRendered)
-                .Select(static warning => warning.Location?.ObjectId ?? string.Empty)
-                .Order(StringComparer.Ordinal),
-        ];
-
-        raised.ShouldBe(undrawn, "§12's sentence, part by part");
-        foreach (string part in drawn)
-        {
-            raised.ShouldNotContain(part, "a chart that renders does not also report that it did not");
-        }
-
-        // The ids nothing but the drawn charts carries are `rendered` — chart7's area and chart1's pie, title and legend among them — and FS-09 §6 keeps a `rendered` entry
-        // out of a convert report, so they are absent rather than present.
+        // These are `rendered`, and FS-09 §6 keeps a `rendered` entry out of a convert report, so they are absent
+        // rather than present.
         foreach (string id in new[]
         {
             Features.F_CHT_ColumnClustered,
@@ -216,6 +191,7 @@ public sealed class ChartFixtureTests
             Features.F_CHT_SecondaryAxis,
             Features.F_CHT_PieExplosion,
             Features.F_CHT_ManualLayout,
+            Features.F_CHT_Doughnut,
         })
         {
             run.Reports(id).ShouldBeFalse(id);
@@ -232,10 +208,8 @@ public sealed class ChartFixtureTests
         run.All(ChartWarnings.DateAxisTreatedAsCategory).ShouldHaveSingleItem();
         run.Feature(Features.F_CHT_DateAxis).Status.ShouldBe(FeatureStatus.Approximated);
 
-        // And the undrawn doughnut is what keeps the run at exit 2.
-        run.Feature(Features.F_CHT_Other).Status.ShouldBe(FeatureStatus.Unsupported);
-
-        run.Report.Result.ExitCode.ShouldBe(2);
+        run.Report.Features.ShouldNotContain(static entry => entry.Status == FeatureStatus.Unsupported);
+        run.Report.Result.ExitCode.ShouldBe(1);
     }
     [Fact]
     public void One_chart_part_two_graphic_frames_embed_is_one_chart()
@@ -310,7 +284,7 @@ public sealed class ChartFixtureTests
         Locations(run, Features.F_CHT_Area).ShouldBe(["xl/charts/chart7.xml"]);
         Locations(run, Features.F_CHT_DateAxis).ShouldBe(["xl/charts/chart7.xml"]);
         Locations(run, Features.F_CHT_SecondaryAxis).ShouldBe(["xl/charts/chart7.xml"]);
-        Locations(run, Features.F_CHT_Other).ShouldBe([Chart8]);
+        Locations(run, Features.F_CHT_Doughnut).ShouldBe([Chart8]);
 
         // And the ones that recur, so an entry that only ever recorded its first occurrence is
         // visible as a short list rather than as a missing id.

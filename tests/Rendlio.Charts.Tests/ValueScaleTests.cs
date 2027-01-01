@@ -147,6 +147,51 @@ public sealed class ValueScaleTests
         }
     }
 
+    /// <summary>Step 1 on a short axis: the scale is the same and has as many parts as there is room for, as Excel's has.</summary>
+    [Theory]
+    [InlineData(10, 0.1)]
+    [InlineData(9, 0.2)]
+    [InlineData(5, 0.2)]
+    [InlineData(4, 0.5)]
+    [InlineData(1, 1.0)]
+    public void Step_1_fits_the_empty_scale_to_its_room(int divisions, double unit)
+    {
+        foreach (ValueRange? data in (ValueRange?[])[null, new ValueRange(0.0, 0.0)])
+        {
+            ValueScale scale = ValueScaleFactory.Create(data, null, null, divisions).Scale;
+
+            (scale.Min, scale.Max, scale.Unit).ShouldBe((0.0, 1.0, unit));
+        }
+    }
+
+    /// <summary>
+    /// A radar's axis ends at its data: step 4 leaves them no room (§3.8). Every row is the axis of a radar in Excel's own
+    /// export (1 January 2027, build 16.0.20625), 240 pt high, which has room for eight parts.
+    /// </summary>
+    [Theory]
+    [InlineData(-50.0, 50.0, -60.0, 60.0, 20.0)]
+    [InlineData(-50.0, -10.0, -50.0, 0.0, 10.0)]
+    [InlineData(20.0, 49.9, 0.0, 50.0, 10.0)]
+    [InlineData(20.0, 50.0, 0.0, 50.0, 10.0)]
+    [InlineData(20.0, 50.1, 0.0, 60.0, 10.0)]
+    [InlineData(95.0, 100.0, 92.0, 100.0, 1.0)]
+    [InlineData(-100.0, -95.0, -100.0, -92.0, 1.0)]
+    [InlineData(41.0, 50.0, 0.0, 50.0, 10.0)]
+    [InlineData(42.0, 50.0, 38.0, 50.0, 2.0)]
+    [InlineData(-7.0, -7.0, -7.0, 0.0, 1.0)]
+    [InlineData(0.3, 1.0, 0.0, 1.0, 0.2)]
+    [InlineData(80.0, 100.0, 0.0, 100.0, 20.0)]
+    [InlineData(1.0, 5.0, 0.0, 5.0, 1.0)]
+    [InlineData(3.0, 10.0, 0.0, 10.0, 2.0)]
+    public void A_radars_scale_has_no_room_over_its_data(double least, double most, double min, double max, double unit)
+    {
+        ValueScale scale = ValueScaleFactory.Create(new ValueRange(least, most), null, null, 8, radar: true).Scale;
+
+        scale.Min.ShouldBe(min, 1e-9);
+        scale.Max.ShouldBe(max, 1e-9);
+        scale.Unit.ShouldBe(unit, 1e-9);
+    }
+
     /// <summary>
     /// Step 2: a single value is expanded <em>to zero</em> — <c>dMin = min(0, v)</c>,
     /// <c>dMax = max(0, v)</c> — and never symmetrically about itself.

@@ -97,9 +97,9 @@ entries:
     features:
       - F-CF-expression
       - F-CHT-data-labels
+      - F-CHT-doughnut
       - F-CHT-legend
       - F-CHT-manual-layout
-      - F-CHT-other
       - F-CHT-series-colors
       - F-CHT-title
       - F-PARSE-data-validation

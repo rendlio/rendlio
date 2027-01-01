@@ -1,8 +1,7 @@
 # CHT/stock — series roles are positional, and the volume column is a second plot
 
 **Exercises:** FS-05 **§3.9**, and §5.1 by way of the two layouts that carry a volume column.
-Registered on `F-CHT-other` (M6) — the id FS-05's "M6 registry split" section decides to replace with
-per-family ids when the implementation children land.
+Registered on `F-CHT-stock`.
 
 **Provenance: authored by desktop Excel** through its own object model and saved by Excel
 (`docProps/app.xml` names Microsoft Excel). Built by `tools/oracle-probe/fs05-charts.ps1 -Verb m6`,
@@ -37,7 +36,7 @@ rose would leave the down-bar fill unmeasured.
 are positional, so the column order *is* the layout; a workbook that fed all six columns to every
 sheet would not be measuring the roles, it would be measuring Excel's guess.
 
-## What was measured, and what phase 2 will pin
+## What was measured
 
 **Roles by `c:idx`.** Three series in a `c:stockChart` are high, low, close; four are open, high, low,
 close. A volume column is **not in the `c:stockChart` at all** — Excel writes it as a separate
@@ -56,7 +55,7 @@ close-against-**open in the same category** and not against the previous one.
 
 **The close marker** is the §8 `dot` at `c:size` 3 — a 1.4 × 0.6 pt filled bar at `y(close)` in the
 close series' colour — and Excel writes it only on the two layouts with no up/down bars. Its left edge
-is at the point's x rather than its centre; that is one reading about §8 and §8 is not amended for it.
+is at the point's x rather than its centre, which is §8's rule for `dot`.
 
 **The value axis is §5's, unchanged:** dMin 22, dMax 36, step 3 forces 0, step 4 pads to 37.8,
 `rough = 3.78 → u = 5`, snap 0 … 40. Excel: 0 … 40 at unit 5.
@@ -66,13 +65,12 @@ is at the point's x rather than its centre; that is one reading about §8 and §
 An ordinary workbook — four charts over four small tables. Probed with
 `tools/fixture-verdicts -- probe` on the committed bytes; Excel opened it without a repair prompt.
 
-## Expectation at this milestone
+## Expectation
 
-**Not met.** This family is not drawn yet. `hlc` and `ohlc` report FS-05 §12's W4021 with every construct
-`unsupported`; `vhlc` and `vohlc` draw their volume columns and leave the stock plot out with **W4002**, and its pair of
-axes with **W4019**. Note that `vhlc` and `vohlc` also carry §12's
-`F-CHT-secondary-axis` evidence, which is a true positive — they really are two chart-type children on
-two axis pairs. `tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pins the markup §3.9 is read from.
+All four are drawn, `F-CHT-stock` `rendered`, `vhlc` and `vohlc` with their volume on a pair of axes of its own:
+`tests/Rendlio.Charts.Tests/ChartFamilyFixtureTests.cs` reads the lines and the bars off the pages. `vhlc` and `vohlc` also carry §12's `F-CHT-secondary-axis` evidence, which is a true positive: they are two
+chart-type children on two axis pairs. `tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pins the markup §3.9 is read
+from.
 
 ## Do not re-pack this file
 

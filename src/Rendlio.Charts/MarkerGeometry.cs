@@ -27,10 +27,10 @@ internal enum MarkerSymbol
     /// <summary><c>plus</c> — two lines, stroked.</summary>
     Plus,
 
-    /// <summary><c>dash</c> — a short horizontal line, stroked.</summary>
+    /// <summary><c>dash</c> — a flat bar as long as the marker is large, filled.</summary>
     Dash,
 
-    /// <summary><c>dot</c> — a filled bar.</summary>
+    /// <summary><c>dot</c> — the right half of the dash.</summary>
     Dot,
 
     /// <summary><c>star</c> — the x plus a vertical line, stroked.</summary>
@@ -157,12 +157,12 @@ internal static class MarkerGeometry
     /// <summary>Whether §8 draws the symbol as a filled shape rather than a stroked one.</summary>
     /// <param name="symbol">The symbol.</param>
     /// <returns>
-    /// <see langword="true"/> for the circle, square, diamond, triangle and dot; <see langword="false"/>
-    /// for the four line shapes and for <see cref="MarkerSymbol.None"/>.
+    /// <see langword="true"/> for the circle, square, diamond, triangle, dash and dot; <see langword="false"/>
+    /// for the three line shapes and for <see cref="MarkerSymbol.None"/>.
     /// </returns>
     internal static bool IsFilled(MarkerSymbol symbol) => symbol is
         MarkerSymbol.Circle or MarkerSymbol.Square or MarkerSymbol.Diamond
-        or MarkerSymbol.Triangle or MarkerSymbol.Dot;
+        or MarkerSymbol.Triangle or MarkerSymbol.Dash or MarkerSymbol.Dot;
 
     /// <summary>
     /// Appends the ops one marker draws, centred on (<paramref name="cx"/>, <paramref name="cy"/>).
@@ -298,27 +298,17 @@ internal static class MarkerGeometry
                 ];
 
             case MarkerSymbol.Dash:
-                {
-                    // §8: "dash (short horizontal line 0.75×size)".
-                    double half = ChartDefaults.MarkerDashLengthFactor * size / 2.0;
-                    return
-                    [
-                        Seg('M', cx - half, cy),
-                        Seg('L', cx + half, cy),
-                    ];
-                }
-
             case MarkerSymbol.Dot:
                 {
-                    // §8: "dot (filled bar 0.5×size long and 0.19×size tall)" — measured
-                    // 2.52 × 0.96 pt at size 5 (record §5).
-                    double halfLong = ChartDefaults.MarkerDotLengthFactor * size / 2.0;
-                    double halfTall = ChartDefaults.MarkerDotHeightFactor * size / 2.0;
+                    // §8: "dash (filled bar size long and 0.2×size tall); dot (its right half)" — which is where Excel
+                    // puts the close of a stock chart: beside the line and not across it.
+                    double halfTall = ChartDefaults.MarkerBarHeightFactor * h;
+                    double left = symbol == MarkerSymbol.Dash ? cx - h : cx;
                     return Closed(
-                        (cx - halfLong, cy - halfTall),
-                        (cx + halfLong, cy - halfTall),
-                        (cx + halfLong, cy + halfTall),
-                        (cx - halfLong, cy + halfTall));
+                        (left, cy - halfTall),
+                        (cx + h, cy - halfTall),
+                        (cx + h, cy + halfTall),
+                        (left, cy + halfTall));
                 }
 
             case MarkerSymbol.Star:

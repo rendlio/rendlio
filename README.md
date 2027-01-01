@@ -87,9 +87,9 @@ What does not work yet, or is not built:
   names the font that was used, or the cells with letters that no font has;
 - row numbers and column letters are left out where a sheet asks to print them; the report names it;
 - **of the charts, 1.0.2 draws only flat column, bar and line charts**, and none of their stacked series,
-  second axes and data labels. The current source draws those too, dates to scale, and pie, area and
-  scatter charts, a 3-D pie as a flat one. Any other kind, such as a doughnut, a radar or a 3-D column
-  chart, leaves an empty place; trend lines, error bars and a data table are left out of a chart that is
+  second axes and data labels. The current source draws those too, dates to scale, and pie, doughnut, area,
+  scatter, radar and stock charts, a 3-D pie as a flat one. Any other kind, such as a bubble, a surface or
+  a 3-D column chart, leaves an empty place; trend lines, error bars and a data table are left out of a chart that is
   drawn. The report names all of this;
 - 1.0.2 does not convert a workbook saved as "Strict Open XML Spreadsheet"; the current source does;
 - not everything the first milestone lists (M1 in [`spec/features.yaml`](spec/features.yaml)) meets

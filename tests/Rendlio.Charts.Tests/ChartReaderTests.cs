@@ -478,13 +478,32 @@ public sealed class ChartReaderTests
             .ShouldNotBeNull().PlotArea.Plots[0].Smooth.ShouldBeNull();
     }
 
+    /// <summary>A doughnut's hole and a radar's style are read as they stand, and nothing is made up where they are not.</summary>
+    [Theory]
+    [InlineData("<c:doughnutChart><c:ser/><c:firstSliceAng val='90'/><c:holeSize val='35'/></c:doughnutChart>", 35, null)]
+    [InlineData("<c:doughnutChart><c:ser/><c:holeSize val='35%'/></c:doughnutChart>", null, null)]
+    [InlineData("<c:doughnutChart><c:ser/></c:doughnutChart>", null, null)]
+    [InlineData("<c:radarChart><c:radarStyle val='filled'/><c:ser/></c:radarChart>", null, RadarStyle.Filled)]
+    [InlineData("<c:radarChart><c:radarStyle val='standard'/><c:ser/></c:radarChart>", null, RadarStyle.Standard)]
+    [InlineData("<c:radarChart><c:radarStyle val='marker'/><c:ser/></c:radarChart>", null, RadarStyle.Marker)]
+    [InlineData("<c:radarChart><c:radarStyle val='spider'/><c:ser/></c:radarChart>", null, RadarStyle.Unknown)]
+    [InlineData("<c:radarChart><c:ser/></c:radarChart>", null, null)]
+    public void A_doughnuts_hole_and_a_radars_style_are_read(string plot, int? hole, RadarStyle? style)
+    {
+        ChartPlot read = ChartRun.Model(Wrap("<c:plotArea>" + plot.Replace('\'', '"') + "</c:plotArea>"))
+            .ShouldNotBeNull().PlotArea.Plots.ShouldHaveSingleItem();
+
+        read.HoleSize.ShouldBe(hole);
+        read.RadarStyle.ShouldBe(style);
+        read.Series.Count.ShouldBe(1);
+    }
+
     [Fact]
     public void A_plots_drop_lines_high_low_lines_up_down_bars_and_series_lines_are_recorded_by_name()
     {
-        // FS-05 states their geometry for the stock family alone (§3.9), so on any plot this
-        // milestone draws they are drawn by nothing and owe a report entry instead (OPEN-35(l)) —
-        // which only happens if the reader records them. By local name, in document order, in
-        // CT_LineChart's and CT_BarChart's own sequence. Their content is not the plot's: the
+        // What stands between the series of a plot is drawn whether it states a look or not (§3.9), so the
+        // list says which of them are there, and the members beside it what they are drawn with. By local name,
+        // in document order, in CT_LineChart's and CT_BarChart's own sequence. Their content is not the plot's: the
         // c:gapWidth inside c:upDownBars must not become the line plot's gapWidth, and the reader
         // must come back out onto the plot's own children after them.
         ChartSpace? model = ChartRun.Model(Wrap("""
@@ -493,7 +512,7 @@ public sealed class ChartReaderTests
             <c:ser><c:idx val="0"/><c:order val="0"/></c:ser>
             <c:dropLines><c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></c:spPr></c:dropLines>
             <c:hiLowLines><c:spPr><a:ln><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill></a:ln></c:spPr></c:hiLowLines>
-            <c:upDownBars><c:gapWidth val="300"/><c:upBars/><c:downBars/></c:upDownBars>
+            <c:upDownBars><c:gapWidth val="300"/><c:upBars/><c:downBars><c:spPr><a:solidFill><a:srgbClr val="112233"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:downBars></c:upDownBars>
             <c:marker val="1"/>
             <c:axId val="1"/><c:axId val="2"/></c:lineChart>
             <c:barChart><c:barDir val="col"/><c:grouping val="stacked"/>
@@ -511,6 +530,15 @@ public sealed class ChartReaderTests
         plots[0].GapWidth.ShouldBeNull("the c:gapWidth inside c:upDownBars is the bars', not the line plot's");
         plots[0].ShowMarker.ShouldBe(true);
         plots[0].AxisIds.ShouldBe([1u, 2u]);
+
+        plots[0].DropLine.ShouldNotBeNull().WidthPt.ShouldBe(0.75);
+        plots[0].DropLine!.Color.ShouldBe(Rgba.FromRgb(0xFF, 0, 0));
+        plots[0].HighLowLine.ShouldNotBeNull().Color.ShouldBe(Rgba.FromRgb(0, 0xFF, 0));
+        UpDownBars bars = plots[0].UpDownBars.ShouldNotBeNull();
+        bars.GapWidth.ShouldBe(300);
+        (bars.UpFill, bars.UpLine).ShouldBe((null, null), "an element that states nothing takes the chart's style");
+        bars.DownFill.ShouldNotBeNull().Solid.ShouldBe(Rgba.FromRgb(0x11, 0x22, 0x33));
+        bars.DownLine.ShouldNotBeNull().NoLine.ShouldBeTrue();
 
         plots[1].Decorations.ShouldBe(["serLines"]);
         plots[1].GapWidth.ShouldBe(150);

@@ -179,7 +179,7 @@ public sealed class ChartsheetPageCliTests
     public void A_chart_of_a_kind_that_is_not_drawn_keeps_its_page_and_is_named()
     {
         // FS-03 §4.3: the page prints all the same, with its header and footer and an empty frame, and FS-05
-        // §12 says which chart is missing from it. A surface chart is of a kind that is not drawn yet.
+        // §12 says which chart is missing from it. A surface chart is of a kind that is not drawn.
         using var workbook = new ScratchWorkbook(
             Edited(File.ReadAllBytes(Input), "xl/charts/chart1.xml", "c:barChart", "c:surfaceChart"));
         using var output = new DocumentOutput(Prefix);
@@ -190,7 +190,7 @@ public sealed class ChartsheetPageCliTests
 
         JsonNode report = Report(output.ReportPath);
         Rows(report).ShouldBe([("Data", true, 1), ("Chart", true, 1)]);
-        Feature(report, "F-CHT-other")["status"]!.GetValue<string>().ShouldBe("unsupported");
+        Feature(report, "F-CHT-surface")["status"]!.GetValue<string>().ShouldBe("unsupported");
         report["warnings"]!.AsArray()
             .Single(static warning => warning!["code"]!.GetValue<string>() == "W4021")!["message"]!.GetValue<string>()
             .ShouldContain("surfaceChart");

@@ -980,7 +980,7 @@ and draws the chart; the engine knows the choice for the chart it is and draws n
 box beside it (FS-03 §14), so no ink of this engine's lands in that rectangle and the whole-frame
 difference falls into the unattributed residue rather than against CHT. It is not *lost*: the page's global SSIM carries it, step 5 records whatever text the chart drew
 as `C-TEXT-MISSING`, and the engine has already named the cause in the one place FS-09 requires —
-`F-CHT-other`, `unsupported`, W4002 (FS-05 §1). What the residue loses is the *area* attribution, and
+`F-CHT-chartex`, `unsupported`, W4021 (FS-05 §1). What the residue loses is the *area* attribution, and
 a chart probe box is the wrong way to buy it: §3.1 attributes every finding whose `Region` intersects
 a chart box to charts and makes it an `M-CHART-STRUCT` candidate for two reviewers, which would name
 chart structure over a rectangle where the engine draws no chart. On the engine's reading that rectangle

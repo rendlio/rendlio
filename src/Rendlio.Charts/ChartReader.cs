@@ -849,6 +849,11 @@ public static class ChartReader
             List<uint> axisIds = [];
             List<string> decorations = [];
             LineStyle? seriesLine = null;
+            LineStyle? dropLine = null;
+            LineStyle? highLowLine = null;
+            UpDownBars? upDownBars = null;
+            int? holeSize = null;
+            RadarStyle? radar = null;
 
             ChartXml.Children(reader, () =>
             {
@@ -865,11 +870,6 @@ public static class ChartReader
                         return true;
 
                     case "dropLines":
-                    case "hiLowLines":
-                    case "upDownBars":
-                        // Recorded by name and skipped whole: FS-05 states their geometry only for
-                        // the stock family (§3.9), and on every other plot they are drawn by nothing
-                        // here — which the renderer owes a report entry, not silence (OPEN-35(l)).
                         decorations.Add(reader.LocalName);
                         Looks(reader);
                         return true;
@@ -963,6 +963,11 @@ public static class ChartReader
                 smooth)
             {
                 SeriesLine = seriesLine,
+                DropLine = dropLine,
+                HighLowLine = highLowLine,
+                UpDownBars = upDownBars,
+                HoleSize = holeSize,
+                RadarStyle = radar,
             };
         }
 
@@ -2386,6 +2391,15 @@ public static class ChartReader
             "stacked" => Grouping.Stacked,
             "percentStacked" => Grouping.PercentStacked,
             _ => Grouping.Unknown,
+        };
+
+        private static RadarStyle? Radar(string? value) => value switch
+        {
+            null => null,
+            "standard" => RadarStyle.Standard,
+            "marker" => RadarStyle.Marker,
+            "filled" => RadarStyle.Filled,
+            _ => RadarStyle.Unknown,
         };
 
         private static ScatterStyle? Scatter(string? value) => value switch

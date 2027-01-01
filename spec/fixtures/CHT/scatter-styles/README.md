@@ -147,7 +147,7 @@ a `c:marker` with no `c:size` is **5 pt**, and a marker no `c:marker` states is 
   so that one point is an 8 pt circle in the series colour — a point's own marker overriding the series'
   field by field. `beta`'s **`picture`** is a name §8 does not list: a **circle**, and **W4014** naming it.
 - `SmoothMarker`: `alpha`'s **x** — two crossed strokes — and `beta`'s **star**, the x plus a vertical.
-- `TextX`: `alpha`'s **dot**, a bar `0.5 × 5 = 2.5` long and `0.19 × 5 = 0.95` tall; `beta`'s
+- `TextX`: `alpha`'s **dot**, a bar `0.5 × 5 = 2.5` long and `0.2 × 5 = 1` tall, right of the point; `beta`'s
   `c:marker` states a size and no symbol, so §8's cycle at index 1 — a square — at **6**.
 - `Dates`: `alpha`'s square at 7, `beta`'s diamond at 5.
 

@@ -89,8 +89,8 @@ public sealed partial class ChartRendererTests
         Geometry(solid.Paint(Chart(flat with { Element = "pie3DChart" }))).ShouldBe(expected);
 
         CompatibilityReport report = solid.Report();
-        Status(report, Features.F_CHT_Other).ShouldBe(FeatureStatus.Approximated);
-        report.Features.Single(static entry => entry.Id == Features.F_CHT_Other).Detail.ShouldNotBeNull().ShouldContain("flat");
+        Status(report, Features.F_CHT_3d).ShouldBe(FeatureStatus.Approximated);
+        report.Features.Single(static entry => entry.Id == Features.F_CHT_3d).Detail.ShouldNotBeNull().ShouldContain("flat");
         report.Warnings.ShouldNotContain(static warning => warning.Code == ChartWarnings.ChartTypeNotSupported);
     }
 

@@ -59,6 +59,37 @@ public enum ScatterStyle
     SmoothMarker,
 }
 
+/// <summary><c>c:radarStyle/@val</c> — whether a radar's series are lines or fill what they enclose (FS-05 §3.8).</summary>
+public enum RadarStyle
+{
+    /// <summary>A token outside the three below. See <see cref="ChartSpace"/>'s remarks.</summary>
+    Unknown,
+
+    /// <summary><c>standard</c> — lines. Excel draws it as <see cref="Marker"/>: every series says for itself.</summary>
+    Standard,
+
+    /// <summary><c>marker</c> — lines with markers.</summary>
+    Marker,
+
+    /// <summary><c>filled</c> — each series fills the polygon it encloses.</summary>
+    Filled,
+}
+
+/// <summary>
+/// <c>c:upDownBars</c> — the bars between the first and the last series of a stock or a line plot (FS-05 §3.9).
+/// </summary>
+/// <param name="GapWidth"><c>c:gapWidth/@val</c> as a percentage of a bar's width, or <see langword="null"/> when absent.</param>
+/// <param name="UpFill">What fills a bar that ends over where it begins, or <see langword="null"/> when nothing is stated.</param>
+/// <param name="UpLine">That bar's outline, or <see langword="null"/> when nothing is stated.</param>
+/// <param name="DownFill">What fills a bar that ends under where it begins, or <see langword="null"/> when nothing is stated.</param>
+/// <param name="DownLine">That bar's outline, or <see langword="null"/> when nothing is stated.</param>
+public sealed record UpDownBars(
+    int? GapWidth,
+    FillStyle? UpFill,
+    LineStyle? UpLine,
+    FillStyle? DownFill,
+    LineStyle? DownLine);
+
 /// <summary>
 /// One chart-type child of a <c>c:plotArea</c> — a family, its family-level settings and its
 /// series (FS-05 §1, §3).
@@ -118,11 +149,9 @@ public enum ScatterStyle
 /// <param name="Decorations">
 /// The plot-level lines and bars the element carries, by local name in document order —
 /// <c>dropLines</c>, <c>hiLowLines</c>, <c>upDownBars</c>, <c>serLines</c> — and empty when it
-/// carries none. Of their content only the line of <c>serLines</c> is read, which a stacked bar plot
-/// draws (§3.1). §3.9 states the geometry of <c>c:hiLowLines</c> and
-/// <c>c:upDownBars</c> for the M6 stock family that draws them; on any other family FS-05 states no
-/// rule for any of the four, which is <c>OPEN-35</c>(l), and the renderer owes each a report entry
-/// rather than a drawing.
+/// carries none. What they are drawn with stands in <see cref="DropLine"/>, <see cref="HighLowLine"/>,
+/// <see cref="UpDownBars"/> and <see cref="SeriesLine"/>; only this list says whether the element is there, because
+/// one that states nothing is drawn all the same.
 /// </param>
 /// <param name="Smooth">
 /// <c>c:smooth/@val</c> on the plot itself, or <see langword="null"/> when absent — the
@@ -148,4 +177,22 @@ public sealed record ChartPlot(
 {
     /// <summary>What <c>c:serLines</c> states its lines are drawn with, or <see langword="null"/> when it states nothing.</summary>
     public LineStyle? SeriesLine { get; init; }
+
+    /// <summary>What <c>c:dropLines</c> states its lines are drawn with, or <see langword="null"/> when it states nothing.</summary>
+    public LineStyle? DropLine { get; init; }
+
+    /// <summary>What <c>c:hiLowLines</c> states its lines are drawn with, or <see langword="null"/> when it states nothing.</summary>
+    public LineStyle? HighLowLine { get; init; }
+
+    /// <summary><c>c:upDownBars</c>, or <see langword="null"/> when absent.</summary>
+    public UpDownBars? UpDownBars { get; init; }
+
+    /// <summary>
+    /// <c>c:holeSize/@val</c> of a <c>c:doughnutChart</c> as a percentage of its outer radius, or <see langword="null"/>
+    /// when absent — which is no hole at all (§3.7).
+    /// </summary>
+    public int? HoleSize { get; init; }
+
+    /// <summary><c>c:radarStyle/@val</c> of a <c>c:radarChart</c>, or <see langword="null"/> when absent.</summary>
+    public RadarStyle? RadarStyle { get; init; }
 }

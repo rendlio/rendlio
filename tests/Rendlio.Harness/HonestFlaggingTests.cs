@@ -188,6 +188,20 @@ public sealed class HonestFlaggingTests
             .Reason.ShouldContain("partially-rendered");
     }
 
+    /// <summary>
+    /// A case that was tagged before the kinds of chart had ids of their own names them all as one, and an entry on any of
+    /// them answers it. Another feature's entry does not, and neither does a kind that is said to be drawn.
+    /// </summary>
+    [Theory]
+    [InlineData("F-CHT-3d", "approximated", true)]
+    [InlineData("F-CHT-chartex", "unsupported", true)]
+    [InlineData("F-CHT-other", "unsupported", true)]
+    [InlineData("F-CHT-3d", "rendered", false)]
+    [InlineData("F-CHT-pie", "approximated", false)]
+    public void A_tag_from_before_the_split_of_the_charts_is_met_by_any_of_its_parts(string reported, string status, bool met) =>
+        HonestFlagging.Evaluate(Id, ["F-CHT-other"], Report(new ReportedFeature(reported, status, 1)), "ms-fonts")
+            .Passed.ShouldBe(met);
+
     [Fact]
     public void A_missing_family_with_no_declared_substitution_is_a_miss_under_ofl_only()
     {

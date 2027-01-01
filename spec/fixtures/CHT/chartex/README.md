@@ -1,12 +1,12 @@
 # CHT/chartex
 
-**Exercises:** FS-01 **§2.1**'s `chartEx` row and FS-05 **§1** / **§12**'s "a part whose **root** is
-outside ChartML is `F-CHT-other` by that fact alone". It is the package that makes that arm
-reachable: a chartEx part is reached by a Microsoft relationship type of its own, not by the
+**Exercises:** FS-01 **§2.1**'s `chartEx` row and FS-05 **§1** / **§12**'s "a root in
+`http://schemas.microsoft.com/office/drawing/2014/chartex`" is `F-CHT-chartex`. It is the package that makes that
+row reachable: a chartEx part is reached by a Microsoft relationship type of its own, not by the
 ECMA `chart` type, so without FS-01 §2.1's row the part resolves to `PartRole.Unknown`, raises
 W1009 and is never opened at all.
 
-**Registered under:** `F-CHT-other` (FS-05, M6), expected `unsupported` — one occurrence per chart
+**Registered under:** `F-CHT-chartex` (FS-05, M6), expected `unsupported` — one occurrence per chart
 part, i.e. **two**.
 
 ## Intent
@@ -83,18 +83,18 @@ by `tools/fixture-verdicts -- probe` on the same run that authored it.
 1. **Both chartEx parts are reached.** The OPC walk resolves
    `http://schemas.microsoft.com/office/2014/relationships/chartEx` to a chart part rather than to
    `PartRole.Unknown`, so neither raises FS-01 W1009.
-2. **Two `F-CHT-other` occurrences, both `unsupported`**, and one **W4021** per part naming it —
+2. **Two `F-CHT-chartex` occurrences, both `unsupported`**, and one **W4021** per part naming it —
    `{types}` is **`chartSpace`**, the root element §12's pass stopped at. Neither part has a
    chart-type child in the ChartML namespace, so FS-05 §12's definition of `{types}` ("the
    chart-type children the pass recognised … or `unknown` when it recognises none") reads
    `unknown` — but §12's evidence table gives "a root element outside the ChartML namespace" as
-   the evidence for `F-CHT-other`, and the pass names the element it took the reading from. This
+   the evidence for `F-CHT-chartex`, and the pass names the element it took the reading from. This
    line said `unknown` until RE-1313 ran it; the two readings are FS-05 **Open 26**, and what is
    written here is what the engine does.
 3. **Exit 2**, per FS-01 §7's status policy: a chart that would change the printed page and is not
    rendered is `unsupported`.
 
-## Expectation at this milestone
+## Expectation
 
 **Met.** RE-1313 landed FS-01 §2.1's `chartEx` row in `RelationshipRegistry`, and all three
 assertions above are gated by `tests/Rendlio.Charts.Tests/ChartExFixtureTests.cs`. The fixture was

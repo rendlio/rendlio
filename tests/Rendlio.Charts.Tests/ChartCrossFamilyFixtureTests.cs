@@ -336,9 +336,9 @@ public sealed class ChartCrossFamilyFixtureTests
 
     // ----------------------------------------------- CHT/unsupported-detect ---
 
-    /// <summary>§1: a doughnut beside a drawn column plot is omitted with W4002 and §12's other-family id.</summary>
+    /// <summary>§1: a doughnut beside a drawn column plot is omitted with W4002 and its own id.</summary>
     [Fact]
-    public void A_doughnut_beside_a_drawn_column_plot_is_W4002_and_the_other_family()
+    public void A_doughnut_beside_a_drawn_column_plot_is_W4002_and_its_own_family()
     {
         ChartConversion run = ChartConversionRun.Cached(ChartRenderFixtures.UnsupportedDetect);
 
@@ -346,9 +346,9 @@ public sealed class ChartCrossFamilyFixtureTests
         warning.Message.ShouldBe("Chart type doughnutChart not supported; plot omitted");
         warning.Location.ShouldNotBeNull().ObjectId.ShouldBe("Combo 1");
 
-        FeatureEntry other = run.Feature(Features.F_CHT_Other);
-        other.Status.ShouldBe(FeatureStatus.Unsupported);
-        other.Locations.Select(static at => at.ObjectId).ShouldContain("Combo 1");
+        FeatureEntry doughnut = run.Feature(Features.F_CHT_Doughnut);
+        doughnut.Status.ShouldBe(FeatureStatus.Unsupported);
+        doughnut.Locations.Select(static at => at.ObjectId).ShouldBe(["Combo 1"]);
 
         // The column plot is drawn, so this frame reports no column-clustered occurrence — FS-09 §6
         // keeps `rendered` out of a convert report. (The workbook's other column-clustered entry is
@@ -386,7 +386,7 @@ public sealed class ChartCrossFamilyFixtureTests
     }
 
     /// <summary>
-    /// A plot area holding no family this milestone draws keeps §12's sentence: W4021, every construct
+    /// A plot area holding no family that is drawn keeps §12's sentence: W4021, every construct
     /// <c>unsupported</c>, and nothing painted in the frame — FS-05 OPEN-32(l)'s fallback.
     /// </summary>
     [Fact]
@@ -397,7 +397,7 @@ public sealed class ChartCrossFamilyFixtureTests
         run.All(ChartWarnings.ChartNotRendered).ShouldHaveSingleItem()
             .Message.ShouldBe("Chart 'xl/charts/chart3.xml' (bar3DChart) not rendered.");
 
-        foreach (string id in new[] { Features.F_CHT_Other, Features.F_CHT_AxisCategory, Features.F_CHT_AxisValue, Features.F_CHT_Gridlines, Features.F_CHT_Legend, Features.F_CHT_Title, Features.F_CHT_SeriesColors })
+        foreach (string id in new[] { Features.F_CHT_3d, Features.F_CHT_AxisCategory, Features.F_CHT_AxisValue, Features.F_CHT_Gridlines, Features.F_CHT_Legend, Features.F_CHT_Title, Features.F_CHT_SeriesColors })
         {
             FeatureEntry entry = run.Feature(id);
             entry.Status.ShouldBe(FeatureStatus.Unsupported, id);
@@ -433,8 +433,8 @@ public sealed class ChartCrossFamilyFixtureTests
     }
 
     /// <summary>
-    /// §12's last row at render time: a part whose root is a <c>cx:</c> dialect keeps the sentence,
-    /// <c>F-CHT-other</c>, and its frame is left as the sheet beneath it.
+    /// §12's chartEx row at render time: a part whose root is a <c>cx:</c> dialect keeps the sentence,
+    /// <c>F-CHT-chartex</c>, and its frame is left as the sheet beneath it.
     /// </summary>
     [Fact]
     public void A_part_in_a_cx_dialect_keeps_section_12s_sentence_when_converted()
@@ -448,7 +448,7 @@ public sealed class ChartCrossFamilyFixtureTests
             .ToList()
             .ShouldHaveSingleItem()
             .ShouldSatisfyAllConditions(
-                static entry => entry.Id.ShouldBe(Features.F_CHT_Other),
+                static entry => entry.Id.ShouldBe(Features.F_CHT_Chartex),
                 static entry => entry.Status.ShouldBe(FeatureStatus.Unsupported));
         run.Report.Result.Status.ShouldBe(ReportStatus.UnsupportedContent);
         run.Ops.OfType<IrStrokePathOp>().ShouldBeEmpty("no chart area is stroked");

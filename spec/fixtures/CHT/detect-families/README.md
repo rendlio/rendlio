@@ -1,21 +1,22 @@
 # CHT/detect-families
 
-**Exercises:** FS-05 **§12** — chart detection at M1 ("For every part reached by a `chart`
+**Exercises:** FS-05 **§12** — chart detection ("For every part reached by a `chart`
 relationship, one forward-only pass over the part's element names… **W4021** (warn)… Every occurrence is
 `unsupported`") — and FS-05 **§1–§2**: the same eight parts read into the `ChartSpace` model the families
 of §3 render from. One package, two readers, and the second one owes the first nothing.
 
-**Registered under:** all **22** `F-CHT-*` rows (FS-05). Twenty-one of them are M1; the last, `F-CHT-other`,
-is M6, and for a tag beyond the release under test `docs/RUBRIC.md` §8 asks for an entry in the report,
-which is FS-00 §7's "silence is a defect".
+**Registered under:** the **22** `F-CHT-*` rows its parts carry. The other eight — `F-CHT-radar`, `F-CHT-stock`,
+`F-CHT-ofpie`, `F-CHT-bubble`, `F-CHT-surface`, `F-CHT-3d`, `F-CHT-chartex` and `F-CHT-other` — have workbooks Excel
+itself saved (`CHT/radar`, `CHT/stock`, `CHT/doughnut-ofpie`, `CHT/bubble`, `CHT/surface`, `CHT/view3d`, `CHT/chartex`), and the
+last this package's own `dialect.xlsx`.
 
 ## Intent
 
 **One chart part per §12 row, in one workbook.** The reason it is one workbook and not twenty-two is
 what the fixture is for: RUBRIC §8 is a per-*file* test, so what has to be demonstrated is that a
-single package can carry the whole registry and come back with an entry for every id. It does — the
-union over the eight parts of `input.xlsx` is exactly the 22 ids `spec/features.yaml` declares for
-the CHT area, and `ChartFixtureTests.One_workbook_covers_the_whole_F_CHT_registry_at_unsupported`
+single package can carry so many constructs and come back with an entry for every one. It does — the
+union over the eight parts of `input.xlsx` is every id `spec/features.yaml` declares for
+the CHT area but the eight above, and `ChartFixtureTests.One_workbook_covers_the_F_CHT_registry_at_unsupported`
 reads that list out of the generated registry rather than transcribing it, so a row added to the
 registry fails here rather than going quietly uncovered.
 
@@ -30,7 +31,7 @@ registry fails here rather than going quietly uncovered.
 | `xl/charts/chart5.xml` | the same `c:lineChart` element under `percentStacked`, `c:smooth val="0"` | `stacked`, `series-colors`, `axis-category`, `axis-value` |
 | `xl/charts/chart6.xml` | scatter whose series states no `c:smooth`, `scatterStyle smoothMarker`, `c:symbol val="none"`, two value axes | `scatter`, `series-colors`, `smooth`, `axis-value`, `data-labels` |
 | `xl/charts/chart7.xml` | a **real combo**: area on a date/value pair, line on a second category/value pair, which states no `c:smooth` | `area`, `line`, `smooth`, `series-colors`, `date-axis`, `axis-value`, `axis-category`, `secondary-axis` |
-| `xl/charts/chart8.xml` | doughnut, `c:explosion val="0"` | `other`, `series-colors` |
+| `xl/charts/chart8.xml` | doughnut, `c:explosion val="0"` | `doughnut`, `series-colors` |
 
 **The negative arms live in the same workbook as the positive ones**, because a rule with an
 ancestor or an attribute condition is only pinned when the case it must ignore is measured too — a
@@ -92,12 +93,11 @@ chart part that will not parse gets the sentence FS-05 published for it; the tes
 of W1004 and W1005 as well, because routing through `PartReader`'s optional arm would have produced
 one of those instead and the report would read differently for the same file.
 
-### `dialect.xlsx` — §12's chartEx row, without guessing a URI
+### `dialect.xlsx` — §12's last row, a dialect nobody names
 
 One chart part whose root is `cx:chartSpace` in the namespace `urn:rendlio-tests:chart-dialect`. §12
-decides `F-CHT-other` from **"the root is not ChartML"** rather than from the chartEx URI, which is what
-makes it reach a dialect no registry knows as well as the real thing — `CHT/chartex` is the real thing,
-saved by Excel. A `urn:` namespace rather than a plausible `http:` one so the fixture can never be
+decides `F-CHT-other` from **the root being in neither ChartML's namespace nor the chartEx one**, which is what
+makes it reach a dialect no registry knows — `CHT/chartex` is the chartEx of Excel, and `F-CHT-chartex`. A `urn:` namespace rather than a plausible `http:` one so the fixture can never be
 mistaken for a record of it.
 
 The dialect part carries a `c:pieChart` **inside** it, in the real ChartML namespace. That is
@@ -163,7 +163,7 @@ for why Excel-openability is a declaration and not a requirement.
 2. **One W4021 per part**, each naming its own part and its own chart-type children, spelled out end
    to end. A stage that reported the union of every part's plots against every part would pass a
    count assertion and fail this one.
-3. The whole `F-CHT-*` registry at `unsupported`, count ≥ 1, with a detail — and the run lands on
+3. Every `F-CHT-*` id the package carries at `unsupported`, count ≥ 1, with a detail — and the run lands on
    `unsupported-content` and **exit 2**.
 4. A feature entry's `locations` say which chart it came from, asserted per id.
 5. The negative arms above, by **count** as well as by id.
@@ -185,11 +185,10 @@ no W1005, and `dialect.xlsx` yields none either. What the package cannot carry i
 see below — so the `a:schemeClr` rows are driven over markup with a theme supplied, and the
 resolution itself is `tests/Rendlio.Ooxml.Tests/DrawingMlColorsTests.cs`'.
 
-## Expectation at this milestone
+## Expectation
 
 **What a conversion draws, it does not call missing.** §12's detection pass reads what a part *carries*. A
-conversion, and a `diagnose` with it, draws the families of §3.1 to §3.5 and leaves
-§12's sentence to the parts it draws nothing for, which here is one:
+conversion, and a `diagnose` with it, draws all eight, and §12's sentence is left to none:
 
 | part | what `convert` does with it | what its report rows say |
 |---|---|---|
@@ -200,13 +199,13 @@ conversion, and a `diagnose` with it, draws the families of §3.1 to §3.5 and l
 | `chart5` (percent-stacked line) | drawn, §3.2 — each value as its share of its category | nothing of its own |
 | `chart6` (scatter) | drawn, §3.5 — the curve of a series that states no `c:smooth` (§3.6), on two value axes, without markers, because its symbol is `none`; its labels but the one a `c:delete` takes off | nothing of its own |
 | `chart7` (area + line) | drawn, §5.1 — the area on the pair its `c:areaChart` names, the line, a curve because it states no `c:smooth` (§3.6), on the second pair beside it | its `c:dateAx` stands over names and is laid out as a category axis: **W4017** and `F-CHT-date-axis` `approximated` |
-| `chart8` (doughnut) | nothing drawn — §12 | W4021 |
+| `chart8` (doughnut) | drawn, §3.7 | nothing of its own |
 
 The package declares no theme, so every drawn chart is in the colours, the face and the lines of Excel's
-own of 2023 (FS-05 §7), and nothing is reported for it. The run ends at exit 2.
+own of 2023 (FS-05 §7), and nothing is reported for it. The run ends at exit 1: what is left is `approximated`.
 
 That table is held part by part by
-`ChartFixtureTests.Every_chart_but_the_doughnut_renders_and_the_doughnut_keeps_section_12s_sentence`,
+`ChartFixtureTests.A_conversion_draws_all_eight_charts_and_none_keeps_section_12s_sentence`,
 which drives the package through a whole conversion. A count could not see two parts swapping sides.
 
 **What is beside this package.** FS-05's fifteen render fixtures each carry a golden IR:
@@ -214,11 +213,11 @@ which drives the package through a whole conversion. A count could not see two p
 `CHT/no-cache-detect`, `CHT/line-markers-gaps`, `CHT/series-color-cycle`, `CHT/area-basic`,
 `CHT/pie-firstsliceang`, `CHT/scatter-styles`, `CHT/axis-explicit`, `CHT/category-label-skip`,
 `CHT/legend-positions`, `CHT/numfmt-sourcelinked`, `CHT/title-legend-text` and `CHT/unsupported-detect`.
-Thirteen more are workbooks Excel authored, from which FS-05's M4 and M6 sections were measured; they
+Thirteen more are workbooks Excel authored, from which many of FS-05's sections were measured; they
 carry no golden. `CHT/chartex` is the other detection fixture.
 
 `CHT/unsupported-detect` is this package's render-time counterpart rather than a second copy of it:
-where every part here is §12's, that one shows what a *conversion* reports for the constructs this
-milestone does not draw — a doughnut beside a drawn column plot (W4002), a
+where every part here is §12's, that one shows what a *conversion* reports for the constructs it does
+not draw — a doughnut beside a drawn column plot (W4002), a
 plot area with no drawable plot (§12's W4021, nothing painted) and a
 dialect part.

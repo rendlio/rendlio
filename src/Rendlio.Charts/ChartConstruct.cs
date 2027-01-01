@@ -40,9 +40,40 @@ public enum ChartConstruct
     /// <summary>§3.1, §3.2 and §3.4 — a stacked or percentStacked grouping on a bar, line or area plot.</summary>
     Stacked,
 
+    /// <summary>§3.7 — <c>c:doughnutChart</c>.</summary>
+    Doughnut,
+
+    /// <summary>§3.8 — <c>c:radarChart</c>.</summary>
+    Radar,
+
+    /// <summary>§3.9 — <c>c:stockChart</c>.</summary>
+    Stock,
+
+    /// <summary>§3.10's ofPie refusal — <c>c:ofPieChart</c>.</summary>
+    OfPie,
+
+    /// <summary>§3.10's bubble refusal — <c>c:bubbleChart</c>.</summary>
+    Bubble,
+
+    /// <summary>§3.10's surface refusal — <c>c:surfaceChart</c> and <c>c:surface3DChart</c>.</summary>
+    Surface,
+
     /// <summary>
-    /// §1 and the scope table's last row — a doughnut, radar, bubble, stock, surface, ofPie or 3-D
-    /// plot, or a chart part whose root is not ChartML at all (a <c>cx:</c> chartEx part).
+    /// §3.10's 3-D refusal — <c>c:bar3DChart</c>, <c>c:line3DChart</c>, <c>c:pie3DChart</c> and
+    /// <c>c:area3DChart</c>.
+    /// </summary>
+    ThreeD,
+
+    /// <summary>
+    /// §1 and §3.10's chartEx refusal — a chart part whose root is in the chartEx namespace
+    /// <c>http://schemas.microsoft.com/office/drawing/2014/chartex</c>, which is where Excel writes
+    /// its <c>cx:chartSpace</c> (the unpublished oracle-probe record FS-05-open-1-13 §13).
+    /// </summary>
+    ChartExPart,
+
+    /// <summary>
+    /// The row the eight family members above do not name — a chart part whose root is outside
+    /// ChartML and is not a chartEx part: any later dialect, decided from the root alone.
     /// </summary>
     Other,
 

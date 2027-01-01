@@ -306,7 +306,7 @@ public sealed partial class ChartRendererTests
             .ShouldBe(190.0 + 109.0, 0.001);
     }
 
-    /// <summary>§3.10: a 3-D pie is turned by its view's <c>c:rotY</c>, and everything said about it is on the row of the families drawn as another.</summary>
+    /// <summary>§3.10: a 3-D pie is turned by its view's <c>c:rotY</c>, and everything said about it is on the row of the 3-D charts.</summary>
     [Fact]
     public void A_3D_pie_starts_where_its_view_is_turned_to()
     {
@@ -321,6 +321,6 @@ public sealed partial class ChartRendererTests
         empty.Plan(Chart(pie with { Series = [PieSeries(0, "none", [0.0])] })).ShouldNotBeNull();
         CompatibilityReport report = empty.Report();
         report.Features.ShouldNotContain(static entry => entry.Id == Features.F_CHT_Pie);
-        report.Features.Single(static entry => entry.Id == Features.F_CHT_Other).Detail.ShouldNotBeNull().ShouldContain("no slice");
+        report.Features.Single(static entry => entry.Id == Features.F_CHT_3d).Detail.ShouldNotBeNull().ShouldContain("no slice");
     }
 }

@@ -102,8 +102,9 @@ internal sealed partial class ChartPlanBuilder
 
     /// <summary>The detail a plot's drop lines, high-low lines or up/down bars carry, and series lines between bars that do not stack.</summary>
     private const string PlotDecorationsDetail =
-        "The plot carries drop lines, high-low lines, up/down bars, or series lines between bars that are not "
-        + "stacked. They are not drawn for this type of chart; everything else in the plot is.";
+        "The plot carries drop lines, high-low lines, up/down bars or series lines that Excel writes on no plot of "
+        + "its family: series lines stand between stacked bars, and the others between the series of a line or a "
+        + "stock plot, an area's drop lines excepted. They are not drawn; everything else in the plot is.";
 
     /// <summary>The detail a series' error bars carry — FS-05 OPEN-33.</summary>
     private const string ErrorBarsDetail =
@@ -324,11 +325,17 @@ internal sealed partial class ChartPlanBuilder
     {
         // §3.1's, §3.2's and §3.4's axis families first, and the pie only for a part that carries none:
         // a pie beside a bar plot is §1's combo, and the axis families keep the axes and the W4002 for
-        // every other child that they had before the pie landed (FS-05 OPEN-38(h)).
+        // every other child that they had before the pie landed (FS-05 OPEN-38(h)). A radar that stands first is the
+        // chart, whatever comes after it, and one that does not is left out beside the others (measured, §3.8).
+        if (_chart.PlotArea.Plots.FirstOrDefault(static plot => plot.Element is RadarElement || IsPie(plot) || FamilyOf(plot) is not null) is { Element: RadarElement })
+        {
+            return BuildRadar();
+        }
+
         PlotSelection? selection = SelectPlots();
         if (selection is null)
         {
-            return BuildPie();
+            return _chart.PlotArea.Plots.FirstOrDefault(IsPie) is { } first ? BuildPie(first) : null;
         }
 
         // Every construct the model carries, at the status this renderer will have decided by the
@@ -508,7 +515,9 @@ internal sealed partial class ChartPlanBuilder
     private static PlotFamily? FamilyOf(ChartPlot plot) => plot.Element switch
     {
         "barChart" => PlotFamily.Bar,
-        "lineChart" => PlotFamily.Line,
+
+        // A stock plot is a line plot with lines and bars between its series (§3.9).
+        "lineChart" or "stockChart" => PlotFamily.Line,
         "areaChart" => PlotFamily.Area,
         "scatterChart" => PlotFamily.Scatter,
         _ => null,
@@ -518,6 +527,8 @@ internal sealed partial class ChartPlanBuilder
     private static ChartConstruct FamilyConstruct(PlannedPlot plot) => plot.Family switch
     {
         _ when plot.Stacked => ChartConstruct.Stacked,
+        _ when plot.Plot.Element is RadarElement => ChartConstruct.Radar,
+        PlotFamily.Line when plot.Plot.Element is "stockChart" => ChartConstruct.Stock,
         PlotFamily.Line => ChartConstruct.Line,
         PlotFamily.Area => ChartConstruct.Area,
         PlotFamily.Scatter => ChartConstruct.Scatter,
@@ -528,8 +539,16 @@ internal sealed partial class ChartPlanBuilder
 
     /// <summary>§12's table, read off the model: which feature id a chart-type child is.</summary>
     /// <remarks>
+    /// <para>
     /// The grouping is asked first, as §12's own pass asks it: its table gives a stacked or
     /// percentStacked bar, line or area plot the <c>F-CHT-stacked</c> row rather than its family's.
+    /// </para>
+    /// <para>
+    /// A kind §3.10 refuses is its family's own row, from the map the pass reads — so a surface plot
+    /// beside a drawn column plot is <c>F-CHT-surface</c>, never one id shared by every family. The
+    /// last arm is unreachable: <c>ChartReader</c> calls a child a plot only when §12's table names
+    /// its element, and the eight above and the map cover all of them.
+    /// </para>
     /// </remarks>
     private static ChartConstruct ConstructOf(ChartPlot plot)
     {
@@ -542,8 +561,12 @@ internal sealed partial class ChartPlanBuilder
                 : ChartConstruct.ColumnClustered,
             "lineChart" => ChartConstruct.Line,
             "pieChart" => ChartConstruct.Pie,
+            "doughnutChart" => ChartConstruct.Doughnut,
             "areaChart" => ChartConstruct.Area,
             "scatterChart" => ChartConstruct.Scatter,
+            "radarChart" => ChartConstruct.Radar,
+            "stockChart" => ChartConstruct.Stock,
+            _ when ChartParts.RefusedFamilies.TryGetValue(plot.Element, out ChartConstruct family) => family,
             _ => ChartConstruct.Other,
         };
     }
@@ -555,7 +578,12 @@ internal sealed partial class ChartPlanBuilder
     /// <remarks>The series lines of stacked bars are the one of them that is drawn (§3.1).</remarks>
     private void ReportDecorations(PlannedPlot member)
     {
-        if (member.Plot.Decorations.Any(name => !(name is "serLines" && member is { Family: PlotFamily.Bar, Stacked: true })))
+        if (!member.Plot.Decorations.All(name => name switch
+        {
+            "serLines" => member is { Family: PlotFamily.Bar, Stacked: true },
+            "dropLines" => member.Family is PlotFamily.Line or PlotFamily.Area,
+            _ => member.Family is PlotFamily.Line,
+        }))
         {
             Record(FamilyConstruct(member), FeatureStatus.Approximated, PlotDecorationsDetail);
         }
@@ -587,7 +615,7 @@ internal sealed partial class ChartPlanBuilder
 
         foreach (ChartSeries one in plot.Series)
         {
-            markers |= StatesMarkers(one) || (one.Marker is null && plot.Element is "lineChart" or "scatterChart");
+            markers |= StatesMarkers(one) || (one.Marker is null && plot.Element is "lineChart" or "scatterChart" or "stockChart" or "radarChart");
             smooth |= one.Smooth == true;
             labels |= LabelsRequested(one.Labels ?? plot.Labels);
             explosion |= StatesExplosion(one);
@@ -963,6 +991,7 @@ internal sealed partial class ChartPlanBuilder
             room.Most,
             scatter,
             shares,
+            radar,
             room.Digits);
 
         // Recorded before the coarsening below, because Record keeps the FIRST of two equally bad

@@ -110,7 +110,7 @@ For the M1 engine-alpha gate (G1):
 
 For a file *f* with tag set *T(f)*, let *O(f)* = the tags in *T(f)* whose milestone is beyond the scope of the release under test, or OUT.
 
-*f* **passes** the honest-flagging test if and only if, for every feature ID *t* in *O(f)*, the compat report produced for *f* contains a `features[]` entry with `id = t`, `status` in {`approximated`, `unsupported`, `skipped`} (never `rendered`, never absent), and `count ≥ 1`. In the `ofl-only` profile, every substituted font must additionally appear in `fonts.substitutions`.
+*f* **passes** the honest-flagging test if and only if, for every feature ID *t* in *O(f)*, the compat report produced for *f* contains a `features[]` entry with `id = t`, `status` in {`approximated`, `unsupported`, `skipped`} (never `rendered`, never absent), and `count ≥ 1`. In the `ofl-only` profile, every substituted font must additionally appear in `fonts.substitutions`. A tag `F-CHT-other` from before 1 January 2027, when one id stood for every kind of chart beside the five common ones, is met by an entry on any of the ids these kinds have now (FS-05).
 
 Corpus-level requirement: **100%** of files with non-empty *O(f)* must pass. Any honest-flagging failure is a release blocker at every gate, regardless of visual scores — silent approximation is the one product promise that admits no threshold.
 

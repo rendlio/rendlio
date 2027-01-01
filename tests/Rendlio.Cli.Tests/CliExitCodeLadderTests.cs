@@ -64,7 +64,7 @@ public sealed partial class CliExitCodeLadderTests
     /// <summary>Row 1's input: styles naming Calibri, so FS-06 §3 records W5002.</summary>
     private const string CalibriWorkbook = "calibri.xlsx";
 
-    /// <summary>Row 2's input: eight ChartML parts, and five text cells so a page exists.</summary>
+    /// <summary>Row 2's input: four charts on two sheets, of which one is a 3-D column chart and one has a doughnut behind its columns.</summary>
     private const string ChartsWorkbook = "charts.xlsx";
 
     /// <summary>
@@ -120,7 +120,7 @@ public sealed partial class CliExitCodeLadderTests
     {
         { CleanWorkbook, "TXT/metrics-default-row-height" },
         { CalibriWorkbook, "LAY/pagination-basic" },
-        { ChartsWorkbook, "CHT/detect-families" },
+        { ChartsWorkbook, "CHT/unsupported-detect" },
     };
 
     [Theory]
@@ -294,12 +294,11 @@ public sealed partial class CliExitCodeLadderTests
     }
 
     [Fact]
-    public void The_exit_2_row_returns_2_with_a_document_and_every_chart_id_unsupported()
+    public void The_exit_2_row_returns_2_with_a_document_and_names_what_is_missing()
     {
-        // Row 2. FS-05 §12 records every F-CHT-* id `unsupported` for a package carrying chart
-        // parts, and FS-09 §4 puts one such entry above every warning of any severity, which is
-        // the ordering half of the row. The floor RE-1148 added is below this disjunct entirely: it is about which warnings reach
-        // `warnings / 1`, and `unsupported` is a rung above that.
+        // Row 2. A 3-D column chart is not drawn (FS-05 §12), and neither is a doughnut behind columns (§1), and
+        // FS-09 §4 puts one `unsupported` entry above every warning of any severity, which is the ordering half
+        // of the row.
         using var output = new LadderOutput();
         BinaryRun run = Convert(output, ChartsWorkbook, report: true);
 
@@ -309,100 +308,39 @@ public sealed partial class CliExitCodeLadderTests
         report.GetProperty("result").GetProperty("status").GetString()
             .ShouldBe(ReportStatus.UnsupportedContent.ToToken());
 
-        // A TABLE rather than "the whole registry at one status", because the registry no longer
-        // has one status for this package. RE-1244 landed FS-05 §3.1's two clustered bar families,
-        // so `xl/charts/chart2.xml` and `chart3.xml` are DRAWN: their constructs are `rendered`, and
-        // FS-09 §6 keeps `rendered` entries out of a convert report — so the four ids no other chart
-        // in this package carries leave no row at all. RE-1163's line, area, pie and scatter families and
-        // RE-1272's stacks and second pair of axes drew the rest of it but the doughnut. Two ids keep a row
-        // for what is approximated: `F-CHT-data-labels`, for the pie's best fit, and `F-CHT-date-axis`, for a
-        // c:dateAx over names. Everything still on §12's sentence keeps its row.
-        //
-        // The row this test is about is unmoved: exit 2 comes from the ids that still carry an
-        // `unsupported` entry, and a family landing takes ids OFF that list one at a time without
-        // ever emptying it while any M4 or M6 id remains.
-        IReadOnlyList<string> registered =
-            [.. Features.All.Where(static id => id.StartsWith("F-CHT-", StringComparison.Ordinal))
-                .Order(StringComparer.Ordinal)];
-
-        registered.ShouldNotBeEmpty(
-            "an empty registry slice would satisfy the comparison below without measuring "
-            + "anything. CliChartFlaggingTests owns the cardinal.");
-
-        // What the drawn families carry and nothing undrawn in this package does.
-        IReadOnlyList<string> drawnOnly =
-        [
-            Features.F_CHT_BarClustered,
-            Features.F_CHT_ColumnClustered,
-            Features.F_CHT_AxisNumfmt,
-            Features.F_CHT_Gridlines,
-            Features.F_CHT_AxisCategory,
-            Features.F_CHT_AxisValue,
-            Features.F_CHT_Area,
-            Features.F_CHT_Pie,
-            Features.F_CHT_Title,
-            Features.F_CHT_Legend,
-            Features.F_CHT_Scatter,
-            Features.F_CHT_ManualLayout,
-            Features.F_CHT_PieExplosion,
-            Features.F_CHT_Line,
-            Features.F_CHT_Markers,
-            Features.F_CHT_Smooth,
-            Features.F_CHT_Stacked,
-            Features.F_CHT_SecondaryAxis,
-        ];
-
+        // What is drawn is `rendered`, which FS-09 §6 keeps out of a convert report: what is left is the doughnut,
+        // and the 3-D chart with everything it holds.
         FeatureEntries(report)
             .Where(static entry => entry.Id.StartsWith("F-CHT-", StringComparison.Ordinal))
-            .Select(static entry => entry.Id)
-            .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal)
+            .Select(static entry => (entry.Id, entry.Status))
+            .OrderBy(static entry => entry.Id, StringComparer.Ordinal)
             .ShouldBe(
-                [.. registered.Except(drawnOnly, StringComparer.Ordinal).Order(StringComparer.Ordinal)],
-                Case.Sensitive,
-                "every id this package carries that no rendered chart accounts for");
-
-        foreach (string id in drawnOnly)
-        {
-            FeatureEntries(report)
-                .Where(entry => string.Equals(entry.Id, id, StringComparison.Ordinal))
-                .ShouldBeEmpty(
-                    $"{id} is drawn by every chart in this package that carries it, so FS-09 §6 "
-                    + "leaves it out of a convert report entirely.");
-        }
-
-        FeatureEntries(report)
-            .Where(static entry => entry.Id.StartsWith("F-CHT-", StringComparison.Ordinal))
-            .Select(static entry => entry.Status)
-            .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal)
-            .ShouldBe(
-                [FeatureStatus.Approximated.ToToken(), FeatureStatus.Unsupported.ToToken()],
-                Case.Sensitive,
-                "the `approximated` entries are the drawn charts' documented deviations: this package "
-                + "declares no theme, so the accent cycle has no base and `F-CHT-series-colors` says so "
-                + "(FS-05 OPEN-32), the pie's labels stand by best fit (§4.8), and a date axis over names is a "
-                + "category axis (§5.2). Exit 2 is the `unsupported` band's, which is a rung above them.");
+            [
+                .. new[]
+                {
+                    Features.F_CHT_3d,
+                    Features.F_CHT_AxisCategory,
+                    Features.F_CHT_AxisValue,
+                    Features.F_CHT_Doughnut,
+                    Features.F_CHT_Gridlines,
+                    Features.F_CHT_Legend,
+                    Features.F_CHT_SeriesColors,
+                    Features.F_CHT_Title,
+                }.Select(static id => (id, FeatureStatus.Unsupported.ToToken())),
+            ]);
 
         run.Diagnostics.ShouldContain(
             ChartWarnings.ChartNotRendered,
             Case.Sensitive,
             "FS-05 W4021 is the sentence a chart part NO FAMILY DRAWS earns, and exit 2 without it "
-            + "would leave the user unable to tell which content was not rendered. One of this "
-            + "package's eight parts still earns it; the seven the drawn families plan do not, "
-            + "which is what §12 means by being replaced construct by construct.");
+            + "would leave the user unable to tell which content was not rendered.");
 
         output.ShouldBeACompleteDocumentOf(
-            4,
+            2,
             report,
             "FS-10 §4's exit-2 row is `Output written` — the one stated exception is a "
-            + "`--recalculate=strict-v1` refusal, which this row is not. Four pages, and the chart "
-            + "frames are what make it four: FS-03 §4.2(e) puts an anchor rectangle in the "
-            + "used-range union, and this workbook's eight `twoCellAnchor` frames span columns D "
-            + "to AH, which §6.3 cuts into four column strips. One of the eight frames still renders "
-            + "empty — its family is not implemented — and the other seven, the bar, line, area, "
-            + "pie and scatter families' charts, now draw, so what is under the rest is the five text cells and "
-            + "the blank remainder of the extent the file asked for.");
+            + "`--recalculate=strict-v1` refusal, which this row is not. The frame of the chart that is not "
+            + "drawn is on its page like the others, and empty.");
     }
 
     [Fact]
@@ -520,7 +458,7 @@ public sealed partial class CliExitCodeLadderTests
     [InlineData(CleanWorkbook, OneMegabyteCap, ResourceLimit, 0)]
     [InlineData(CleanWorkbook, null, Success, 1)]
     [InlineData(CalibriWorkbook, null, Success, 2)]
-    [InlineData(ChartsWorkbook, null, UnsupportedContent, 4)]
+    [InlineData(ChartsWorkbook, null, UnsupportedContent, 2)]
     public void The_process_exit_code_is_the_reports_own_result_exitCode(
         string input,
         string? cap,

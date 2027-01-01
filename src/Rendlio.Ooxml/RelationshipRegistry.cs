@@ -141,7 +141,7 @@ public static class RelationshipRegistry
         // measurement, and the row was written from it rather than from the sweep.
         //
         // Streamed, not FullyParsed: FS-05 §12's detection pass opens the part and its root
-        // being outside ChartML is what puts it in F-CHT-other, but §1–§2's model read — the
+        // being in the chartEx namespace is what puts it in F-CHT-chartex, but §1–§2's model read — the
         // second open that makes the `chart` row above fully parsed — comes back with no model
         // from a part it cannot read, so nothing here is fully parsed.
         //

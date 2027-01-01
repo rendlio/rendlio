@@ -31,7 +31,7 @@ Top-level shape (all fields required unless marked `?`):
   ],
   "features": [
     {
-      "id": "F-CHT-other",
+      "id": "F-CHT-bubble",
       "status": "unsupported",             // rendered | approximated | unsupported | skipped
       "count": 2,
       "locations": [ { "sheet": "Summary", "objectId": "chart2" } ],   // ≤20, then truncated:true

@@ -29,7 +29,7 @@ namespace Rendlio.Charts.Tests;
 /// searched for what they say — and the literals below are asserted against the package too, so a
 /// silent re-author cannot move all three at once.</para>
 /// <para><b>What is deliberately not here.</b> The fixture's README states three assertions — the
-/// part resolves rather than raising W1009, two <c>F-CHT-other</c> occurrences <c>unsupported</c>,
+/// part resolves rather than raising W1009, two <c>F-CHT-chartex</c> occurrences <c>unsupported</c>,
 /// exit 2. They were <em>owed, not met</em> while this class was the fixture's only test, and they
 /// are now met in <see cref="ChartExFixtureTests"/> rather than here, because running the engine
 /// is the other kind of claim.</para>

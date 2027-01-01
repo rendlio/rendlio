@@ -63,7 +63,7 @@ series — §8's own decision, since the rig authored eight:
 | symbol | diamond | square | triangle | x | star | circle | plus | dot |
 
 At size 5: the triangle's side is 5 and its height `5 × √3/2 = 4.3301`, its box centred on the
-point; the dot is a filled bar 2.5 × 0.95 (`0.5 × size` by `0.19 × size`). A filled shape has an edge in
+point; the dot is a filled bar 2.5 × 1 (`0.5 × size` by `0.2 × size`) right of it. A filled shape has an edge in
 its own colour; x, star and plus are strokes alone. Edge and pen are the theme's first line width, 0.5 pt.
 
 ### §4 steps 1–5 — the rectangles

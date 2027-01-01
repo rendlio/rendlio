@@ -652,9 +652,10 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>The labels of a pie's slices, each at its slice's middle angle.</summary>
     /// <param name="labels">The labels.</param>
     /// <param name="slices">The slices as they are drawn.</param>
-    /// <param name="radius">The pie's radius.</param>
+    /// <param name="radius">The pie's radius, or the outer one of a doughnut's ring.</param>
+    /// <param name="ring">How far from the centre the middle of a doughnut's ring is, where its labels stand (§3.7); <see langword="null"/> for a pie.</param>
     /// <param name="categories">What the slices are called.</param>
-    private void PaintPieLabels(SeriesLabels labels, List<DrawnSlice> slices, double radius, CategoryLabels categories)
+    private void PaintPieLabels(SeriesLabels labels, List<DrawnSlice> slices, double radius, double? ring, CategoryLabels categories)
     {
         double[] whole = WholeShares([.. slices.Select(static slice => slice.Share)]);
         const double radians = Math.PI / 180.0;
@@ -695,7 +696,7 @@ internal sealed partial class ChartPlanBuilder
 
             double middle = (slice.From + slice.To) / 2.0;
             (double right, double up) = (ChartMath.Sin(middle), ChartMath.Cos(middle));
-            string place = PlaceOf(spec, "bestFit", ["bestFit", "outEnd", "inEnd", "ctr"]);
+            string place = ring is null ? PlaceOf(spec, "bestFit", ["bestFit", "outEnd", "inEnd", "ctr"]) : PlaceOf(spec, "ctr", ["ctr"]);
             double from = 0.0;
             if (place is "bestFit")
             {
@@ -724,7 +725,7 @@ internal sealed partial class ChartPlanBuilder
             {
                 "outEnd" => Outside(w, h, right, up, radius),
                 "inEnd" => Along(right, up, (ChartDefaults.PieInnerLabelReach * radius) - Math.Min(Half(w, right), Half(h, up))),
-                "ctr" => Along(right, up, radius / 2.0),
+                "ctr" => Along(right, up, ring ?? (radius / 2.0)),
                 _ => Along(right, up, from),
             };
 
@@ -734,12 +735,13 @@ internal sealed partial class ChartPlanBuilder
                 (slice.CentreX + stand.x, slice.CentreY + stand.y),
                 _ => (slice.CentreX + (radius * right), slice.CentreY - (radius * up)));
 
-            // One over the pie has none.
+            // One over the pie has none. A doughnut's starts in the middle of its slice, and its ring is the pie (measured, §3.7).
             double toX = Math.Max(Math.Max(drawn.X - slice.CentreX, slice.CentreX - drawn.X - drawn.W), 0.0);
             double toY = Math.Max(Math.Max(drawn.Y - slice.CentreY, slice.CentreY - drawn.Y - drawn.H), 0.0);
             if (labels.Stated.ShowLeaderLines == true && Math.Sqrt((toX * toX) + (toY * toY)) >= radius)
             {
-                PaintLeader(labels.Stated.LeaderLine, drawn, (slice.CentreX + (radius * right), slice.CentreY - (radius * up)));
+                double start = ring ?? radius;
+                PaintLeader(labels.Stated.LeaderLine, drawn, (slice.CentreX + (start * right), slice.CentreY - (start * up)));
             }
         }
 

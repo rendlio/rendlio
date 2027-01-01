@@ -1,0 +1,600 @@
+using Rendlio.Ir;
+using Rendlio.Model;
+using Rendlio.Report;
+
+namespace Rendlio.Charts;
+
+/// <summary>
+/// FS-05 §3.8 for one chart: the radar, whose categories stand round a centre and whose value axis runs from there to each
+/// of them.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>What it shares and what it does not.</b> The series are §3.2's lines and §3.4's areas, the scale is §5's, the title
+/// and the legend §4's. The plot is a square round the centre; what its labels leave of the room decides how large it is,
+/// and there is no axis beside or under it.
+/// </para>
+/// <para>
+/// <b>Whose lines these are.</b> The rings are the value axis's gridlines, drawn as polygons. The spokes are the value
+/// axis's own line, once for every category — not the category axis's, whose line, marks and crossing nothing draws
+/// (measured): what that axis's gridlines decide is only whether the spokes are there where the value axis states no line.
+/// </para>
+/// </remarks>
+internal sealed partial class ChartPlanBuilder
+{
+    /// <summary>The chart-type element this file draws.</summary>
+    private const string RadarElement = "radarChart";
+
+    /// <summary>
+    /// §3.8's pipeline over the part's radars.
+    /// </summary>
+    private ChartPlan BuildRadar()
+    {
+        // Radars on one pair of axes share its scale; those on a second pair have their own, round the same centre.
+        List<List<PlannedPlot>> pairs = [];
+        foreach (ChartPlot plot in _chart.PlotArea.Plots)
+        {
+            if (plot.Element is not RadarElement)
+            {
+                ReportOmittedPlot(plot);
+                continue;
+            }
+
+            var planned = new PlannedPlot(plot, plot.RadarStyle == RadarStyle.Filled ? PlotFamily.Area : PlotFamily.Line);
+            if (pairs.Find(pair => SameAxisPair(plot, pair[0].Plot)) is { } own)
+            {
+                own.Add(planned);
+            }
+            else if (pairs.Count < 2)
+            {
+                pairs.Add([planned]);
+            }
+            else
+            {
+                LeaveOut(plot, SecondaryGroupDetail);
+                _undrawnPair = true;
+                continue;
+            }
+
+            Record(ChartConstruct.Radar, FeatureStatus.Rendered);
+        }
+
+        ReportLook();
+        List<AxisGroup> groups = ReadRadars(pairs, out CategoryLabels categories);
+        IrRect inner = PaintFrameAndInner();
+        inner = ReserveTitle(inner);
+        LegendPlan? legend = PlanLegend(inner, SeriesItems(groups, categories, inner));
+        if (groups.Any(static group => group.All.Any()))
+        {
+            PaintRadars(groups, categories, legend?.Remaining ?? inner);
+        }
+
+        PaintTitle(inner);
+        PaintLegend(legend);
+        PaintButtons();
+        return Finished();
+    }
+
+    /// <summary>The axes, the series and the categories of each pair; a date axis is one of categories here (measured).</summary>
+    private List<AxisGroup> ReadRadars(List<List<PlannedPlot>> pairs, out CategoryLabels categories)
+    {
+        List<PlotGroup> plots = [.. pairs.Select(static pair => new PlotGroup(pair, Transposed: false))];
+        List<ChartAxes> axes = [.. plots.Select(ResolveAxes)];
+        List<ChartAxis?> drawn = [.. axes.SelectMany(static pair => new[] { pair.Value, pair.Category })];
+        ReportSecondaryGroup(drawn);
+        RecordAxisFurniture(drawn);
+        ChartSeries[] standing = [.. plots.SelectMany(static group => group.Members).SelectMany(static member => member.Plot.Series)];
+        (int count, bool clamped) = PlottedData.CategoryCount(standing);
+        if (clamped)
+        {
+            Record(ChartConstruct.AxisCategory, FeatureStatus.Approximated, CategoryCountClampedDetail);
+        }
+
+        var groups = new List<AxisGroup>(plots.Count);
+        for (int at = 0; at < plots.Count; at++)
+        {
+            groups.Add(new AxisGroup(plots[at], axes[at], ReadSeries(plots[at], count))
+            {
+                Radar = true,
+                Value = PlanAxis(axes[at].Value, upright: true),
+                Category = PlanAxis(axes[at].Category, upright: true),
+            });
+        }
+
+        string? own = axes[0].Category is { NumberFormat: { SourceLinked: false, FormatCode: { Length: > 0 } stated } } ? stated : null;
+        categories = CategoryLabels.Of(standing, count, (value, code) => FormatNumber(value, own ?? code));
+        return groups;
+    }
+
+    /// <summary>§3.8's geometry and §4 step 7's paint order: the plot area, the rings, the fills, the spokes, the lines, the labels.</summary>
+    private void PaintRadars(List<AxisGroup> groups, CategoryLabels categories, IrRect body)
+    {
+        ManualPlot? manual = ReadManualPlot(body);
+        IrRect room = manual?.Rect ?? body;
+        ScaleAxes(groups, room);
+        foreach (AxisGroup group in groups)
+        {
+            if (group.Value is { } plan)
+            {
+                string? code = ValueFormatCode(group);
+                Number(plan, code, group.Scale, group.Axes.Value);
+                plan.Labels = Shown(plan.Labels, code, group.Scale, group.Axes.Value);
+            }
+        }
+
+        double across = Math.Min(room.W, room.H);
+        int every = BoundarySkip(Math.PI * across, categories.Count);
+        if (every > 1)
+        {
+            Record(ChartConstruct.AxisCategory, FeatureStatus.Approximated, DenseCategoryAxisDetail);
+        }
+
+        // Where there is no room at all, no name is set for it: a million of them would take minutes.
+        double radius = across > 0.0 ? RadiusOf(groups, categories, room, manual, every) : 0.0;
+        if (!(radius > 0.0))
+        {
+            Record(ChartConstruct.Radar, FeatureStatus.Approximated, NoPlotRoomDetail);
+            ReportNoPlotRoom();
+            return;
+        }
+
+        var wheel = new RadarWheel(room.X + (room.W / 2.0), room.Y + (room.H / 2.0), radius, categories.Count, every)
+        {
+            Backwards = groups[0].Axes.Category?.Scaling.MaxMin == true,
+        };
+        foreach (AxisGroup group in groups)
+        {
+            // A second pair whose categories are deleted closes one category early, so that its last stands on its first
+            // (measured on four, six, eight and twelve).
+            group.Wheel = ReferenceEquals(group, groups[0]) ? wheel : wheel with
+            {
+                Backwards = group.Axes.Category?.Scaling.MaxMin == true,
+                Turn = group.Axes.Category is { Deleted: false } ? wheel.Count : Math.Max(1, wheel.Count - 1),
+            };
+        }
+
+        PaintPlotFill(wheel.Square);
+        PaintPlotBorder(wheel.Square);
+        groups.ForEach(PaintRings);
+        var fills = new List<IrOp>();
+        foreach ((AxisGroup group, PlotSeries plot) in OnRadar(groups, PlotFamily.Area))
+        {
+            FillRadar(group, plot, fills);
+        }
+
+        Clipped(wheel.Square, fills);
+        groups.ForEach(PaintSpokes);
+        foreach ((AxisGroup group, PlotSeries plot) in OnRadar(groups, PlotFamily.Line))
+        {
+            StrokeRadar(group, plot);
+        }
+
+        groups.ForEach(PaintRadarNumbers);
+        groups.ForEach(PaintRadarNames);
+        groups.ForEach(group => PaintRadarLabels(group, categories));
+
+        static IEnumerable<(AxisGroup Group, PlotSeries Plot)> OnRadar(List<AxisGroup> groups, PlotFamily family) =>
+            groups.SelectMany(static group => group.Series.Select(plot => (group, plot))).Where(one => one.plot.Plot.Family == family);
+    }
+
+    /// <summary>How many parts a radar's value axis is cut into at most: as many as half the room has lines of its numbers (measured).</summary>
+    private (int Most, double Digits) DivisionsRound(IrRect room, AxisPlan? value)
+    {
+        double fits = Math.Floor(Math.Min(room.W, room.H) / 2.0 / (value?.Text ?? LabelTextOf(null)).LineHeightPt);
+        return (double.IsFinite(fits) ? (int)Math.Clamp(fits, 1.0, ChartDefaults.MaxDivisions) : ChartDefaults.MaxDivisions, double.PositiveInfinity);
+    }
+
+    /// <summary>
+    /// The categories' names in the lines they are drawn in: each as wide as a quarter of the room (measured).
+    /// </summary>
+    private List<(int Slot, List<(string Text, double WidthPt)> Lines)> NamesRound(AxisText text, CategoryLabels categories, int most, double capPt, int every)
+    {
+        var fit = new SideFit(1, most, capPt);
+        var names = new List<(int, List<(string, double)>)>();
+        for (int slot = 0; slot < categories.Count; slot += every)
+        {
+            names.Add((slot, SideLines(categories[slot], text, fit)));
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    /// How far the spokes reach: half of the room less what the names take — over and under the plot the lines of the
+    /// tallest, beside it the widest (measured on two hundred radars). The names are set on the way, because the radius that
+    /// their height leaves decides in how many lines each is drawn: as many as its neighbour leaves it.
+    /// </summary>
+    private double RadiusOf(List<AxisGroup> groups, CategoryLabels categories, IrRect room, ManualPlot? manual, int every)
+    {
+        bool inner = manual is { Outer: false };
+        double pad = manual is null ? 0.0 : ChartDefaults.RadarOuterPadPt;
+        double tall = 0.0;
+        foreach (AxisGroup group in groups)
+        {
+            if (group.Category is not { } plan || (!plan.Labelled && tall == 0.0))
+            {
+                continue;
+            }
+
+            tall += plan.Text.AscentPt / 3.0;
+            if (plan.Labelled)
+            {
+                tall += (LinesKept(plan.Text, categories, room, every) * plan.Text.LineHeightPt)
+                    + (ReferenceEquals(group, groups[0]) ? 0.0 : ChartDefaults.RadarSecondNamesPt);
+            }
+        }
+
+        double half = Math.Min(room.W, room.H) / 2.0;
+        double radius = inner ? half
+            : tall == 0.0 ? half - ChartDefaults.RadarTrimPt
+            : (room.H / 2.0) - tall + ChartDefaults.RadarLabelRisePt - pad;
+        double rise = 2.0 * ChartDefaults.RadarNameRise * radius * HalfStep(categories.Count);
+        double widest = 0.0;
+        foreach (AxisGroup group in groups)
+        {
+            if (group.Category is not { Labelled: true } plan || categories.Count == 0)
+            {
+                continue;
+            }
+
+            int most = (int)Math.Clamp(Math.Floor(rise / plan.Text.LineHeightPt), 1.0, ChartDefaults.MaxSideLabelLines);
+            group.RoundNames = NamesRound(plan.Text, categories, most, room.W * ChartDefaults.RadarLabelShare, every);
+            widest = Math.Max(widest, group.RoundNames.Max(static name => name.Lines.Max(static line => line.WidthPt)));
+        }
+
+        return inner || widest == 0.0 ? radius : Math.Min(radius, (room.W / 2.0) - widest - ChartDefaults.RadarTrimPt - pad);
+    }
+
+    /// <summary>Half of how far two neighbours are apart on a circle of the radius 1.</summary>
+    private static double HalfStep(int count) => ChartMath.Sin(ChartMath.FullTurnDegrees / 2.0 / count);
+
+    /// <summary>
+    /// For how many lines of a name room is kept over and under the plot. They are not the lines that are drawn: a name may
+    /// be as wide here as two neighbours are apart, and where a word of one or the lines of one are too much for that, as if
+    /// it stood aslant (measured).
+    /// </summary>
+    private int LinesKept(AxisText text, CategoryLabels categories, IrRect room, int every)
+    {
+        int most = (int)Math.Clamp(Math.Floor(room.H * ChartDefaults.RadarLabelShare / text.LineHeightPt), 1.0, ChartDefaults.MaxSideLabelLines);
+        double apart = 2.0 * ChartDefaults.RadarNameCircle * room.W * HalfStep(categories.Count);
+        return Tallest(apart) ?? Tallest(ChartDefaults.RadarNameSlant * room.W) ?? most;
+
+        int? Tallest(double width)
+        {
+            int lines = 1;
+            for (int slot = 0; slot < categories.Count; slot += every)
+            {
+                string name = categories[slot];
+                if (name.Length == 0 || _text.Measure(name, text.Font, text.SizePt) <= width)
+                {
+                    continue;
+                }
+
+                IReadOnlyList<string> own = _text.Wrap(name, text.Font, text.SizePt, width, most + 1);
+                if (own.Count > most || own.Any(line => _text.Measure(line, text.Font, text.SizePt) > width))
+                {
+                    return null;
+                }
+
+                lines = Math.Max(lines, own.Count);
+            }
+
+            return lines;
+        }
+    }
+
+    /// <summary>The value axis's gridlines: one polygon for every unit, through the spokes.</summary>
+    private void PaintRings(AxisGroup group)
+    {
+        RadarWheel wheel = group.Wheel;
+        ValueScale scale = group.Gridlines ?? group.Scale;
+        if (group.Axes.Value is not { } axis || wheel.Count == 0)
+        {
+            return;
+        }
+
+        if (axis is { MinorGridlines: true, MinorGridlineLine: not { NoLine: true } })
+        {
+            // They stand at the major units too, which shows where those have none of their own (measured).
+            IEnumerable<double> major = Enumerable.Range(0, axis.MajorGridlines ? 0 : scale.TickCount).Select(scale.Tick);
+            foreach (double value in MinorValues(axis, scale).Concat(major))
+            {
+                Ring(value, axis.MinorGridlineLine, MinorLineColor);
+            }
+        }
+
+        if (axis is { MajorGridlines: true, MajorGridlineLine: not { NoLine: true } })
+        {
+            for (int index = 0; index < scale.TickCount; index++)
+            {
+                Ring(scale.Tick(index), axis.MajorGridlineLine, LineColor);
+            }
+        }
+
+        void Ring(double value, LineStyle? line, Rgba unstated)
+        {
+            double at = scale.Position(value);
+            if (!(at > 0.0))
+            {
+                return;
+            }
+
+            var path = new List<IrPathSeg>();
+            for (int slot = 0; slot < wheel.Count; slot += wheel.Every)
+            {
+                (double x, double y) = wheel.At(slot, at);
+                path.Add(new IrPathSeg(path.Count == 0 ? 'M' : 'L', [x, y]));
+            }
+
+            if (path.Count < 2)
+            {
+                return;
+            }
+
+            path.Add(new IrPathSeg('Z', []));
+            double width = Width(line?.WidthPt, LineWidthPt);
+            _ops.Add(new IrStrokePathOp(path, LineColorOf(line, unstated, ChartConstruct.Gridlines).Value, width, DashOf(line?.Dash, width)));
+        }
+    }
+
+    /// <summary>The value axis's line on every category, and its marks where no ring shows the same.</summary>
+    private void PaintSpokes(AxisGroup group)
+    {
+        RadarWheel wheel = group.Wheel;
+        if (group.Axes.Value is not { Deleted: false, Line: not { NoLine: true } } axis)
+        {
+            return;
+        }
+
+        uint color = LineColorOf(axis.Line, LineColor, ChartConstruct.SeriesColors).Value;
+        double width = Width(axis.Line?.WidthPt, LineWidthPt);
+        double[]? dash = DashOf(axis.Line?.Dash, width);
+        bool spokes = axis.Line is not null || group.Axes.Category?.MajorGridlines == true;
+        for (int slot = 0; spokes && slot < wheel.Count; slot += wheel.Every)
+        {
+            (double x, double y) = wheel.At(slot, 1.0);
+            _ops.Add(new IrLineOp(wheel.X, wheel.Y, x, y, color, width, dash));
+        }
+
+        // A ring shows the same, and a second pair without its categories has none (measured).
+        if (axis.MajorGridlines || wheel.Turn != wheel.Count)
+        {
+            return;
+        }
+
+        Marks(Extents(axis.MajorTickMark, ChartDefaults.TickLengthPt), Enumerable.Range(0, group.Scale.TickCount).Select(group.Scale.Tick));
+        TickExtents minor = Extents(axis.MinorTickMark, ChartDefaults.MinorTickLengthPt);
+        Marks(minor, minor.Drawn ? MinorValues(axis, group.Scale) : []);
+
+        // Outward is the side the numbers stand on, which goes round with the spoke.
+        void Marks(TickExtents mark, IEnumerable<double> values)
+        {
+            foreach (double at in mark.Drawn ? values.Select(group.Scale.Position).Where(static at => at > 0.0) : [])
+            {
+                for (int slot = 0; slot < wheel.Count; slot += wheel.Every)
+                {
+                    (double x, double y) = wheel.At(slot, at);
+                    (double right, double down) = (-ChartMath.Cos(wheel.Angle(slot)), -ChartMath.Sin(wheel.Angle(slot)));
+                    _ops.Add(new IrLineOp(
+                        x + (mark.OutwardPt * right),
+                        y + (mark.OutwardPt * down),
+                        x - (mark.InwardPt * right),
+                        y - (mark.InwardPt * down),
+                        color,
+                        width,
+                        dash));
+                }
+            }
+        }
+    }
+
+    /// <summary>The value axis's numbers, left of the first spoke.</summary>
+    private void PaintRadarNumbers(AxisGroup group)
+    {
+        RadarWheel wheel = group.Wheel;
+        if (group.Value is not { Labelled: true } plan)
+        {
+            return;
+        }
+
+        ReportRotatedLabels(plan.Text, ChartConstruct.AxisValue);
+        double divisor = LabelDivisor(group.Scale, plan.Axis);
+        double edge = wheel.X - (ChartDefaults.RadarNumberGapDigits * _text.Measure("0", plan.Text.Font, plan.Text.SizePt));
+        for (int index = 0; index < group.Scale.TickCount && index < plan.Labels.Length; index++)
+        {
+            double value = group.Scale.Tick(index);
+            _ops.AddRange(_text.Draw(
+                plan.Labels[index],
+                plan.Text.Font,
+                plan.Text.SizePt,
+                FormatColor(value / divisor, plan.Code) ?? plan.Text.Color,
+                edge - _text.Measure(plan.Labels[index], plan.Text.Font, plan.Text.SizePt),
+                wheel.Y - (group.Scale.Position(value) * wheel.Radius) + ((plan.Text.AscentPt - plan.Text.DescentPt) / 2.0)));
+        }
+    }
+
+    /// <summary>The names round the plot: over and under it on their spoke, and beside it from there outwards.</summary>
+    private void PaintRadarNames(AxisGroup group)
+    {
+        if (group.Category is not { } plan || group.RoundNames.Count == 0)
+        {
+            return;
+        }
+
+        AxisText text = plan.Text;
+        RadarWheel wheel = group.Wheel;
+        ReportRotatedLabels(text, ChartConstruct.AxisCategory);
+        foreach ((int slot, List<(string Text, double WidthPt)> lines) in group.RoundNames)
+        {
+            (double x, double y) = wheel.At(slot, ChartDefaults.RadarLabelReach);
+            bool top = slot == 0;
+            bool foot = 2 * slot == wheel.Turn;
+            double widest = lines.Max(static line => line.WidthPt);
+            double middle = top || foot ? x : x < wheel.X ? x - (widest / 2.0) : x + (widest / 2.0);
+            double rest = (lines.Count - 1) * text.PitchPt;
+            double baseline = y + (top ? -text.DescentPt - (text.LeadingPt / 2.0) - rest
+                : foot ? text.AscentPt
+                : text.DropPt - (rest / 2.0));
+            foreach ((string line, double width) in lines)
+            {
+                _ops.AddRange(_text.Draw(line, text.Font, text.SizePt, text.Color, middle - (width / 2.0), baseline));
+                baseline += text.PitchPt;
+            }
+        }
+    }
+
+    /// <summary>A filled radar's series: the polygon through its points, in which a blank is a zero unless blanks are skipped.</summary>
+    private void FillRadar(AxisGroup group, PlotSeries plot, List<IrOp> body)
+    {
+        RadarWheel wheel = group.Wheel;
+        foreach (PlottedSeries one in plot.Series.Where(static one => one.HasCache))
+        {
+            var path = new List<IrPathSeg>();
+            foreach ((int slot, double value, _) in RadarPoints(one.Drawn, wheel))
+            {
+                (double x, double y) = wheel.At(slot, Held(group.Scale, value));
+                path.Add(new IrPathSeg(path.Count == 0 ? 'M' : 'L', [x, y]));
+            }
+
+            if (path.Count < 2)
+            {
+                continue;
+            }
+
+            path.Add(new IrPathSeg('Z', []));
+            if (!one.NoFill)
+            {
+                body.Add(new IrFillPathOp(path, one.Color.Value, IrFillRule.Nonzero));
+            }
+
+            if (one.Outline is { } outline)
+            {
+                body.Add(Outlined(path, outline, one.Color));
+            }
+        }
+    }
+
+    /// <summary>A radar's lines: from point to point round the centre and back to the first, with their markers.</summary>
+    /// <remarks>
+    /// Where blanks are gaps the line is broken at each, the way back to the first point included. Where they are spanned
+    /// it runs over those between two points and those after the last one, and not over those before the first: a radar
+    /// whose first category is blank stays open (measured).
+    /// </remarks>
+    private void StrokeRadar(AxisGroup group, PlotSeries plot)
+    {
+        RadarWheel wheel = group.Wheel;
+        foreach (PlottedSeries one in plot.Series)
+        {
+            if (!one.HasCache || one.Line is not { } look)
+            {
+                continue;
+            }
+
+            (int Slot, double Value, bool Zero)[] points = [.. RadarPoints(one.Drawn, wheel)];
+            bool span = Blanks == DisplayBlanks.Span;
+            List<List<LineVertex>> runs = [];
+            foreach ((int slot, double value, _) in points)
+            {
+                (double x, double y) = wheel.At(slot, Held(group.Scale, value));
+                if (runs.Count == 0 || !(span || one.Drawn.BlanksAreZero || slot == runs[^1][^1].Point + 1))
+                {
+                    runs.Add([]);
+                }
+
+                runs[^1].Add(new LineVertex(slot, x, y));
+            }
+
+            if (points.Length > 2 && points[0].Slot == 0 && (span || one.Drawn.BlanksAreZero || points[^1].Slot == wheel.Count - 1))
+            {
+                runs[^1].Add(runs[0][0]);
+            }
+
+            var strokes = new List<IrOp>();
+            runs.ForEach(run => StrokeRun(run, look with { Smooth = false }, strokes));
+            Clipped(wheel.Square, strokes);
+            foreach ((int slot, double value, _) in look.HasMarkers ? points : [])
+            {
+                (double x, double y) = wheel.At(slot, Held(group.Scale, value));
+                PaintMarker(wheel.Square, look.At(slot).Marker, x, y);
+            }
+        }
+    }
+
+    /// <summary>Each point's label: its middle a fifth of the radius farther out than the point.</summary>
+    private void PaintRadarLabels(AxisGroup group, CategoryLabels categories)
+    {
+        RadarWheel wheel = group.Wheel;
+        foreach ((PlotSeries plot, PlottedSeries one) in group.Series.SelectMany(static plot => plot.Series.Select(one => (plot, one))))
+        {
+            if (!one.HasCache || LabelsOf(plot.Plot.Plot, one) is not { } labels)
+            {
+                continue;
+            }
+
+            labels.Unit = LabelDivisor(group.Scale, group.Axes.Value);
+            labels.Every = wheel.Every;
+            if (labels.Every > 1)
+            {
+                ReportLabels(DenseLabelsDetail);
+            }
+
+            foreach ((int slot, double value, _) in RadarPoints(one.Drawn, wheel))
+            {
+                double at = Held(group.Scale, value);
+                (double x, double y) = wheel.At(slot, at);
+                if ((_chart.LabelsOverMax || IsOn(wheel.Square, x, y))
+                    && labels.At(slot) is { } spec
+                    && BoxOf(spec, labels, slot, categories[slot], value, share: null) is { } box)
+                {
+                    PlaceOf(spec, "outEnd", ["outEnd"]);
+                    IrRect drawn = PaintLabel(spec, box, wheel.At(slot, at + ChartDefaults.RadarLabelStep), _ => (x, y));
+                    if (Led(labels, spec))
+                    {
+                        PaintLeader(labels.Stated.LeaderLine, drawn, (x, y));
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>A series' points round the wheel: the stated ones, and the blanks where they count as zero.</summary>
+    private static IEnumerable<(int Slot, double Value, bool Zero)> RadarPoints(SeriesValues drawn, RadarWheel wheel) =>
+        MarkerPoints(drawn, drawn.SlotCount, wheel.Every);
+
+    /// <summary>Where a value stands between the centre and the rim, held where no page could show the difference.</summary>
+    private double Held(ValueScale scale, double value)
+    {
+        double at = scale.Position(value);
+        double held = double.IsNaN(at) ? 0.0 : Math.Clamp(at, -ChartDefaults.LineVertexReach, ChartDefaults.LineVertexReach);
+        if (held != at)
+        {
+            Record(ChartConstruct.Radar, FeatureStatus.Approximated, VertexClampedDetail);
+        }
+
+        return held;
+    }
+}
+
+/// <summary>Where the categories of a radar stand.</summary>
+/// <param name="X">The centre's x.</param>
+/// <param name="Y">The centre's y.</param>
+/// <param name="Radius">How far the spokes reach.</param>
+/// <param name="Count">How many categories there are.</param>
+/// <param name="Every">Every how many of them one is drawn where more stand on the rim than it has points of length.</param>
+internal readonly record struct RadarWheel(double X, double Y, double Radius, int Count, int Every)
+{
+    /// <summary>Whether the categories go round against the clock, which an axis in reverse order makes them do.</summary>
+    internal bool Backwards { get; init; }
+
+    /// <summary>How many categories' room makes a full turn.</summary>
+    internal int Turn { get; init; } = Count;
+
+    /// <summary>The square round the rim, which is the plot area.</summary>
+    internal IrRect Square => new(X - Radius, Y - Radius, 2.0 * Radius, 2.0 * Radius);
+
+    /// <summary>The direction of a category, in degrees clockwise from 12 o'clock.</summary>
+    internal double Angle(int slot) => (Backwards ? -1.0 : 1.0) * slot * ChartMath.FullTurnDegrees / Turn;
+
+    /// <summary>The place at a fraction of the radius on a category's spoke; a negative one is on the other side of the centre.</summary>
+    internal (double X, double Y) At(int slot, double fraction) => PieGeometry.Point(X, Y, fraction * Radius, Angle(slot));
+}

@@ -226,10 +226,10 @@ public sealed partial class ChartRenderFixtureTests
         ShapesAre(Strokes(smoothMarker, AlphaColor, plot), 5, 4, 5.0, 5.0, "alpha's x");
         ShapesAre(Strokes(smoothMarker, BetaColor, plot), 5, 6, 5.0, 5.0, "beta's star");
 
-        // TextX: alpha's dot is a bar 0.5 × size long and 0.19 × size tall; beta's c:marker states a
+        // TextX: alpha's dot is a bar 0.5 × size long and 0.2 × size tall; beta's c:marker states a
         // size and no symbol, so it is §8's cycle at index 1 — a square — at 6.
         IReadOnlyList<IrOp> textX = ScatterPage("TextX");
-        ShapesAre(Fills(textX, AlphaColor, ChartFixtureExpectations.TextXPlot), 5, 5, 2.5, 0.95, "alpha's dot");
+        ShapesAre(Fills(textX, AlphaColor, ChartFixtureExpectations.TextXPlot), 5, 5, 2.5, 1.0, "alpha's dot");
         ShapesAre(Fills(textX, BetaColor, ChartFixtureExpectations.TextXPlot), 5, 5, 6.0, 6.0, "beta's cycle square at c:size 6");
     }
     /// <summary>§6's <c>gap</c>: beta's blank point breaks its line into two runs.</summary>

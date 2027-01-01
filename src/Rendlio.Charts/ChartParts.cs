@@ -53,6 +53,13 @@ public static class ChartParts
     /// <summary>The ChartML namespace — <c>c:</c> in every FS-05 element name.</summary>
     public const string ChartNamespace = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 
+    /// <summary>
+    /// The namespace of a chartEx part's root — the <c>cx:chartSpace</c> FS-05 §1 states as
+    /// measured, and what separates §12's <c>F-CHT-chartex</c> row from the narrowed
+    /// <c>F-CHT-other</c> one (RE-1163).
+    /// </summary>
+    internal const string ChartExNamespace = "http://schemas.microsoft.com/office/drawing/2014/chartex";
+
     /// <summary>The token <b>W4021</b> names a chart by when no chart-type child is recognised.</summary>
     public const string UnknownType = "unknown";
 
@@ -71,33 +78,35 @@ public static class ChartParts
         "The run ended before its pages were made, so nothing is known about how this chart prints.";
 
     /// <summary>
-    /// The chart-type children FS-05's scope table puts in its last row — the M6 families and the
-    /// 3-D variants. Every one of them is <see cref="ChartConstruct.Other"/>; the six M1S families
-    /// are decided in <see cref="Pass"/> instead, because each of those turns on a grouping or a
-    /// direction as well as on its own name.
+    /// The chart-type children FS-05 §3.10 draws nothing for — the 3-D pie excepted, which is drawn
+    /// flat — each mapped to the row §12's table gives it. The element alone decides: none of these
+    /// rows turns on a grouping or a direction. Two surface elements share a row and so do the four
+    /// 3-D ones, because §3.10 refuses each group for one reason.
     /// </summary>
-    private static readonly FrozenSet<string> OtherFamilies = new[]
-    {
-        "doughnutChart",
-        "radarChart",
-        "bubbleChart",
-        "stockChart",
-        "surfaceChart",
-        "surface3DChart",
-        "ofPieChart",
-        "bar3DChart",
-        "line3DChart",
-        "pie3DChart",
-        "area3DChart",
-    }.ToFrozenSet(StringComparer.Ordinal);
+    /// <remarks>
+    /// Published to this assembly so <see cref="ChartRenderer"/>'s W4002 arm reports an omitted plot
+    /// under the same row this pass would — one table, read twice, as FS-05 §1 puts it.
+    /// </remarks>
+    internal static readonly FrozenDictionary<string, ChartConstruct> RefusedFamilies =
+        new Dictionary<string, ChartConstruct>(StringComparer.Ordinal)
+        {
+            ["bubbleChart"] = ChartConstruct.Bubble,
+            ["surfaceChart"] = ChartConstruct.Surface,
+            ["surface3DChart"] = ChartConstruct.Surface,
+            ["ofPieChart"] = ChartConstruct.OfPie,
+            ["bar3DChart"] = ChartConstruct.ThreeD,
+            ["line3DChart"] = ChartConstruct.ThreeD,
+            ["pie3DChart"] = ChartConstruct.ThreeD,
+            ["area3DChart"] = ChartConstruct.ThreeD,
+        }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>The three axis elements §5 gives a plot area, for §12's secondary-axis count.</summary>
     private static readonly FrozenSet<string> AxisElements =
         new[] { "valAx", "catAx", "dateAx" }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>
-    /// Every chart-type element FS-05 names: the five the pass below decides a family from, and
-    /// the eleven of <c>OtherFamilies</c>.
+    /// Every chart-type element FS-05 names: the eight the pass below decides a family from, and
+    /// the eight of <c>RefusedFamilies</c>.
     /// </summary>
     /// <remarks>
     /// Published to this assembly so <see cref="ChartReader"/> reads the same closed list rather
@@ -113,8 +122,11 @@ public static class ChartParts
         "lineChart",
         "areaChart",
         "pieChart",
+        "doughnutChart",
         "scatterChart",
-    }.Concat(OtherFamilies).ToFrozenSet(StringComparer.Ordinal);
+        "radarChart",
+        "stockChart",
+    }.Concat(RefusedFamilies.Keys).ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>
     /// Reads every chart part the graph found and records what §12's pass saw, <b>without</b>
@@ -224,15 +236,15 @@ public static class ChartParts
     /// data label it did not draw, <c>unsupported</c> for a plot child it omitted. One mapping for
     /// both, so a registry row renamed still breaks this file at the next build and the two callers
     /// cannot disagree about which id a construct is.</para>
-    /// <para>The twenty-two near-identical arms are what analyzer RENDLIO003 (FS-00 §9) requires: it
+    /// <para>The thirty near-identical arms are what analyzer RENDLIO003 (FS-00 §9) requires: it
     /// accepts only a literal <c>Features.*</c> constant at a <see cref="ReportBuilder.Add"/> call
     /// site, so a lookup table of ids — however tidy — could not be reported from. What the
     /// repetition buys is the property FS-00 §7 wants: a registry row renamed or removed breaks this
     /// file at the next build.</para>
     /// <para><b>Internal rather than private</b>, so the mapping can be driven one construct at a
     /// time. Over a whole package only the <em>union</em> of the ids is observable, and a union
-    /// cannot see two rows whose ids were swapped — which is the one mistake twenty-two
-    /// near-identical arms invite. The grant is to the test assembly alone.</para>
+    /// cannot see two rows whose ids were swapped — which is the one mistake thirty near-identical
+    /// arms invite. The grant is to the test assembly alone.</para>
     /// </remarks>
     /// <param name="report">The run accumulator.</param>
     /// <param name="where">The chart, as FS-09 §2's location.</param>
@@ -274,6 +286,30 @@ public static class ChartParts
                 break;
             case ChartConstruct.Stacked:
                 report.Add(Features.F_CHT_Stacked, status, where, detail);
+                break;
+            case ChartConstruct.Doughnut:
+                report.Add(Features.F_CHT_Doughnut, status, where, detail);
+                break;
+            case ChartConstruct.Radar:
+                report.Add(Features.F_CHT_Radar, status, where, detail);
+                break;
+            case ChartConstruct.Stock:
+                report.Add(Features.F_CHT_Stock, status, where, detail);
+                break;
+            case ChartConstruct.OfPie:
+                report.Add(Features.F_CHT_Ofpie, status, where, detail);
+                break;
+            case ChartConstruct.Bubble:
+                report.Add(Features.F_CHT_Bubble, status, where, detail);
+                break;
+            case ChartConstruct.Surface:
+                report.Add(Features.F_CHT_Surface, status, where, detail);
+                break;
+            case ChartConstruct.ThreeD:
+                report.Add(Features.F_CHT_3d, status, where, detail);
+                break;
+            case ChartConstruct.ChartExPart:
+                report.Add(Features.F_CHT_Chartex, status, where, detail);
                 break;
             case ChartConstruct.Other:
                 report.Add(Features.F_CHT_Other, status, where, detail);
@@ -335,7 +371,7 @@ public static class ChartParts
 
     /// <summary>
     /// The state of one forward pass. A class rather than a pile of <c>ref</c> locals because
-    /// eight of §12's rows are decided at an element's <em>end</em> — a chart type by the grouping
+    /// eleven of §12's rows are decided at an element's <em>end</em> — a chart type by the grouping
     /// inside it, a curve by what its series and their plot state — and the ancestor chain
     /// has to be carried alongside.
     /// </summary>
@@ -405,6 +441,9 @@ public static class ChartParts
         private static bool IsChartMl(XmlReader reader) =>
             string.Equals(reader.NamespaceURI, ChartNamespace, StringComparison.Ordinal);
 
+        private static bool IsChartExRoot(XmlReader reader) =>
+            string.Equals(reader.NamespaceURI, ChartExNamespace, StringComparison.Ordinal);
+
         private void Walk(XmlReader reader)
         {
             while (reader.Read())
@@ -430,15 +469,15 @@ public static class ChartParts
                     _rooted = true;
                     if (!IsChartMl(reader))
                     {
-                        // FS-05 §1's chartEx row, reached without naming its namespace: a chart part
-                        // whose root is not ChartML is a dialect this module does not read, and §1
-                        // puts a `cx:` chartEx part in F-CHT-other. Deciding it from "not ChartML"
-                        // rather than from the chartex URI is deliberate, and it stays deliberate
-                        // now that the URI is written down: FS-01 §2.1 states it, and
-                        // RelationshipRegistry carries the row that puts such a part in front of
-                        // this pass at all. The reading generalises to any later dialect, where a
-                        // namespace test here would need a new branch for each.
-                        Record(ChartConstruct.Other);
+                        // FS-05 §12's two root rows. A chart part whose root is not ChartML is a
+                        // dialect this module does not read, and the pass stops here either way —
+                        // a walk that went on would report whatever ChartML-named element it met
+                        // inside. Which row the part is decided by the one namespace §1 states as
+                        // measured: a root in the 2014 chartex namespace is a chartEx part
+                        // (F-CHT-chartex, §3.10), and any other root is the narrowed F-CHT-other —
+                        // which is what keeps "not ChartML" reaching a later dialect no registry
+                        // knows, with no branch to add for it (RE-1163).
+                        Record(IsChartExRoot(reader) ? ChartConstruct.ChartExPart : ChartConstruct.Other);
                         Name(reader.LocalName);
                         return;
                     }
@@ -463,7 +502,7 @@ public static class ChartParts
                 if (empty)
                 {
                     // No EndElement is coming and it was never pushed, so the element's own end is
-                    // here. Eight of §12's rows are decided at an end.
+                    // here. Eleven of §12's rows are decided at an end.
                     Finish(name);
                 }
                 else
@@ -482,7 +521,10 @@ public static class ChartParts
                 case "lineChart":
                 case "areaChart":
                 case "pieChart":
+                case "doughnutChart":
                 case "scatterChart":
+                case "radarChart":
+                case "stockChart":
                     _plot = name;
                     _barDirection = null;
                     _grouping = null;
@@ -606,10 +648,10 @@ public static class ChartParts
                     break;
 
                 default:
-                    if (OtherFamilies.Contains(name))
+                    if (RefusedFamilies.TryGetValue(name, out ChartConstruct family))
                     {
                         _series = default;
-                        Record(ChartConstruct.Other);
+                        Record(family);
                         Name(name);
                     }
 
@@ -618,9 +660,9 @@ public static class ChartParts
         }
 
         /// <summary>
-        /// The one row §12 decides at an element's end besides the seven a chart-type element
+        /// The one row §12 decides at an element's end besides the ten a chart-type element
         /// yields between them — <c>F-CHT-smooth</c> — plus the plot's own family, which is
-        /// where those seven are settled. Eight rows in all.
+        /// where those ten are settled. Eleven rows in all.
         /// </summary>
         private void Finish(string name)
         {
@@ -640,7 +682,7 @@ public static class ChartParts
                 return;
             }
 
-            if (_smoothUnstated && ChartUnstated.IsCurve(null, _plotSmooth, excel2007) && name is "lineChart" or "scatterChart")
+            if (_smoothUnstated && ChartUnstated.IsCurve(null, _plotSmooth, excel2007) && name is "lineChart" or "scatterChart" or "stockChart")
             {
                 Record(ChartConstruct.Smooth);
             }
@@ -669,7 +711,10 @@ public static class ChartParts
             return element switch
             {
                 "pieChart" => ChartConstruct.Pie,
+                "doughnutChart" => ChartConstruct.Doughnut,
                 "scatterChart" => ChartConstruct.Scatter,
+                "radarChart" => ChartConstruct.Radar,
+                "stockChart" => ChartConstruct.Stock,
                 "lineChart" => stacked ? ChartConstruct.Stacked : ChartConstruct.Line,
                 "areaChart" => stacked ? ChartConstruct.Stacked : ChartConstruct.Area,
                 "barChart" when stacked => ChartConstruct.Stacked,
@@ -677,7 +722,7 @@ public static class ChartParts
                     ? ChartConstruct.BarClustered
                     : ChartConstruct.ColumnClustered,
 
-                // Unreachable: `element` is `_plot`, which only the five cases above ever set.
+                // Unreachable: `element` is `_plot`, which only the eight cases above ever set.
                 _ => ChartConstruct.Other,
             };
         }

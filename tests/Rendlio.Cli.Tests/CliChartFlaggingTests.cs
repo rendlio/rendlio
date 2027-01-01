@@ -15,6 +15,9 @@ public sealed class CliChartFlaggingTests : IDisposable
     /// <summary>Eight chart parts on one sheet, one for each family and combination; see its README.</summary>
     private const string Fixture = "CHT/detect-families";
 
+    /// <summary>Four doughnuts, which are drawn, and three pies of a pie, which are not.</summary>
+    private const string Mixed = "CHT/doughnut-ofpie";
+
     private readonly string _scratch = Directory.CreateTempSubdirectory("rendlio-cli-charts-").FullName;
 
     /// <summary>The commands that say the same.</summary>
@@ -27,7 +30,7 @@ public sealed class CliChartFlaggingTests : IDisposable
     [MemberData(nameof(Commands))]
     public void Only_a_chart_that_is_not_drawn_is_called_not_rendered(string command)
     {
-        JsonElement report = Run(command, CliTestPaths.FixtureInput(Fixture), out int exitCode);
+        JsonElement report = Run(command, CliTestPaths.FixtureInput(Mixed), out int exitCode);
 
         exitCode.ShouldBe(ReportStatus.UnsupportedContent.ToExitCode());
 
@@ -37,7 +40,12 @@ public sealed class CliChartFlaggingTests : IDisposable
                 .Where(static warning => warning.GetProperty("code").GetString() == ChartWarnings.ChartNotRendered)
                 .Select(static warning => warning.GetProperty("message").GetString()!),
         ];
-        missing.ShouldBe(["Chart 'xl/charts/chart8.xml' (doughnutChart) not rendered."]);
+        missing.Order(StringComparer.Ordinal).ShouldBe(
+        [
+            "Chart 'xl/charts/chart5.xml' (ofPieChart) not rendered.",
+            "Chart 'xl/charts/chart6.xml' (ofPieChart) not rendered.",
+            "Chart 'xl/charts/chart7.xml' (ofPieChart) not rendered.",
+        ]);
 
         string[] parts =
         [
@@ -48,8 +56,21 @@ public sealed class CliChartFlaggingTests : IDisposable
                 .Select(static location => location.GetProperty("objectId").GetString()!)
                 .Distinct(StringComparer.Ordinal),
         ];
-        parts.ShouldBe(["xl/charts/chart8.xml"]);
+        parts.Order(StringComparer.Ordinal).ShouldBe(["xl/charts/chart5.xml", "xl/charts/chart6.xml", "xl/charts/chart7.xml"]);
     }
+
+    /// <summary>
+    /// Every chart row of the registry but eight: those are kinds that have a workbook of their own, which Excel saved,
+    /// and no chart in this package.
+    /// </summary>
+    private static IEnumerable<string> InThePackage => Features.All
+        .Where(static id => id.StartsWith("F-CHT-", StringComparison.Ordinal))
+        .Except(
+            [
+                Features.F_CHT_Radar, Features.F_CHT_Stock, Features.F_CHT_Ofpie, Features.F_CHT_Bubble,
+                Features.F_CHT_Surface, Features.F_CHT_3d, Features.F_CHT_Chartex, Features.F_CHT_Other,
+            ],
+            StringComparer.Ordinal);
 
     /// <summary>A sheet that cannot be read, or a sheet that the workbook has not got: no page was made, and every chart is named.</summary>
     [Theory]
@@ -66,10 +87,10 @@ public sealed class CliChartFlaggingTests : IDisposable
 
         exitCode.ShouldBe(ReportStatus.InvalidInput.ToExitCode());
 
-        // Every row of the registry: the fixture holds every construct, and its eight parts are read before the sheets.
+        // Every construct of the package, whose eight parts are read before the sheets.
         IReadOnlyList<JsonElement> charts = Charts(report);
         charts.Select(static entry => entry.GetProperty("id").GetString()).Order(StringComparer.Ordinal)
-            .ShouldBe(Features.All.Where(static id => id.StartsWith("F-CHT-", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+            .ShouldBe(InThePackage.Order(StringComparer.Ordinal));
         charts.ShouldAllBe(static entry =>
             entry.GetProperty("status").GetString() == FeatureStatus.Skipped.ToToken()
             && entry.GetProperty("detail").GetString() == ChartParts.RunEndedDetail);

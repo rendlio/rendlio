@@ -1,8 +1,8 @@
 # CHT/doughnut-ofpie — the hole, the rings, and the two-plot layout the file does not state
 
-**Exercises:** FS-05 **§3.7** (doughnut, which renders at M6) and **§3.10**'s ofPie refusal.
-Registered on `F-CHT-other` (M6) — the id FS-05's "M6 registry split" section decides to replace with
-per-family ids when the implementation children land.
+**Exercises:** FS-05 **§3.7** (doughnut) and **§3.10**'s ofPie refusal.
+Registered on
+`F-CHT-doughnut` and `F-CHT-ofpie`.
 
 **Provenance: authored by desktop Excel** through its own object model and saved by Excel
 (`docProps/app.xml` names Microsoft Excel). Built by `tools/oracle-probe/fs05-charts.ps1 -Verb m6`,
@@ -15,10 +15,10 @@ Seven sheets, one chart each, in a stated 360 × 240 pt frame.
 
 | sheet | data | what it is for |
 |---|---|---|
-| `doughnut` | 35/25/22/18 | the default `c:holeSize` and the auto radius |
+| `doughnut` | 35/25/22/18 | the `c:holeSize` Excel writes by itself, 50, and the auto radius |
 | `doughnut-rings` | two series, 35/25/22/18 and 10/40/30/20 | **the ring order** — which series is the inner ring |
 | `doughnut-angle` | 35/25/22/18 | `c:firstSliceAng` 90 |
-| `doughnut-hole25` | 35/25/22/18 | an **explicit** hole size, so the default is separable from the geometry the number produces |
+| `doughnut-hole25` | 35/25/22/18 | an **explicit** hole size of 25, so the 50 is separable from the geometry the number produces |
 | `pieofpie` | 40/30/15/8/5/2 | `c:ofPieType` `pie`, and what the defaults draw |
 | `barofpie` | the same | `c:ofPieType` `bar` |
 | `pieofpie-split` | the same | an explicit `c:splitType`/`c:splitPos`/`c:secondPieSize` |
@@ -32,9 +32,9 @@ proportional to each other.
 small enough to be split out, and the default split is by position (the last N). Six points falling
 40 → 2 give the default something to move.
 
-## What was measured, and what phase 2 will pin
+## What was measured
 
-**`c:holeSize` is a percentage of the outer radius, default 50.** Centres and radii were recovered by
+**`c:holeSize` is a percentage of the outer radius** (a file without the element has no hole at all: FS-05 §3.7). Centres and radii were recovered by
 intersecting each sector's two radial edges and clustering the on-curve distances:
 
 | sheet | centre | inner | outer | `holeSize`% × outer |
@@ -62,13 +62,13 @@ that would lift it.
 An ordinary workbook — seven charts over three small tables. Probed with
 `tools/fixture-verdicts -- probe` on the committed bytes; Excel opened it without a repair prompt.
 
-## Expectation at this milestone
+## Expectation
 
-**Not met.** This family is not drawn yet: the whole report contribution is FS-05 §12's one W4021 per
-part with every construct `unsupported`. What this package is for is §3.7's text, every sentence of
-which is backed by a sheet here, and §3.10's ofPie paragraph, whose claim is a **negative** — that the
-part states no layout — which only a real Excel-written `c:ofPieChart` can support.
-`tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pins the markup both rest on.
+The four doughnuts are drawn, `F-CHT-doughnut` `rendered`:
+`tests/Rendlio.Charts.Tests/ChartFamilyFixtureTests.cs` reads the hole, the rings and the start angle off the pages. The
+three ofPie charts are not: each part is one W4021 with its constructs `unsupported`, `F-CHT-ofpie` among them, exit 2.
+What §3.10 says of them is a **negative** — that the part states no layout — which only a real Excel-written
+`c:ofPieChart` can support. `tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pins the markup all of it rests on.
 
 ## Do not re-pack this file
 

@@ -599,11 +599,11 @@ public sealed partial class ChartRendererTests
             .ShouldBeEmpty("FS-00 §15 rule 2: no code is invented for a construct FS-05's table has no row for");
     }
 
-    /// <summary>A plot's drop lines are not drawn, and the plot's family id says so.</summary>
+    /// <summary>Series lines stand between stacked bars: on a line plot none is drawn, and the line row says so.</summary>
     [Fact]
-    public void A_line_plots_drop_lines_are_reported_on_the_line_row()
+    public void A_line_plots_series_lines_are_reported_on_the_line_row()
     {
-        Plan(Chart(LinePlot(Line(0, "dropped", [10.0, 20.0])) with { Decorations = ["dropLines"] }, Axes()))
+        Plan(Chart(LinePlot(Line(0, "joined", [10.0, 20.0])) with { Decorations = ["serLines"] }, Axes()))
             .ShouldNotBeNull();
 
         Status(Report(), Features.F_CHT_Line).ShouldBe(FeatureStatus.Approximated);

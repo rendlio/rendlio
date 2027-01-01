@@ -63,7 +63,7 @@ public sealed class GroupedChartConversionTests
         using ConversionRunResult run = Convert("CHT/chartex", out DocumentIr ir);
 
         FeatureEntry chart = run.Report.Features.Single(static entry => entry.Status == FeatureStatus.Unsupported);
-        (chart.Id, chart.Count).ShouldBe((Features.F_CHT_Other, 2));
+        (chart.Id, chart.Count).ShouldBe((Features.F_CHT_Chartex, 2));
         run.Report.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_Shape || entry.Id == Features.F_LAY_Textbox);
         run.Outcome.ExitCode.ShouldBe(2);
 

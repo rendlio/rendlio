@@ -31,9 +31,10 @@ public sealed class ChartConversionInvariantTests
 {
     /// <summary>
     /// The render fixtures, as <see cref="ChartRenderFixtureTests.Fixtures"/> lists them, and
-    /// <see cref="ChartProbeRenderTests.Workbooks"/>, which have no stored page.
+    /// <see cref="ChartProbeRenderTests.Workbooks"/> and <see cref="ChartFamilyFixtureTests.Workbooks"/>, which have no
+    /// stored page.
     /// </summary>
-    public static TheoryData<string> Fixtures => [.. ChartFixtureCharts.Fixtures, .. ChartProbeRenderTests.Workbooks];
+    public static TheoryData<string> Fixtures => [.. ChartFixtureCharts.Fixtures, .. ChartProbeRenderTests.Workbooks, .. ChartFamilyFixtureTests.Workbooks];
 
     /// <summary>FS-08 §7: the IR a chart contributes to is valid IR.</summary>
     /// <remarks>

@@ -1,7 +1,6 @@
 # CHT/radar — the polar plot, measured on six spokes
 
-**Exercises:** FS-05 **§3.8**. Registered on `F-CHT-other` (M6) — the id FS-05's "M6 registry split"
-section decides to replace with per-family ids when the implementation children land.
+**Exercises:** FS-05 **§3.8**. Registered on `F-CHT-radar`.
 
 **Provenance: authored by desktop Excel** through its own object model and saved by Excel
 (`docProps/app.xml` names Microsoft Excel). Built by `tools/oracle-probe/fs05-charts.ps1 -Verb m6`,
@@ -25,12 +24,11 @@ vertices lands at a different pair of coordinates and no two are mirror images �
 first category points in and the sense of rotation are both readable from one chart. A four-category
 radar puts vertices on the axes and cannot distinguish clockwise from anticlockwise.
 
-## What was measured, and what phase 2 will pin
+## What was measured
 
 **This build writes `c:radarStyle val="marker"` for the UNMARKED radar**, with
 `<c:marker><c:symbol val="none"/></c:marker>` on the series. The schema's `standard` token is not what
-`xlRadar` produces here — so FS-05 §3.8 states `standard`'s geometry by reading rather than by
-measurement, and says so.
+`xlRadar` produces here; a radar that states it is drawn like one that states `marker` (FS-05 §3.8).
 
 **The geometry, exact on six vertices.** Plot rect `[150.72, 143.73, 328.62, 321.63]` — **square**,
 177.90 × 177.90 pt — centre (239.6, 232.7), `r_max` 89.0 pt = half the side. Value axis 0 … 50 at unit
@@ -52,19 +50,18 @@ hexagons, one per major unit, each vertex on a spoke at that unit's radius. The 
 separate 7-segment path — the six spokes drawn centre → tip and back. Category labels sit just outside
 each tip (`A` at (237.1, 136.2) against the tip (239.6, 143.7)).
 
-**The series line is 3.00 pt here**, which disagrees with FS-05 §7's measured 2.25 pt on the same
-Excel build. That is **Open 28** and no FS constant moved for it.
+**The series line is 3.00 pt here**: three times the first line of the workbook's theme (FS-05 §7).
 
 ## Excel verdict: opens
 
 An ordinary workbook — four charts over two small tables. Probed with
 `tools/fixture-verdicts -- probe` on the committed bytes; Excel opened it without a repair prompt.
 
-## Expectation at this milestone
+## Expectation
 
-**Not met.** Nothing renders a chart at M1: the whole report contribution is FS-05 §12's one W4021 per
-part with every construct `unsupported`. This package is the evidence §3.8 is written from, and
-`tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pins the markup those sentences were read from.
+All four are drawn, `F-CHT-radar` `rendered`:
+`tests/Rendlio.Charts.Tests/ChartFamilyFixtureTests.cs` reads the circle, the polygons and the vertices of the table above
+off the pages. `tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pins the markup.
 
 ## Do not re-pack this file
 

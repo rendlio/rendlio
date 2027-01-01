@@ -46,6 +46,48 @@ internal static class ChartDefaults
     /// </remarks>
     internal const int Overlap = 0;
 
+    // ---------------------------------------------------------------- §3.8 ---
+
+    /// <summary>§3.8: how much of the room's width one category's name may take, and how much of its height is kept for one.</summary>
+    internal const double RadarLabelShare = 0.25;
+
+    /// <summary>§3.8: the radius, in widths of the room, on which neighbouring names are as far apart as one may be wide.</summary>
+    /// <remarks>Measured between 0.2943 and 0.2978, over three to sixteen names.</remarks>
+    internal const double RadarNameCircle = 0.296;
+
+    /// <summary>§3.8: the same for how tall a name may be, in radii.</summary>
+    /// <remarks>Measured between 0.66 and 0.70, over forty names that are cut.</remarks>
+    internal const double RadarNameRise = 0.68;
+
+    /// <summary>§3.8: how wide a name may be, in widths of the room, where its words do not fit in the lines it has.</summary>
+    internal const double RadarNameSlant = 1.4142135623730951;
+
+    /// <summary>§3.8: what the names over and under the plot reach into the chart's inset.</summary>
+    internal const double RadarLabelRisePt = 5.25;
+
+    /// <summary>§3.8: what the radius stays under half of the room.</summary>
+    internal const double RadarTrimPt = 0.1;
+
+    /// <summary>§3.8: what a rectangle the file states with its labels keeps free round them.</summary>
+    internal const double RadarOuterPadPt = 6.0;
+
+    /// <summary>§3.8: what the names of a second pair of axes take besides their lines.</summary>
+    internal const double RadarSecondNamesPt = 0.7;
+
+    /// <summary>§3.8: where a category's name begins, in radii from the centre.</summary>
+    internal const double RadarLabelReach = 1.04;
+
+    /// <summary>§3.8: how much farther out than its point a data label has its middle, in radii.</summary>
+    internal const double RadarLabelStep = 0.2;
+
+    /// <summary>§3.8: how far left of the first spoke the value axis's numbers end, in widths of their zero.</summary>
+    internal const double RadarNumberGapDigits = 2.0;
+
+    // ---------------------------------------------------------------- §3.9 ---
+
+    /// <summary>§3.9: the widest gap between two up/down bars, in percent of their width; a wider one is read as none stated.</summary>
+    internal const int MaxGapWidth = 500;
+
     // ---------------------------------------------------------------- §3.3 ---
 
     /// <summary>§3.3: the largest <c>c:explosion</c> Excel's own dialog sets, in percent.</summary>
@@ -53,6 +95,11 @@ internal static class ChartDefaults
 
     /// <summary>§3.3: the widest arc one cubic Bézier segment may sweep, in degrees.</summary>
     internal const double PieMaxSegmentDegrees = 90.0;
+
+    // ---------------------------------------------------------------- §3.7 ---
+
+    /// <summary>§3.7: the widest hole a doughnut can have, in percent of its radius: the format allows no more.</summary>
+    internal const int MaxHoleSize = 90;
 
     // ---------------------------------------------------------------- §4.8 ---
 
@@ -299,16 +346,9 @@ internal static class ChartDefaults
     /// <summary>§8's circle: the Bézier control-point factor <c>k</c>.</summary>
     internal const double MarkerCircleKappa = 0.5523;
 
-    /// <summary>§8's <c>dash</c>: the line's length as a fraction of the size.</summary>
-    internal const double MarkerDashLengthFactor = 0.75;
-
-    /// <summary>§8's <c>dot</c>: the bar's length as a fraction of the size.</summary>
-    /// <remarks>Measured 2.52 pt at size 5 — "half the marker size long" (record §5).</remarks>
-    internal const double MarkerDotLengthFactor = 0.5;
-
-    /// <summary>§8's <c>dot</c>: the bar's height as a fraction of the size.</summary>
-    /// <remarks>Measured 0.96 pt at size 5 (record §5).</remarks>
-    internal const double MarkerDotHeightFactor = 0.19;
+    /// <summary>§8's <c>dash</c> and <c>dot</c>: the bar's height as a fraction of the size.</summary>
+    /// <remarks>Measured 0.60, 0.96 and 1.44 pt at sizes 3, 5 and 7, in Excel's steps of an eighth of a point.</remarks>
+    internal const double MarkerBarHeightFactor = 0.2;
 
     // ------------------------------------------------------------------ §9 ---
 

@@ -80,8 +80,28 @@ public sealed class ChartPartsTests
             Features.F_CHT_Stacked,
             Plot("""<c:lineChart><c:grouping val="percentStacked"/></c:lineChart>""")
         },
-        { "doughnutChart", ChartConstruct.Other, Features.F_CHT_Other, Plot("<c:doughnutChart/>") },
-        { "bar3DChart", ChartConstruct.Other, Features.F_CHT_Other, Plot("<c:bar3DChart/>") },
+        { "doughnutChart", ChartConstruct.Doughnut, Features.F_CHT_Doughnut, Plot("<c:doughnutChart/>") },
+        { "radarChart", ChartConstruct.Radar, Features.F_CHT_Radar, Plot("<c:radarChart/>") },
+        { "stockChart", ChartConstruct.Stock, Features.F_CHT_Stock, Plot("<c:stockChart/>") },
+        { "ofPieChart", ChartConstruct.OfPie, Features.F_CHT_Ofpie, Plot("<c:ofPieChart/>") },
+        { "bubbleChart", ChartConstruct.Bubble, Features.F_CHT_Bubble, Plot("<c:bubbleChart/>") },
+        { "surfaceChart", ChartConstruct.Surface, Features.F_CHT_Surface, Plot("<c:surfaceChart/>") },
+        { "surface3DChart", ChartConstruct.Surface, Features.F_CHT_Surface, Plot("<c:surface3DChart/>") },
+        { "bar3DChart", ChartConstruct.ThreeD, Features.F_CHT_3d, Plot("<c:bar3DChart/>") },
+        { "line3DChart", ChartConstruct.ThreeD, Features.F_CHT_3d, Plot("<c:line3DChart/>") },
+        { "pie3DChart", ChartConstruct.ThreeD, Features.F_CHT_3d, Plot("<c:pie3DChart/>") },
+        {
+            "a root in the chartEx namespace",
+            ChartConstruct.ChartExPart,
+            Features.F_CHT_Chartex,
+            """<cx:chartSpace xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex"><cx:chart/></cx:chartSpace>"""
+        },
+        {
+            "a root in a namespace of its own",
+            ChartConstruct.Other,
+            Features.F_CHT_Other,
+            """<cx:chartSpace xmlns:cx="urn:rendlio-tests:chart-dialect"><cx:chart/></cx:chartSpace>"""
+        },
         {
             "bar3DChart with grouping stacked",
             ChartConstruct.Stacked,
@@ -95,9 +115,9 @@ public sealed class ChartPartsTests
             Plot("""<c:area3DChart><c:grouping val="percentStacked"/></c:area3DChart>""")
         },
         {
-            "area3DChart with grouping percentStacked, which is another family as well",
-            ChartConstruct.Other,
-            Features.F_CHT_Other,
+            "area3DChart with grouping percentStacked, which is a 3-D chart as well",
+            ChartConstruct.ThreeD,
+            Features.F_CHT_3d,
             Plot("""<c:area3DChart><c:grouping val="percentStacked"/></c:area3DChart>""")
         },
         { "valAx", ChartConstruct.AxisValue, Features.F_CHT_AxisValue, Plot("<c:valAx/>") },
@@ -552,13 +572,8 @@ public sealed class ChartPartsTests
     [Fact]
     public void A_root_outside_ChartML_is_the_other_families_row_and_stops_the_pass()
     {
-        // FS-05 §1's chartEx row, reached without naming the chartex URI. That stays deliberate now
-        // that the URI is written down —
-        // `http://schemas.microsoft.com/office/2014/relationships/chartEx`, identical across all six
-        // chartEx kinds Excel offers (the unpublished oracle-probe record FS-05-open-1-13 §13), stated by
-        // FS-01 §2.1 and committed as `CHT/chartex` — because deciding from "the root is not
-        // ChartML" generalises to any later dialect, where a namespace test would need a new branch
-        // for each. The `c:pieChart` buried inside is deliberate too: a pass that kept walking a
+        // §12's last row: a root in neither ChartML's namespace nor chartEx's, which is any later dialect.
+        // The `c:pieChart` buried inside is deliberate: a pass that kept walking a
         // dialect it does not read would report a pie chart that is not there.
         ChartDetection detection = ChartRun.Detect(
             """<cx:chartSpace xmlns:cx="urn:rendlio-tests:chart-dialect" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><cx:chart><c:pieChart/></cx:chart></cx:chartSpace>""");
@@ -764,7 +779,7 @@ public sealed class ChartPartsTests
     private static IReadOnlyList<string> TableFeatureIds()
     {
         string document = RepoPaths.Text(RepoPaths.Fs05);
-        const string Heading = "## 12. Chart detection at M1";
+        const string Heading = "## 12. Chart detection";
         const string NextHeading = "\n## ";
 
         int start = document.IndexOf(Heading, StringComparison.Ordinal);
@@ -786,7 +801,7 @@ public sealed class ChartPartsTests
     /// A §12 detection row: the evidence cell, then the backticked feature id, of three.
     /// </summary>
     private static readonly Regex TableRow = new(
-        @"^\|(?<evidence>[^|]*)\|\s*`(?<id>F-CHT-[a-z-]+)`\s*\|",
+        @"^\|(?<evidence>[^|]*)\|\s*`(?<id>F-CHT-[a-z0-9-]+)`\s*\|",
         RegexOptions.Multiline);
 
     private static ReportEnvelope Envelope() => new(
