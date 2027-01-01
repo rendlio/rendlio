@@ -7,7 +7,7 @@ using Rendlio.Report;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// The headers and footers of three workbooks against Excel's own PDF export of the same files (FS-03 §11):
+/// The headers and footers of four workbooks against Excel's own PDF export of the same files (FS-03 §11):
 /// every text on its page, in its colour and on its baseline, every picture in its rectangle, and the header,
 /// the sheet and the footer painted one after the other as Excel paints them (§12).
 /// </summary>
@@ -25,6 +25,7 @@ public sealed class HeaderFooterExcelFixtureTests
     [InlineData("LAY/hf-letterhead")]
     [InlineData("LAY/hf-variants")]
     [InlineData("LAY/hf-align-margins")]
+    [InlineData("LAY/hf-footer-color")]
     public void Every_header_and_footer_stands_where_Excel_prints_it(string fixture)
     {
         using var answers = JsonDocument.Parse(File.ReadAllBytes(RepoPaths.FixtureFile(fixture, "excel.json")));
@@ -64,6 +65,7 @@ public sealed class HeaderFooterExcelFixtureTests
     [InlineData("LAY/hf-letterhead")]
     [InlineData("LAY/hf-variants")]
     [InlineData("LAY/hf-align-margins")]
+    [InlineData("LAY/hf-footer-color")]
     public void Header_sheet_and_footer_are_painted_in_Excels_order(string fixture)
     {
         using var answers = JsonDocument.Parse(File.ReadAllBytes(RepoPaths.FixtureFile(fixture, "excel.json")));

@@ -169,8 +169,8 @@ public sealed class HeaderFooterResolutionTests : IDisposable
 
         tokens.Center.ShouldBe(
         [
-            new HeaderFooterFontToken(body, Bold: true, Italic: false),
-            new HeaderFooterFontToken(heading, Bold: false, Italic: true),
+            new HeaderFooterFontToken(body, Bold: true, Italic: false) { OfTheme = true },
+            new HeaderFooterFontToken(heading, Bold: false, Italic: true) { OfTheme = true },
             new HeaderFooterFontToken("Arial", Bold: false, Italic: false),
         ]);
         LayoutReport.Seal(report).Features.ShouldBeEmpty();

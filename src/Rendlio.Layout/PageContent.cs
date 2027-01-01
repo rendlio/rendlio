@@ -679,7 +679,7 @@ internal sealed class PageContent : IDisposable
     }
 
     /// <summary>The nearest cell of a row beside a column that is shown and holds a value.</summary>
-    private static Cell? NearestValue(Row row, int edge, int step, SheetGrid grid)
+    internal static Cell? NearestValue(Row row, int edge, int step, SheetGrid grid)
     {
         IReadOnlyList<Cell> cells = row.Cells;
         int low = 0;

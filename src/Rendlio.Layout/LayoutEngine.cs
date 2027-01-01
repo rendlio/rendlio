@@ -467,6 +467,7 @@ public sealed class LayoutEngine : ILayoutEngine
             var notes = NoteBoxLayer.Plan(sheet, _inputs.NormalFace, _inputs.NormalSizePt, noteText);
 
             HeaderFooterSheetState state = HeaderFooterComposer.Begin(sheet.Sheet, setup);
+            var lastCell = new LastCellFont(sheet.Sheet, _inputs.Styles, facets);
             int pageInSheet = 0;
             foreach (AreaPages area in sheet.Areas)
             {
@@ -498,7 +499,10 @@ public sealed class LayoutEngine : ILayoutEngine
                     GridlinePage grid = gridlines.Page(frame);
                     IReadOnlyList<IrOp> strokes = borders.Page(placement, frame, grid, over);
                     IReadOnlyList<IrOp> drawn = drawings?.Page(placement.ForDrawings, area, titleWidthPt, titleHeightPt, setup) ?? [];
-                    (IReadOnlyList<IrOp> header, IReadOnlyList<IrOp> footer) = composer.Compose(state, page);
+                    (IReadOnlyList<IrOp> header, IReadOnlyList<IrOp> footer) = composer.Compose(
+                        state,
+                        page,
+                        font => lastCell.IsRecord(font, sheet.Areas[placement.Slice.AreaIndex].Grid, frame));
 
                     pages.Add(PageAssembly.Page(
                         setup,

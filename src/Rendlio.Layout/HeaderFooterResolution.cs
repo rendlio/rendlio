@@ -76,11 +76,11 @@ internal sealed class HeaderFooterResolution(PictureSources sources, ResolvedThe
                         break;
 
                     case HeaderFooterFontToken { Family: BodyFamily } font:
-                        resolved.Add(font with { Family = theme?.MinorLatinTypeface });
+                        resolved.Add(font with { Family = theme?.MinorLatinTypeface, OfTheme = true });
                         break;
 
                     case HeaderFooterFontToken { Family: HeadingFamily } font:
-                        resolved.Add(font with { Family = theme?.MajorLatinTypeface });
+                        resolved.Add(font with { Family = theme?.MajorLatinTypeface, OfTheme = true });
                         break;
 
                     case HeaderFooterFieldToken { Field: HeaderFooterField.Picture }:

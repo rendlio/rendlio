@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.NumberFormats;
@@ -847,6 +848,268 @@ public sealed class HeaderFooterComposerTests
             StyleTable.WithoutStyles(FontRecord.Default with { VertAlign = VertAlignKind.Superscript })));
 
         ops.Select(static op => op.SizePt).ShouldBe([NormalSize * 2.0 / 3.0, NormalSize], tolerance: 1e-9);
+    }
+
+    [Theory]
+    [InlineData(UnderlineKind.None, new[] { 0, 1, 2, 0, 0, 2, 0 })]
+    [InlineData(UnderlineKind.Single, new[] { 1, 0, 2, 1, 0, 2, 0 })]
+    [InlineData(UnderlineKind.Double, new[] { 2, 0, 0, 1, 2, 2, 1 })]
+    [InlineData(UnderlineKind.SingleAccounting, new[] { 0, 0, 2, 1, 0, 2, 0 })]
+    [InlineData(UnderlineKind.DoubleAccounting, new[] { 0, 0, 2, 1, 0, 2, 0 })]
+    public void The_lines_under_a_text_begin_with_that_of_the_first_font(UnderlineKind first, int[] lines)
+    {
+        // §11.4: how many lines Excel 16.0.20625 draws, 2027-01-01. An accounting one is none, and the codes flip it all the same.
+        string[] codes = ["", "&U", "&E", "&U&U", "&E&E", "&U&E", "&E&U"];
+
+        codes.Select(code => Layout(
+                [Sheet($"&L{code}text")],
+                LayoutEngineRun.Options,
+                StyleTable.WithoutStyles(FontRecord.Default with { Underline = first })).Result.Ir.Pages[0].OutsideTheBodyClip().OfType<IrFillRectOp>().Count())
+            .ShouldBe(lines);
+    }
+
+    [Theory]
+    [InlineData(new[] { 1, 1, 1, 1, 0 }, true, false, "five: the last one the file lists is painted last")]
+    [InlineData(new[] { 0, 0, 0, 0, 1 }, false, false, "five, the other way round")]
+    [InlineData(new[] { 0, 0, 0, 0, 0, 0 }, true, false, "six in the footer's font: whichever is the last")]
+    [InlineData(new[] { 1, 1, 1, 1, 1, 1 }, false, false, "six in another font")]
+    [InlineData(new[] { 1, 0, 0, 0, 0, 0 }, false, true, "six in two fonts: the order is one of Excel's own")]
+    public void The_merged_range_that_Excel_paints_last_says_whether_a_footer_is_black(int[] merged, bool black, bool open, string why)
+    {
+        // §11.4, measured: merged ranges are painted after every other cell, so neither the one below them nor
+        // their place on the page counts. The file lists them here from the bottom of the page upward.
+        var red = Rgba.FromRgb(0xC0_0000u);
+        Cell[] anchors = [.. merged.Select((style, listed) => TestSheets.Text($"A{2 * (merged.Length - listed)}", "merged", style))];
+        Sheet sheet = Of(
+            [
+                .. anchors.OrderBy(static cell => cell.Ref.Row1).Select(static cell => PlainRow(cell.Ref.Row1, cell)),
+                PlainRow(30, TestSheets.Text("A30", "below", black ? 1 : 0)),
+            ],
+            merges: [.. anchors.Select(static cell => new CellRange(cell.Ref, cell.Ref with { Col1 = 2 }))],
+            name: "S") with
+        {
+            Print = Print("&Lhead", "&Lfirst&Csecond"),
+        };
+
+        (LayoutResult Result, CompatibilityReport Report) run = Layout(
+            [sheet],
+            LayoutEngineRun.Options,
+            Styles([Xf(), Xf(fontId: 1)], fonts: [FontRecord.Default with { Color = red }, FontRecord.Default with { Bold = true }]));
+
+        Text(run).Select(static op => (op.Unicode, op.Rgba)).ShouldBe(
+            [("head", red.Value), ("first", black ? Rgba.Black.Value : red.Value), ("second", red.Value)], why);
+        FeatureEntry? told = run.Report.Feature(Features.F_LAY_Hf, FeatureStatus.Approximated);
+        (told is not null).ShouldBe(open, why);
+        if (told is not null)
+        {
+            told.Detail.ShouldBe(HeaderFooterComposer.FooterColorOpenDetail);
+            told.Locations.ShouldBe([ReportLocation.ForSheet("S")]);
+        }
+    }
+
+    [Theory]
+    [InlineData(2, "C1 dark|A2 own", "", "black", "the nearest text to the left, near or far")]
+    [InlineData(2, "C1 dark|A2 own 12", "", "red", "but no number")]
+    [InlineData(2, "C1 dark|A2 own 12 right", "", "red", "no matter how it is aligned")]
+    [InlineData(2, "C1 dark|A2 own 12 right indent", "", "black", "unless it has an indent")]
+    [InlineData(2, "C1 dark|A2 own 12 left indent", "", "black", "on either side")]
+    [InlineData(2, "C1 dark|A2 own 12 slanted", "", "black", "or is slanted")]
+    [InlineData(2, "C1 dark|A2 own|C2 dark empty across", "", "red", "the first column of the page has an empty cell that is centered across columns")]
+    [InlineData(2, "C1 dark|A2 own|C2 dark empty fill", "", "red", "or filled")]
+    [InlineData(2, "C1 dark|A2 own|C2 dark empty right", "", "black", "an empty cell of another alignment")]
+    [InlineData(2, "C1 dark|A2 own|B2 dark empty across", "", "black", "or one before the page")]
+    [InlineData(2, "C1 dark|A2 own|B2 dark 12", "", "red", "a value between the text and the page")]
+    [InlineData(2, "C1 dark|A2 own", "B2:B3", "red", "an empty merged range between them")]
+    [InlineData(2, "C1 dark|A2 own", "C2:C3", "red", "an empty merged range at the edge of the page")]
+    [InlineData(2, "C1 dark|A2 own|C2 dark", "", "red", "the page's own cells of a row are after it")]
+    [InlineData(2, "C1 dark|A2 own|C3 dark", "", "red", "and so is the next row")]
+    [InlineData(1, "A1 dark|D2 own right", "", "black", "the nearest value to the right, a text aligned to the right")]
+    [InlineData(1, "A1 dark|C2 own center", "", "black", "or centered")]
+    [InlineData(1, "A1 dark|C2 own across", "", "black", "or centered across columns")]
+    [InlineData(1, "A1 dark|C2 own", "", "red", "no other text")]
+    [InlineData(1, "A1 dark|C2 own 12 right indent", "", "red", "and no number")]
+    [InlineData(1, "A1 dark|C2 own 12 slanted", "", "black", "unless it is slanted")]
+    [InlineData(1, "A1 dark|A2 dark|C2 own right", "", "black", "it is after the page's own cells of its row")]
+    [InlineData(1, "A1 dark|B2 dark|C2 own right", "", "red", "the last column of the page is not empty")]
+    [InlineData(1, "A1 dark|C1 own", "C1:D1", "black", "a merged range in the next column")]
+    [InlineData(1, "A1 dark|D1 own", "D1:D2", "red", "one farther to the right")]
+    [InlineData(2, "C1 dark|A1 own", "A1:B1", "red", "one to the left")]
+    [InlineData(1, "A1 dark|A2 own empty|C1 dark", "A2:B2", "red", "an empty merged range on the page")]
+    [InlineData(1, "C1 dark|D2 own", "", "open", "a page without a value of its own, and the font beside it")]
+    [InlineData(1, "C1 dark|C2 dark", "", "red", "such a page, and another font beside it")]
+    public void A_cell_beside_the_page_can_be_the_last_one(int page, string cells, string merged, string footer, string why)
+    {
+        // §11.4, measured: Excel goes through the cells beside a page as well, printed there or not. Columns A and B
+        // are the first page here and C and D the second.
+        var red = Rgba.FromRgb(0xC0_0000u);
+        string[] fonts = ["own", "dark"];
+        CellAlignment[] alignments =
+        [
+            CellAlignment.Default,
+            CellAlignment.Default with { Horizontal = HorizontalAlignment.Right },
+            CellAlignment.Default with { Horizontal = HorizontalAlignment.Center },
+            CellAlignment.Default with { Horizontal = HorizontalAlignment.CenterContinuous },
+            CellAlignment.Default with { Horizontal = HorizontalAlignment.Right, Indent = 1 },
+            CellAlignment.Default with { Horizontal = HorizontalAlignment.Left, Indent = 1 },
+            CellAlignment.Default with { Horizontal = HorizontalAlignment.Fill },
+            CellAlignment.Default with { TextRotation = 45 },
+        ];
+        string[] aligned = ["", "right", "center", "across", "right indent", "left indent", "fill", "slanted"];
+        IEnumerable<Cell> stated = cells.Split('|').Select(cell =>
+        {
+            string[] said = cell.Split(' ', 3);
+            string rest = said.Length > 2 ? said[2] : string.Empty;
+            bool number = rest.StartsWith("12", StringComparison.Ordinal);
+            bool empty = rest.StartsWith("empty", StringComparison.Ordinal);
+            string alignment = number ? rest[2..].Trim() : empty ? rest[5..].Trim() : rest;
+            int style = (Array.IndexOf(fonts, said[1]) * aligned.Length) + Array.IndexOf(aligned, alignment);
+            return number ? Number(said[0], 12, style) : empty ? Blank(said[0], style) : TestSheets.Text(said[0], "x", style);
+        });
+        Sheet sheet = Of(
+            [.. stated.GroupBy(static cell => cell.Ref.Row1).OrderBy(static row => row.Key).Select(static row => PlainRow(row.Key, [.. row.OrderBy(static cell => cell.Ref.Col1)]))],
+            merges: merged.Length == 0 ? [] : [Range(merged.Split(':')[0], merged.Split(':')[1])],
+            name: "S") with
+        {
+            Print = Print(string.Empty, "&Lfoot") with { ColumnBreaks = [new PageBreak(Id: 2, Min: 0, Max: CellRef.MaxRow - 1, Manual: true)] },
+        };
+
+        (LayoutResult Result, CompatibilityReport Report) run = Layout(
+            [sheet],
+            LayoutEngineRun.Options,
+            Styles(
+                [.. fonts.SelectMany((_, font) => alignments.Select(alignment => Xf(fontId: font) with { Alignment = alignment }))],
+                fonts: [FontRecord.Default with { Color = red }, FontRecord.Default with { Bold = true }]));
+
+        run.Result.Ir.Pages.Count.ShouldBe(2);
+        Text(run.Result.Ir.Pages[page - 1]).ShouldHaveSingleItem().Rgba.ShouldBe(footer == "black" ? Rgba.Black.Value : red.Value, why);
+        (run.Report.Feature(Features.F_LAY_Hf, FeatureStatus.Approximated) is not null).ShouldBe(footer == "open", why);
+    }
+
+    [Theory]
+    [InlineData("B1:C1", "", true, "it begins in the column beside the page")]
+    [InlineData("B1:C1", "B", true, "that column is hidden, and the range reaches the next one")]
+    [InlineData("C1:D1", "", false, "one column farther")]
+    [InlineData("C1:D1", "B", true, "the next shown column")]
+    [InlineData("B1:B2", "B", false, "nothing of it is shown")]
+    [InlineData("A3:B3", "", true, "the row below the page")]
+    [InlineData("A3:B3", "2", false, "the page ends in a hidden row, and that is the one behind its last shown row")]
+    [InlineData("A3:B3", "3", false, "that row is hidden")]
+    [InlineData("A4:B4", "", false, "one row farther")]
+    public void A_merged_range_right_behind_a_page_is_its_last_cell(string merged, string hidden, bool black, string why)
+    {
+        // §11.4, measured. The first page is column A with rows 1 and 2.
+        var red = Rgba.FromRgb(0xC0_0000u);
+        string[] corners = merged.Split(':');
+        Cell[] cells = [TestSheets.Text("A1", "dark", style: 1), TestSheets.Text("A2", "dark", style: 1), TestSheets.Text(corners[0], "merged")];
+        Sheet sheet = Of(
+            [
+                .. Enumerable.Range(1, 4).Select(row =>
+                    PlainRow(row, [.. cells.Where(cell => cell.Ref.Row1 == row)]) with { Hidden = hidden == row.ToString(CultureInfo.InvariantCulture) }),
+            ],
+            merges: [Range(corners[0], corners[1])],
+            columns: hidden == "B" ? [new ColumnSpan(2, 2, 9.0, Hidden: true, CustomWidth: true, StyleXf: null, OutlineLevel: 0)] : [],
+            name: "S") with
+        {
+            Print = Print(string.Empty, "&Lfoot") with
+            {
+                RowBreaks = [new PageBreak(Id: 2, Min: 0, Max: CellRef.MaxColumn - 1, Manual: true)],
+                ColumnBreaks = [new PageBreak(Id: 1, Min: 0, Max: CellRef.MaxRow - 1, Manual: true)],
+            },
+        };
+
+        LayoutResult result = Layout(
+            [sheet],
+            LayoutEngineRun.Options,
+            Styles([Xf(), Xf(fontId: 1)], fonts: [FontRecord.Default with { Color = red }, FontRecord.Default with { Bold = true }])).Result;
+
+        Text(result.Ir.Pages[0]).ShouldHaveSingleItem().Rgba.ShouldBe(black ? Rgba.Black.Value : red.Value, why);
+    }
+
+    [Theory]
+    [InlineData(1, true, "the page begins right behind them, and they are part of it")]
+    [InlineData(2, false, "a row between them and the page")]
+    public void Repeated_rows_count_for_the_color_of_the_footer_of_the_page_right_behind_them(int breakAfter, bool black, string why)
+    {
+        // §11.4, measured, with a merged range in the repeated row: the last of its own page in any case.
+        var red = Rgba.FromRgb(0xC0_0000u);
+        Sheet sheet = Of(
+            [PlainRow(1, TestSheets.Text("A1", "title")), PlainRow(3, TestSheets.Text("A3", "dark", style: 1))],
+            merges: [Range("A1", "B1")],
+            name: "S") with
+        {
+            Print = Print(string.Empty, "&Lfoot") with { RowBreaks = [new PageBreak(Id: breakAfter, Min: 0, Max: CellRef.MaxColumn - 1, Manual: true)] },
+        };
+
+        LayoutResult result = Layout(
+            [sheet],
+            LayoutEngineRun.Options,
+            Styles([Xf(), Xf(fontId: 1)], fonts: [FontRecord.Default with { Color = red }, FontRecord.Default with { Bold = true }]),
+            [new DefinedName(DefinedName.PrintTitles, 0, "S!$1:$1", [new NameArea("S", NameAreaKind.RowRange, new CellRange(new CellRef(1, 1), new CellRef(1, CellRef.MaxColumn)))])]).Result;
+
+        result.Ir.Pages.Select(static page => page.InsideTheBodyClip().OfType<IrTextOp>().Select(static op => op.Unicode)).ShouldBe([["title"], ["title", "dark"]]);
+        result.Ir.Pages.SelectMany(Text).Select(static op => op.Rgba).ShouldBe([Rgba.Black.Value, black ? Rgba.Black.Value : red.Value], why);
+    }
+
+    [Theory]
+    [InlineData("&14", 14.0, "same", true, "the first font in another size")]
+    [InlineData("&14", 14.0, "other slot", true, "a record of the other typeface of the theme")]
+    [InlineData("&14", 14.0, "charset 0", true, "no charset is the same as 0")]
+    [InlineData("&14", 14.0, "charset 1", false, "and not the same as 1")]
+    [InlineData("&14", 14.0, "no family", false, "a record that states no family")]
+    [InlineData("&14", 14.0, "blue", false, "another color")]
+    [InlineData("&14", 14.0, "italic", false, "another mark")]
+    [InlineData("&\"CALIBRI,Regular\"&14", 14.0, "same", true, "the typeface of the first font by its name")]
+    [InlineData("&\"Arial,Regular\"&14", 14.0, "same", false, "another typeface")]
+    [InlineData("&\"-,Regular\"&14", 14.0, "same", false, "the typeface of the theme, though it is the same")]
+    [InlineData("&\"Calibri,Bold\"&14", 14.0, "same", false, "bold by its name")]
+    [InlineData("&KC00000&14", 14.0, "same", false, "a color of its own, though it is that of the first font")]
+    public void A_footer_is_black_where_the_last_cell_is_in_the_font_record_its_codes_find(string codes, double size, string cell, bool black, string why)
+    {
+        // §11.4, measured: a record is found by its typeface, size, color and marks, by its charset, and by whether it
+        // states a family; the slot of the theme it names does not count.
+        var red = Rgba.FromRgb(0xC0_0000u);
+        FontRecord first = FontRecord.Default with { Name = "Calibri", SizePt = NormalSize, Color = red, Family = 2, Scheme = FontScheme.Minor };
+        FontRecord last = first with { SizePt = size };
+        last = cell switch
+        {
+            "same" => last,
+            "other slot" => last with { Scheme = FontScheme.Major },
+            "charset 0" => last with { Charset = 0 },
+            "charset 1" => last with { Charset = 1 },
+            "no family" => last with { Family = null },
+            "blue" => last with { Color = Rgba.FromRgb(0x0000C0u) },
+            "italic" => last with { Italic = true },
+            _ => throw new ArgumentOutOfRangeException(nameof(cell), cell, "Unknown font."),
+        };
+
+        IrTextOp op = Text(Layout(
+            [
+                Of([PlainRow(1, TestSheets.Text("A1", "x")), PlainRow(2, TestSheets.Text("A2", "x", style: 1))], name: "S") with { Print = Print(string.Empty, $"&L{codes} text") },
+            ],
+            LayoutEngineRun.Options,
+            Styles([Xf(), Xf(fontId: 1)], fonts: [first, last]))).ShouldHaveSingleItem();
+
+        op.Unicode.Trim().ShouldBe("text");
+        op.Rgba.ShouldBe(black ? Rgba.Black.Value : red.Value, why);
+    }
+
+    [Theory]
+    [InlineData(2, null, 0, true, "the first font by its name")]
+    [InlineData(null, null, 0, false, "it states no family")]
+    [InlineData(null, null, 1, false, "nor is the second one found then")]
+    [InlineData(2, 238, 0, false, "it states a charset, and the string none")]
+    [InlineData(2, 238, 1, true, "the second one has no charset")]
+    public void The_first_font_by_its_name_can_be_another_record(int? family, int? charset, int cell, bool black, string why)
+    {
+        // §11.4, measured. The second font is the first one with a family and without a charset.
+        var red = Rgba.FromRgb(0xC0_0000u);
+        FontRecord first = FontRecord.Default with { Name = "Calibri", SizePt = NormalSize, Color = red, Family = family, Charset = charset };
+
+        Text(Layout(
+            [Of([PlainRow(1, TestSheets.Text("A1", "x", style: cell))], name: "S") with { Print = Print(string.Empty, "&L&\"Calibri,Regular\"text") }],
+            LayoutEngineRun.Options,
+            Styles([Xf(), Xf(fontId: 1)], fonts: [first, first with { Family = 2, Charset = null }])))
+            .ShouldHaveSingleItem().Rgba.ShouldBe(black ? Rgba.Black.Value : red.Value, why);
     }
 
     [Fact]

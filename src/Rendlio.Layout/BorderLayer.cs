@@ -161,7 +161,8 @@ internal sealed class BorderLayer
             .ToDictionary(static row => row.Index1, static row => row.Columns);
     }
 
-    private static bool IsSlanted(CellAlignment alignment) => alignment.AngleDegrees is not (null or 0 or 90 or -90);
+    /// <summary>Whether a cell's text runs neither level nor straight up or down.</summary>
+    internal static bool IsSlanted(CellAlignment alignment) => alignment.AngleDegrees is not (null or 0 or 90 or -90);
 
     /// <summary>§9.1 for one shared edge.</summary>
     /// <remarks>

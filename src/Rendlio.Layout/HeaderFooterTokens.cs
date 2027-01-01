@@ -99,7 +99,11 @@ internal sealed record HeaderFooterLineBreakToken : HeaderFooterToken
 /// </param>
 /// <param name="Bold">Whether the style is <c>Bold</c> or <c>Bold Italic</c>.</param>
 /// <param name="Italic">Whether the style is <c>Italic</c> or <c>Bold Italic</c>.</param>
-internal sealed record HeaderFooterFontToken(string? Family, bool Bold, bool Italic) : HeaderFooterToken;
+internal sealed record HeaderFooterFontToken(string? Family, bool Bold, bool Italic) : HeaderFooterToken
+{
+    /// <summary>Whether the string asked for a typeface of the theme and not for one by its name.</summary>
+    internal bool OfTheme { get; init; }
+}
 
 /// <summary>§11.1 rule 4: <c>&amp;</c> + 1–3 digits, already clamped to 1–409.</summary>
 /// <param name="SizePt">The size in points.</param>

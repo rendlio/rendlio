@@ -35,6 +35,9 @@ internal sealed class HeaderFooterSheetState
     /// <summary>Whether a page of the sheet selected a non-empty header or footer string.</summary>
     internal bool Used { get; set; }
 
+    /// <summary>Whether a page of the sheet has a footer of which it is not known if Excel prints its first text in black.</summary>
+    internal bool FooterColorOpen { get; set; }
+
     /// <summary>
     /// Whether a section of the sheet's headers and footers is printed for the first time. What its text has to say of
     /// fonts and signs is said then, and not once for each page that repeats it.
@@ -99,17 +102,28 @@ internal sealed class HeaderFooterSheetState
 /// <see cref="VertAlignKind"/> — nothing about a glyph is decided here.
 /// </para>
 /// <para>
+/// <b>The first text of a footer can be black under a first font of another colour</b> (§11.4): it is, when the last
+/// cell of the page is written in the footer's own font. <see cref="LastCellFont"/> knows that cell.
+/// </para>
+/// <para>
 /// <b>Report.</b> Per sheet that selected a non-empty string: <c>F-LAY-hf</c> <c>rendered</c>, and
 /// <c>F-LAY-hf-variants</c> <c>rendered</c> when either selection attribute is set. What the tokenizer and
 /// <see cref="HeaderFooterResolution"/> say of a string is said when a variant is first used, which is the
 /// first page that selects it. Nothing is recorded for a sheet none of whose pages had a header or footer:
-/// it made no §11 decision.
+/// it made no §11 decision. A footer of which it is not known whether Excel prints its first text in black is
+/// <c>F-LAY-hf</c> <c>approximated</c>, once per sheet.
 /// </para>
 /// </remarks>
 internal sealed class HeaderFooterComposer
 {
     /// <summary>§11.1 rule 6: the colour an <c>&amp;K</c> too near the end of the string goes back to, whatever the first font's.</summary>
     internal static Rgba DefaultColor => Rgba.Black;
+
+    /// <summary>The detail beside an <c>F-LAY-hf</c> <c>approximated</c> occurrence for a footer whose colour hangs on a cell that is not known.</summary>
+    internal const string FooterColorOpenDetail =
+        "Excel prints the first text of a footer in black where the last cell it goes through for the page is in the "
+        + "same font. Which cell that is, is not known for some pages of a sheet with more than five merged ranges and "
+        + "for pages without a value of their own, so here the text has the color of the workbook's first font.";
 
     /// <summary>§11.4: how far the span stands off both edges of the paper under <c>alignWithMargins=0</c>.</summary>
     internal const double UnalignedMarginPt = 54.0;
@@ -138,6 +152,8 @@ internal sealed class HeaderFooterComposer
     private readonly FontRecord _defaultFont;
     private readonly string _defaultFamily;
     private readonly double _defaultSizePt;
+    private readonly IReadOnlyList<FontRecord> _records;
+    private readonly Dictionary<(HeaderFooterRunStyle Style, bool Named), int> _recordOf = [];
 
     /// <summary>Creates the composer for one conversion.</summary>
     /// <param name="inputs">The engine's inputs: the shaper, the resolver, the Normal face and size, the theme and the style table's palette.</param>
@@ -173,6 +189,7 @@ internal sealed class HeaderFooterComposer
         _defaultFont = inputs.Styles.ResolveFont(StyleTable.DefaultFontId);
         _defaultFamily = inputs.NormalFace.Requested.Family;
         _defaultSizePt = inputs.NormalSizePt;
+        _records = inputs.Styles.Fonts;
     }
 
     /// <summary>Starts one sheet.</summary>
@@ -190,10 +207,17 @@ internal sealed class HeaderFooterComposer
     /// <summary>One page's header and its footer, apart: the sheet is painted between the two (§12).</summary>
     /// <param name="sheet">The sheet's state.</param>
     /// <param name="page">The page's place in the print, the numbers §11.3 gave it, and the sheet name.</param>
+    /// <param name="lastCellIsIn">
+    /// Whether the last cell of the page is written in a font record (<see cref="LastCellFont.IsRecord"/>);
+    /// <see langword="null"/> for a page without cells. Asked only where the answer changes something.
+    /// </param>
     /// <returns>The ops of each, in paint order; empty for the one the page does not have.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="sheet"/> or <paramref name="page"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The page's place is below 1.</exception>
-    internal (IReadOnlyList<IrOp> Header, IReadOnlyList<IrOp> Footer) Compose(HeaderFooterSheetState sheet, HeaderFooterPage page)
+    internal (IReadOnlyList<IrOp> Header, IReadOnlyList<IrOp> Footer) Compose(
+        HeaderFooterSheetState sheet,
+        HeaderFooterPage page,
+        Func<int, bool?>? lastCellIsIn = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(page);
@@ -205,13 +229,13 @@ internal sealed class HeaderFooterComposer
         if (HeaderFooterVariants.Header(spec, variant).Length > 0)
         {
             sheet.Used = true;
-            Block(sheet, sheet.Tokens(variant, footer: false, _resolution, _report), page, variant, header: true, header);
+            Block(sheet, sheet.Tokens(variant, footer: false, _resolution, _report), page, variant, header: true, lastCellIsIn: null, header);
         }
 
         if (HeaderFooterVariants.Footer(spec, variant).Length > 0)
         {
             sheet.Used = true;
-            Block(sheet, sheet.Tokens(variant, footer: true, _resolution, _report), page, variant, header: false, footer);
+            Block(sheet, sheet.Tokens(variant, footer: true, _resolution, _report), page, variant, header: false, lastCellIsIn, footer);
         }
 
         return (header, footer);
@@ -230,6 +254,11 @@ internal sealed class HeaderFooterComposer
 
         HeaderFooterSpec spec = sheet.Setup.Hf;
         _report.Add(Features.F_LAY_Hf, FeatureStatus.Rendered, sheet.Location);
+        if (sheet.FooterColorOpen)
+        {
+            _report.Add(Features.F_LAY_Hf, FeatureStatus.Approximated, sheet.Location, FooterColorOpenDetail);
+        }
+
         if (spec.DifferentFirst || spec.DifferentOddEven)
         {
             _report.Add(Features.F_LAY_HfVariants, FeatureStatus.Rendered, sheet.Location);
@@ -243,6 +272,7 @@ internal sealed class HeaderFooterComposer
         HeaderFooterPage page,
         HeaderFooterVariant variant,
         bool header,
+        Func<int, bool?>? lastCellIsIn,
         List<IrOp> ops)
     {
         ResolvedPageSetup setup = sheet.Setup;
@@ -250,6 +280,11 @@ internal sealed class HeaderFooterComposer
         double pixelPt = PrintedGrid.PrinterPixelPt * factor;
         double spanStart = setup.Hf.AlignWithMargins ? setup.Margins.Left : UnalignedMarginPt;
         double spanEnd = setup.PaperWPt - (setup.Hf.AlignWithMargins ? setup.Margins.Right : UnalignedMarginPt);
+
+        // Black, or in another size than the cells: nothing to ask the last cell for.
+        bool first = lastCellIsIn is not null
+            && (_defaultFont.Color ?? DefaultColor) != DefaultColor
+            && (setup.Hf.ScaleWithDoc || setup.ScalePercent == 100);
 
         foreach (HeaderFooterSection section in Sections)
         {
@@ -274,6 +309,22 @@ internal sealed class HeaderFooterComposer
             // One text in one style to the section's end: `&Bbold&B` is two styles, the second without a text.
             bool plain = lines is [{ Pieces: [{ Picture: null } only] }] && only.Style == end;
             double inset = plain ? PlainInsetPt : 0.0;
+
+            if (first && lines.Exists(static line => line.Pieces.Count > 0))
+            {
+                first = false;
+                if (plain
+                    && !stream.Any(static token => token is HeaderFooterColorToken)
+                    && RecordOf(end, stream.OfType<HeaderFooterFontToken>().LastOrDefault()) is int record)
+                {
+                    bool? same = lastCellIsIn!(record);
+                    sheet.FooterColorOpen |= same is null;
+                    if (same is true)
+                    {
+                        lines[0].Pieces[0] = lines[0].Pieces[0] with { Style = end with { Rgba = DefaultColor.Value } };
+                    }
+                }
+            }
 
             // §5.4: the header's top edge at y = header, stacking down; the footer's bottom edge at
             // pageH − footer, stacking up — which is the block's height taken off once.
@@ -339,6 +390,56 @@ internal sealed class HeaderFooterComposer
             below = Math.Max(below, font.PrintedLinePx(style.SizePt) - ascent);
         }
     }
+
+    /// <summary>§11.4: the font record Excel finds for a text of a header or footer, or <see langword="null"/> where it finds none.</summary>
+    /// <param name="style">The text's style; its colour is the first font's.</param>
+    /// <param name="code">The last <c>&amp;"…"</c> before it.</param>
+    /// <remarks>
+    /// Measured: it is the first record of that typeface, size, colour and marks. Which slot of the theme a record names
+    /// does not count, and no <c>charset</c> is the same as 0. A record that states no <c>family</c> is another font than
+    /// one that does, and a typeface named in the string has one. A typeface of the theme finds no record.
+    /// </remarks>
+    private int? RecordOf(HeaderFooterRunStyle style, HeaderFooterFontToken? code)
+    {
+        if (code is { OfTheme: true } or { Family: null })
+        {
+            return null;
+        }
+
+        bool named = code is not null;
+        if (!_recordOf.TryGetValue((style, named), out int at))
+        {
+            FontRecord asked = _defaultFont with
+            {
+                Name = named ? style.Key.Family : _defaultFont.Name,
+                Charset = named ? null : _defaultFont.Charset,
+                SizePt = style.SizePt == _defaultSizePt ? _defaultFont.SizePt : style.SizePt,
+                Bold = style.Key.Bold,
+                Italic = style.Key.Italic,
+                Strike = style.Strike,
+                VertAlign = style.VertAlign,
+                Underline = style.Underline,
+            };
+
+            // A first font that states no family, named in the string: no cell is in the record Excel takes then (measured).
+            bool withFamily = named || _defaultFont.Family is not null;
+            at = withFamily && _defaultFont.Family is null && IsSame(_defaultFont, asked)
+                ? _records.Count
+                : _records.TakeWhile(record => record.Family is not null != withFamily || !IsSame(record, asked)).Count();
+            _recordOf.Add((style, named), at);
+        }
+
+        return at < _records.Count ? at : null;
+
+        static bool IsSame(FontRecord record, FontRecord asked) =>
+            string.Equals(record.Name, asked.Name, StringComparison.OrdinalIgnoreCase)
+            && (record.Charset ?? 0) == (asked.Charset ?? 0)
+            && record with { Name = asked.Name, Charset = asked.Charset, Family = asked.Family, Scheme = asked.Scheme } == asked;
+    }
+
+    /// <summary>The line under a text: §11.4, an accounting one of the first font is not drawn.</summary>
+    private static UnderlineKind Drawn(UnderlineKind underline) =>
+        underline is UnderlineKind.SingleAccounting or UnderlineKind.DoubleAccounting ? UnderlineKind.None : underline;
 
     /// <summary>The size a text is drawn at: FS-06 §7 makes a raised or lowered one smaller.</summary>
     private static double Drawn(HeaderFooterRunStyle style) =>
@@ -449,7 +550,7 @@ internal sealed class HeaderFooterComposer
             {
                 (string text, HeaderFooterRunStyle style, _) = line.Pieces[first + run];
                 runs[run] = new StyledRun(text, style.Key, style.SizePt * factor, style.Rgba, style.VertAlign);
-                decorations[run] = new RunDecoration(style.Underline, style.Strike);
+                decorations[run] = new RunDecoration(Drawn(style.Underline), style.Strike);
             }
 
             ShapedLine segment = _shaper.ShapeCell([runs], location, occasion).Lines[0];
@@ -529,12 +630,7 @@ internal sealed class HeaderFooterComposer
         private bool _strike = defaultFont.Strike;
         private VertAlignKind _vertAlign = defaultFont.VertAlign;
 
-        private UnderlineKind _underline = defaultFont.Underline switch
-        {
-            UnderlineKind.None => UnderlineKind.None,
-            UnderlineKind.Double or UnderlineKind.DoubleAccounting => UnderlineKind.Double,
-            _ => UnderlineKind.Single,
-        };
+        private UnderlineKind _underline = defaultFont.Underline;
 
         internal int? SizePt { get; set; }
 
@@ -558,12 +654,11 @@ internal sealed class HeaderFooterComposer
                     _italic = !_italic;
                     break;
                 case HeaderFooterToggle.Underline:
-                    // Measured: under a double line too, `&U` takes the line away.
+                    // Measured: `&U` takes any line away, a double one too, and an accounting one, which is not drawn.
                     _underline = _underline == UnderlineKind.None ? UnderlineKind.Single : UnderlineKind.None;
                     break;
                 case HeaderFooterToggle.DoubleUnderline:
-                    // After `&U` it is a state §11.1 does not word; the double line is drawn, since it is the
-                    // one that includes the other (OPEN-37).
+                    // Measured: any other line becomes the double one.
                     _underline = _underline == UnderlineKind.Double ? UnderlineKind.None : UnderlineKind.Double;
                     break;
                 case HeaderFooterToggle.Strikethrough:
