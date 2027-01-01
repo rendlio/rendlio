@@ -268,8 +268,8 @@ one is stated. A `c:smooth` changes nothing.
   into the centre.
 
 **A second pair of axes** is drawn round the same centre with a scale of its own; its names, where they are not deleted,
-take their lines, `a/3` and 0.7 pt more from the radius. Where both pairs name one category axis, its names are there
-once (§5.1). Where its category axis is deleted, which is what Excel writes, **its categories go round `n − 1` to the
+take their lines, `a/3` and 0.7 pt more from the radius, and `a/3` alone where they are deleted and the first pair shows
+its own. Where both pairs name one category axis, its names are there once (§5.1). Where its category axis is deleted, which is what Excel writes, **its categories go round `n − 1` to the
 turn**, so that the last one stands on the first — Excel's drawing, measured at 4, 6, 8 and 12 categories — and it has
 no marks. Where its value axis alone is deleted it is drawn on the first one's scale.
 
