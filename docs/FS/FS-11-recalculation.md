@@ -256,6 +256,7 @@ Two runs over the same bytes and options give the same bits. A run that has to b
    | What the reference leads to | Values | Categories | Name of the series | Title |
    |---|---|---|---|---|
    | Cells | their values, one column after the other | what they show | what they show, a blank between two cells | the same |
+   | The values of cells and not the cells: `IFERROR(Data!$B$2:$B$7,0)`, none of them empty | the values | what they show | the copy, and it is reported | the copy, and it is reported |
    | Nothing: no such name, or its cells are gone (`#REF!`, a table or a part of one that is not there) | the copy | the copy | the copy | the copy |
    | The cells of another workbook. Excel takes what the file keeps of that workbook (`externalLink`), which can be other than the copy | the copy | the copy | the copy | the copy |
    | An error of the formula: no rows, or outside the sheet | one point of 1 | none is written | the copy, and it is reported | the copy, and it is reported |

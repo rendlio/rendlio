@@ -11,7 +11,7 @@ public enum NameTargetKind
     /// <summary>The cells of its areas.</summary>
     Cells,
 
-    /// <summary>The values that stand in the cells of its areas, and not the cells: <c>IFERROR(Data!$A$1:$A$5,0)</c>.</summary>
+    /// <summary>The values that stand in the cells of its areas, none of them empty, and not the cells: <c>IFERROR(Data!$A$1:$A$5,0)</c>.</summary>
     ValuesOfCells,
 
     /// <summary>A number, a text or a truth.</summary>
@@ -129,7 +129,7 @@ public sealed class NamedCells
         if (Find(scope, name.ToUpperInvariant(), own) is not { } found)
         {
             // A file before the name can be this very file, and what it is called is not known here.
-            return scope.Contains('!') || scope.Contains(".xls", StringComparison.OrdinalIgnoreCase) ? NotTold : Nowhere;
+            return scope.Contains(".xls", StringComparison.OrdinalIgnoreCase) ? NotTold : Nowhere;
         }
 
         if (!_targets.TryGetValue(found, out NameTarget? target))

@@ -285,6 +285,8 @@ public sealed class WorkbookCalculationTests
     [InlineData("S!#REF!", "99", null, null)]
     [InlineData("OFFSET(S!$B$2,0,0,5,1)", "99", null, null)]
     [InlineData("[0]!Five", "99", "a", "old", true)]
+    [InlineData("[0]!Copied", "84 5 6 7 8", "84 5 6 7 8", "old", true)]
+    [InlineData("[0]!Hollow", "99", "a", "old", true)]
     [InlineData("[0]!Counted", "99", "a", "old", true)]
     [InlineData("S!$B:$B", "99", "a", "old", true)]
     [InlineData("S!$A$2:$B$2", "84", "84", "old", true)]
@@ -309,6 +311,8 @@ public sealed class WorkbookCalculationTests
             ("Broken", "S!#REF!"),
             ("Empty", "OFFSET(S!$B$1,0,0,0,1)"),
             ("Five", "5"),
+            ("Copied", "IFERROR(S!$B$2:$B$6,0)"),
+            ("Hollow", "IFERROR(S!$B$2:$B$7,0)"),
             ("Counted", "OFFSET(S!$B$1,0,0,SUBTOTAL(2,S!$B$1:$B$9),1)"));
         byte[] package = Package(rows, names, chart, drawing: ChartFrame);
 

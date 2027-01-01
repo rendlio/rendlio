@@ -237,6 +237,7 @@ public sealed class PrintAreaFormulaTests
     [InlineData("OFFSET(Orders[#Headers],1,0,5)", "A2:C6")]
     [InlineData("INDIRECT(\"Orders[Amount]\")", "B2:B11")]
     [InlineData("INDIRECT(\"Orders\")", "A2:C11")]
+    [InlineData("INDIRECT(\"S!Orders\")", "")]
     [InlineData("Bare[Column2]", "F1:F4")]
     [InlineData("Bare[#All]", "E1:F4")]
     [InlineData("Bare[#Headers]", "")]

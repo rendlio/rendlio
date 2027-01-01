@@ -391,16 +391,10 @@ internal static class ChartValues
             NameTarget target = names.Follow(text, own);
             bool isRead = target.Kind is not (NameTargetKind.NotTold or NameTargetKind.Value)
                 && target.Areas.All(area => area.Kind == NameAreaKind.Rectangle && cells.On(area.Sheet) is not null)
-                && CountOf(target.Areas) <= CellRef.MaxRow
-                && (target.Kind != NameTargetKind.ValuesOfCells || target.Areas.All(IsFilled));
+                && CountOf(target.Areas) <= CellRef.MaxRow;
             KeepsACopy |= !isRead;
             return isRead ? target : new NameTarget(NameTargetKind.NotTold, []);
         }
-
-        /// <summary>Whether <c>IFERROR</c> over these cells gives their values: it makes something else of an error and of nothing.</summary>
-        private bool IsFilled(NameArea area) =>
-            new Area(cells.On(area.Sheet)!, area.Range, visibleOnly: false).Cells
-                .All(static cell => cell is { Value: not (ModelValue.Error or ModelValue.Blank) });
 
         private static double? NumberOf(ModelValue value) => value switch
         {
