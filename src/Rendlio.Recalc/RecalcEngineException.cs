@@ -5,17 +5,19 @@ namespace Rendlio.Recalc;
 /// a fault", carrying the shim's own <c>rendlio_recalc_v1_last_error</c> text.
 /// </summary>
 /// <remarks>
-/// <para><b>A fault, never a refusal.</b> §5.2's <c>ERR_REFUSED</c> and <c>ERR_LIMIT</c> out of
+/// <para><b>A fault, and in one place a refusal.</b> §5.2's <c>ERR_REFUSED</c> and <c>ERR_LIMIT</c> out of
 /// <c>rendlio_recalc_v1_evaluate_formatting</c> are "read before anything else" and become a
 /// populated <see cref="ExpressionRefusal"/> on the <see cref="PreparedExpression"/> that
 /// <see cref="IRecalcEngine.PrepareExpression"/> returns, so they never reach this type. What does
 /// reach it is a wire fault, an engine evaluation fault, a caught panic, or a bad handle —
-/// everything FS-11 §2.7 (g) case 2 turns into one rule's <see cref="ExpressionRefusalKind.EngineFault"/>.</para>
+/// everything FS-11 §2.7 (g) case 2 turns into one rule's <see cref="ExpressionRefusalKind.EngineFault"/>. Out
+/// of <see cref="IFormulaCalculation.Calculate"/> it is a refusal where <see cref="Status"/> is
+/// <see cref="Refused"/>: a value came up that only Excel can read, and no result of the workbook counts.</para>
 /// <para><b>Thrown out of the member that faulted</b>, which is FS-11 §4 rule 4's routing: "A fault
 /// reaches the driver the way FS-14 §6 already routes an engine defect — as an exception out of the
 /// member that faulted — and it is the driver, not the member, that decides what to do with it."
 /// <see cref="FormattingEvaluation"/> is that driver in the default mode and turns this into a
-/// per-rule refusal; strict-v1 (M4) lets the same exception become §3.7's exit 5.</para>
+/// per-rule refusal; <see cref="Recalculation"/> makes it the reason why a workbook is not calculated.</para>
 /// <para>It is deliberately <em>not</em> raised for a library that will not load: that is §2.7 (g)
 /// case <b>1</b>, which <see cref="NativeRecalcEngine.TryCreate(EvalOptions, out NativeRecalcEngine, out string)"/>
 /// reports as <see langword="false"/> with a detail string and never as an exception.</para>
@@ -28,6 +30,9 @@ public sealed class RecalcEngineException : Exception
     /// codes FS-11 §5.2 fixes and can never be mistaken for one of them.
     /// </remarks>
     public const int NoStatus = -1;
+
+    /// <summary>The status of a calculation that ends at a value Excel reads in a way nobody knows.</summary>
+    public const int Refused = ShimAbi.ErrRefused;
 
     /// <summary>A fault with no status and no message of its own.</summary>
     public RecalcEngineException()
@@ -68,9 +73,7 @@ public sealed class RecalcEngineException : Exception
     /// raised on this side of the boundary.
     /// </summary>
     /// <remarks>
-    /// Carried rather than folded into the message because the two scopes read the same status
-    /// differently (FS-11 §5.2): a nonzero out of <c>…_evaluate_formatting</c> is a per-rule
-    /// refusal in the default mode and strict-v1's exit 5 under <c>--recalculate=strict-v1</c>.
+    /// Carried rather than folded into the message because what it costs depends on it (FS-11 §5.2, §3.7).
     /// </remarks>
     public int Status { get; }
 }

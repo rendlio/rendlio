@@ -1,28 +1,28 @@
 # FS-11 — Recalculation
 
-**Purpose.** This module specifies how Rendlio Sheets produces cell values for rendering: the default cached-value mode (`--recalculate=off`, M1) and the gated all-or-nothing recalculation mode (`--recalculate=strict-v1`, M4). Rendlio Sheets never implements its own formula engine (permanent URS exclusion); strict-v1 is an adapter over an external permissive-licence engine — Formualizer (primary candidate) or IronCalc (fallback), both MIT/Apache-2.0 Rust — consumed as native libraries behind a C ABI.
+**Purpose.** This module specifies how Rendlio Sheets produces the values of formula cells: the results Excel saved (§2), or new ones for all formulas of a workbook that has none (§3). Rendlio Sheets never implements its own formula engine (permanent URS exclusion); what it calculates it calculates with an external engine under a permissive licence, Formualizer, a native library behind a C ABI.
 
 ## Scope
 
 | Milestone | In scope | Out of scope |
 |---|---|---|
-| M1 | `--recalculate=off` (default and only mode): cached-value decoding, empty rendering for formula cells with no cached result (W6001), staleness detection (W6002), detection-only lexical scan for volatile/external functions, `formulas` block of the compat report | Any cell-value evaluation |
+| M1 | Saved results: decoding them, empty rendering for formula cells without one (W6001), staleness detection (W6002), detection-only lexical scan for volatile/external functions, the `formulas` block of the compat report (§2) | — |
 | M1 (RE-1153) | **Formatting evaluation** (`--recalculate=off`, always on when the native engine is available): CF expression rules, computed `cellIs` operands, formula cfvo, x14 rule content and the defined names they reference, evaluated per cell against cached values through `IRecalcEngine` (§2.7); cell values are never recalculated | Recalculation of any cell value; evaluation of anything outside the formatting scope of `spec/recalc-profile-v1.yaml` (§6) |
-| M4 | `--recalculate=strict-v1`, released only if the 10-day sub-gate passes: the same `IRecalcEngine` adapter, print-closure dependency analysis, supported-profile preflight, all-or-nothing evaluation with a frozen timezone/RNG and the reference-date clock binding (§3.5) | Partial recalculation; mixing fresh and cached values (banned in all modes, forever) |
-| M5–M6 | Supported Profile v1.x growth: additional functions added only after per-function certification against the Excel oracle | — |
-| OUT (permanent) | An engine-authored formula engine; external data refresh; evaluation of external references; iterative calculation and circular references; evaluation of excluded-by-design volatile functions; dynamic-array recalculation in profile v1 (profile v2 candidate) | — |
+| M4 | Calculating the cells (§3): `--recalculate=auto`, the default, for a workbook without results, and `strict-v1` for every workbook; the published profile, refusal by name, a frozen timezone and RNG, the reference date as the clock (§3.5) | Partial recalculation; mixing new and saved results (banned in all modes, forever) |
+| M5–M6 | Supported Profile v1.x growth: functions added only with their results in Excel beside them | — |
+| OUT (permanent) | An engine-authored formula engine; external data refresh; evaluation of external references; iterative calculation and circular references; evaluation of excluded-by-design functions; the dynamic-array functions `FILTER`, `SORT`, `UNIQUE` and `SEQUENCE` in profile v1 (profile v2 candidate) | — |
 
 ## 1. Design constraints
 
-1. **No own engine.** All parsing and evaluation of formula semantics — in strict-v1 and in formatting evaluation alike — is delegated to the external engine. Rendlio code may tokenise formula text for *detection* only (§2.4); it never computes a **cell** value, and it never computes an expression result either. CF and defined-name expressions are evaluated **only** by the external engine (§2.7). In a few functions, where the engine was measured to answer otherwise than Excel, the shim answers in its place over the engine's cells; ADR-019 decision 4 names them and draws the line. A bounded in-house expression evaluator is not a narrower version of this rule but a breach of it: a parser plus an evaluator for that grammar is the engine ADR-002 forbids, at whatever scope it is scoped.
-2. **All-or-nothing is strict-v1's, and only strict-v1's.** If any cell in the print closure cannot be recalculated within the published Supported Profile, **recalculation** is refused for the whole workbook (exit 2), and fresh and cached values are never mixed in one output. **Formatting evaluation is per RULE** (§2.7): a rule the engine cannot evaluate is refused and reported, and the sheet's other rules still run. The two are not in tension, because they refuse different things — strict-v1 refuses to substitute cell values it cannot compute wholly, formatting evaluation refuses one rule's formatting and changes no cell value at all. FS-04 owns the cadence of that per-rule refusal and its warning code.
+1. **No own engine.** All parsing and evaluation of formula semantics — in strict-v1 and in formatting evaluation alike — is delegated to the external engine. Rendlio code may tokenise formula text for *detection* only (§2.4). Where the engine was measured to answer otherwise than Excel, the shim answers in its place, over the cells it was given; ADR-019 decision 4 says for which functions and draws the line. `TEXT` alone is asked of the .NET side, which has the number formats (§3.4). A bounded in-house expression evaluator is not a narrower version of this rule but a breach of it: a parser plus an evaluator for that grammar is the engine ADR-002 forbids, at whatever scope it is scoped.
+2. **All or nothing.** Either every formula of a workbook gets a new result or none does (§3.3): new and saved results are never mixed in one output. **Formatting evaluation is per RULE** (§2.7): a rule the engine cannot evaluate is refused and reported, and the sheet's other rules still run. The two are not in tension, because they refuse different things: the one refuses to print numbers it cannot make wholly, the other refuses one rule's formatting and changes no cell. FS-04 owns the cadence of that per-rule refusal and its warning code.
 3. **Determinism.** Every evaluating mode evaluates with a frozen timezone and RNG seed regardless of the `--deterministic` flag, and with the clock **bound to the run's reference date R** — FS-04 §5.7's three-branch precedence, one of whose branches is `--deterministic`'s own — rather than to a constant this module picks (§2.7 (d), §3.5). Identical input bytes and identical options give identical results; R is resolved once, from those options and the host's date, before engine code is entered (FS-10 §7.1, FS-00 §3 R4). Cached-value rendering — §2.1–§2.6 — is deterministic without any of that, because the values come from the file.
 4. **Honest reporting.** Every refusal lists the offending functions/features and their locations in the compat report. Rendering an empty cell for a missing cached value is always reported (never silent).
 5. **Licensing.** Engine candidates and the shim crate must satisfy the dependency licence policy (MIT/Apache-2.0/BSD/OFL, plus `CC0-1.0` for public-domain dedications and `Unicode-3.0` for Unicode Character Database data — FS-00 §5). Both candidates qualify on licence, and **`docs/adr/019-external-formula-engine-formatting-evaluation.md` chose Formualizer** (on capability, not licence — §5.1). The chosen tree is 103 crates across the four release RIDs with **zero** outside the allow-list, and that count holds only with four cargo features disabled by name: ADR-019 §The transitive crate tree records every crate, its declared SPDX expression and the branch Rendlio relies on, and §The pin records the tag, the commit and which half of the upstream's `MIT OR Apache-2.0` is elected. This is not prose a reviewer has to re-check: the crate tree is attested in `spec/dependency-policy.json`'s `nativeComponents` register and `tools/licence-gate` fails the build on a crate the committed `Cargo.lock` resolves and the register does not attest — and on a `Cargo.lock` no entry names at all, anywhere in the tree bar the spike probes' scratch under the unpublished discovery notes (ADR-019 decision 7), which is how the shim's first commit is held to the attestation (FS-12 §15.6, `tools/licence-gate/README.md` §11).
 
-## 2. Mode `--recalculate=off` (M1, default)
+## 2. Saved results
 
-Off mode renders the values Excel last saved into the file. Rendlio does not evaluate any cell: §2.1–§2.6 below read cached values and never produce one, and the one thing off mode *does* evaluate — conditional-formatting and defined-name expressions, through the external engine and against those same cached values — is §2.7's, which substitutes no cell value anywhere.
+This is what `--recalculate=off` prints, and `auto` for a workbook that needs no calculation (§3.1): the values Excel last saved into the file. No cell is evaluated: §2.1–§2.6 below read cached values and never produce one, and the one thing off mode *does* evaluate — conditional-formatting and defined-name expressions, through the external engine and against those same cached values — is §2.7's, which substitutes no cell value anywhere.
 
 ### 2.1 Cached-value decoding
 
@@ -173,97 +173,93 @@ Neither case is an exit 5, and that is a ruling rather than an omission: §3.7's
 
 **Decision, taken here under FS-09 §2's semver rule ("additive optional fields bump minor"): the object is added, and it is optional.** Reproducibility is the argument — (e) makes the engine's name and version part of what "identical options" means, so a report that omits them cannot serve as its own run's provenance record, which is the job FS-09 §1 gives it. The object is **absent** when the engine was never asked for anything (no workbook rule needed it), so a workbook with no expression formatting produces the report it produces today, byte for byte. The `schemaVersion` string emitted moves to `1.2` **in the build that first emits the object** — phase 2b's — and not before: a report declaring `1.2` while carrying nothing `1.2` added is a version claim with no content, and because the field is optional a `1.1` report validates unchanged against the `1.2` schema. `1.2` is the minor FS-09 §2 rule 3 names, and for the reason it gives — `1.1` is already emitted by builds that cannot carry this member; that rule owns the number and this sentence copies it, so a change that moves it there moves it here in the same commit. FS-09 §2 and `schemas/compat-report.v1.schema.json` carry the field and the three rules above.
 
-## 3. Mode `--recalculate=strict-v1` (M4, gated)
+## 3. Calculating the cells
 
-### 3.1 Pipeline position
+A workbook that Excel saved holds the result of every formula. One that a program wrote (ClosedXML, openpyxl, a report generator) often holds none, and Excel calculates it on opening. So does Rendlio Sheets: all formulas of the workbook, or none.
 
-Strict-v1 runs after the workbook model is built (Rendlio.Model) and before layout (Rendlio.Layout):
+### 3.1 When it happens
 
-1. Build workbook model (cached values retained as loaded).
-2. Compute print closure (§3.2) using the engine's parser.
-3. Preflight the closure against the Supported Profile (§3.3). Refuse on any violation.
-4. Evaluate the closure (§3.5) via `IRecalcEngine.EvaluateClosure`.
-5. Substitute results (§3.6); proceed to layout and rendering. Rendered values come only from the engine's results — never from cache — for every closure cell.
+| `--recalculate` | What is printed |
+|---|---|
+| `auto` (default) | A workbook that needs it is calculated; any other prints its saved results (§2). It needs it when a formula cell has **no saved result** (§2.2), or when `calcPr/@fullCalcOnLoad="1"` asks for it. It does not when `calcPr/@calcMode="manual"`: Excel leaves such cells empty too. If it cannot be calculated, it prints as with `off`, and the report says why (§3.3) |
+| `off` | The saved results, always. A formula without one prints empty |
+| `strict-v1` | Every workbook is calculated. One that cannot be is not converted (§3.3) |
 
-### 3.2 Print closure
+Measured in Excel 16.0.20625 on 2026-12-30 with files a program wrote: Excel fills in what is missing on opening, and calculates everything where the file asks for it. A file that another Excel saved keeps its results, right or wrong.
 
-The closure is the transitive dependency set of everything that can influence printed output.
+`diagnose` decides and calculates in the same way, so its report says what a conversion would do. It never refuses. A sandboxed run calculates nothing (§3.8).
 
-**Seed set S0:**
+It happens after the workbook model is built and before layout: the texts of the formulas are read in a second pass over the sheets, because no other mode needs them (FS-01 §4.5); the shim reads all of them and says what they are made of; what is outside the profile is refused; then the shim calculates, and the results take the place of the saved ones.
 
-1. Every formula cell whose anchor lies in a printed, visible cell range. Printed ranges per sheet are taken from the FS-03 print model (print areas if defined, otherwise the used range), minus rows/columns hidden at render time. Formula cells in hidden rows/columns are not seeds but may enter the closure as dependencies.
-2. Every conditional-formatting rule expression whose applied range intersects a printed visible cell. Expression-type CF rules (`cfRule/formula`) are parsed as anonymous formulas anchored at the top-left cell of the applied range and re-anchored per applicable printed cell using relative-reference semantics; their functions count toward the profile check and their references seed dependencies.
-3. Every chart series data reference of charts whose drawing anchor intersects the printed area: `c:ser/c:val/c:numRef/c:f`, `c:cat` (numRef or strRef), `c:xVal`, `c:yVal`, `c:bubbleSize`, and series titles `c:tx/c:strRef/c:f`.
+### 3.2 All formulas, in the order they need
 
-**Transitive expansion (worklist algorithm):**
+**The whole workbook is the unit, not what is printed of it.** Which cells a page shows depends on results: a print area can be a formula, and rows can be hidden by a filter over one. And an answer that differs with the print area is one nobody can check. The price is a workbook that is refused for a cell no page shows. Of the 175 workbooks with formulas that this was measured on, 145 are calculated and 30 refused, and in 27 of those the formula stands on a sheet that prints.
 
-1. `Closure := {}`; `Work :=` all formula cells in S0 plus formula cells inside ranges referenced by S0 expressions.
-2. Pop cell `c` from `Work`. Call `ParseFormula`, then `GetDependencies`. During parsing collect: every function identifier used; flags for external references, array formulas, structured table references, unresolvable tokens.
-3. Defined names in dependencies are resolved via `xl/workbook.xml` `definedNames` (sheet-scoped names shadow workbook-scoped names for references made from that sheet). A name that cannot be statically resolved to concrete ranges triggers refusal (W6104).
-4. Range dependencies expand to the formula cells they contain, clipped to the sheet's used range (whole-column/whole-row references such as `A:A` or `3:3` clip the same way). Non-formula cells are leaves (their literal values are already in the model).
-5. Each dependency formula cell not yet in `Closure` is pushed onto `Work`. Add `c` to `Closure`. Repeat until `Work` is empty.
-6. Abort with exit 4 and **W6108** if `|Closure|` exceeds `RENDLIO_MAX_RECALC_CELLS` (default 10,000,000).
-7. Cycle check: run Kahn's algorithm over the closure dependency graph; any remaining node after peeling (an SCC of size > 1 or a self-loop) means a circular reference — refuse with W6102.
+- **No saved result reaches the engine.** The shim is given the cells without a formula and the texts of the formulas. A cell nobody has calculated yet holds nothing, and asking it for a value ends the calculation.
+- **A formula comes after those it reads.** What `INDEX` picks from is not read, only the cell it picks, and which one that is turns out while calculating; a formula that comes upon a cell without a result waits for it. So a table may pick out of itself, as the schedules in Excel's templates do. A formula that needs its own result is refused (W6102, or W6100 where it turns out late).
+- **An ordinary formula means one cell of a range**, the one beside it; an array formula all of them (`@` in the formula bar). The shim writes that out by the rules read off 4,292 formulas in Excel, and there is one evaluator for cells and for rules (§2.7 (b)).
+- **Names** are written out where they are read, relative parts from A1; a name of the formula's own sheet comes before the workbook's; `Plan!Rate` is the name of that sheet. **Tables** (`Orders[Amount]`, `[#This Row]`) are written out as the cells they are. A reference over **several sheets** (`Jan:Mar!B2`) is one to each of them.
+- **What Excel does not know is `#NAME?`**: a name that is nowhere, and a function newer than Excel 2007 that the file names without the `_xlfn.` Excel stores before it. 157 functions were asked.
+- **The limits of the file format** hold for every formula: formula text length ≤ 8,192 characters, function nesting depth ≤ 64, arguments per function ≤ 255 (W6109). An array formula fills at most 1,000,000 cells, and the results of a workbook hold at most 256 MB of text together: a formula of twenty characters could ask for 32 GB. The formulas are bounded by the used-range cap of FS-12; reading them again takes the uncompressed bytes a second time, and a workbook of more than half the cap is refused for that.
 
-Structural parser limits during step 2 (they mirror the file format's own maxima): formula text length ≤ 8,192 characters, function nesting depth ≤ 64, arguments per function ≤ 255. Exceeding any of these → **W6109**, exit 3 (invalid input). Off mode never enforces these because it never parses formula text.
+### 3.3 What is refused, and what that costs
 
-### 3.3 Supported-profile preflight and refusal
+A workbook is refused with all its reasons together, never just the first, and each is named with the first cell it stands in: a function or a form of its arguments that `scopes.strict-v1` of the profile does not hold, and a value Excel reads in a way that is not known (W6100); another workbook (W6101); a circle (W6102); a data table (W6103); a name, table or sheet that cannot be read (W6104); a formula the engine's parser rejects (W6105); and `calcPr/@fullPrecision="0"` and `sheetPr/@transitionEvaluation="1"`, under which Excel calculates by other rules (W6100).
 
-1. Compute `Used :=` the union of all function identifiers and feature flags collected in §3.2 across the whole closure (including CF expressions and chart reference formulas).
-2. Load `spec/recalc-profile-v1.yaml` (§6). `Violations := Used \ Profile`, plus these unconditional violations:
-   - any external reference (`[n]Sheet!A1` form or `externalLinks` dependency) — **W6101**;
-   - `calcPr/@iterate="1"` or any dependency cycle — **W6102**;
-   - any array formula in the closure, dynamic or legacy CSE — **W6103** (outside profile v1);
-   - any unresolvable defined name — **W6104**;
-   - any formula the engine's parser rejects — **W6105**.
-3. If `Violations` is non-empty: REFUSE recalculation entirely. No output document is produced. Exit code 2 (`unsupported-content`) — this is the documented exception to FS-10 §4's "output written" contract for exit 2: scripts using strict-v1 must check `result.status`, not just the exit code. The compat report gets `result.status = "unsupported-content"`, one `F-REC-profile-violation` feature entry with status `unsupported`, occurrence count, and up to 20 locations; one **W6100** warning per distinct offending function name (message carries the total use count and first location). All violations are collected and reported together — never just the first.
-4. Otherwise proceed to evaluation. Never mix: there is no mode in which some cells are fresh and others stale.
+- **`auto`:** the workbook prints with its saved results. Where a cell stays empty for it, the reasons are warnings and `F-REC-profile-violation` has status `unsupported`: exit 2, and the document exists. Where every formula had a saved result, they are remarks and change no exit code.
+- **`strict-v1`:** no document is written, exit 2. That is the documented exception to FS-10 §4's rule that a document exists up to exit 2: a script that uses this mode checks `result.status`.
+- **Never mixed.** Results count only when the last one is there. A value that turns out to be out of reach at the last formula throws the others away.
 
-### 3.4 Excluded-by-design list
+### 3.4 Which functions
 
-These functions are outside strict-v1 *by definition*, not merely unimplemented. They can never be added to profile v1.x:
+The profile lists them (§6): 192 functions, each with the row of `REC/calculated-cells` that holds its results in Excel. The engine answers most of them. Where its answer was measured to differ, the shim answers in its place (ADR-019 decision 4). What had to be measured, in Excel 16.0.20625 on 2026-12-30:
+
+- **`TEXT`** is the writing of the cells: FS-02's formats, asked of the caller while calculating. The space `_x` leaves is one space, and `*x` fills nothing. A format FS-02 reports on is refused.
+- **`SUBTOTAL` and `AGGREGATE`** pass over every cell whose own formula has one of the two in it. `SUBTOTAL` passes over hidden rows from 101 on, and below that as soon as a filter with a criterion stands on the sheet or on one of its tables; `AGGREGATE` only as its second argument says.
+- **Powers and loans.** A whole power is made by squaring from the lowest binary digit on, and is Excel's to the last bit; `PMT`, `IPMT`, `PPMT` and the two over several periods go by logarithms. `IRR` and `RATE` are searched, as Excel does it, and agree to about ten digits; a rate that is not found within twelve steps is refused.
+- **Angles.** Excel takes whole quarter turns off with the 64 bits of pi of the floating-point unit: `SIN(PI())` is 1.22514845490862E-16.
+- **`VAR` and `STDEV`** are made from the squares, and from the distances to the mean where the squares would lose more than two digits.
+
+**Functions that are never calculated.** They are outside the scope by definition, and no version of profile v1 takes them in:
 
 | Category | Functions | Reason |
 |---|---|---|
 | RNG | `RAND`, `RANDBETWEEN`, `RANDARRAY` | Non-deterministic by intent |
 | Environment | `INFO`, `CELL` (all info_type arguments) | Result depends on host machine/application state |
-| Dynamic reference | `INDIRECT`, `OFFSET` | Defeat static dependency-closure analysis (references are only known at evaluation time) |
+| Dynamic reference | `INDIRECT`, `OFFSET` | What they read is known only when they are calculated, and it can be anything |
 | External data | `RTD`, `WEBSERVICE` | Require live data sources; Rendlio never performs network or external refresh |
 | Pivot/cube | `GETPIVOTDATA`, `CUBEVALUE`, `CUBEMEMBER`, `CUBEMEMBERPROPERTY`, `CUBERANKEDMEMBER`, `CUBESET`, `CUBESETCOUNT`, `CUBEKPIMEMBER` | Depend on pivot caches / OLAP connections Rendlio does not evaluate |
 
-Any of these appearing in the closure is a profile violation (W6100 path, exit 2). Appearing *outside* the closure is irrelevant to strict-v1 (fixture `REC-strict-outside-print` asserts this) but is still detected and reported per §2.4.
-
-**The clock row is no longer one of them, in either evaluating mode.** `NOW` and `TODAY` used to sit at the head of this table with the reason "strict-v1 freezes the clock, so evaluating them would silently disagree with any live Excel session". They are now **bound to the run's reference date** — §3.5 for strict-v1, §2.7 (d) for formatting evaluation — and are evaluated rather than refused. Three things decided it, and the first is that the conflict was already in the specification: **FS-14 §4.1's `ReferenceDate` row** has always read "value of volatile date functions under `StrictV1` recalc (TODAY() = this date, NOW() = this date at 00:00:00)", which is the opposite of what this row said, and FS-00 §15 rule 3 requires such a pair to be closed in **both** modules in one change — this paragraph and FS-14 §4.1 are that change, and FS-14's reading is the one kept. Second, the reason the row gave does not survive the binding: a value taken from a stated option is not a reading of the wall clock, so nothing about determinism is lost, and §3.5's parameters stop being defence-in-depth for this row and become the value it evaluates to. Third, refusing the row costs real fidelity for no gain — a template whose only excluded function is `TODAY()` is refused whole under the old reading, and the rule that reads it renders nothing. What a *live* Excel session would compute is not the comparison this engine makes in any mode: a `--reference-date` run is reproducible by construction and a run without one uses the host's date, which is what an unattended conversion of a dated template means.
+`NOW` and `TODAY` are not among them: they give the run's reference date (§3.5, FS-14 §4.1), `NOW` without a time of day.
 
 ### 3.5 Evaluation determinism
 
-`EvaluateClosure` is always called with fixed parameters, independent of `--deterministic`:
+The engine is always created with fixed parameters, whatever `--deterministic` says:
 
-- `FrozenNow` = **the run's reference date R at midnight UTC** — R is FS-04 §5.7's precedence in full ("`--reference-date YYYY-MM-DD` if given; else in `--deterministic` mode 2000-01-01; else the conversion-time UTC date"), as §2.7 (d) states it and `CfReferenceDate.Resolve` computes it, taken at `00:00:00Z`. It is not a constant this section picks: the previous value, 2000-01-01T00:00:00Z, was chosen when the §3.4 clock row made it unobservable, and with that row bound (§3.4) it is now the value `TODAY()` and `NOW()` evaluate to. Expressed to the engine as the workbook's date serial under FS-01 §4.4's date system, exactly as §2.7 (d) does. `--deterministic` needs no override here, because §5.7's precedence already carries a `--deterministic` branch of its own: a deterministic run that states no date evaluates against 2000-01-01, which is the date its `&D` header prints and the date its `timePeriod` rules match against. What pinning a second constant *in this section* would do is add a third date to the page. That a deterministic run which **does** state a date still prints 2000-01-01 in `&D` while evaluating against the stated date is FS-04 **Open 22** (a)'s divergence — filed there, between FS-03 §11.2 and FS-04 §5.7, and not settled by this module (§2.7 (d));
-- `TimeZoneId` = `"UTC"`;
-- `RandSeed` = 0;
-- culture-invariant evaluation semantics.
+- `FrozenNow` = **the run's reference date R at midnight UTC**: FS-04 §5.7's precedence (`--reference-date` if given; else 2000-01-01 with `--deterministic`; else the date of the conversion in UTC), as `CfReferenceDate.Resolve` computes it, one date for rules and for cells. That a deterministic run with a stated date still prints 2000-01-01 in `&D` is FS-04 **Open 22** (a)'s divergence;
+- `TimeZoneId` = `"UTC"`; `RandSeed` = 0;
+- the settings of an English (United States) Excel, whatever `--culture` says: numbers in texts, and the names of months that `TEXT` writes.
 
-`TimeZoneId` and `RandSeed` remain defence-in-depth — the §3.4 list still excludes the RNG and environment rows, so no profile-v1 function can observe either. `FrozenNow` is not: it is an input with an observable result, which is why R is resolved once before the engine is called rather than invented here. What the report echoes is FS-10 §7.1's `options.referenceDate` — the stated date, or the host's default — which carries §5.7's first branch and its third but cannot express its second; that gap is Open 22 (b)'s, and until it closes it is a second reason a run that must be reproducible states the date instead of relying on the echo. Two runs over identical input bytes and options must produce bit-identical values; two runs on different days **without** `--reference-date` are two different option sets, and a run that must be reproducible states the date.
+Two runs over the same bytes and options give the same bits. A run that has to be repeatable states its date.
 
-### 3.6 Substitution of results
+### 3.6 The results on the pages
 
-1. For every closure cell, replace the model's cached value with the engine's result (typed: number, text, boolean, error, empty).
-2. CF rule evaluation (FS-04) and chart data (FS-05) consume the fresh values; chart-internal caches (`c:numCache`, `c:strCache`) are ignored for closure-covered references in strict-v1.
-3. Fresh values flow through the same number-format pipeline as cached values. `formulas` report block: `{ cellsTotal, cachedMissing (as parsed, informational), recalcMode: "strict-v1", closureSize: |Closure| }`, plus one **W6106** info summary warning.
+1. Every formula cell holds its new result, and so does every cell an array formula fills. A cell keeps its style.
+2. Conditional formatting (FS-04) reads the new results.
+3. **Charts** (FS-05) hold a copy of the cells they were drawn from. Where the workbook was calculated, that copy is made again from the cells, or for the first time: a program often writes none. Hidden rows and columns are left out where the chart leaves them out (`plotVisOnly`); an empty cell is a missing point; among values a text and every error but `#N/A` is 0.
+4. `formulas` in the report is `{ cellsTotal, cachedMissing (as the file has them), recalcMode: "strict-v1", closureSize: <cells calculated> }`, with **W6106**, a remark that changes no exit code. `recalcMode` says what was done, `strict-v1` or `off`; which of the three modes was asked for is in `options.recalculate`.
 
 ### 3.7 Failure handling
 
-| Condition | Behaviour |
-|---|---|
-| Native engine library missing or fails to load/initialise | **W6107**, exit 5 (internal error), no output |
-| Engine returns an evaluation fault (not a cell-level error value) | Exit 5, no output; cell-level error values (`#DIV/0!` and the §2.1 list) are ordinary results and render as error literals |
-| Closure size cap exceeded | **W6108**, exit 4, no output |
-| Timeout/memory/cancellation during evaluation | FS-12 rules apply (exit 4, partial output deleted) |
+| Condition | `auto` | `strict-v1` |
+|---|---|---|
+| No native library, or it does not start | **W6107**; the document has the saved results, and cells without one print empty as `skipped` (§2.2) | **W6107**, exit 5, no document |
+| The engine fails, which is not the same as an error value in a cell | the same | the same |
+| Timeout, memory, cancellation | FS-12: exit 4, no document. The clock is looked at every 1,024 formulas | the same |
 
 ### 3.8 Option validation
 
-`--recalculate` accepts exactly `off` and `strict-v1`; any other value is a usage error, exit 3. Environment override: `RENDLIO_RECALCULATE` (same values; CLI flag wins). Under `RENDLIO_SANDBOX=1`, `--recalculate=strict-v1` is hard-disabled (FS-12 §16, W8112, exit 3). Before the M4 sub-gate ships the mode, `strict-v1` is rejected with exit 3 and a message naming the milestone.
+`--recalculate` accepts exactly `auto`, `off` and `strict-v1`; any other value is a usage error, exit 3. Environment: `RENDLIO_RECALCULATE`, the same values; the flag wins. Under `RENDLIO_SANDBOX=1` the mode is `off`: `auto` and `strict-v1` are refused when they are asked for (FS-12 §16, W8112, exit 3).
 
 ## 4. `IRecalcEngine` adapter contract (Rendlio.Recalc)
 
@@ -273,10 +269,9 @@ public interface IRecalcEngine : IDisposable
     EngineInfo Info { get; }                       // name, semver, abiVersion
     RecalcProfile SupportedFunctions();            // queried once at startup, cached; must match spec/recalc-profile-v1.yaml
     IWorkbookHandle LoadWorkbook(WorkbookModel model, CancellationToken ct);
-    ParsedFormula ParseFormula(IWorkbookHandle wb, CellRef cell, string formulaText);
-    IReadOnlyList<DependencyRef> GetDependencies(IWorkbookHandle wb, ParsedFormula formula);
-    EvaluationResult EvaluateClosure(IWorkbookHandle wb, IReadOnlySet<CellRef> closure,
-                                     EvalOptions options, CancellationToken ct);
+
+    // §3, calculating the cells: all formulas of the workbook, handed over once.
+    IFormulaCalculation LoadFormulas(WorkbookModel model, IReadOnlyList<FormulaCell> formulas);
 
     // §2.7 formatting evaluation. One Prepare per RULE, one Evaluate per BATCH of target cells.
     PreparedExpression PrepareExpression(IWorkbookHandle wb, int sheetIndex, CellRef origin,
@@ -291,10 +286,19 @@ public sealed record EvalOptions(DateTimeOffset FrozenNow, string TimeZoneId, in
                                  int MaxEvalMs, long MaxEvalCells,
                                  DateOnly ReferenceDate, DateSystem DateSystem);
 public sealed record CellRef(int SheetIndex, int Row, int Col);       // zero-based
-public sealed record DependencyRef(int SheetIndex, int Row1, int Col1, int Row2, int Col2,
-                                   bool IsExternal, string? DefinedName);
-public sealed record ParsedFormula(IReadOnlyList<string> Functions, bool HasExternalRef,
-                                   bool IsArrayFormula, bool HasStructuredRef, object EngineAst);
+
+public interface IFormulaCalculation : IDisposable
+{
+    FormulaFacts Facts { get; }            // every call in every form, and every refusal
+    IReadOnlyList<CalculatedCell> Calculate(int formulas, TextFunction text);   // empty: all are done
+}
+public sealed record FormulaCell(SheetCell At, string? Text, int? SharedWith,
+                                 CellRange? Fills, bool IsDynamic);
+public sealed record FormulaFacts(int Cells, IReadOnlyList<FormulaCall> Calls,
+                                  IReadOnlyList<FormulaRefusal> Refusals);
+public readonly record struct CalculatedCell(SheetCell At, EngineValue Value);
+public delegate EngineValue? TextFunction(EngineValue value, string format);    // TEXT, §3.4
+
 public sealed record PreparedExpression(IReadOnlyList<string> Functions,
                                         IReadOnlyList<string> NamesReferenced,
                                         RelativeExtent RelativeExtent,
@@ -322,7 +326,6 @@ public enum ExpressionRefusalKind
     // §2.7 (c) row 1 for the form of a call. Rendlio's, or the shim's while it evaluates.
     UncertifiedForm,
 }
-public sealed record EvaluationResult(IReadOnlyDictionary<CellRef, EngineValue> Values);
 public sealed record EngineValue(EngineValueKind Kind, double Number, string? Text,
                                  bool Boolean, CellErrorKind Error);
 public enum EngineValueKind { Empty, Number, Text, Boolean, Error }
@@ -334,14 +337,14 @@ Rules for the two §2.7 members:
 
 1. **`PrepareExpression` never throws on unsupported content.** Everything §2.7 (c) rows 3–8 lists arrives as a **populated `Refusal`** with the offending identifier in `Subject`, because a per-rule refusal is an ordinary outcome of this call rather than a fault: a rule the engine cannot prepare still has to be reported by FS-04 and still leaves the other rules running. A non-null `Refusal` means the other members of the record are unspecified, except `RelativeExtent`, which is `(0, 0, 0, 0)`. Rows 1, 2 and 9 are **Rendlio's** rather than the engine's: rows 1 and 2 — the profile check and the excluded-by-design check — are decided against `spec/recalc-profile-v1.yaml` from the returned `Functions` and `Calls`, and row 9 from `RelativeExtent` and the rule's `sqref` (§2.7 (b)). The engine reports what a formula uses and where its relative references reach; the published promise and the sheet's own bounds decide what is allowed.
 2. **`EvaluateExpressions` results are positional.** The returned list has exactly `cells.Count` entries and `result[i]` is the value at `cells[i]`; there is no dictionary, because the same prepared expression is evaluated at many origins and a `CellRef` key would lose the re-anchoring that distinguishes them. An `origin` was fixed at `PrepareExpression`; each `cells[i]` is where the expression is re-anchored to, and the Δ is applied by the engine to the references it parsed (§2.7 (b)).
-3. **`EvalOptions.ReferenceDate` and `DateSystem` are the clock binding** (§2.7 (d), §3.5). `ReferenceDate` is **R** — FS-04 §5.7's three-branch precedence, resolved before the engine is called — and the adapter passes it on rather than re-deriving it from any option. `FrozenNow` is **derived** from `ReferenceDate` — that date at `00:00:00Z` — and the adapter constructs the record so the two can never disagree; `DateSystem` is what turns the date into the serial the expression compares against. Both members are read by `EvaluateClosure` and `EvaluateExpressions` alike: one clock, one binding, both modes.
-4. **Six of the twelve kinds are Rendlio's to construct**, and the other six are rule 1's. `OutsideProfile` and `ExcludedByDesign` carry §2.7 (c) rows 1 and 2, decided from the returned `Functions` list against `spec/recalc-profile-v1.yaml`, and `UncertifiedForm` carries row 1 for the form of a call, decided from `Calls` or spelled `ERR_REFUSED` by the shim (§5.2); `OutOfSheetReanchor` carries row 9, decided from `RelativeExtent` and the rule's `sqref`; `EngineUnavailable` and `EngineFault` carry (g)'s two cases, which `PrepareExpression` cannot report because in the first it is never called and in the second either the call itself failed or there was no workbook handle to make it against. `Rendlio.Recalc` builds all six — one `EngineUnavailable` per rule that needed an engine instance that was never created, one `EngineFault` per rule the fault takes out (the one rule whose own call returned nonzero, or every rule that needed the engine when it was `load_workbook` that faulted), one of the other four per rule it refuses — and hands them to FS-04 through the same path a populated `Refusal` takes, so a refused rule reads the same downstream whichever side decided it. Each of §2.7 (c)'s nine rows therefore has exactly one kind, row 1 two, and no kind is left without a producer. A fault reaches the driver the way FS-14 §6 already routes an engine defect — as a `RendlioException` out of the member that faulted — and it is the driver, not the member, that decides what to do with it: the formatting scope constructs the `EngineFault` refusal and goes on to the next rule, while strict-v1 lets the same exception become §3.7's exit 5. Nothing in this contract throws for unsupported content, which is FS-14 §6 rule 1 unchanged.
+3. **`EvalOptions.ReferenceDate` and `DateSystem` are the clock binding** (§2.7 (d), §3.5). `ReferenceDate` is **R** — FS-04 §5.7's three-branch precedence, resolved before the engine is called — and the adapter passes it on rather than re-deriving it from any option. `FrozenNow` is **derived** from `ReferenceDate` — that date at `00:00:00Z` — and the adapter constructs the record so the two can never disagree; `DateSystem` is what turns the date into the serial the expression compares against. Both are read when the engine is created, for rules and for cells alike: one clock, one binding.
+4. **Six of the twelve kinds are Rendlio's to construct**, and the other six are rule 1's. `OutsideProfile` and `ExcludedByDesign` carry §2.7 (c) rows 1 and 2, decided from the returned `Functions` list against `spec/recalc-profile-v1.yaml`, and `UncertifiedForm` carries row 1 for the form of a call, decided from `Calls` or spelled `ERR_REFUSED` by the shim (§5.2); `OutOfSheetReanchor` carries row 9, decided from `RelativeExtent` and the rule's `sqref`; `EngineUnavailable` and `EngineFault` carry (g)'s two cases, which `PrepareExpression` cannot report because in the first it is never called and in the second either the call itself failed or there was no workbook handle to make it against. `Rendlio.Recalc` builds all six — one `EngineUnavailable` per rule that needed an engine instance that was never created, one `EngineFault` per rule the fault takes out (the one rule whose own call returned nonzero, or every rule that needed the engine when it was `load_workbook` that faulted), one of the other four per rule it refuses — and hands them to FS-04 through the same path a populated `Refusal` takes, so a refused rule reads the same downstream whichever side decided it. Each of §2.7 (c)'s nine rows therefore has exactly one kind, row 1 two, and no kind is left without a producer. A fault reaches the driver the way FS-14 §6 already routes an engine defect — as a `RendlioException` out of the member that faulted — and it is the driver, not the member, that decides what to do with it: the formatting scope constructs the `EngineFault` refusal and goes on to the next rule, while a workbook whose cells were being calculated is §3.7's. Nothing in this contract throws for unsupported content, which is FS-14 §6 rule 1 unchanged.
 5. Every member above is required of any engine behind the shim. An engine that cannot answer `PrepareExpression` cannot serve formatting evaluation, and a build without a loadable library takes §2.7 (g) case 1's path rather than substituting a partial implementation.
 6. **Both members ride one C export**, and it is the only one this scope is reached through: §5.2's `rendlio_recalc_v1_evaluate_formatting`, decided by ADR-019's `OPEN-E` and recorded as **OPEN-15**. `PrepareExpression` is the request whose cell list is **empty**, `EvaluateExpressions` the request that carries one, so the prepare/evaluate split is this adapter's rather than the ABI's. It is stated here as well as in §5.2 because an implementer of this interface who read one export per member would build a shim §5.2 does not describe, and because the direction of the mapping decides where a refusal is spelled: `PrepareExpression`'s populated `Refusal` (rule 1) is §5.2's `ERR_REFUSED`/`ERR_LIMIT` read back, never an exception.
 
 ## 5. Native engine integration
 
-1. **Shim crate.** A thin Rust crate `rendlio-recalc-shim`, authored by Rendlio, wraps the chosen engine and exports a stable C ABI. Swapping engines is a shim rebuild; C# code does not change. **The engine is Formualizer, pinned at `v0.9.3`** — `docs/adr/019-external-formula-engine-formatting-evaluation.md`, which measured both candidates and chose on capability: IronCalc's only public evaluation route writes the expression into a cell and recalculates the whole model, which is the fresh/stale mixing §1 constraint 2 bans in every mode, forever. **IronCalc is not the fallback for the conditional-formatting scope** — it is disqualified on evidence, not deferred; ADR-002's naming of it as the fallback stands for the M4 `--recalculate=strict-v1` programme, which ADR-019 does not touch. The shim additionally owns what the engine does not do, or does differently from this FS: §5.1 re-anchoring as an AST walk (FS-04 §5.1's wrap, which the engine's own offset path answers with `#REF!`), all three of §3.2's structural limits, the `Int`→`f64` normalisation §4's `EngineValue` needs, and §2.7 (b)'s reading of a rule: the defined names written out where a formula reads them, the formula said cell by cell, and corrected operators and functions registered with the engine beside its own.
+1. **Shim crate.** A thin Rust crate `rendlio-recalc-shim`, authored by Rendlio, wraps the chosen engine and exports a stable C ABI. Swapping engines is a shim rebuild; C# code does not change. **The engine is Formualizer, pinned at `v0.9.3`** — `docs/adr/019-external-formula-engine-formatting-evaluation.md`, which measured both candidates and chose on capability: IronCalc's only public evaluation route writes the expression into a cell and recalculates the whole model, which is the fresh/stale mixing §1 constraint 2 bans in every mode, forever. **IronCalc is not the fallback for the conditional-formatting scope** — it is disqualified on evidence, not deferred; and since the cells are calculated with the same engine (§3), nothing is left for it to stand by for. The shim additionally owns what the engine does not do, or does differently from this FS: §5.1 re-anchoring as an AST walk (FS-04 §5.1's wrap, which the engine's own offset path answers with `#REF!`), all three of §3.2's structural limits, the `Int`→`f64` normalisation §4's `EngineValue` needs, and §2.7 (b)'s reading of a rule: the defined names written out where a formula reads them, the formula said cell by cell, and corrected operators and functions registered with the engine beside its own.
 2. **C ABI sketch** (wire format resolved — OPEN-1: a columnar buffer, ADR-019 decision 5; the formatting scope's entry point resolved — ADR-019 `OPEN-E`, carried out here and recorded as **OPEN-15**):
 
 ```c
@@ -349,9 +352,11 @@ int32_t rendlio_recalc_v1_create(const uint8_t* opts, size_t len, void** out_eng
 int32_t rendlio_recalc_v1_engine_info(void* engine, RBuf* out);
 int32_t rendlio_recalc_v1_supported_functions(void* engine, RBuf* out);
 int32_t rendlio_recalc_v1_load_workbook(void* engine, const uint8_t* blob, size_t len, void** out_wb);
-int32_t rendlio_recalc_v1_parse(void* wb, const uint8_t* req, size_t len, RBuf* out);
-int32_t rendlio_recalc_v1_dependencies(void* wb, const uint8_t* req, size_t len, RBuf* out);
-int32_t rendlio_recalc_v1_evaluate(void* wb, const uint8_t* closure, size_t len, RBuf* out);
+int32_t rendlio_recalc_v1_load_formulas(void* engine, const uint8_t* blob, size_t len,
+                                        void** out_formulas, RBuf* out);
+int32_t rendlio_recalc_v1_calculate(void* formulas, uint32_t count, const uint8_t* texts,
+                                    size_t len, RBuf* out);
+void    rendlio_recalc_v1_destroy_formulas(void* formulas);
 int32_t rendlio_recalc_v1_evaluate_formatting(void* wb, const uint8_t* req, size_t len, RBuf* out);
 int32_t rendlio_recalc_v1_last_error(void* engine, RBuf* out);
 void    rendlio_recalc_v1_free(RBuf*);
@@ -359,7 +364,7 @@ void    rendlio_recalc_v1_destroy_wb(void* wb);
 void    rendlio_recalc_v1_destroy(void* engine);
 ```
 
-**`rendlio_recalc_v1_evaluate_formatting` is the formatting scope's one entry point, and §4's two `*Expression(s)` members are its interior rather than exports of their own.** ADR-019's `OPEN-E` ruled it and this sketch carries the ruling (OPEN-15): a conditional-formatting rule's unit is one *expression*, one *anchor* and the *set of cells the rule covers*, which `rendlio_recalc_v1_evaluate` cannot carry, its unit being a print closure — a set of cells to evaluate and substitute, and §2.7 substitutes nothing. The request is `(expression, anchor, cells[])` in OPEN-1's columnar format, and **the cell list is what selects between the call's two forms**:
+**`rendlio_recalc_v1_evaluate_formatting` is the formatting scope's one entry point, and §4's two `*Expression(s)` members are its interior rather than exports of their own.** ADR-019's `OPEN-E` ruled it and this sketch carries the ruling (OPEN-15): a conditional-formatting rule's unit is one *expression*, one *anchor* and the *set of cells the rule covers*, and nothing of it is written into a cell. The request is `(expression, anchor, cells[])` in OPEN-1's columnar format, and **the cell list is what selects between the call's two forms**:
 
 - **`cells[]` empty — the analysis form.** The response carries the functions used, the form of every call, the dependency flags, the names that could not be read, what the shim does not put to the engine, and the relative extent, and **no values**. This is §4's `PrepareExpression`, and it is what (c)'s preflight reads before any cell of the rule is evaluated.
 - **`cells[]` non-empty — the evaluating form.** The response carries one value per requested cell, **positional** against the list, the shim having applied FS-04 §5.1's Δ per cell to the references it parsed. This is §4's `EvaluateExpressions`.
@@ -368,7 +373,9 @@ So a rule is analysed once and evaluated in batches: the ABI is crossed **once f
 
 Return 0 = success. Nonzero is a fault **except** for `ERR_REFUSED` (`4`) and `ERR_LIMIT` (`5`) out of `rendlio_recalc_v1_evaluate_formatting`, which are that call's **per-rule refusals** and are read before anything else: a refusal is not a fault but the ordinary outcome §4 rule 1 describes, and the adapter turns it into the populated `ExpressionRefusal` of §4 rather than into an exception or an exit code. The pair carries §2.7 (c)'s engine-decided rows with the offending identifier in the payload — `ERR_REFUSED` rows 3 to 7 (external reference, array constant, structured reference, unresolvable name, parser rejection) and row 1 for a form the shim cannot put to the engine as Excel means it, in the analysis or at the first cell where it comes up, `ERR_LIMIT` row 8's three maxima — and keeps the numeric values the RE-1172 prototype gave them. An error value travels as FS-01 §4.3's ordinal, and as code `14` where the engine has no kind for it: `#GETTING_DATA`, `#FIELD!`, `#CONNECT!`, `#BLOCKED!` and `#PYTHON!` are errors to `ISERROR` and to a comparison, and lose only their name. A refusal is **never spelled as a cell value**: FS-04 §5.1 reads an error operand as *this rule does not match this cell*, so writing `#NAME?` into each covered cell would turn a refused rule into one that silently matches nothing, which is the failure this status pair exists to prevent. Rows 1 and 2 stay **Rendlio's to decide** for every rule an analysis comes back for, because the profile is Rendlio's published promise and the shim does not read it; where a shim detects one of them anyway it returns `ERR_REFUSED` naming the function, and the adapter reads that name against §3.4's table and `spec/recalc-profile-v1.yaml` before it chooses the kind, so `ExcludedByDesign` and `OutsideProfile` reach the report whichever side saw the function first.
 
-Every other nonzero status is a fault, and what it costs depends on which export returned it. A fault from `rendlio_recalc_v1_evaluate` maps to §3.7's exit 5; a fault from `…_evaluate_formatting` maps to §2.7 (g) **case 2**'s per-rule refusal (`EngineFault`) and never to an exit code, which is the one place the two scopes read the same return value differently. A fault from `rendlio_recalc_v1_create` is case **1** instead (`EngineUnavailable`), because no engine handle was produced: `rendlio_recalc_v1_engine_info` has nothing to read, and (h) rule 2's nulls are then the only honest answer. A fault from `…_load_workbook` is case **2** (`EngineFault`) and **not** case 1, even though it refuses every rule rather than one — it is handed an engine handle `create` has already returned, so the identity is readable and is reported, and what records the failure is `prepared: 0` rather than a withheld name. That is why `rendlio_recalc_v1_engine_info` is an **engine**-level export rather than a workbook-level one: the identity has to survive a workbook that never loaded, or the split between the two cases is not implementable. `engine_info` is **not** a second entry point for this scope and `OPEN-E`'s ruling does not reach it: it evaluates nothing and reports identity. It is also the one export **this scope** needs that the RE-1172 prototype does not have: the prototype's eight are `create`, `free`, `destroy`, `destroy_wb`, `last_error`, `load_workbook`, `supported_functions` and `evaluate_formatting`, and of the four this sketch has beyond them only `engine_info` is read in the default mode — `parse`, `dependencies` and `evaluate` are strict-v1's. So adding it is the shim child's work, and until it exists (h) rule 2's split between the two cases cannot be implemented. All buffers are engine-allocated and freed via `rendlio_recalc_v1_free`.
+Every other nonzero status is a fault, and what it costs depends on which export returned it. A fault from one of the two exports of the next paragraph is §3.7's; a fault from `…_evaluate_formatting` maps to §2.7 (g) **case 2**'s per-rule refusal (`EngineFault`) and never to an exit code, which is the one place the two scopes read the same return value differently. A fault from `rendlio_recalc_v1_create` is case **1** instead (`EngineUnavailable`), because no engine handle was produced: `rendlio_recalc_v1_engine_info` has nothing to read, and (h) rule 2's nulls are then the only honest answer. A fault from `…_load_workbook` is case **2** (`EngineFault`) and **not** case 1, even though it refuses every rule rather than one — it is handed an engine handle `create` has already returned, so the identity is readable and is reported, and what records the failure is `prepared: 0` rather than a withheld name. That is why `rendlio_recalc_v1_engine_info` is an **engine**-level export rather than a workbook-level one: the identity has to survive a workbook that never loaded, or the split between the two cases is not implementable. `engine_info` is **not** a second entry point for this scope and `OPEN-E`'s ruling does not reach it: it evaluates nothing and reports identity. It is also the one export **this scope** needs that the RE-1172 prototype does not have: the prototype's eight are `create`, `free`, `destroy`, `destroy_wb`, `last_error`, `load_workbook`, `supported_functions` and `evaluate_formatting`, and of the four this sketch has beyond them only `engine_info` is read in the default mode — the other three are the cells'. So adding it is the shim child's work, and until it exists (h) rule 2's split between the two cases cannot be implemented. All buffers are engine-allocated and freed via `rendlio_recalc_v1_free`.
+
+**The cells have three exports of their own.** `load_formulas` takes the workbook without any saved result of a formula, its names, tables, hidden rows and filters, and the texts of all formulas, a shared one once. It answers with every call and the form of its arguments, for the profile, and with everything that cannot be calculated; nothing is calculated yet. `calculate` answers with the results of the next formulas, in an order in which each comes after those it reads, and with the numbers it wants written in the format of a `TEXT`: the next call brings those texts, and the formula that waits for them is made again. An answer without results and without questions says that all are done. `ERR_REFUSED` out of `calculate` is a value that came up and that Excel reads in a way that is not known, with the cell in `last_error`; no result counts then. A 100,000th formula costs the ABI no more than the first: 1,000,000 formulas are calculated in 33 seconds on the development machine, loading included.
 
 **`rendlio_recalc_v1_supported_functions` answers the engine's whole registry whatever else the caller has done first.** It is the inventory of what the build can evaluate, not a report of what this process has warmed up, and the shim is what has to make that true: the chosen engine registers its function table lazily and process-globally — nothing registers anything until an evaluating engine is constructed, which on this ABI happens inside `rendlio_recalc_v1_load_workbook` — so a shim that merely snapshots the table answers the first call in a process with an **empty buffer and `OK`**. Nothing on the wire distinguishes that from an engine that supports nothing, §4 has the adapter cache it for the life of the handle, and the caller's ordering then decides what the product believes it can evaluate. The export therefore initialises the registry before it snapshots, and two calls in one process still return byte-identical buffers whether or not a workbook was loaded between them.
 3. **Packaging.** Native libraries are built by Rendlio CI from a pinned upstream tag with a checked-in `Cargo.lock` (supply-chain rules in FS-12 §15) and shipped in `runtimes/<rid>/native/` for **win-x64, linux-x64, linux-arm64 and osx-arm64** inside the `Rendlio` package family — the **same four RIDs `release.yml`'s publish matrix already builds the CLI for**, cross-built in the same workflow, so the shim can never ship for a platform the product does not, or miss one it does. `osx-x64` was listed here and is **dropped**: `release.yml` builds no `osx-x64` archive, so the entry promised a native asset with no host to carry it. `Rendlio.Recalc` is the only project permitted to P/Invoke the shim. A build for which no asset resolves is §2.7 (g) case 1 in the formatting scope and §3.7's exit 5 in strict-v1, which is what makes the library optional rather than required.
@@ -376,11 +383,11 @@ Every other nonzero status is a fault, and what it costs depends on which export
 
 ## 6. Supported Profile document
 
-`spec/recalc-profile-v1.yaml` is the published, versioned promise of what the engine evaluates, **per scope**. There are two scopes and one function list can belong to both: `formatting` is §2.7's, reached in the default mode; `strict-v1` is §3's, reached only under the flag. Format:
+`spec/recalc-profile-v1.yaml` is the published, versioned promise of what the engine evaluates, **per scope**. There are two scopes and one function list can belong to both: `formatting` is §2.7's, for the formulas of rules; `strict-v1` is §3's, for the formulas of cells, in both modes that calculate them. Format:
 
 ```yaml
 schema: rendlio-recalc-profile/v1
-profileVersion: "1.1"
+profileVersion: "1.2"
 engine: formualizer
 engineVersion: "<pinned semver>"
 clockBinding: reference-date          # NOW/TODAY evaluate to the run's reference date (§2.7 d, §3.5)
@@ -394,11 +401,11 @@ scopes:
       argForms: ["serial[], 1|2|3|11|12|13|14|15|16|17?"]
       certifiedBy: REC/format-eval-certify-date#row11
       notes: "return type 1 where it is left out"
-  strict-v1:                          # §3 — certified against the FS-13 Excel oracle rig
+  strict-v1:                          # §3 — certified against Excel's results of the same cells
     - name: VLOOKUP
       argForms: ["any, range, number, logical?"]
-      certifiedBy: REC/vlookup-approx
-      notes: "approximate-match parity certified by fixture REC-vlookup-approx"
+      certifiedBy: REC/calculated-cells#row182
+      notes: ""
 excludedByDesign:
   rng: [RAND, RANDBETWEEN, RANDARRAY]
   environment: [INFO, CELL]
@@ -407,42 +414,41 @@ excludedByDesign:
   pivotCube: [GETPIVOTDATA, CUBEVALUE, CUBEMEMBER, CUBEMEMBERPROPERTY,
               CUBERANKEDMEMBER, CUBESET, CUBESETCOUNT, CUBEKPIMEMBER]
 structuralExclusions: [external-references, iterative-calculation, circular-references,
-                       dynamic-arrays, cse-arrays]
+                       data-tables]
 ```
 
 Rules:
 
-1. **A function enters a scope only with at least one certification fixture, and the oracle differs per scope.** The `strict-v1` scope keeps this section's original rule: parity against the **Excel oracle rig** (FS-13), because what it certifies is a recalculated *cell value* and only the rig can produce Excel's. The `formatting` scope is certified against **Excel-saved cached values**: a `REC/format-eval-certify-*` fixture carries the same expression twice — once as the CF rule and once as a helper cell whose result Excel computed and saved — and the function is certified when the engine reproduces the saved value. That is a weaker oracle than the rig and deliberately so: it settles the *value* an expression evaluates to, which is the whole of what §2.7 consumes, and it is available today where the rig is commissioned and not yet delivered. `certifiedBy` names the fixture row, so a scope entry with no fixture is visible as a missing key rather than as an absent argument. **`argForms` states in which forms the function is certified, and a call in any other form refuses the rule** (§2.7 (c) row 1). The file's own header explains the notation; `spec/fixtures/REC/format-eval-rules` is where the forms are compared with what Excel paints.
+1. **A function enters a scope only with at least one certification fixture, and the oracle differs per scope.** The `strict-v1` scope is certified against what **Excel calculates** in the same workbook: `REC/calculated-cells` holds formulas without a result, one row of them for each function, and beside each the value Excel came to on opening it. The `formatting` scope is certified against **Excel-saved cached values**: a `REC/format-eval-certify-*` fixture carries the same expression twice — once as the CF rule and once as a helper cell whose result Excel computed and saved — and the function is certified when the engine reproduces the saved value. `certifiedBy` names the fixture row, so a scope entry with no fixture is visible as a missing key rather than as an absent argument. **`argForms` states in which forms the function is certified, and a call in any other form refuses the rule** (§2.7 (c) row 1). The file's own header explains the notation; `spec/fixtures/REC/format-eval-rules` is where the forms are compared with what Excel paints.
 2. `excludedByDesign` and `structuralExclusions` apply to **both** scopes. The `clock` list is **gone** — `NOW` and `TODAY` are no longer excluded by design in either mode (§3.4) — and `clockBinding: reference-date` states in its place what they do evaluate to. A file still carrying a `clock` list is stale.
 3. The file is published on rendlio.com next to the fidelity scoreboard; profile versions only ever add (1.0 → 1.1); removals would be a new major profile. Adding a **scope** is additive in the same sense; a function moving between scopes is not a removal as long as it is certified in the scope it lands in.
-4. **`scopes.formatting` is populated and `scopes.strict-v1` is not**, and the two emptinesses were never the same one. The formatting scope carries **78 functions**, each with the `REC/format-eval-certify-*` row that earned it; `scopes.strict-v1` stays empty until §3 ships at M4 and the FS-13 rig has been run. A function with no passing row is **out of the scope**: §2.7 (c) row 1 refuses every rule naming it, and the refusal is reported. An entry is written without the `_xlfn.` a file puts before a function newer than Excel 2007, and the preflight reads a rule's function names without it. A row's number has to equal the saved one bit for bit; where the last bit of a computed number differs, as in two rows of `ROUNDUP`, no rule can tell, because every comparison reads fifteen digits (§2.7 (b)).
+4. **The formatting scope carries 78 functions**, each with the `REC/format-eval-certify-*` row that earned it (six family workbooks and a 1904 variant, 219 rows, 78 functions certified and four rows measured as mismatches), **and `strict-v1` 192**, each with its row of `REC/calculated-cells`; `NOW` and `TODAY`, whose results no file can hold, stand on their rows of the first. A function with no passing row is **out of the scope**: §2.7 (c) row 1 refuses every rule naming it, and the refusal is reported. An entry is written without the `_xlfn.` a file puts before a function newer than Excel 2007, and the preflight reads a rule's function names without it. A row's number has to equal the saved one bit for bit; where the last bit of a computed number differs, as in two rows of `ROUNDUP`, no rule can tell, because every comparison reads fifteen digits (§2.7 (b)).
 
-## 7. Sub-gate protocol (summary; normative source is the URS)
+## 7. What the calculation was measured against
 
-**This protocol is strict-v1's, and nothing else's.** Every step below is about recalculated *cell values* — a corpus of formula-dense workbooks, closure value comparison against Excel, closure performance at 100k and 1M cells — and none of it is a precondition for §2.7, which recalculates no cell and whose function set is a fraction of a percent of this one's. Formatting evaluation ships on its own three-part gate, stated here so neither is read as the other's:
+Excel 16.0.20625, on 2026-12-30. The same workbook, once calculated by Excel and once by the shim, cell against cell:
 
-- **the spike memo** — phase 1a (RE-1172): C ABI shim feasibility for each candidate engine, function coverage measured against the template expressions, and clock injection, whose outcome the engine-choice ADR records;
-- **the certification fixtures** — phase 3e (RE-1185): `scopes.formatting` of `spec/recalc-profile-v1.yaml` populated function by function from `REC/format-eval-certify-*` parity against Excel-saved cached values (§6 rule 1), with everything the engine gets wrong left out and recorded. **Run:** six family workbooks and a 1904 variant, 219 rows, 78 functions certified and four rows measured as mismatches — the record is the unpublished discovery note RE-1153-certification and the suite that keeps it honest is `native/tests/Rendlio.Recalc.Native.Tests/FormattingProfileCertificationTests.cs`, in the native lane;
-- **the template acceptance** — phase 3f (RE-1186): the Vertex42 Simple Gantt and the three companion templates rendered end to end at a stated `--reference-date`, their expression rules producing the highlight set their Excel-saved helper values predict.
+| What | Formulas | Result |
+|---|--:|---|
+| 175 workbooks: 126 public test workbooks and 49 of real use (invoices, plans, templates) | 55,416 | 145 calculated: 38,690 cells equal, 222 within the tolerance below, 1 other: `NOW()-TODAY()`, which has the time of day in Excel |
+| Each function over some 250 arguments of every kind | 32,962 | what differed is refused or not in the profile |
+| Formulas nested at random, as ordinary and as array formulas; roundings; loans; spreads | 46,947 | equal, within the tolerance, or refused by name |
+| `TEXT`, 150 formats over 33 values | 5,155 | 4,931 equal, 224 refused |
+| `REC/calculated-cells`, in the test suite | 3,550 | all |
 
-A pass on those three ships §2.7. It ships no part of §3, and a fail on the 10-day protocol below does not withdraw §2.7 — the two share an adapter and a shim, not a verdict.
+**Equal** is the same bits, or the same 15 digits, which is what a cell can show (OPEN-2). The functions that go by powers, logarithms and angles may differ in the last two or three of them, `IRR` and `RATE` from the tenth on.
 
-The M4 strict-v1 sub-gate is a 10-day evaluation. Strict-v1 ships only on a pass.
-
-1. **Days 1–2 — corpus assembly.** At least 10 workbooks contributed with permission (redacted where needed) plus 25 formula-dense harness workbooks.
-2. **Days 3–4 — preflight accuracy.** Run the §3.3 preflight over the corpus; manually verify every refusal. Target: zero false-accepts (a workbook accepted whose closure contains semantics the profile does not cover); the false-reject rate is recorded and drives profile scope.
-3. **Days 5–7 — dependency-closure value comparison vs Excel.** Recalculate each accepted workbook in Excel (harness automation) and in the engine; compare closure cells one by one: text/boolean/error results must match exactly; numeric tolerance is OPEN-2. Target ≥ 99.9% parity with zero unexplained mismatches.
-4. **Days 8–9 — performance on large books.** Closures of 100k and 1M formula cells: targets 100k < 10 s and 1M < 120 s, additional resident memory < 1 GB, on the M5 reference machine (4 vCPU).
-5. **Day 10 — decision memo (ADR).** Pass → integrate Formualizer. Conditional fail → run a compressed 5-day repeat on IronCalc. Fail → strict-v1 is deferred; off mode remains the only mode and the roadmap is re-planned.
+**Speed.** 100,000 formulas (products, roundings, conditions, lookups) take 4.5 seconds and 1,000,000 take 33, reading the workbook included.
 
 ## 8. CLI surface
 
 ```
-rendlio sheets convert book.xlsx -o out.pdf --recalculate=off        # default; flag optional
-rendlio sheets convert book.xlsx -o out.pdf --recalculate=strict-v1  # M4, gated
+rendlio sheets convert book.xlsx -o out.pdf                          # calculates what was saved without results
+rendlio sheets convert book.xlsx -o out.pdf --recalculate=off        # prints what was saved
+rendlio sheets convert book.xlsx -o out.pdf --recalculate=strict-v1  # all calculated, or no document
 ```
 
-Exit codes follow the shared contract: refusal = 2; missing-cache/stale warnings alone = 1; closure cap = 4; engine load/evaluation fault = 5.
+Exit codes follow the shared contract: a refusal is 2; missing results alone are 1; with `strict-v1` a missing or failing engine is 5.
 
 ## Feature registry entries
 
@@ -455,10 +461,10 @@ Exit codes follow the shared contract: refusal = 2; missing-cache/stale warnings
 | F-REC-cse-array-cached | Legacy CSE array formulas rendered from cached values | M1 |
 | F-REC-dynamic-array-cached | Dynamic-array spill ranges rendered from cached values | M1 |
 | F-REC-format-eval | CF/defined-name expressions evaluated through the external engine against cached values | M1 |
-| F-REC-strict-v1 | All-or-nothing recalculation via external engine | M4 |
-| F-REC-closure | Print-closure dependency analysis | M4 |
+| F-REC-strict-v1 | Every formula of a workbook calculated, or none | M4 |
+| F-REC-closure | The order the formulas need: dependencies, circles, cells picked while calculating | M4 |
 | F-REC-profile-preflight | Supported-profile preflight and collected refusal | M4 |
-| F-REC-profile-violation | Closure content outside Supported Profile (status `unsupported`) | M4 |
+| F-REC-profile-violation | Formulas that cannot be calculated as Excel does it (status `unsupported`) | M4 |
 | F-REC-external-ref | External workbook references — evaluation (detection is M1 via §2.4) | OUT |
 | F-REC-iterative | Iterative calculation / circular references — evaluation | OUT |
 | F-REC-volatile | Excluded-by-design volatile/environment functions — evaluation (detection M1) | OUT |
@@ -470,16 +476,19 @@ Exit codes follow the shared contract: refusal = 2; missing-cache/stale warnings
 |---|---|---|---|
 | W6001 | warn | "Sheet '{sheet}': {n} formula cell(s) have no cached result and were rendered empty" | Off mode, once per affected sheet (§2.2) |
 | W6002 | info | "Workbook requests full recalculation on load or has an inconsistent calc chain; cached values may be stale" | Staleness detection (§2.3), once per workbook |
-| W6100 | error | "Recalculation refused: function {name} is outside Supported Profile v1 ({count} use(s), first at {location})" | Strict-v1 preflight, once per distinct function |
-| W6101 | error | "Recalculation refused: external reference at {location}" | External reference in closure |
-| W6102 | error | "Recalculation refused: iterative calculation enabled or circular reference involving {location}" | `calcPr/@iterate="1"` or dependency cycle |
-| W6103 | error | "Recalculation refused: array formula at {location} (dynamic and CSE arrays are outside profile v1)" | Array formula in closure |
-| W6104 | error | "Recalculation refused: defined name '{name}' cannot be resolved statically" | Unresolvable defined name in closure |
-| W6105 | error | "Recalculation refused: formula at {location} could not be parsed" | Engine parser rejection |
-| W6106 | info | "Recalculated {n} cell(s) in the print closure using {m} distinct function(s)" | Strict-v1 success summary |
-| W6107 | error | "Recalculation engine unavailable: {detail}" | Native library load/init failure (exit 5). In formatting evaluation the same failure is reported through FS-04's refusal path and the run continues — §2.7 (g) case 1, no exit 5, no W6107 |
-| W6108 | error | "Recalculation closure exceeds limit ({n} > {max} cells)" | Closure cap breach (exit 4) |
-| W6109 | error | "Formula at {location} exceeds structural limits (length ≤ 8192, depth ≤ 64, args ≤ 255)" | Strict-v1 parse-time structural cap (exit 3) |
+| W6100 | warn | "Formulas not calculated: {what}, in {n} formula(s)" | A function, a form or a value that is not known to be Excel's, once per kind |
+| W6101 | warn | "Formulas not calculated: {n} of them read another workbook" | External reference |
+| W6102 | warn | "Formulas not calculated: one of them reads its own result" | Circular reference |
+| W6103 | warn | "Formulas not calculated: {what}" | Data table, or an array formula of a size that is not read |
+| W6104 | warn | "Formulas not calculated: {what} is not in the workbook or cannot be read, in {n} formula(s)" | Name, table or sheet |
+| W6105 | warn | "Formulas not calculated: {n} of them could not be read" | Engine parser rejection |
+| W6106 | info | "{n} formula cell(s) calculated, with {m} function(s)" | Every formula was calculated |
+| W6107 | warn | "Formulas not calculated: {detail}" | Native library missing or failing. In formatting evaluation the same failure is reported through FS-04's refusal path — §2.7 (g) case 1, no W6107 |
+| W6109 | warn | "Formulas not calculated: {n} of them pass the limits of the file format (8192 characters, 64 levels, 255 arguments)" | Structural limits (§3.2) |
+
+W6100 to W6109 without W6106 are `info` where every formula has a saved result to print (§3.3).
+
+**W6108 is not used.** It was kept for a cap on the cells to calculate; the used-range cap of FS-12 bounds them (§3.2).
 
 **No W6xxx row is minted for §2.7's per-rule refusal, and that is deliberate.** The refusal is a statement about a *conditional-formatting rule that did not run*, which is FS-04's subject and already has FS-04's code and FS-04's cadence — one entry per rule, raised when the sheet's rules are collected. A second code in this range would report the same event twice under two owners, and FS-00 §8 partitions the ranges precisely so one event has one code. What this section owes FS-04 is the **cause**, named per §2.7 (c), which FS-04's message already carries: its W2502 row reads `CF expression not evaluated ({reason}); rule not applied`, widened to cover an `expression` rule's formula, a computed §5.1 operand and a §4 `formula` cfvo alike. The one row here that formatting evaluation touches is W6107's, which it narrows rather than reuses.
 
@@ -498,16 +507,7 @@ All under `spec/fixtures/REC/<name>/` (input.xlsx + expected.ir.json and/or expe
 | REC-dynamic-array-cached | Spill range with XLDAPR metadata | Spill cells render from cache; classified dynamic, not CSE |
 | REC-error-cached | All cached error literals per FS-01 §4.3 | Exact literal strings in IR text runs |
 | REC-volatile-detect | `NOW()`/`RAND()` with cached values, off mode | F-REC-volatile occurrences for **both** — §2.4's list keeps the clock functions though §3.4 no longer refuses them; values still rendered from cache; exit ≤ 1 |
-| REC-strict-basic | Strict-v1 over SUM/IF chain whose cached values are deliberately wrong | Rendered values equal engine results, differ from cache (proves no cache leakage); W6106; `recalcMode="strict-v1"`, `closureSize` set |
-| REC-strict-refuse-function | One out-of-profile function inside closure | Exit 2; W6100 names it with location; no output file |
-| REC-strict-refuse-external | `[1]Sheet1!A1` in closure | Exit 2; W6101 |
-| REC-strict-refuse-volatile | `RAND()` in closure | Exit 2; W6100 (excluded-by-design). **`NOW()` is no longer this fixture's input**: §3.4's clock row is bound rather than refused, so a `NOW()` closure now *evaluates*, and an input that stopped refusing would leave the row asserting nothing |
-| REC-strict-refuse-circular | A1→B1→A1 cycle | Exit 2; W6102 |
-| REC-strict-refuse-array | CSE array in closure | Exit 2; W6103 |
-| REC-strict-cf-closure | CF expression pulling an off-page dependency chain | Dependency cells in closure; CF colours computed from fresh values |
-| REC-strict-chart-closure | Chart series referencing formula cells | Series data equals engine results, ignoring `c:numCache` |
-| REC-strict-outside-print | Out-of-profile function on a sheet excluded from print area | Strict-v1 succeeds (exit ≤ 1); function still detected per §2.4 |
-| REC-strict-closure-cap | Closure larger than a test-lowered `RENDLIO_MAX_RECALC_CELLS` | Exit 4; W6108; no output file |
+| REC-calculated-cells | A workbook as a program writes it, 3,550 formulas without a result: every function of the profile, formulas nested at random, array formulas, tables, names, sheets, filters, a table that picks out of itself | Every cell equals the result Excel has for it (`results.tsv`), by §7's rule |
 | REC-format-eval-certify-logical | §6 rule 1's certification for AND/OR/NOT/IF/IFERROR/IFNA/NA and the eight IS predicates, with cached errors as inputs | Every row's engine result equals the value Excel SAVED, bit-identically for a number; the row's `verdict` column equals the measurement |
 | REC-format-eval-certify-math | The same, for MOD/ABS/the rounding four/INT/MIN/MAX/SUM/the conditional aggregates/COUNT/COUNTA/COUNTBLANK/AVERAGE/MEDIAN/LARGE/SMALL/RANK/ISEVEN/ISODD, plus two whole-column references | As above. **Two rows of ROUNDUP are `not-certified`**: their last bit differs, which no comparison sees (OPEN-9) |
 | REC-format-eval-certify-date | The same, for DATE/DAY/MONTH/YEAR/WEEKDAY/WEEKNUM/EOMONTH/EDATE/DATEVALUE/WORKDAY/NETWORKDAYS, plus §2.7 (d)'s clock binding | As above, and `input-1904.xlsx` repeats the epoch-sensitive rows under FS-01 §4.4's other date system — `TODAY()` reads 44814 there against 46276 |
@@ -515,7 +515,6 @@ All under `spec/fixtures/REC/<name>/` (input.xlsx + expected.ir.json and/or expe
 | REC-format-eval-certify-lookup | The same, for INDEX/MATCH/VLOOKUP/HLOOKUP/ROW/COLUMN/ROWS/COLUMNS/CHOOSE | As above. The argument-less `ROW()` and `COLUMN()` rows answer with the origin, so they pin the re-anchoring of §2.7 (b) rather than a computation |
 | REC-format-eval-certify-operators | Every operator §2.7 reaches, and §2.7 (a)'s Blank/boolean/text/error coercions | As above, and the family certifies **no function name** |
 | REC-format-eval-rules | 701 formula rules on twenty-one sheets: operators and functions over several cells, every kind of value against every kind, names with relative parts, names in names, two scopes of one name, rules over several areas, a plan whose bars are names, sums that cancel, cells a function hands back, what `COUNTIF` counts, texts with signs in them, texts as numbers, columns that balance, columns looked at whole for every cell, lookups over cells in no order, and the first and last days | Every rule paints exactly the cells desktop Excel paints (`rules.tsv`), or is refused and named: 669 and 32 |
-| REC-strict-clock-bound | `=TODAY()` and `=NOW()` cells in the closure, run twice at two different `--reference-date` values | Both runs succeed (exit ≤ 1) rather than refusing; each cell's value is that run's date as the workbook's serial, `NOW()` with no fractional part; the two runs differ only in those cells (§3.4, §3.5) |
 
 **Half of `F-REC-format-eval`'s fixtures live outside `REC/`, and that half is listed in `spec/features.yaml` against the CF features rather than against this one.** The acceptance-critical pair is **`spec/fixtures/CF/expression-gantt`** and **`spec/fixtures/CF/defined-name-today`** (phase 3a, RE-1178) — they sit under `CF/` because the construct they exercise is a conditional-formatting rule, FS-04's Fixtures table is where their assertions are stated, and the yaml lists them under `F-CF-expression` and `F-CF-cellis-expr` for the same reason; they are named *here* because §2.7 is the other half of what they pin. The certification family is **`spec/fixtures/REC/format-eval-certify-*`** (phase 3e, RE-1185), one workbook per function family, and those *are* `REC/` fixtures: phase 3e landed them, so they are six rows of the table above and the six entries of `F-REC-format-eval`'s own `fixtures:` list. What each of those rows certifies is a §6 scope entry rather than a rule of this document — which is why its expectation column states value parity against Excel rather than a rendered outcome.
 
@@ -528,8 +527,8 @@ URS identifiers follow the signed URS numbering; the exact ID binding is verifie
 | URS ref | Requirement (abbreviated) | Covered by |
 |---|---|---|
 | URS-REC-01 | Cached-value rendering is the default; no own formula engine, ever | §1, §2 |
-| URS-REC-02 | Optional recalculation via an embedded permissive engine, strict all-or-nothing mode (M4) | §3 |
-| URS-REC-03 | Recalculation ships only through the 10-day sub-gate | §7 |
+| URS-REC-02 | Recalculation via an embedded permissive engine, all or nothing (M4) | §3 |
+| URS-REC-03 | Recalculation ships only with its results held against Excel's | §7 |
 | URS-REC-04 | Honest compat reporting of missing/stale/unsupported formula content | §2.2–2.4, §2.7 (c)(g)(h), §3.3, warning table |
 | URS-DET-01 | Deterministic output mode | §2.7 (e), §3.5 |
 | URS-LIC-02 | Dependency licence policy (MIT/Apache-2.0/BSD/OFL, plus CC0-1.0 for public-domain dedications) | §1.5, §5 |
@@ -539,9 +538,9 @@ URS identifiers follow the signed URS numbering; the exact ID binding is verifie
 | # | Decision | Discovery task |
 |---|---|---|
 | ~~OPEN-1~~ **RESOLVED** (RE-1172 measured, RE-1175 accepted) | ~~C ABI wire format for bulk data (UTF-8 JSON vs FlatBuffers columnar buffers)~~ **The columnar buffer**, recorded in `docs/adr/019-external-formula-engine-formatting-evaluation.md` decision 5. Three planes — a kind byte, an `f64` little-endian word, a pooled UTF-8 string plane with `u32` offsets — plus a sparse address plane. Measured on this scope's own payload rather than an abstract one, a 200,000-cell values snapshot of a 500 × 400 used range: **2,755,507 bytes against UTF-8 JSON's 3,893,657** (1.41× smaller) and a **9–17 ms round trip against 623–742 ms** (36–82× faster, ~2,100× on the read alone, because a number is read in place and a string is a slice of the pool while JSON's cost is `serde_json` building a `Value` tree). The format is implemented and exercised end-to-end through the C ABI by the prototype beside the memo, so the numbers are the format that ran. **FlatBuffers was deliberately not measured**: it would add a dependency and a schema compiler to answer a question a 200-line hand-rolled codec already answers, and the numbers above are the argument for not adding it. This item is the shim's own marshalling, outside the engine and byte-identical whichever engine is behind it, which is why it was measured once rather than once per candidate. | Done — §5.2's sketch carries the resolution, the codec is `RE-1153-shim-prototype/src/wire.rs` and the measurement is the memo's item 9. What remains is not this row's: the entry point the format is carried over is ADR-019's `OPEN-E`, closed there in favour of an eighth `rendlio_recalc_v1_evaluate_formatting` signature. |
-| OPEN-2 | Numeric comparison tolerance for the sub-gate oracle | Build fixture summing 10,000 × 0.1 plus long division chains in Excel; capture Excel's stored binary doubles; compare engine bit patterns; encode exact/ULP/relative rule |
-| OPEN-3 | Structured table references (`Table1[Col]`) in profile v1 | Verify Formualizer parse+dependency support with a table fixture; if solid, add to profile v1.0 with certification fixture, else document as W6100 refusal |
-| OPEN-4 | Legacy CSE arrays as a profile v1.1 candidate | Build 5 CSE fixtures in Excel across SUM/INDEX/MMULT patterns; run engine parity; decide include/exclude |
+| ~~OPEN-2~~ | ~~Numeric comparison tolerance for calculated cells.~~ **Resolved** (RE-1918, Excel 16.0.20625): the same bits, or the same 15 digits; a relative 1e-12 for the functions that go by powers, logarithms, squares and angles, and 1e-9 for `IRR` and `RATE`. Sums, products, roundings and whole powers are the same bits: 26 of 15,000 random roundings differ in the last one. | Done — §7, `spec/fixtures/REC/calculated-cells` |
+| ~~OPEN-3~~ | ~~Structured table references (`Table1[Col]`) in cells.~~ **Resolved** (RE-1918, Excel 16.0.20625): written out as the cells they are (§3.2). In a rule Excel stores none. | Done — `spec/fixtures/REC/calculated-cells`, the sheets `Orders` and `Report` |
+| ~~OPEN-4~~ | ~~Array formulas in cells.~~ **Resolved** (RE-1918, Excel 16.0.20625): calculated (§3.2); 5,000 at random agree or are refused. Not taken: `ROW()` and `COLUMN()` without an argument over several cells, and a dynamic one whose result has another size than its cells when it was saved, which Excel lays out anew. | Done — `spec/fixtures/REC/calculated-cells`, the sheet `Arrays` |
 | ~~OPEN-5~~ | ~~Sheet-scoped defined-name shadowing edge cases.~~ **Resolved** (RE-1896, Excel 16.0.20625): a rule reads the name of its own sheet before the workbook's, and a name inside a name is the workbook's whatever sheet reads it. Where the workbook has no such name and only a sheet does, two files disagreed, so that shape stays refused (§2.7 (c) row 6). | Done — `spec/fixtures/REC/format-eval-rules`, the names `here`, `there` and `ownReadsHere` |
 | OPEN-6 | Binding of the traceability table to final URS requirement IDs | Cross-check against the signed URS index; update table |
 | OPEN-7 | **Which workbook identifier `calcChain/c/@i` names.** §2.3 calls it "the inherited/explicit `@i` sheet id" and ECMA-376 Part 1 §18.6.2 calls it "the index of the sheet with which the cell is associated" — which reads equally as `sheet/@sheetId` and as a position in the `sheets` list, and the two coincide in most files Excel writes. Implemented: matched against **`sheet/@sheetId`**, the reading §2.3's own wording supports; the model member it needs is FS-01 **OPEN-31**. A wrong reading here can only add or drop the informational W6002 — no rendering and no feature status move with it (§2.3) — so the blast radius is one warning, and since RE-1148 gave FS-09 §4 a floor at `warn` it is one warning and no exit code: an `info` entry does not reach the verdict, so a workbook with no other deviation exits 0 either way. The blast radius is therefore what a consumer reads, not what a script branches on. See **OPEN-8**. | Scan the acquisition corpus for workbooks whose `sheet/@sheetId` values differ from their `sheets` positions (a workbook with a deleted and re-added sheet is the common shape) and compare each one's `calcChain/c/@i` against both readings; encode the winner in §2.3. Pinned by `spec/fixtures/REC/stale-calcchain`, whose sheet deliberately declares `sheetId="7"` at position 0 so the two readings disagree. |

@@ -35,11 +35,11 @@ public sealed class FormatEvalRulesTests
         ["VLOOKUP($A$1:$A$3,$A$1:$B$12,2,FALSE)=ROW()-1"] =
             "function VLOOKUP with several cells as argument 1 is outside the formatting profile",
         ["SUM(LOOKUP($A$1:$A$3,$A$1:$B$12))=ROW()-1"] =
-            "reading a result of unknown size cell by cell is outside the formatting profile",
+            "function LOOKUP is outside the formatting profile",
         ["SUMPRODUCT(LOOKUP($A$1:$A$3,$A$1:$B$12))=ROW()-1"] =
-            "reading a result of unknown size cell by cell is outside the formatting profile",
+            "function LOOKUP is outside the formatting profile",
         ["LOOKUP($A$1:$A$3,$A$1:$B$12)=ROW()-1"] =
-            "reading a result of unknown size cell by cell is outside the formatting profile",
+            "function LOOKUP is outside the formatting profile",
         ["SUM(EDATE($C$1:$C$3,0)-46000)=ROW()-1"] =
             "function EDATE with several cells as argument 1 is outside the formatting profile",
         ["SUMPRODUCT(EDATE($C$1:$C$3,0)-46000)=ROW()-1"] =

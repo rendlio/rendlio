@@ -259,6 +259,18 @@ public sealed record Sheet(
     /// </summary>
     public CellRange? Filter { get; init; }
 
+    /// <summary>
+    /// Whether a filter with a criterion stands on the sheet or on one of its tables. Which rows it hides the rows say
+    /// themselves. A subtotal asks for it (FS-11 §3.4).
+    /// </summary>
+    public bool IsFiltered => Filter is not null || Tables.Any(static table => table.Filter is not null);
+
+    /// <summary>
+    /// <c>sheetPr/@transitionEvaluation</c>: Excel calculates the sheet the way Lotus 1-2-3 did, where a text
+    /// counts as 0.
+    /// </summary>
+    public bool TransitionEvaluation { get; init; }
+
     /// <summary>The sheet's pivot tables (FS-01 §4.11).</summary>
     public IReadOnlyList<SheetPivotTable> PivotTables { get; init; } = [];
 

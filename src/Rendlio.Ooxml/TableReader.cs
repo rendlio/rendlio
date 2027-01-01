@@ -126,6 +126,7 @@ internal static class TableReader
         List<int> columns = [];
         int? id = XmlAttributes.ReadIndex(reader.GetAttribute("id"), "table/@id", report, where);
         CellRange? filter = null;
+        List<string> names = [];
         XmlChildren.Each(reader, child =>
         {
             switch (child)
@@ -135,8 +136,11 @@ internal static class TableReader
                     return;
 
                 case "tableColumns":
-                    XmlChildren.Each(reader, _ => columns.Add(XmlAttributes.ReadIndex(
-                        reader.GetAttribute("id"), "tableColumn/@id", report, where) ?? 0));
+                    XmlChildren.Each(reader, _ =>
+                    {
+                        columns.Add(XmlAttributes.ReadIndex(reader.GetAttribute("id"), "tableColumn/@id", report, where) ?? 0);
+                        names.Add(XStringEscapes.Decode(reader.GetAttribute("name") ?? string.Empty));
+                    });
                     return;
 
                 default:
@@ -160,6 +164,7 @@ internal static class TableReader
             BorderDxfId = border,
             Id = id,
             ColumnIds = columns,
+            Columns = names,
             Filters = filters ?? [],
         };
 

@@ -37,20 +37,17 @@ public sealed record ProfileFunction(
 /// assert it is a <em>superset</em> of this document — the engine may support more, and Rendlio
 /// still refuses anything outside the YAML. <see cref="FunctionsMissingFrom"/> is that
 /// assertion.</para>
-/// <para><b><c>formatting</c> is populated and <c>strict-v1</c> is not</b>, and the two
-/// emptinesses were never the same one. Phase 3e (RE-1185) certified the formatting scope against
-/// the values Excel saved and it now carries the functions that reproduced them, each with the
-/// <c>REC/format-eval-certify-*</c> row that earned it; <c>strict-v1</c> waits on M4's oracle rig,
-/// which is a different oracle (§6 rule 1) and not a later run of the same one. A function with no
-/// passing row is outside the scope, and so is a call in a form <c>argForms</c> does not state:
-/// every rule that makes one is refused by §2.7 (c) row 1, reported rather than approximated.</para>
+/// <para><b>Two scopes.</b> <c>formatting</c> is for the formulas of rules, <c>strict-v1</c> for those of
+/// cells. Each function in them names the fixture row that earned it. A function with no passing row is
+/// outside the scope, and so is a call in a form <c>argForms</c> does not state: it refuses the rule
+/// (FS-11 §2.7 (c) row 1) or the workbook (§3.3), reported rather than approximated.</para>
 /// </remarks>
 public sealed class RecalcProfile
 {
     /// <summary>FS-11 §2.7's scope, reached in the default mode whenever the engine is available.</summary>
     public const string FormattingScope = "formatting";
 
-    /// <summary>FS-11 §3's scope, reached only under <c>--recalculate=strict-v1</c>.</summary>
+    /// <summary>FS-11 §3's scope: the formulas of cells.</summary>
     public const string StrictV1Scope = "strict-v1";
 
     /// <summary>The document's schema tag (FS-11 §6).</summary>

@@ -476,8 +476,8 @@ public sealed class FormattingEvaluation : IDisposable
     /// <exception cref="ArgumentNullException"><paramref name="detail"/> is null.</exception>
     /// <remarks>
     /// <b>Not an exit 5, and not a W6107.</b> FS-11 §3.7's exit 5 is right for strict-v1 because
-    /// that run was asked to produce recalculated values and cannot; here the run was asked to
-    /// render a workbook, and the cached-value rendering of everything other than those rules is
+    /// that run was asked to calculate the cells and cannot; here the run was asked to
+    /// render a workbook, and the rendering of everything other than those rules is
     /// still faithful. W6107's row is narrowed rather than reused: in formatting evaluation the
     /// same failure is reported through FS-04's refusal path, and the run continues.
     /// </remarks>

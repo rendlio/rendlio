@@ -178,23 +178,8 @@ public sealed class DeferredEngineLoadCancellationTests
                 "the run's token was not cancelled with the host's, so this load faulted instead");
         }
 
-        public ParsedFormula ParseFormula(
-            IWorkbookHandle workbook,
-            int sheetIndex,
-            CellRef cell,
-            string formulaText) =>
-            throw new NotSupportedException("strict-v1 (FS-11 §3) is M4; the formatting scope parses no cell.");
-
-        public IReadOnlyList<DependencyRef> GetDependencies(IWorkbookHandle workbook, ParsedFormula formula) =>
-            throw new NotSupportedException("strict-v1 (FS-11 §3) is M4; the formatting scope walks no closure.");
-
-        public EvaluationResult EvaluateClosure(
-            IWorkbookHandle workbook,
-            IReadOnlySet<CellRef> closure,
-            EvalOptions options,
-            CancellationToken cancellationToken) =>
-            throw new NotSupportedException(
-                "strict-v1 (FS-11 §3) is M4; the formatting scope evaluates no closure.");
+        public IFormulaCalculation LoadFormulas(WorkbookModel model, IReadOnlyList<FormulaCell> formulas) =>
+            throw new NotSupportedException("this double evaluates rules and calculates no cell.");
 
         public PreparedExpression PrepareExpression(
             IWorkbookHandle workbook,

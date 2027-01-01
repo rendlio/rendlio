@@ -2,14 +2,16 @@
 # evaluates, PER SCOPE (FS-11 §6). Published on rendlio.com next to the fidelity scoreboard.
 #
 # Two scopes, and one function list can belong to both:
-#   formatting — FS-11 §2.7, reached in the default mode (--recalculate=off) whenever the native
-#                engine is available. Certified against the values Excel SAVED: a
+#   formatting — FS-11 §2.7, the formulas of conditional-formatting rules, evaluated whenever the
+#                native engine is available. Certified against the values Excel SAVED: a
 #                REC/format-eval-certify-* fixture carries the same expression twice, once as the
 #                CF rule and once as a helper cell whose result Excel computed and saved, and the
 #                function is certified when the engine reproduces the saved value (§6 rule 1).
-#   strict-v1  — FS-11 §3, reached only under --recalculate=strict-v1. Certified against the
-#                FS-13 Excel oracle rig, because what it certifies is a recalculated CELL VALUE
-#                and only the rig can produce Excel's (§6 rule 1).
+#   strict-v1  — FS-11 §3, the formulas of cells, which are calculated in the modes auto and
+#                strict-v1 of --recalculate. Certified against what Excel calculates:
+#                REC/calculated-cells holds one row of formulas for each function, and the results
+#                Excel 16.0.20625 came to on opening the workbook stand beside them. A workbook with
+#                one function outside this list, or one form of a call, is not calculated at all.
 #
 # THE FORMATTING SCOPE IS THE SEVENTY-EIGHT FUNCTIONS BELOW, and every one of them is there because
 # a row of a committed, Excel-authored workbook reproduced the value desktop Excel saved for it —
@@ -20,9 +22,6 @@
 # WHAT IS DELIBERATELY ABSENT IS PART OF THE PROMISE. A rule that names any other function is refused
 # and the report says which. A function's name is written without the `_xlfn.` a file puts before the
 # newer ones: `_xlfn.IFNA` is IFNA.
-#
-# scopes.strict-v1 is empty for a different reason and one milestone later — §3 ships at M4 and
-# nothing has been run against the rig.
 #
 # A function enters a scope only with at least one certification fixture, named in certifiedBy, so
 # a scope entry with no fixture is visible as a missing key rather than as an absent argument.
@@ -48,7 +47,7 @@
 # are one artefact rather than two.
 
 schema: rendlio-recalc-profile/v1
-profileVersion: "1.1"
+profileVersion: "1.2"
 engine: formualizer
 engineVersion: "0.9.3"
 clockBinding: reference-date          # NOW/TODAY evaluate to the run's reference date (§2.7 d, §3.5)
@@ -367,7 +366,775 @@ scopes:
       argForms: ["serial[]"]
       certifiedBy: REC/format-eval-certify-date#row10
       notes: "certified under both FS-01 §4.4 date systems, day 0 included; the end of a day as in DAY"
-  strict-v1: []
+  strict-v1:
+    - name: ABS
+      argForms: ["number[]"]
+      certifiedBy: REC/calculated-cells#row1
+      notes: ""
+    - name: ACOS
+      argForms: ["number"]
+      certifiedBy: REC/calculated-cells#row2
+      notes: ""
+    - name: AGGREGATE
+      argForms: ["number, number?, array..."]
+      certifiedBy: REC/calculated-cells#row3
+      notes: "the totals 1 to 17"
+    - name: AND
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row4
+      notes: ""
+    - name: ASIN
+      argForms: ["number"]
+      certifiedBy: REC/calculated-cells#row5
+      notes: ""
+    - name: ATAN
+      argForms: ["number"]
+      certifiedBy: REC/calculated-cells#row6
+      notes: ""
+    - name: ATAN2
+      argForms: ["number, number"]
+      certifiedBy: REC/calculated-cells#row7
+      notes: ""
+    - name: AVEDEV
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row8
+      notes: ""
+    - name: AVERAGE
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row9
+      notes: ""
+    - name: AVERAGEIF
+      argForms: ["range, criterion[], range?"]
+      certifiedBy: REC/calculated-cells#row10
+      notes: ""
+    - name: AVERAGEIFS
+      argForms: ["range, (range, criterion[])..."]
+      certifiedBy: REC/calculated-cells#row11
+      notes: ""
+    - name: CEILING
+      argForms: ["number, number"]
+      certifiedBy: REC/calculated-cells#row12
+      notes: ""
+    - name: CEILING.MATH
+      argForms: ["number, number?, number?"]
+      certifiedBy: REC/calculated-cells#row13
+      notes: ""
+    - name: CHAR
+      argForms: ["number"]
+      certifiedBy: REC/calculated-cells#row14
+      notes: ""
+    - name: CHOOSE
+      argForms: ["number[], any[]..."]
+      certifiedBy: REC/calculated-cells#row15
+      notes: ""
+    - name: CLEAN
+      argForms: ["text"]
+      certifiedBy: REC/calculated-cells#row16
+      notes: ""
+    - name: CODE
+      argForms: ["text"]
+      certifiedBy: REC/calculated-cells#row17
+      notes: ""
+    - name: COLUMN
+      argForms: ["range?"]
+      certifiedBy: REC/calculated-cells#row18
+      notes: ""
+    - name: COLUMNS
+      argForms: ["array"]
+      certifiedBy: REC/calculated-cells#row19
+      notes: ""
+    - name: COMBIN
+      argForms: ["number, number"]
+      certifiedBy: REC/calculated-cells#row20
+      notes: ""
+    - name: CONCAT
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row21
+      notes: ""
+    - name: CONCATENATE
+      argForms: ["text[]..."]
+      certifiedBy: REC/calculated-cells#row22
+      notes: ""
+    - name: CORREL
+      argForms: ["array, array"]
+      certifiedBy: REC/calculated-cells#row23
+      notes: ""
+    - name: COS
+      argForms: ["number"]
+      certifiedBy: REC/calculated-cells#row24
+      notes: ""
+    - name: COSH
+      argForms: ["number"]
+      certifiedBy: REC/calculated-cells#row25
+      notes: ""
+    - name: COUNT
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row26
+      notes: ""
+    - name: COUNTA
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row27
+      notes: ""
+    - name: COUNTBLANK
+      argForms: ["range"]
+      certifiedBy: REC/calculated-cells#row28
+      notes: ""
+    - name: COUNTIF
+      argForms: ["range, criterion[]"]
+      certifiedBy: REC/calculated-cells#row29
+      notes: ""
+    - name: COUNTIFS
+      argForms: ["(range, criterion[])..."]
+      certifiedBy: REC/calculated-cells#row30
+      notes: ""
+    - name: COVAR
+      argForms: ["array, array"]
+      certifiedBy: REC/calculated-cells#row31
+      notes: ""
+    - name: CUMIPMT
+      argForms: ["number, number, number, number, number, number"]
+      certifiedBy: REC/calculated-cells#row32
+      notes: ""
+    - name: CUMPRINC
+      argForms: ["number, number, number, number, number, number"]
+      certifiedBy: REC/calculated-cells#row33
+      notes: ""
+    - name: DATE
+      argForms: ["number[], number[], number[]"]
+      certifiedBy: REC/calculated-cells#row34
+      notes: ""
+    - name: DATEDIF
+      argForms: ["serial, serial, text"]
+      certifiedBy: REC/calculated-cells#row35
+      notes: "dates before March 1900 are refused, and so are the days after a 29 February without its year"
+    - name: DATEVALUE
+      argForms: ["text[]"]
+      certifiedBy: REC/calculated-cells#row36
+      notes: ""
+    - name: DAY
+      argForms: ["serial[]"]
+      certifiedBy: REC/calculated-cells#row37
+      notes: ""
+    - name: DAYS
+      argForms: ["serial, serial"]
+      certifiedBy: REC/calculated-cells#row38
+      notes: ""
+    - name: DAYS360
+      argForms: ["serial, serial, logical?"]
+      certifiedBy: REC/calculated-cells#row39
+      notes: "dates before March 1900 are refused"
+    - name: DEGREES
+      argForms: ["number"]
+      certifiedBy: REC/calculated-cells#row40
+      notes: ""
+    - name: DEVSQ
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row41
+      notes: ""
+    - name: EDATE
+      argForms: ["serial, number"]
+      certifiedBy: REC/calculated-cells#row42
+      notes: ""
+    - name: EFFECT
+      argForms: ["number, number"]
+      certifiedBy: REC/calculated-cells#row43
+      notes: ""
+    - name: EOMONTH
+      argForms: ["serial, number"]
+      certifiedBy: REC/calculated-cells#row44
+      notes: ""
+    - name: ERROR.TYPE
+      argForms: ["any"]
+      certifiedBy: REC/calculated-cells#row45
+      notes: ""
+    - name: EVEN
+      argForms: ["number"]
+      certifiedBy: REC/calculated-cells#row46
+      notes: ""
+    - name: EXACT
+      argForms: ["text[], text[]"]
+      certifiedBy: REC/calculated-cells#row47
+      notes: ""
+    - name: EXP
+      argForms: ["number[]"]
+      certifiedBy: REC/calculated-cells#row48
+      notes: ""
+    - name: FACT
+      argForms: ["number"]
+      certifiedBy: REC/calculated-cells#row49
+      notes: ""
+    - name: FALSE
+      argForms: ["()"]
+      certifiedBy: REC/calculated-cells#row50
+      notes: ""
+    - name: FIND
+      argForms: ["text[], text[], number[]?"]
+      certifiedBy: REC/calculated-cells#row51
+      notes: ""
+    - name: FIXED
+      argForms: ["number, number?, logical?"]
+      certifiedBy: REC/calculated-cells#row52
+      notes: "to nine decimals"
+    - name: FLOOR
+      argForms: ["number, number"]
+      certifiedBy: REC/calculated-cells#row53
+      notes: ""
+    - name: FLOOR.MATH
+      argForms: ["number, number?, number?"]
+      certifiedBy: REC/calculated-cells#row54
+      notes: ""
+    - name: FORECAST
+      argForms: ["number, array, array"]
+      certifiedBy: REC/calculated-cells#row55
+      notes: ""
+    - name: FV
+      argForms: ["number, number, number, number?, number?"]
+      certifiedBy: REC/calculated-cells#row56
+      notes: ""
+    - name: GCD
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row57
+      notes: ""
+    - name: GEOMEAN
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row58
+      notes: ""
+    - name: HARMEAN
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row59
+      notes: ""
+    - name: HLOOKUP
+      argForms: ["any, range, number, logical?"]
+      certifiedBy: REC/calculated-cells#row60
+      notes: ""
+    - name: HOUR
+      argForms: ["serial"]
+      certifiedBy: REC/calculated-cells#row61
+      notes: ""
+    - name: HYPERLINK
+      argForms: ["text, any?"]
+      certifiedBy: REC/calculated-cells#row62
+      notes: ""
+    - name: IF
+      argForms: ["logical[], any[]?, any[]?"]
+      certifiedBy: REC/calculated-cells#row63
+      notes: ""
+    - name: IFERROR
+      argForms: ["any[], any[]"]
+      certifiedBy: REC/calculated-cells#row64
+      notes: ""
+    - name: IFNA
+      argForms: ["any[], any[]"]
+      certifiedBy: REC/calculated-cells#row65
+      notes: ""
+    - name: IFS
+      argForms: ["(logical, any)..."]
+      certifiedBy: REC/calculated-cells#row66
+      notes: ""
+    - name: INDEX
+      argForms: ["array, number?, number?"]
+      certifiedBy: REC/calculated-cells#row67
+      notes: ""
+    - name: INT
+      argForms: ["number[]"]
+      certifiedBy: REC/calculated-cells#row68
+      notes: ""
+    - name: INTERCEPT
+      argForms: ["array, array"]
+      certifiedBy: REC/calculated-cells#row69
+      notes: ""
+    - name: IPMT
+      argForms: ["number, number, number, number, number?, number?"]
+      certifiedBy: REC/calculated-cells#row70
+      notes: ""
+    - name: IRR
+      argForms: ["array, number?"]
+      certifiedBy: REC/calculated-cells#row71
+      notes: "searched as Excel searches it, and equal to about ten digits; more than one change of sign is refused"
+    - name: ISBLANK
+      argForms: ["any[]"]
+      certifiedBy: REC/calculated-cells#row72
+      notes: ""
+    - name: ISERR
+      argForms: ["any[]"]
+      certifiedBy: REC/calculated-cells#row73
+      notes: ""
+    - name: ISERROR
+      argForms: ["any[]"]
+      certifiedBy: REC/calculated-cells#row74
+      notes: ""
+    - name: ISEVEN
+      argForms: ["number"]
+      certifiedBy: REC/calculated-cells#row75
+      notes: ""
+    - name: ISLOGICAL
+      argForms: ["any[]"]
+      certifiedBy: REC/calculated-cells#row76
+      notes: ""
+    - name: ISNA
+      argForms: ["any[]"]
+      certifiedBy: REC/calculated-cells#row77
+      notes: ""
+    - name: ISNONTEXT
+      argForms: ["any[]"]
+      certifiedBy: REC/calculated-cells#row78
+      notes: ""
+    - name: ISNUMBER
+      argForms: ["any[]"]
+      certifiedBy: REC/calculated-cells#row79
+      notes: ""
+    - name: ISODD
+      argForms: ["number"]
+      certifiedBy: REC/calculated-cells#row80
+      notes: ""
+    - name: ISOWEEKNUM
+      argForms: ["serial"]
+      certifiedBy: REC/calculated-cells#row81
+      notes: ""
+    - name: ISREF
+      argForms: ["array"]
+      certifiedBy: REC/calculated-cells#row82
+      notes: ""
+    - name: ISTEXT
+      argForms: ["any[]"]
+      certifiedBy: REC/calculated-cells#row83
+      notes: ""
+    - name: LARGE
+      argForms: ["array, number"]
+      certifiedBy: REC/calculated-cells#row84
+      notes: ""
+    - name: LEFT
+      argForms: ["text[], number[]?"]
+      certifiedBy: REC/calculated-cells#row85
+      notes: ""
+    - name: LEN
+      argForms: ["text[]"]
+      certifiedBy: REC/calculated-cells#row86
+      notes: ""
+    - name: LN
+      argForms: ["number[]"]
+      certifiedBy: REC/calculated-cells#row87
+      notes: ""
+    - name: LOG
+      argForms: ["number, number?"]
+      certifiedBy: REC/calculated-cells#row88
+      notes: ""
+    - name: LOG10
+      argForms: ["number"]
+      certifiedBy: REC/calculated-cells#row89
+      notes: ""
+    - name: LOOKUP
+      argForms: ["any, array, array?"]
+      certifiedBy: REC/calculated-cells#row90
+      notes: ""
+    - name: LOWER
+      argForms: ["text[]"]
+      certifiedBy: REC/calculated-cells#row91
+      notes: ""
+    - name: MATCH
+      argForms: ["any[], array, number?"]
+      certifiedBy: REC/calculated-cells#row92
+      notes: ""
+    - name: MAX
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row93
+      notes: ""
+    - name: MAXIFS
+      argForms: ["range, (range, criterion[])..."]
+      certifiedBy: REC/calculated-cells#row94
+      notes: ""
+    - name: MEDIAN
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row95
+      notes: ""
+    - name: MID
+      argForms: ["text[], number[], number[]"]
+      certifiedBy: REC/calculated-cells#row96
+      notes: ""
+    - name: MIN
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row97
+      notes: ""
+    - name: MINIFS
+      argForms: ["range, (range, criterion[])..."]
+      certifiedBy: REC/calculated-cells#row98
+      notes: ""
+    - name: MINUTE
+      argForms: ["serial"]
+      certifiedBy: REC/calculated-cells#row99
+      notes: ""
+    - name: MIRR
+      argForms: ["array, number, number"]
+      certifiedBy: REC/calculated-cells#row100
+      notes: ""
+    - name: MOD
+      argForms: ["number[], number[]"]
+      certifiedBy: REC/calculated-cells#row101
+      notes: ""
+    - name: MODE
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row102
+      notes: "over ranges and lists; a single value among them is refused"
+    - name: MODE.SNGL
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row103
+      notes: "as MODE"
+    - name: MONTH
+      argForms: ["serial[]"]
+      certifiedBy: REC/calculated-cells#row104
+      notes: ""
+    - name: MROUND
+      argForms: ["number, number"]
+      certifiedBy: REC/calculated-cells#row105
+      notes: ""
+    - name: N
+      argForms: ["any"]
+      certifiedBy: REC/calculated-cells#row106
+      notes: "of one cell"
+    - name: NA
+      argForms: ["()"]
+      certifiedBy: REC/calculated-cells#row107
+      notes: ""
+    - name: NETWORKDAYS
+      argForms: ["serial, serial, range?"]
+      certifiedBy: REC/calculated-cells#row108
+      notes: ""
+    - name: NOMINAL
+      argForms: ["number, number"]
+      certifiedBy: REC/calculated-cells#row109
+      notes: ""
+    - name: NOT
+      argForms: ["logical[]"]
+      certifiedBy: REC/calculated-cells#row110
+      notes: ""
+    - name: NOW
+      argForms: ["()"]
+      certifiedBy: REC/format-eval-certify-date#row3
+      notes: "the date the conversion was given"
+    - name: NPER
+      argForms: ["number, number, number, number?, number?"]
+      certifiedBy: REC/calculated-cells#row111
+      notes: ""
+    - name: NPV
+      argForms: ["number, array..."]
+      certifiedBy: REC/calculated-cells#row112
+      notes: ""
+    - name: ODD
+      argForms: ["number"]
+      certifiedBy: REC/calculated-cells#row113
+      notes: ""
+    - name: OR
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row114
+      notes: ""
+    - name: PERCENTILE
+      argForms: ["array, number"]
+      certifiedBy: REC/calculated-cells#row115
+      notes: ""
+    - name: PERCENTILE.INC
+      argForms: ["array, number"]
+      certifiedBy: REC/calculated-cells#row116
+      notes: ""
+    - name: PERMUT
+      argForms: ["number, number"]
+      certifiedBy: REC/calculated-cells#row117
+      notes: ""
+    - name: PI
+      argForms: ["()"]
+      certifiedBy: REC/calculated-cells#row118
+      notes: ""
+    - name: PMT
+      argForms: ["number, number, number, number?, number?"]
+      certifiedBy: REC/calculated-cells#row119
+      notes: "equal to about thirteen digits, as are the other functions of loans"
+    - name: POWER
+      argForms: ["number, number"]
+      certifiedBy: REC/calculated-cells#row120
+      notes: ""
+    - name: PPMT
+      argForms: ["number, number, number, number, number?, number?"]
+      certifiedBy: REC/calculated-cells#row121
+      notes: ""
+    - name: PRODUCT
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row122
+      notes: ""
+    - name: PROPER
+      argForms: ["text[]"]
+      certifiedBy: REC/calculated-cells#row123
+      notes: ""
+    - name: PV
+      argForms: ["number, number, number, number?, number?"]
+      certifiedBy: REC/calculated-cells#row124
+      notes: ""
+    - name: QUARTILE
+      argForms: ["array, number"]
+      certifiedBy: REC/calculated-cells#row125
+      notes: ""
+    - name: QUARTILE.INC
+      argForms: ["array, number"]
+      certifiedBy: REC/calculated-cells#row126
+      notes: ""
+    - name: QUOTIENT
+      argForms: ["number, number"]
+      certifiedBy: REC/calculated-cells#row127
+      notes: ""
+    - name: RADIANS
+      argForms: ["number"]
+      certifiedBy: REC/calculated-cells#row128
+      notes: ""
+    - name: RANK
+      argForms: ["number, range, number?"]
+      certifiedBy: REC/calculated-cells#row129
+      notes: ""
+    - name: RANK.AVG
+      argForms: ["number, range, number?"]
+      certifiedBy: REC/calculated-cells#row130
+      notes: ""
+    - name: RANK.EQ
+      argForms: ["number, range, number?"]
+      certifiedBy: REC/calculated-cells#row131
+      notes: ""
+    - name: RATE
+      argForms: ["number, number, number, number?, number?, number?"]
+      certifiedBy: REC/calculated-cells#row132
+      notes: "as IRR; a rate that is not found in twelve steps is refused"
+    - name: REPLACE
+      argForms: ["text, number, number, text"]
+      certifiedBy: REC/calculated-cells#row133
+      notes: ""
+    - name: REPT
+      argForms: ["text, number"]
+      certifiedBy: REC/calculated-cells#row134
+      notes: ""
+    - name: RIGHT
+      argForms: ["text[], number[]?"]
+      certifiedBy: REC/calculated-cells#row135
+      notes: ""
+    - name: ROMAN
+      argForms: ["number, 0?"]
+      certifiedBy: REC/calculated-cells#row136
+      notes: ""
+    - name: ROUND
+      argForms: ["number[], number[]"]
+      certifiedBy: REC/calculated-cells#row137
+      notes: ""
+    - name: ROUNDDOWN
+      argForms: ["number[], number[]"]
+      certifiedBy: REC/calculated-cells#row138
+      notes: ""
+    - name: ROUNDUP
+      argForms: ["number[], number[]"]
+      certifiedBy: REC/calculated-cells#row139
+      notes: ""
+    - name: ROW
+      argForms: ["range?"]
+      certifiedBy: REC/calculated-cells#row140
+      notes: ""
+    - name: ROWS
+      argForms: ["array"]
+      certifiedBy: REC/calculated-cells#row141
+      notes: ""
+    - name: RSQ
+      argForms: ["array, array"]
+      certifiedBy: REC/calculated-cells#row142
+      notes: ""
+    - name: SEARCH
+      argForms: ["text[], text[], number[]?"]
+      certifiedBy: REC/calculated-cells#row143
+      notes: ""
+    - name: SECOND
+      argForms: ["serial"]
+      certifiedBy: REC/calculated-cells#row144
+      notes: ""
+    - name: SIGN
+      argForms: ["number[]"]
+      certifiedBy: REC/calculated-cells#row145
+      notes: ""
+    - name: SIN
+      argForms: ["number"]
+      certifiedBy: REC/calculated-cells#row146
+      notes: ""
+    - name: SINH
+      argForms: ["number"]
+      certifiedBy: REC/calculated-cells#row147
+      notes: ""
+    - name: SLN
+      argForms: ["number, number, number"]
+      certifiedBy: REC/calculated-cells#row148
+      notes: ""
+    - name: SLOPE
+      argForms: ["array, array"]
+      certifiedBy: REC/calculated-cells#row149
+      notes: ""
+    - name: SMALL
+      argForms: ["array, number"]
+      certifiedBy: REC/calculated-cells#row150
+      notes: "a place that is no whole number is refused"
+    - name: SQRT
+      argForms: ["number[]"]
+      certifiedBy: REC/calculated-cells#row151
+      notes: ""
+    - name: STDEV
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row152
+      notes: ""
+    - name: STDEV.P
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row153
+      notes: ""
+    - name: STDEV.S
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row154
+      notes: ""
+    - name: STDEVP
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row155
+      notes: ""
+    - name: SUBSTITUTE
+      argForms: ["text[], text[], text[], number[]?"]
+      certifiedBy: REC/calculated-cells#row156
+      notes: ""
+    - name: SUBTOTAL
+      argForms: ["number, range..."]
+      certifiedBy: REC/calculated-cells#row157
+      notes: "without the cells that hold a subtotal themselves, and from 101 on or under a filter without hidden rows"
+    - name: SUM
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row158
+      notes: ""
+    - name: SUMIF
+      argForms: ["range, criterion[], range?"]
+      certifiedBy: REC/calculated-cells#row159
+      notes: ""
+    - name: SUMIFS
+      argForms: ["range, (range, criterion[])..."]
+      certifiedBy: REC/calculated-cells#row160
+      notes: ""
+    - name: SUMPRODUCT
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row161
+      notes: ""
+    - name: SUMSQ
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row162
+      notes: ""
+    - name: SWITCH
+      argForms: ["any, any..."]
+      certifiedBy: REC/calculated-cells#row163
+      notes: ""
+    - name: T
+      argForms: ["any"]
+      certifiedBy: REC/calculated-cells#row164
+      notes: "of one cell"
+    - name: TAN
+      argForms: ["number"]
+      certifiedBy: REC/calculated-cells#row165
+      notes: ""
+    - name: TANH
+      argForms: ["number"]
+      certifiedBy: REC/calculated-cells#row166
+      notes: ""
+    - name: TEXT
+      argForms: ["any[], text[]"]
+      certifiedBy: REC/calculated-cells#row167
+      notes: "writes with the number formats of the cells, FS-02; a format those report on is refused, and so is a fraction with more than blanks between its digits"
+    - name: TEXTJOIN
+      argForms: ["text, logical, array..."]
+      certifiedBy: REC/calculated-cells#row168
+      notes: ""
+    - name: TIME
+      argForms: ["number, number, number"]
+      certifiedBy: REC/calculated-cells#row169
+      notes: ""
+    - name: TODAY
+      argForms: ["()"]
+      certifiedBy: REC/format-eval-certify-date#row2
+      notes: "the date the conversion was given"
+    - name: TRIM
+      argForms: ["text[]"]
+      certifiedBy: REC/calculated-cells#row170
+      notes: ""
+    - name: TRIMMEAN
+      argForms: ["array, number"]
+      certifiedBy: REC/calculated-cells#row171
+      notes: ""
+    - name: TRUE
+      argForms: ["()"]
+      certifiedBy: REC/calculated-cells#row172
+      notes: ""
+    - name: TRUNC
+      argForms: ["number[], number[]?"]
+      certifiedBy: REC/calculated-cells#row173
+      notes: ""
+    - name: UNICHAR
+      argForms: ["number"]
+      certifiedBy: REC/calculated-cells#row174
+      notes: ""
+    - name: UNICODE
+      argForms: ["text"]
+      certifiedBy: REC/calculated-cells#row175
+      notes: ""
+    - name: UPPER
+      argForms: ["text[]"]
+      certifiedBy: REC/calculated-cells#row176
+      notes: ""
+    - name: VALUE
+      argForms: ["text[]"]
+      certifiedBy: REC/calculated-cells#row177
+      notes: ""
+    - name: VAR
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row178
+      notes: ""
+    - name: VAR.P
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row179
+      notes: ""
+    - name: VAR.S
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row180
+      notes: ""
+    - name: VARP
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row181
+      notes: ""
+    - name: VLOOKUP
+      argForms: ["any, range, number, logical?"]
+      certifiedBy: REC/calculated-cells#row182
+      notes: ""
+    - name: WEEKDAY
+      argForms: ["serial[], 1|2|3|11|12|13|14|15|16|17?"]
+      certifiedBy: REC/calculated-cells#row183
+      notes: ""
+    - name: WEEKNUM
+      argForms: ["serial, 1|2|21?"]
+      certifiedBy: REC/calculated-cells#row184
+      notes: ""
+    - name: WORKDAY
+      argForms: ["serial, number, range?"]
+      certifiedBy: REC/calculated-cells#row185
+      notes: ""
+    - name: XLOOKUP
+      argForms: ["any, array, array, any?, number?, number?"]
+      certifiedBy: REC/calculated-cells#row186
+      notes: "a lookup with a pattern is refused"
+    - name: XMATCH
+      argForms: ["any, array, number?, number?"]
+      certifiedBy: REC/calculated-cells#row187
+      notes: "as XLOOKUP"
+    - name: XOR
+      argForms: ["array..."]
+      certifiedBy: REC/calculated-cells#row188
+      notes: ""
+    - name: YEAR
+      argForms: ["serial[]"]
+      certifiedBy: REC/calculated-cells#row189
+      notes: ""
+    - name: YEARFRAC
+      argForms: ["serial, serial, number?"]
+      certifiedBy: REC/calculated-cells#row190
+      notes: "by the days of the years themselves, basis 1, is refused"
 
 # Excluded BY DEFINITION rather than merely unimplemented (§3.4), and applying to both scopes
 # (§6 rule 2). These can never be added to profile v1.x. The `clock` list is GONE: NOW and TODAY
@@ -382,4 +1149,4 @@ excludedByDesign:
               CUBERANKEDMEMBER, CUBESET, CUBESETCOUNT, CUBEKPIMEMBER]
 
 structuralExclusions: [external-references, iterative-calculation, circular-references,
-                       dynamic-arrays, cse-arrays]
+                       data-tables]

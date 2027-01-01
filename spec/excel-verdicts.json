@@ -2106,6 +2106,14 @@
       "excelBuild": "16.0.20625"
     },
     {
+      "path": "spec/fixtures/REC/calculated-cells/input.xlsx",
+      "sha256": "cf08a49e97ca36660dfc3b1af0124799437c239e4bf59b9fb3c32cf7770647c2",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REC/calculated-cells/README.md §\"Excel verdict\" — 3,550 formulas without a result, written part by part by tools/oracle-probe/fs11-calculated-cells.py, each with what this Excel makes of it in results.tsv. Nothing in the package is meant to be refused.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/REC/format-eval-certify-date/input-1904.xlsx",
       "sha256": "7b7c64714753ff35abd78080f74b729091e5ef84bc52c697da444f652c1306c1",
       "verdict": "opens",

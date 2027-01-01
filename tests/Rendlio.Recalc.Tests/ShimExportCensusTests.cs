@@ -47,29 +47,6 @@ public sealed partial class ShimExportCensusTests
     /// </summary>
     private const string NoMangleAttribute = @"\#\[(?:unsafe\()?no_mangle\)?\]";
 
-    /// <summary>
-    /// Sketched exports that belong to a later scope and are deliberately not built yet.
-    /// <para>
-    /// FS-11 §5.2 says so in terms, listing the prototype's eight and then: "of the four this
-    /// sketch has beyond them only <c>engine_info</c> is read in the default mode — <c>parse</c>,
-    /// <c>dependencies</c> and <c>evaluate</c> are strict-v1's". This scope is formatting
-    /// evaluation (FS-11 §2.7), so the three are out of it by the FS's own division of the work.
-    /// </para>
-    /// <para>
-    /// Held here as a list rather than parsed out of that sentence because the sentence is prose
-    /// and would make the gate hostage to its wording. What keeps the list honest is the set
-    /// equality below: it is checked against two independent documents at once, so a name can only
-    /// sit here while the FS sketches it AND the crate does not export it. A fourth entry appearing
-    /// means somebody deferred an export, which is a decision to argue rather than a line to add.
-    /// </para>
-    /// </summary>
-    private static readonly string[] DeferredToStrictV1 =
-    [
-        "rendlio_recalc_v1_parse",
-        "rendlio_recalc_v1_dependencies",
-        "rendlio_recalc_v1_evaluate",
-    ];
-
     [Fact]
     public void The_formatting_scope_is_reached_through_one_entry_point()
     {
@@ -216,9 +193,7 @@ public sealed partial class ShimExportCensusTests
                 + "An import the crate does not export fails at its first call with "
                 + "EntryPointNotFoundException, which FS-11 §2.7 (g) case 1 reports as a permanently "
                 + "unavailable engine. An export nothing imports is an ABI surface no caller reaches "
-                + "— if it is a later scope's, it belongs in FS-11 §5.2's sketch and in "
-                + "DeferredToStrictV1 with the argument, which is where the three strict-v1 symbols "
-                + "already sit.");
+                + ".");
 
         // The census's own self-check: it reads ONE file, so a second file in the project declaring
         // an import would be a binding it never looked at. FS-12 §13 admits this project as a whole

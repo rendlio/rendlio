@@ -51,8 +51,9 @@ carries the full record, including what the absent directory cost while the row 
 1. **Formualizer** — the crates `formualizer-eval` 0.9.3, `formualizer-parse` 3.1.2 and
    `formualizer-common` 3.1.2, reached through `formualizer-workbook` 0.9.3 — is the external
    formula engine for RE-1153's conditional-formatting evaluation. **IronCalc is not the fallback
-   for this scope**; it is disqualified on evidence, not deferred. ADR-002's naming of it as the
-   fallback stands for the M4 `--recalculate=strict-v1` programme, which this ADR does not touch.
+   for this scope**; it is disqualified on evidence, not deferred. ADR-002 named it as the fallback for
+   the cells as well; since 2026-12-30 they are calculated with Formualizer (RE-1918, FS-11 §3), by the
+   same shim and the same evaluator.
 
 2. **Every dependency is taken with `default-features = false`, and that is normative rather than
    stylistic.** `formualizer-workbook`'s default feature set is
@@ -92,11 +93,18 @@ carries the full record, including what the absent directory cost while the row 
      in `SUMPRODUCT`, which takes truth values and texts for numbers and arguments of different sizes. The
      engine multiplies.
 
+   - **The cells** (amended 2026-12-30, RE-1918; FS-11 §3). The shim holds the values of the workbook, puts
+     its formulas in order, says what an ordinary formula means as the array formula with the same answer,
+     and puts them to the engine one after the other. More functions needed an answer of the shim's own than
+     for rules, because a cell shows 15 digits and a rule only yes or no: loans, whole powers, angles,
+     spreads, `PERCENTILE`, `YEARFRAC` and the others in `functions.rs`, `SUBTOTAL` and `AGGREGATE`, which
+     have to know what stands in the cells they pass over, and `TEXT`, which is asked of the .NET side.
+
    **Where the line to an engine of our own runs** (ADR-002). The engine parses, resolves every reference,
    holds the cells and evaluates every expression. The shim changes what is asked, and answers in the
    engine's place only for a function the engine has and was measured to answer otherwise than Excel. A
    function the engine does not have, and a question neither can answer in Excel's sense, is refused by
-   name (FS-11 §2.7 (c) row 1).
+   name (FS-11 §2.7 (c) row 1, §3.3).
 
 5. **The C ABI wire format is a columnar buffer, not UTF-8 JSON** — FS-11 OPEN-1 answered. Three
    planes (a kind byte, an `f64` little-endian word, a pooled UTF-8 string plane with `u32`

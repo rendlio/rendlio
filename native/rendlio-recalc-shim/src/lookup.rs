@@ -20,7 +20,7 @@ use std::cmp::Ordering;
 use formualizer_common::{ExcelErrorKind, LiteralValue};
 
 use crate::cells::{fold, Cells, Key};
-use crate::corrections::{error, number_of, text_order, unanswered};
+use crate::corrections::{error, number_of, order as order_of, text_order, unanswered};
 use crate::given::Given;
 use crate::pattern::{units, Pattern, IN_A_CELL};
 
@@ -37,6 +37,71 @@ pub enum Way {
     None,
     Rising,
     Falling,
+}
+
+/// Where `XLOOKUP` and `XMATCH` find the first of `given` in the second, counted from 0. `matching` is 0
+/// for an equal one, -1 and 1 for the next smaller and larger beside it and 2 for a pattern, and `way` -1
+/// to begin at the end.
+pub fn newer(given: &[Given], matching: f64, way: f64) -> Result<Option<u32>, LiteralValue> {
+    let (what, among) = (given[0].value(), &given[1]);
+    let Some(line) = Line::of(among) else {
+        return Err(error(ExcelErrorKind::Value));
+    };
+    if let LiteralValue::Error(_) = what {
+        return Err(what);
+    }
+    let is_known = [-1.0, 0.0, 1.0, 2.0].contains(&matching) && [-1.0, 1.0].contains(&way);
+    if !is_known || what == LiteralValue::Empty {
+        return Err(unanswered("a lookup of this kind"));
+    }
+    let pattern = match &what {
+        LiteralValue::Text(t) if matching == 2.0 => Some(Pattern::read(t)),
+        _ => None,
+    };
+    let mut best: Option<(u32, &LiteralValue)> = None;
+    for (at, v) in line.from(0) {
+        if matches!(v, LiteralValue::Error(_) | LiteralValue::Empty) {
+            continue;
+        }
+        let is_better = if let Some(pattern) = &pattern {
+            matches!(v, LiteralValue::Text(t) if pattern.is_all_of(&units(t)))
+        } else {
+            let unsure =
+                || unanswered("which of two texts with signs or accents in them comes first");
+            let is_ordered = matching.abs() == 1.0;
+            let beside = |a, b| {
+                let order = order_of(a, b, is_ordered).ok_or_else(unsure)?;
+                let is_close = order == Ordering::Equal && number_of(a) != number_of(b);
+                if is_close {
+                    return Err(unanswered("two numbers that differ past the fifteenth digit"));
+                }
+                Ok(order)
+            };
+            match beside(v, &what)? {
+                Ordering::Equal => true,
+                Ordering::Less if matching != -1.0 => false,
+                Ordering::Greater if matching != 1.0 => false,
+                side => match best {
+                    None => is_ordered,
+                    // A nearer one, and of equal ones the first.
+                    Some((_, so_far)) => is_ordered && beside(v, so_far)? == side.reverse(),
+                },
+            }
+        };
+        let is_equal = best.is_some_and(|(_, so_far)| {
+            pattern.is_some() || order_of(so_far, &what, false) == Some(Ordering::Equal)
+        });
+        if is_better && !(is_equal && way > 0.0) {
+            best = Some((at, v));
+        }
+        if way < 0.0
+            && !is_better
+            && best.is_some_and(|(_, b)| order_of(b, v, false) == Some(Ordering::Equal))
+        {
+            best = Some((at, v));
+        }
+    }
+    Ok(best.map(|(at, _)| at))
 }
 
 /// The cells to look in, one after the other.

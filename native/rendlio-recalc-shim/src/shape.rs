@@ -19,6 +19,7 @@
 use formualizer_common::LiteralValue;
 use formualizer_parse::parser::{ASTNode, ASTNodeType, ReferenceType};
 
+use crate::intersect::{kind, Kind, ONE_OF};
 use crate::reanchor::{children, map_children};
 
 /// How many nodes one expression may gain by being written out: some thousand cells for a call of
@@ -56,15 +57,10 @@ fn join(a: Shape, b: Shape) -> Shape {
 /// is one value, or one call for each.
 pub fn takes_all(name: &str, at: usize) -> bool {
     match name {
-        "SUM" | "SUMPRODUCT" | "MIN" | "MAX" | "AVERAGE" | "COUNT" | "COUNTA" | "COUNTBLANK"
-        | "AND" | "OR" | "MEDIAN" | "PRODUCT" | "ROWS" | "COLUMNS" => true,
-        "COUNTIF" | "INDEX" | "LARGE" | "SMALL" => at == 0,
-        "SUMIF" | "AVERAGEIF" => at != 1,
-        "COUNTIFS" => at.is_multiple_of(2),
-        "SUMIFS" | "AVERAGEIFS" => at == 0 || at % 2 == 1,
-        "MATCH" | "VLOOKUP" | "HLOOKUP" | "RANK" => at == 1,
-        "NETWORKDAYS" | "WORKDAY" => at == 2,
-        _ => false,
+        // They look at an address, and at each of several.
+        "ROW" | "COLUMN" | "ISREF" => false,
+        ONE_OF => true,
+        _ => matches!(kind(name, at), Kind::Range | Kind::Whole),
     }
 }
 
@@ -209,6 +205,7 @@ fn given(arg: &ASTNode) -> String {
     let is_reference = matches!(arg.node_type, ASTNodeType::Reference { .. });
     match (&arg.node_type, shape(arg)) {
         (ASTNodeType::Omitted, _) => "-".to_string(),
+        (ASTNodeType::Literal(LiteralValue::Array(_)), _) => "values".to_string(),
         (ASTNodeType::Literal(value), _) => constant(value).unwrap_or_else(|| "1".to_string()),
         (_, Shape::One) if is_reference => "cell".to_string(),
         (_, Shape::One) => "1".to_string(),
@@ -235,6 +232,11 @@ pub fn cell_by_cell(tree: &ASTNode) -> Result<ASTNode, String> {
         Shape::Loose if one_for_each(tree) => Err(NOT_ONE_BY_ONE.to_string()),
         _ => settle(tree, &mut room),
     }
+}
+
+/// The same for a formula that fills several cells, all of whose values are wanted.
+pub fn whole(tree: &ASTNode) -> Result<ASTNode, String> {
+    part(tree, &mut { MAX_WRITTEN_OUT })
 }
 
 const NOT_ONE_BY_ONE: &str = "reading a result of unknown size cell by cell";
@@ -268,6 +270,10 @@ fn element(node: &ASTNode, i: u32, j: u32) -> ASTNode {
     match &node.node_type {
         ASTNodeType::Reference { reference, original } => {
             cell_of(reference, i, j).map_or_else(|| node.clone(), |cell| leaf(cell, original))
+        }
+        ASTNodeType::Literal(LiteralValue::Array(values)) => {
+            let one = values.get(i as usize).and_then(|row| row.get(j as usize));
+            crate::corrections::literal(one.cloned().unwrap_or(LiteralValue::Empty))
         }
         ASTNodeType::Function { name, args } => {
             let upper = name.to_ascii_uppercase();

@@ -113,7 +113,10 @@ public sealed class SchemaConformanceTests
             .GetProperty("properties").GetProperty("formulas")
             .GetProperty("properties").GetProperty("recalcMode").GetProperty("enum")
             .EnumerateArray().Select(static e => e.GetString()!)];
-        recalcModes.ShouldBe([.. Enum.GetValues<RecalcMode>().Select(static m => m.ToToken())], ignoreOrder: true);
+        recalcModes.ShouldBe(
+            [.. Enum.GetValues<RecalcMode>().Except([RecalcMode.Auto]).Select(static m => m.ToToken())],
+            ignoreOrder: true,
+            "A report says what was done: `auto` is what was asked for, and it ends as one of the other two.");
 
         SchemaEnum("mode", null).ShouldBe([.. Enum.GetValues<ReportMode>().Select(static m => m.ToToken())], ignoreOrder: true);
     }

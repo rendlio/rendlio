@@ -11,10 +11,7 @@ namespace Rendlio.Recalc.Tests;
 /// testable without a native library. What this double must not do is decide anything itself: the
 /// preflight's rows 1 and 2 are Rendlio's (§4 rule 4), so the fake reports functions and refusals
 /// and never reads the profile.</para>
-/// <para>Strict-v1's three members throw. They are declared because FS-11 §4 declares them and
-/// because an engine that cannot answer them cannot serve M4; nothing in the formatting scope
-/// reaches them, and a fake that answered would be asserting a contract this milestone has not
-/// written.</para>
+/// <para>It calculates cells only where a test says what they come to (<see cref="Formulas"/>).</para>
 /// </remarks>
 internal sealed class FakeRecalcEngine : IRecalcEngine
 {
@@ -110,18 +107,13 @@ internal sealed class FakeRecalcEngine : IRecalcEngine
         return Handle;
     }
 
-    public ParsedFormula ParseFormula(IWorkbookHandle workbook, int sheetIndex, CellRef cell, string formulaText) =>
-        throw new NotSupportedException("strict-v1 (FS-11 §3) is M4; the formatting scope never parses a cell.");
+    /// <summary>What <see cref="LoadFormulas"/> answers. None unless a test says so.</summary>
+    internal Func<WorkbookModel, IReadOnlyList<FormulaCell>, IFormulaCalculation>? Formulas { get; init; }
 
-    public IReadOnlyList<DependencyRef> GetDependencies(IWorkbookHandle workbook, ParsedFormula formula) =>
-        throw new NotSupportedException("strict-v1 (FS-11 §3) is M4; the formatting scope walks no closure.");
-
-    public EvaluationResult EvaluateClosure(
-        IWorkbookHandle workbook,
-        IReadOnlySet<CellRef> closure,
-        EvalOptions options,
-        CancellationToken cancellationToken) =>
-        throw new NotSupportedException("strict-v1 (FS-11 §3) is M4; the formatting scope evaluates no closure.");
+    public IFormulaCalculation LoadFormulas(WorkbookModel model, IReadOnlyList<FormulaCell> formulas) =>
+        Formulas is null
+            ? throw new NotSupportedException("this double evaluates rules and calculates no cell.")
+            : Formulas(model, formulas);
 
     public PreparedExpression PrepareExpression(
         IWorkbookHandle workbook,

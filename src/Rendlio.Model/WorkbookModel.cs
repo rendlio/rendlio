@@ -86,6 +86,11 @@ public sealed record WorkbookDetections(
     bool ManualCalculation,
     bool FullCalcOnLoad)
 {
+    /// <summary>
+    /// <c>calcPr/@fullPrecision="0"</c>: Excel calculates with the numbers as they are shown, rounded.
+    /// </summary>
+    public bool PrecisionAsDisplayed { get; init; }
+
     /// <summary>Nothing detected — the value for a workbook with none of these parts or flags.</summary>
     public static WorkbookDetections None { get; } = new(
         VbaProject: false,

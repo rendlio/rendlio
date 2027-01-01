@@ -542,7 +542,7 @@ public static class Features
     /// <summary>formula results rendered from cached values (FS-11, milestone M1).</summary>
     public const string F_REC_CachedValues = "F-REC-cached-values";
 
-    /// <summary>print-closure dependency analysis (FS-11, milestone M4).</summary>
+    /// <summary>The order the formulas need: dependencies, circles, cells picked while calculating (FS-11, milestone M4).</summary>
     public const string F_REC_Closure = "F-REC-closure";
 
     /// <summary>legacy CSE array formulas rendered from cached values (FS-11, milestone M1).</summary>
@@ -569,7 +569,7 @@ public static class Features
     /// <summary>supported-profile preflight and collected refusal (FS-11, milestone M4).</summary>
     public const string F_REC_ProfilePreflight = "F-REC-profile-preflight";
 
-    /// <summary>Closure content outside Supported Profile (status unsupported) (FS-11, milestone M4).</summary>
+    /// <summary>Formulas that cannot be calculated as Excel does it (status unsupported) (FS-11, milestone M4).</summary>
     public const string F_REC_ProfileViolation = "F-REC-profile-violation";
 
     /// <summary>shared formula groups rendered from per-cell caches (FS-11, milestone M1).</summary>
@@ -578,7 +578,7 @@ public static class Features
     /// <summary>staleness detection (fullCalcOnLoad / calcChain inconsistency) (FS-11, milestone M1).</summary>
     public const string F_REC_StaleDetect = "F-REC-stale-detect";
 
-    /// <summary>all-or-nothing recalculation via external engine (FS-11, milestone M4).</summary>
+    /// <summary>every formula of a workbook calculated, or none (FS-11, milestone M4).</summary>
     public const string F_REC_StrictV1 = "F-REC-strict-v1";
 
     /// <summary>Excluded-by-design volatile/environment functions — evaluation (detection M1) (FS-11, milestone OUT).</summary>

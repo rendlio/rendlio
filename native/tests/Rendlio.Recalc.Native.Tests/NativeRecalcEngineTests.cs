@@ -1160,35 +1160,6 @@ public sealed class NativeRecalcEngineTests
         }
     }
 
-    [Theory]
-    [InlineData("ParseFormula")]
-    [InlineData("GetDependencies")]
-    [InlineData("EvaluateClosure")]
-    public void The_strict_v1_members_say_the_shim_does_not_export_them(string member)
-    {
-        using NativeRecalcEngine engine = NativeShim.Engine();
-        using IWorkbookHandle workbook = engine.LoadWorkbook(GanttGrid(), CancellationToken.None);
-
-        // FS-11 §4 rule 5 requires every member of any engine behind the shim, and §5.2's
-        // parse/dependencies/evaluate trio is M4's programme — "an absence rather than an
-        // oversight" (ADR-019 §OPEN-E). What this build cannot do, it says.
-        NotSupportedException failure = member switch
-        {
-            "ParseFormula" => Should.Throw<NotSupportedException>(
-                () => engine.ParseFormula(workbook, 0, new CellRef(1, 1), "=1")),
-            "GetDependencies" => Should.Throw<NotSupportedException>(
-                () => engine.GetDependencies(workbook, new ParsedFormula([], false, false, false, new object()))),
-            _ => Should.Throw<NotSupportedException>(() => engine.EvaluateClosure(
-                workbook,
-                new HashSet<CellRef>(),
-                NativeShim.Options(),
-                CancellationToken.None)),
-        };
-
-        failure.Message.ShouldContain("strict-v1");
-        failure.Message.ShouldContain("rendlio_recalc_v1_");
-    }
-
     /// <summary>
     /// A defined name built the way <c>WorkbookReader</c> builds one: its text, and the areas FS-01
     /// §4.6's grammar reads in it, if any.

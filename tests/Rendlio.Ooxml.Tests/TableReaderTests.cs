@@ -115,6 +115,28 @@ public sealed class TableReaderTests
         table.Style.ShouldBe(Medium9);
     }
 
+    /// <summary>What a formula that names a column asks for (FS-11 §3.2).</summary>
+    [Fact]
+    public void The_columns_have_names_and_an_escape_is_the_character_it_stands_for()
+    {
+        string part = Part(string.Empty, Info).Replace("name=\"b\"", "name=\"b_x000a_c\"", StringComparison.Ordinal);
+
+        Read(part).Only.Sheet.Tables.ShouldHaveSingleItem().Columns.ShouldBe(["a", "b\nc"]);
+    }
+
+    /// <summary>Whether a subtotal passes over hidden rows (FS-11 §3.4): only a filter that says what stays.</summary>
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("""<autoFilter ref="A1:B4"/>""", false)]
+    [InlineData("""<autoFilter ref="A1:B4"><filterColumn colId="0"><filters><filter val="1"/></filters></filterColumn></autoFilter>""", true)]
+    public void A_sheet_is_filtered_where_a_filter_has_a_criterion(string filter, bool isFiltered)
+    {
+        string part = Part(string.Empty, Info).Replace("<tableColumns", filter + "<tableColumns", StringComparison.Ordinal);
+        Read(part).Only.Sheet.IsFiltered.ShouldBe(isFiltered, "on a table");
+
+        Run("<sheetData/>" + filter, []).Only.Sheet.IsFiltered.ShouldBe(isFiltered, "on the sheet");
+    }
+
     [Fact]
     public void A_table_may_name_no_style()
     {
@@ -431,7 +453,9 @@ public sealed class TableReaderTests
         entry.Detail.ShouldNotBeNullOrEmpty();
     }
 
-    private static SheetTable Only(WorksheetRunResult run) => run.Only.Sheet.Tables.ShouldHaveSingleItem();
+    /// <summary>The only table, without the names of its columns, which one test asks for by themselves.</summary>
+    private static SheetTable Only(WorksheetRunResult run) =>
+        run.Only.Sheet.Tables.ShouldHaveSingleItem() with { Columns = [] };
 
     /// <summary>The table without its columns, which only a slicer asks for (<see cref="SlicerReaderTests"/>).</summary>
     private static SheetTable Frame(SheetTable table) => table with { Id = null, ColumnIds = [], Filters = [] };

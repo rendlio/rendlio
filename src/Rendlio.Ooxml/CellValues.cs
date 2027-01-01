@@ -264,7 +264,7 @@ internal sealed class TypedCellValueReader : ICellValueReader
             ? text
             : null;
 
-    private static FormulaKind KindOf(string? type) => type switch
+    internal static FormulaKind KindOf(string? type) => type switch
     {
         "shared" => FormulaKind.Shared,
         "array" => FormulaKind.Array,
@@ -487,33 +487,14 @@ internal sealed class TypedCellValueReader : ICellValueReader
 /// in any culture — <c>#N/A</c> lower-cased or Turkish-I-folded is a different string and must
 /// not match.</para>
 /// <para>The pairs are the single source: <see cref="Literals"/> and the lookup are both derived
-/// from <c>Rows</c>, so the order is the array's rather than <see cref="Dictionary{TKey,TValue}"/>
+/// from <see cref="CellErrorLiterals.All"/>, so the order is the array's rather than <see cref="Dictionary{TKey,TValue}"/>
 /// enumeration order — an implementation detail this type should not publish — and a literal
 /// cannot be added to one and forgotten in the other.</para>
 /// </remarks>
 internal static class Errors
 {
-    /// <summary>§4.3's error row, in the order the FS table spells it.</summary>
-    private static readonly (string Literal, CellError Error)[] Rows =
-    [
-        ("#NULL!", CellError.Null),
-        ("#DIV/0!", CellError.Div0),
-        ("#VALUE!", CellError.Value),
-        ("#REF!", CellError.Ref),
-        ("#NAME?", CellError.Name),
-        ("#NUM!", CellError.Num),
-        ("#N/A", CellError.NA),
-        ("#GETTING_DATA", CellError.GettingData),
-        ("#SPILL!", CellError.Spill),
-        ("#CALC!", CellError.Calc),
-        ("#FIELD!", CellError.Field),
-        ("#CONNECT!", CellError.Connect),
-        ("#BLOCKED!", CellError.Blocked),
-        ("#PYTHON!", CellError.Python),
-    ];
-
     private static readonly Dictionary<string, CellError> Table =
-        Rows.ToDictionary(static row => row.Literal, static row => row.Error, StringComparer.Ordinal);
+        CellErrorLiterals.All.ToDictionary(static row => row.Literal, static row => row.Error, StringComparer.Ordinal);
 
     /// <summary>
     /// The literals §4.3 names, in its order. Read by the fixture that writes one cell per
@@ -521,7 +502,7 @@ internal static class Errors
     /// <c>CellTypesFixtureTests.The_fixture_walks_the_same_literals_the_reader_knows</c> rather
     /// than going silently untested.
     /// </summary>
-    internal static IReadOnlyList<string> Literals { get; } = [.. Rows.Select(static row => row.Literal)];
+    internal static IReadOnlyList<string> Literals { get; } = [.. CellErrorLiterals.All.Select(static row => row.Literal)];
 
     /// <summary>
     /// The error a literal names.

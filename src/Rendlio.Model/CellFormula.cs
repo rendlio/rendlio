@@ -22,17 +22,24 @@ public enum FormulaKind
     DataTable,
 }
 
-/// <summary>
-/// A cell's formula, recorded but never evaluated at M1 (FS-01 §4.5; recalculation is FS-11).
-/// </summary>
+/// <summary>A cell's formula (FS-01 §4.5). What it is calculated with is FS-11.</summary>
 /// <param name="Kind">Normal, shared, array or data table.</param>
 /// <param name="HasCachedValue">
 /// Whether the cell carried a <c>v</c>. When false the value is <see cref="CellValue.Blank"/>
 /// and the occurrence is reported per FS-11 §2.2 (W6001).
 /// </param>
 /// <param name="Text">
-/// The formula text — retained only when recalculation is requested (M4). M1 always stores
-/// <see langword="null"/> (§4.5 rule 1), because a million retained strings buy nothing that
-/// renders.
+/// The text, or <see langword="null"/>: a page is drawn from results, and a million texts buy nothing that
+/// prints (§4.5 rule 1). Only the second reading of a workbook whose formulas are calculated keeps them.
 /// </param>
-public sealed record CellFormula(FormulaKind Kind, bool HasCachedValue, string? Text);
+public sealed record CellFormula(FormulaKind Kind, bool HasCachedValue, string? Text)
+{
+    /// <summary><c>f/@ref</c> of an array formula: the cells it fills. Kept with the text.</summary>
+    public CellRange? Fills { get; init; }
+
+    /// <summary><c>f/@si</c> of a shared formula: the cells it was filled into have it and no text.</summary>
+    public string? SharedIndex { get; init; }
+
+    /// <summary>Whether <c>c/@cm</c> marks an array formula as one that fills as many cells as it needs.</summary>
+    public bool IsDynamic { get; init; }
+}

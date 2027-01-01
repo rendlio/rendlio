@@ -340,6 +340,7 @@ public static class WorksheetReader
         private SheetFormat _format = SheetFormat.Unspecified;
         private bool _rightToLeft;
         private bool _showZeros = true;
+        private bool _transitionEvaluation;
         private bool _sawSheetView;
         private CellRange? _filter;
 
@@ -539,6 +540,7 @@ public static class WorksheetReader
                     HasView = _sawSheetView,
                     Filter = _filter,
                     ShowZeros = _showZeros,
+                    TransitionEvaluation = _transitionEvaluation,
                     Format = _format,
                     Columns = _columns,
                     Rows = rows,
@@ -664,6 +666,8 @@ public static class WorksheetReader
                 // §3: "tabColor ignored; pageSetUpPr/@fitToPage stored for print module". Walked
                 // into, not consumed, because @fitToPage is a grandchild of this element.
                 case SheetPropertiesElement:
+                    _transitionEvaluation =
+                        reader.GetAttribute("transitionEvaluation") is "1" or "true";
                     break;
 
                 // §3: "ignored; used range computed from actual cells". Reading it would let a

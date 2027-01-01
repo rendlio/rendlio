@@ -19,14 +19,20 @@ namespace Rendlio.Recalc.Tests;
 /// </remarks>
 public sealed partial class RecalcWarningsTests
 {
-    /// <summary>
-    /// The rows this milestone registers. The rest of FS-11's table is strict-v1's (§3) and
-    /// lands with the M4 front — see <see cref="Only_the_M1_codes_are_registered"/>.
-    /// </summary>
+    /// <summary>Every row of FS-11's table.</summary>
     public static TheoryData<string> RegisteredCodes => new()
     {
         RecalcWarnings.MissingCachedResult,
         RecalcWarnings.ValuesMayBeStale,
+        RecalcWarnings.NotCalculatedAsExcel,
+        RecalcWarnings.AnotherWorkbookRead,
+        RecalcWarnings.CircularFormulas,
+        RecalcWarnings.ArrayNotCalculated,
+        RecalcWarnings.NameNotRead,
+        RecalcWarnings.FormulaNotRead,
+        RecalcWarnings.FormulasCalculated,
+        RecalcWarnings.EngineUnavailable,
+        RecalcWarnings.FormulaTooLarge,
     };
 
     [Fact]
@@ -64,20 +70,9 @@ public sealed partial class RecalcWarningsTests
     }
 
     [Fact]
-    public void Only_the_M1_codes_are_registered()
-    {
-        // W6100–W6109 are strict-v1's (FS-11 §3), and nothing in this build can emit one. A
-        // template registered before its emitter exists is a promise the engine cannot keep: the
-        // table would accept a call no code makes, and the FS-00 §7 cross-check could not tell an
-        // unused row from a missing one.
-        foreach ((string code, string _, string _) in WarningTable())
-        {
-            bool m1 = string.Equals(code, RecalcWarnings.MissingCachedResult, StringComparison.Ordinal)
-                || string.Equals(code, RecalcWarnings.ValuesMayBeStale, StringComparison.Ordinal);
-
-            RecalcWarnings.Messages.Contains(code).ShouldBe(m1, code);
-        }
-    }
+    public void Every_row_of_the_table_is_registered() =>
+        WarningTable().Select(static row => row.Code)
+            .ShouldBe(RegisteredCodes.Cast<object[]>().Select(static row => (string)row[0]), ignoreOrder: true);
 
     [Fact]
     public void The_codes_are_in_the_range_FS_00_gives_FS_11()

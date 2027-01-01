@@ -12,12 +12,10 @@ namespace Rendlio.Recalc;
 /// "a bounded in-house expression evaluator is not a narrower version of this rule but a breach of
 /// it". The only implementations that may exist are the P/Invoke adapter over
 /// <c>rendlio-recalc-shim</c> and test doubles.</para>
-/// <para><b>Two milestones share it.</b> <see cref="LoadWorkbook"/>, <see cref="ParseFormula"/>,
-/// <see cref="GetDependencies"/> and <see cref="EvaluateClosure"/> are strict-v1's (FS-11 §3, M4).
-/// <see cref="PrepareExpression"/> and <see cref="EvaluateExpressions"/> are the formatting scope's
-/// (FS-11 §2.7), reached in the default mode whenever the native engine is available. Both halves
-/// read one <see cref="EvalOptions"/>, which is what makes the clock binding one binding rather
-/// than two (§4 rule 3).</para>
+/// <para><b>Two questions share it.</b> <see cref="LoadWorkbook"/>, <see cref="PrepareExpression"/> and
+/// <see cref="EvaluateExpressions"/> evaluate the formulas of conditional formatting over the results a file
+/// holds (FS-11 §2.7). <see cref="LoadFormulas"/> calculates the cells themselves (§3). Both read one
+/// <see cref="EvalOptions"/>, so there is one clock and not two (§4 rule 3).</para>
 /// <para><b>Both §2.7 members ride one C export</b> — §5.2's
 /// <c>rendlio_recalc_v1_evaluate_formatting</c>, ruled by ADR-019's <c>OPEN-E</c> and recorded as
 /// FS-11 <c>OPEN-15</c>. <see cref="PrepareExpression"/> is the request whose cell list is empty,
@@ -28,19 +26,6 @@ namespace Rendlio.Recalc;
 /// <c>CancellationToken</c> and the FS-12 resource governor checkpoints between batches." The
 /// checkpoints are the caller's — <see cref="FormattingEvaluation"/> takes one between batches —
 /// and what this interface owes is that a member observes the token it is handed.</para>
-/// <para><b>Two type names in FS-11 §4's sketch are not the ones used here</b>, and the
-/// substitution is deliberate rather than an oversight. §4 spells its own
-/// <c>CellRef(int SheetIndex, int Row, int Col)</c> and its own <c>CellErrorKind</c>;
-/// <see cref="Rendlio.Model.CellRef"/> (1-based, sheet-less) and
-/// <see cref="Rendlio.Model.CellError"/> already exist and are what every other stage speaks, so a
-/// second address type and a second error vocabulary would be two representations of one thing
-/// with nothing joining them. The sheet a call is about therefore travels as its own parameter —
-/// which §4's own <see cref="PrepareExpression"/> signature already does — and FS-11's owner
-/// amends the sketch if the substitution is wrong. The one place this costs something is
-/// <see cref="EvaluateClosure"/>: a print closure spans sheets and its members carry no sheet
-/// index, so M4's closure front has a sheet-qualified address to introduce before it can use this
-/// member. Nothing in the formatting scope is affected — a conditional-formatting rule's
-/// <c>@sqref</c> is one sheet's.</para>
 /// </remarks>
 public interface IRecalcEngine : IDisposable
 {
@@ -78,37 +63,17 @@ public interface IRecalcEngine : IDisposable
     /// </remarks>
     public IWorkbookHandle LoadWorkbook(WorkbookModel model, CancellationToken cancellationToken);
 
-    /// <summary>Parses one cell's formula text (FS-11 §3.2 step 2). Strict-v1, M4.</summary>
-    /// <param name="workbook">The handle from <see cref="LoadWorkbook"/>.</param>
-    /// <param name="sheetIndex">The sheet the cell is on, indexing <see cref="WorkbookModel.Sheets"/>.</param>
-    /// <param name="cell">The cell the formula is anchored at.</param>
-    /// <param name="formulaText">The <c>f</c> element's text.</param>
-    /// <returns>What the formula uses, plus the engine's own parse.</returns>
-    public ParsedFormula ParseFormula(IWorkbookHandle workbook, int sheetIndex, CellRef cell, string formulaText);
-
-    /// <summary>The ranges a parsed formula reads (FS-11 §3.2 step 2). Strict-v1, M4.</summary>
-    /// <param name="workbook">The handle from <see cref="LoadWorkbook"/>.</param>
-    /// <param name="formula">A formula from <see cref="ParseFormula"/>.</param>
-    /// <returns>The dependencies, in the engine's own order.</returns>
-    public IReadOnlyList<DependencyRef> GetDependencies(IWorkbookHandle workbook, ParsedFormula formula);
-
-    /// <summary>Evaluates a print closure (FS-11 §3.6). Strict-v1, M4.</summary>
-    /// <param name="workbook">The handle from <see cref="LoadWorkbook"/>.</param>
-    /// <param name="closure">The cells to evaluate.</param>
-    /// <param name="options">The frozen evaluation parameters (§3.5).</param>
-    /// <param name="cancellationToken">The run's token.</param>
-    /// <returns>One value per closure cell.</returns>
+    /// <summary>Reads every formula of a workbook and puts them in order (FS-11 §3). Calculates nothing yet.</summary>
+    /// <param name="model">The model. The saved result of a formula in it is not looked at.</param>
+    /// <param name="formulas">The formulas.</param>
+    /// <returns>What the formulas are made of, and the way to their results.</returns>
     /// <remarks>
-    /// <see cref="Rendlio.Model.CellRef"/> carries no sheet index, so a closure spanning sheets
-    /// needs an address this module has not introduced yet — see the type remarks. The member is
-    /// declared because FS-11 §4 declares it and because an engine that cannot answer it cannot
-    /// serve strict-v1; nothing in the formatting scope calls it.
+    /// Like <see cref="PrepareExpression"/> it does not throw for a formula it cannot calculate: that is one of
+    /// <see cref="FormulaFacts.Refusals"/>, so that a report can name all of them and not the first.
     /// </remarks>
-    public EvaluationResult EvaluateClosure(
-        IWorkbookHandle workbook,
-        IReadOnlySet<CellRef> closure,
-        EvalOptions options,
-        CancellationToken cancellationToken);
+    public IFormulaCalculation LoadFormulas(
+        WorkbookModel model,
+        IReadOnlyList<FormulaCell> formulas);
 
     /// <summary>
     /// Analyses one formatting expression, once per rule (FS-11 §2.7 (b), §4 rule 1).

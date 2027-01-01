@@ -594,7 +594,7 @@ public enum CellError { Null, Div0, Value, Ref, Name, Num, NA,
 
 public enum FormulaKind { Normal, Shared, Array, DataTable }
 public sealed record CellFormula(FormulaKind Kind, bool HasCachedValue, string? Text);
-// Text is retained only when recalculation is requested (M4); M1 always stores null.
+// Text is null in the model of a conversion. A run that calculates reads the texts in a second pass (§4.5).
 ```
 
 `Sheet.SheetId` is `sheet/@sheetId`, the element's own identity attribute — distinct from `Index`, which is the position in `sheets` and the identifier `@localSheetId` addresses. It is read with `XmlAttributes.ReadIndex`, so a missing or malformed one is **W2010** and `null`, and matches no chain entry. Its consumer is FS-11 §2.3, which keys both of its calc-chain consistency sets on `(sheetId, ref)` (**OPEN-31**).
@@ -704,14 +704,15 @@ believes. So both consumers keep the answer they had, one of them now for a meas
 
 A date before the first day of a **common** workbook is `#VALUE!` in Excel. We keep the text, with W1022.
 
-### 4.5 Formulas — cached values only (M1)
+### 4.5 Formulas
 
-Rendlio never evaluates formulas at M1 (recalculation is M4, `Rendlio.Recalc`). Rules:
+The model holds the saved results. Whether they are printed or new ones take their place is FS-11's (§3.1). Rules:
 
 1. Every `c/f` is recorded as `CellFormula(kind, hasCachedValue, null)`; the text of one that calls `HYPERLINK` is kept beside it (§4.8). `@t="shared"` → Shared (the `@si` group and master `@ref` are not needed for cached rendering and are discarded); `@t="array"` → Array; `@t="dataTable"` → DataTable; otherwise Normal.
 2. The cell's **own** `v` is the only value source — including every cell inside an array-formula `@ref` range (each carries its own `v` when the producer saved calculated results).
 3. A formula cell with no `v`, or with an empty one (`<v></v>`, `<v/>`) under any `@t` but `str` → value `Blank`, and never W1019: an empty `v` holds no number, index, boolean, error or date, so the producer saved no result — openpyxl writes every formula cell this way. (Under `t="str"` an empty `v` **is** a saved result, the empty string.) It is reported per FS-11 §2.2: feature `F-REC-missing-cache` status `skipped` per occurrence, and **W6001** emitted **once per affected sheet with the count** (FS-11 owns the W6xxx range). It increments `formulas.cachedMissing` in the compat report. `formulas.cellsTotal` counts all formula cells.
-4. `workbook.xml` `calcPr/@calcMode="manual"` or `@fullCalcOnLoad="1"` changes nothing at M1 (cached values still render) but both flags are recorded for the report.
+4. `workbook.xml` `calcPr/@calcMode="manual"`, `@fullCalcOnLoad="1"` and `@fullPrecision="0"`, and `sheetPr/@transitionEvaluation`, are recorded: FS-11 §3 decides by them.
+5. **The texts** are read only by a run that calculates, in a second pass over the workbook part and the sheets (`FormulaTextReader`): the text of every `f`, the cells an array formula fills (`@ref`), the group of a shared one (`@si`) and whether `c/@cm` marks an array as dynamic. It reports nothing, because the first pass has. Tables give their column names, and a sheet says whether a filter on it has a criterion (`filterColumn`), which decides what a subtotal passes over.
 
 ### 4.6 Defined names
 

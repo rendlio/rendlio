@@ -34,12 +34,8 @@ pub const MAX_ARGS: usize = 255;
 
 /// FS-11 §3.4's excluded-by-design list, MINUS the clock row.
 ///
-/// The clock row is the one documented departure from §3.4 in this scope and it is a departure in
-/// the safe direction: §3.4 excludes `NOW`/`TODAY` because "strict-v1 freezes the clock, so
-/// evaluating them would silently disagree with any live Excel session", and this scope binds them
-/// to the conversion's own reference date instead — a value the caller chose and the compat report
-/// can state — rather than to a wall clock nobody declared. Every other row is refused by name,
-/// before evaluation, exactly as §3.4 requires.
+/// `NOW` and `TODAY` are bound to the conversion's own reference date, a value the caller chose and the
+/// report states, so they are evaluated. Every other row is refused by name, before evaluation.
 ///
 /// `EXCLUDED_IS_FS11_S34_MINUS_THE_CLOCK_ROW` in `crate::tests` holds this list against the FS's
 /// own table, count and all.
@@ -61,6 +57,174 @@ pub const EXCLUDED: &[&str] = &[
     "CUBESET",
     "CUBESETCOUNT",
     "CUBEKPIMEMBER",
+];
+
+/// Whether `name`, as a file has it, is a function that Excel does not know by that name.
+pub fn is_without_prefix(name: &str) -> bool {
+    YOUNGER.iter().any(|younger| name.eq_ignore_ascii_case(younger))
+}
+
+/// Functions younger than the file format. Excel stores them behind `_xlfn.`, and a file that names one
+/// without it holds a function Excel does not know: the cell is `#NAME?` until somebody types it again.
+/// Each of them asked of Excel 16.0.20625 on 2026-12-30.
+const YOUNGER: &[&str] = &[
+    "ACOT",
+    "ACOTH",
+    "AGGREGATE",
+    "ARABIC",
+    "ARRAYTOTEXT",
+    "BASE",
+    "BETA.DIST",
+    "BETA.INV",
+    "BINOM.DIST",
+    "BINOM.DIST.RANGE",
+    "BINOM.INV",
+    "BITAND",
+    "BITLSHIFT",
+    "BITOR",
+    "BITRSHIFT",
+    "BITXOR",
+    "BYCOL",
+    "BYROW",
+    "CEILING.MATH",
+    "CEILING.PRECISE",
+    "CHISQ.DIST",
+    "CHISQ.DIST.RT",
+    "CHISQ.INV",
+    "CHISQ.INV.RT",
+    "CHISQ.TEST",
+    "CHOOSECOLS",
+    "CHOOSEROWS",
+    "COMBINA",
+    "CONCAT",
+    "CONFIDENCE.NORM",
+    "CONFIDENCE.T",
+    "COT",
+    "COTH",
+    "COVARIANCE.P",
+    "COVARIANCE.S",
+    "CSC",
+    "CSCH",
+    "DAYS",
+    "DECIMAL",
+    "DETECTLANGUAGE",
+    "DROP",
+    "ENCODEURL",
+    "ERF.PRECISE",
+    "ERFC.PRECISE",
+    "EXPAND",
+    "EXPON.DIST",
+    "F.DIST",
+    "F.DIST.RT",
+    "F.INV",
+    "F.INV.RT",
+    "F.TEST",
+    "FIELDVALUE",
+    "FILTERXML",
+    "FLOOR.MATH",
+    "FLOOR.PRECISE",
+    "FORECAST.ETS",
+    "FORECAST.LINEAR",
+    "FORMULATEXT",
+    "GAMMA",
+    "GAMMA.DIST",
+    "GAMMA.INV",
+    "GAMMALN.PRECISE",
+    "GAUSS",
+    "GROUPBY",
+    "HSTACK",
+    "HYPGEOM.DIST",
+    "IFNA",
+    "IFS",
+    "IMAGE",
+    "IMCOSH",
+    "IMCOT",
+    "IMCSC",
+    "IMSEC",
+    "IMSINH",
+    "IMTAN",
+    "ISFORMULA",
+    "ISOMITTED",
+    "ISOWEEKNUM",
+    "LAMBDA",
+    "LET",
+    "LOGNORM.DIST",
+    "LOGNORM.INV",
+    "MAKEARRAY",
+    "MAP",
+    "MAXIFS",
+    "MINIFS",
+    "MODE.MULT",
+    "MODE.SNGL",
+    "MUNIT",
+    "NEGBINOM.DIST",
+    "NORM.DIST",
+    "NORM.INV",
+    "NORM.S.DIST",
+    "NORM.S.INV",
+    "NUMBERVALUE",
+    "PDURATION",
+    "PERCENTILE.EXC",
+    "PERCENTILE.INC",
+    "PERCENTOF",
+    "PERCENTRANK.EXC",
+    "PERCENTRANK.INC",
+    "PERMUTATIONA",
+    "PHI",
+    "PIVOTBY",
+    "POISSON.DIST",
+    "QUARTILE.EXC",
+    "QUARTILE.INC",
+    "RANDARRAY",
+    "RANK.AVG",
+    "RANK.EQ",
+    "REDUCE",
+    "REGEXEXTRACT",
+    "REGEXREPLACE",
+    "REGEXTEST",
+    "RRI",
+    "SCAN",
+    "SEC",
+    "SECH",
+    "SEQUENCE",
+    "SHEET",
+    "SHEETS",
+    "SKEW.P",
+    "SORTBY",
+    "STDEV.P",
+    "STDEV.S",
+    "STOCKHISTORY",
+    "SWITCH",
+    "T.DIST",
+    "T.DIST.2T",
+    "T.DIST.RT",
+    "T.INV",
+    "T.INV.2T",
+    "T.TEST",
+    "TAKE",
+    "TEXTAFTER",
+    "TEXTBEFORE",
+    "TEXTJOIN",
+    "TEXTSPLIT",
+    "TOCOL",
+    "TOROW",
+    "TRANSLATE",
+    "TRIMRANGE",
+    "UNICHAR",
+    "UNICODE",
+    "UNIQUE",
+    "VALUETOTEXT",
+    "VAR.P",
+    "VAR.S",
+    "VSTACK",
+    "WEBSERVICE",
+    "WEIBULL.DIST",
+    "WRAPCOLS",
+    "WRAPROWS",
+    "XLOOKUP",
+    "XMATCH",
+    "XOR",
+    "Z.TEST",
 ];
 
 /// Everything one parse of one expression tells the caller. Facts, not a verdict — see the module
@@ -282,9 +446,8 @@ fn walk(node: &ASTNode, depth: usize, i: &mut Inspection) {
                 // The parser reads the start of `$A$1:INDEX(…)` as part of the function's name.
                 i.unsupported.push("a reference an operator builds".to_string());
             }
-            if name.eq_ignore_ascii_case("IFNA") {
-                // Excel stores its younger functions behind `_xlfn.` and knows no name without it.
-                i.unsupported.push("the function IFNA without the prefix _xlfn.".to_string());
+            if is_without_prefix(name) {
+                i.unsupported.push(format!("the function {plain} without the prefix _xlfn."));
             }
             if EXCLUDED.contains(&plain.as_str()) {
                 i.excluded.push(plain.clone());

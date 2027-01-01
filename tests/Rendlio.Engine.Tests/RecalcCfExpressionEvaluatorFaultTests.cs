@@ -204,8 +204,7 @@ public sealed class RecalcCfExpressionEvaluatorFaultTests
     /// <remarks>
     /// <para>Its own, and not <c>Rendlio.Recalc.Tests</c>'s <c>FakeRecalcEngine</c>, which is
     /// internal to that assembly. The surface this file needs is one member's answer; the rest
-    /// throw, because FS-11 §5.2 gives the formatting scope one entry point and a double that
-    /// answered the strict-v1 members would be asserting a contract M1 has not written.</para>
+    /// throw, because no test here asks for it.</para>
     /// </remarks>
     /// <param name="evaluate">What a batch is answered with, or what it throws.</param>
     private sealed class FaultingRecalcEngine(
@@ -218,23 +217,8 @@ public sealed class RecalcCfExpressionEvaluatorFaultTests
         public IWorkbookHandle LoadWorkbook(WorkbookModel model, CancellationToken cancellationToken) =>
             new Handle();
 
-        public ParsedFormula ParseFormula(
-            IWorkbookHandle workbook,
-            int sheetIndex,
-            CellRef cell,
-            string formulaText) =>
-            throw new NotSupportedException("strict-v1 (FS-11 §3) is M4; the formatting scope parses no cell.");
-
-        public IReadOnlyList<DependencyRef> GetDependencies(IWorkbookHandle workbook, ParsedFormula formula) =>
-            throw new NotSupportedException("strict-v1 (FS-11 §3) is M4; the formatting scope walks no closure.");
-
-        public EvaluationResult EvaluateClosure(
-            IWorkbookHandle workbook,
-            IReadOnlySet<CellRef> closure,
-            EvalOptions options,
-            CancellationToken cancellationToken) =>
-            throw new NotSupportedException(
-                "strict-v1 (FS-11 §3) is M4; the formatting scope evaluates no closure.");
+        public IFormulaCalculation LoadFormulas(WorkbookModel model, IReadOnlyList<FormulaCell> formulas) =>
+            throw new NotSupportedException("this double evaluates rules and calculates no cell.");
 
         /// <summary>The preflight's rows 1 and 2 are Rendlio's (FS-11 §4 rule 4), so this reports and decides nothing.</summary>
         public PreparedExpression PrepareExpression(

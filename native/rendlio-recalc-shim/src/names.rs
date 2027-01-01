@@ -18,9 +18,11 @@
 
 use std::collections::HashMap;
 
+use formualizer_common::ExcelErrorKind;
 use formualizer_parse::parser::{ASTNode, ASTNodeType, ReferenceType};
 
-use crate::{preflight, reanchor, MAX_FORMULA_CHARS};
+use crate::corrections::{error, literal};
+use crate::{preflight, reanchor, wire, MAX_FORMULA_CHARS};
 
 /// The most nodes one expression may have once its names are written out. Names that read names
 /// can double with every step, so a small file could otherwise ask for an unbounded tree. One
@@ -36,7 +38,14 @@ type Key = (Option<usize>, String);
 
 /// The names a workbook declares.
 #[derive(Default)]
-pub struct Names(HashMap<Key, Result<ASTNode, String>>);
+pub struct Names {
+    all: HashMap<Key, Result<ASTNode, String>>,
+    /// Whether they are read for formulas in cells, which may hold tables and array constants, and not
+    /// for rules, which may not.
+    pub is_for_cells: bool,
+    /// The sheets, where a formula may ask for the name of one: `Plan!Rate`.
+    pub sheets: Vec<String>,
+}
 
 /// An expression with every name it reads written out.
 pub struct Written {
@@ -49,7 +58,9 @@ impl Names {
     /// Keep what `name` says. A name that cannot be used is kept as its reason, so that it still
     /// hides the workbook's name of the same spelling. The first of two equal declarations stands.
     pub fn declare(&mut self, name: &str, sheet: Option<usize>, text: &str) {
-        self.0.entry((sheet, name.to_lowercase())).or_insert_with(|| read(text));
+        let is_for_cells = self.is_for_cells;
+        let said = || read(text, is_for_cells);
+        self.all.entry((sheet, name.to_lowercase())).or_insert_with(said);
     }
 
     /// `tree`, a rule's formula on `sheet` anchored at (`row`, `col`), with its names written out.
@@ -57,8 +68,9 @@ impl Names {
         let mut unresolved = Vec::new();
         let mut room = MAX_NODES;
         let tree = replace(tree, &mut |name| {
-            let own = (Some(sheet), name.to_lowercase());
-            let key = if self.0.contains_key(&own) { own } else { (None, own.1) };
+            let (sheet, name) = self.asked_of(sheet, name);
+            let own = (sheet, name.to_lowercase());
+            let key = if self.all.contains_key(&own) { own } else { (None, own.1) };
             match self.body(&key, &mut Vec::new(), &mut room) {
                 Ok(body) => Some(reanchor::reanchor(&body, i64::from(row) - 1, i64::from(col) - 1)),
                 Err(why) => {
@@ -70,11 +82,31 @@ impl Names {
         Written { tree, unresolved }
     }
 
+    /// The sheet whose name is meant, and the name. `[0]` is the workbook itself.
+    fn asked_of<'a>(&self, own: usize, name: &'a str) -> (Option<usize>, &'a str) {
+        let Some((sheet, plain)) = name.rsplit_once('!').filter(|_| self.is_for_cells) else {
+            return (Some(own), name);
+        };
+        let sheet = sheet.trim_matches('\'').replace("''", "'").to_lowercase();
+        match self.sheets.iter().position(|s| s.to_lowercase() == sheet) {
+            Some(sheet) => (Some(sheet), plain),
+            None if sheet == "[0]" => (None, plain),
+            None => (Some(own), name),
+        }
+    }
+
     /// What one name says, as if it were read from A1.
     fn body(&self, key: &Key, open: &mut Vec<Key>, room: &mut usize) -> Result<ASTNode, String> {
-        let said = match self.0.get(key) {
+        let said = match self.all.get(key) {
             Some(Ok(tree)) => tree,
             Some(Err(why)) => return Err(why.clone()),
+            // One that no sheet has either is `#NAME?` in a cell.
+            None if self.is_for_cells
+                && !key.1.contains('!')
+                && !self.all.keys().any(|(_, name)| *name == key.1) =>
+            {
+                return Ok(literal(error(ExcelErrorKind::Name)))
+            }
             None => return Err("the workbook defines no such name".to_string()),
         };
         if open.contains(key) {
@@ -103,9 +135,12 @@ impl Names {
 
 /// One name's text as a tree, or why it cannot be used. `=` is optional: a `definedName` element
 /// carries none.
-fn read(text: &str) -> Result<ASTNode, String> {
+fn read(text: &str, is_for_cells: bool) -> Result<ASTNode, String> {
     let ast = crate::parse_formula(text).map_err(|e| format!("the parser rejects it: {e}"))?;
-    let seen = preflight::inspect(text, &ast);
+    let mut seen = preflight::inspect(text, &ast);
+    if is_for_cells {
+        seen.flags &= !(wire::FLAG_ARRAY_LITERAL | wire::FLAG_STRUCTURED_REFERENCE);
+    }
     match seen.unreadable() {
         Some(why) => Err(why),
         None if seen.sheetless => Err("it holds a reference without a sheet".to_string()),

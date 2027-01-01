@@ -119,6 +119,9 @@ public sealed record SheetTable(
     /// every part of the style (§6.9), or <see langword="null"/>.
     /// </summary>
     public int? BorderDxfId { get; init; }
+
+    /// <summary>The names of its columns, as formulas say them.</summary>
+    public IReadOnlyList<string> Columns { get; init; } = [];
 }
 
 /// <summary>

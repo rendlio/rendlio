@@ -228,7 +228,10 @@ public static class WorkbookReader
                     CustomXml: graph.OfRole(PartRole.CustomXml).Any(),
                     StrictNamespace: graph.StrictNamespace,
                     ManualCalculation: content.ManualCalculation,
-                    FullCalcOnLoad: content.FullCalcOnLoad))
+                    FullCalcOnLoad: content.FullCalcOnLoad)
+                {
+                    PrecisionAsDisplayed = content.PrecisionAsDisplayed,
+                })
             {
                 ActiveTab = content.ActiveTab,
             },
@@ -253,6 +256,7 @@ public static class WorkbookReader
         int? defaultThemeVersion = null;
         bool manualCalculation = false;
         bool fullCalcOnLoad = false;
+        bool precisionAsDisplayed = false;
         int activeTab = 0;
         bool activeTabSeen = false;
         int declaredSheets = 0;
@@ -329,6 +333,8 @@ public static class WorkbookReader
                         reader.GetAttribute("fullCalcOnLoad"),
                         "calcPr/@fullCalcOnLoad",
                         report);
+                    precisionAsDisplayed = reader.GetAttribute("fullPrecision") is { } precision
+                        && !XmlAttributes.ReadBoolean(precision, "calcPr/@fullPrecision", report);
                     break;
 
                 case SheetElement:
@@ -417,6 +423,7 @@ public static class WorkbookReader
             defaultThemeVersion,
             manualCalculation,
             fullCalcOnLoad,
+            precisionAsDisplayed,
             activeTab,
             declaredSheets,
             sheets,
@@ -672,6 +679,7 @@ public static class WorkbookReader
         int? DefaultThemeVersion,
         bool ManualCalculation,
         bool FullCalcOnLoad,
+        bool PrecisionAsDisplayed,
         int ActiveTab,
         int DeclaredSheetCount,
         IReadOnlyList<SheetEntry> Sheets,

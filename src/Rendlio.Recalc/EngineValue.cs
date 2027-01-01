@@ -154,16 +154,3 @@ public sealed record EngineValue(
         + "fourteen named literals, so an Unknown here is a value CellValue.Error would refuse to "
         + "hold and FS-02 §13 would have nothing to print for.";
 }
-
-/// <summary>
-/// The values a print closure evaluated to (FS-11 §4, §3.6). Strict-v1's; the formatting scope's
-/// results are positional against a cell list instead (§4 rule 2).
-/// </summary>
-/// <param name="Values">One value per closure cell.</param>
-/// <remarks>
-/// <see cref="Rendlio.Model.CellRef"/> carries no sheet index — see the remarks on
-/// <see cref="IRecalcEngine"/> — so the key is unambiguous only within one sheet. M4's closure
-/// front introduces the sheet-qualified address this needs; nothing in the formatting scope reads
-/// this type.
-/// </remarks>
-public sealed record EvaluationResult(IReadOnlyDictionary<CellRef, EngineValue> Values);

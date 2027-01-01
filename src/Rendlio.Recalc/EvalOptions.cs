@@ -49,7 +49,7 @@ namespace Rendlio.Recalc;
 /// standing for one date is exactly the shape that puts a third date on the page (§3.5). Use
 /// <see cref="For"/> and the question does not arise.</para>
 /// <para><b>Both members are read by both modes</b> (§4 rule 3): one clock, one binding,
-/// <see cref="IRecalcEngine.EvaluateClosure"/> and <see cref="IRecalcEngine.EvaluateExpressions"/>
+/// <see cref="IRecalcEngine.LoadFormulas"/> and <see cref="IRecalcEngine.EvaluateExpressions"/>
 /// alike. <see cref="TimeZoneId"/> and <see cref="RandSeed"/> stay defence-in-depth — FS-11 §3.4's
 /// list excludes the RNG and environment rows, so no profile function can observe either —
 /// while <see cref="FrozenNow"/> is an input with an observable result, which is why R is resolved

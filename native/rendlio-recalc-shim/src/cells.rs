@@ -1,9 +1,11 @@
 //! A rectangle of cells, and what stands in it.
 //!
 //! The values are the engine's. A column is read off it when a rule first asks for a cell of it, and
-//! kept: a rule asks for the same cells again for every cell it covers.
+//! kept: a rule asks for the same cells again for every cell it covers. Where the cells themselves are
+//! calculated ([`crate::calculate`]), a column begins with what the file states and gets each result as
+//! it comes ([`Book::fill`]).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
 use formualizer_common::{DateSystem, ExcelErrorKind, LiteralValue};
@@ -152,6 +154,38 @@ struct Places {
     unsure: Vec<u32>,
 }
 
+impl Places {
+    fn keep(&mut self, row: u32, value: &LiteralValue, dates: DateSystem) {
+        // Nearly always the last one.
+        fn put(rows: &mut Vec<u32>, row: u32) {
+            let place = match rows.last() {
+                Some(last) if *last > row => rows.partition_point(|r| *r < row),
+                _ => rows.len(),
+            };
+            rows.insert(place, row);
+        }
+        let mut keep = |key| put(self.of.entry(key).or_default(), row);
+        match value {
+            LiteralValue::Empty => {}
+            LiteralValue::Boolean(b) => keep(Key::Truth(*b)),
+            LiteralValue::Error(e) => keep(Key::Error(e.kind)),
+            LiteralValue::Text(text) => {
+                keep(Key::Text(fold(text)));
+                match read(text, dates) {
+                    Reading::Number(n) => keep(Key::number(n)),
+                    Reading::Unsure => put(&mut self.unsure, row),
+                    Reading::No => {}
+                }
+            }
+            other => {
+                if let Some(n) = number_of(other) {
+                    keep(Key::number(n));
+                }
+            }
+        }
+    }
+}
+
 impl Column {
     /// `rows` in order, and what stands in each.
     pub fn new(rows: Vec<u32>, cells: Vec<LiteralValue>, dates: DateSystem) -> Column {
@@ -193,28 +227,24 @@ impl Column {
         self.places.get_or_init(|| {
             let mut places = Places::default();
             for (row, value) in self.rows.iter().zip(&self.cells) {
-                let mut keep = |key| places.of.entry(key).or_default().push(*row);
-                match value {
-                    LiteralValue::Empty => {}
-                    LiteralValue::Boolean(b) => keep(Key::Truth(*b)),
-                    LiteralValue::Error(e) => keep(Key::Error(e.kind)),
-                    LiteralValue::Text(text) => {
-                        keep(Key::Text(fold(text)));
-                        match read(text, self.dates) {
-                            Reading::Number(n) => keep(Key::number(n)),
-                            Reading::Unsure => places.unsure.push(*row),
-                            Reading::No => {}
-                        }
-                    }
-                    other => {
-                        if let Some(n) = number_of(other) {
-                            keep(Key::number(n));
-                        }
-                    }
-                }
+                places.keep(*row, value, self.dates);
             }
             places
         })
+    }
+
+    /// The result of the formula in `row`, which held nothing until now.
+    fn fill(&mut self, row: u32, value: LiteralValue) {
+        let Ok(place) = self.rows.binary_search(&row) else {
+            return;
+        };
+        if let Some(places) = self.places.get_mut() {
+            places.keep(row, &value, self.dates);
+        }
+        if self.has_odd.get() == Some(&false) {
+            self.has_odd = OnceLock::new();
+        }
+        self.cells[place] = value;
     }
 
     /// Whether it holds a truth value or a text with a digit in it.
@@ -237,6 +267,19 @@ type Kept = (Vec<u32>, OnceLock<Arc<Column>>);
 pub struct Book {
     sheets: Vec<BTreeMap<u32, Kept>>,
     dates: DateSystem,
+    /// What `SUBTOTAL` passes over, sheet by sheet.
+    pub passed: Vec<Passed>,
+}
+
+/// The cells of a sheet that a subtotal does not count.
+#[derive(Clone, Debug, Default)]
+pub struct Passed {
+    pub hidden_rows: HashSet<u32>,
+    /// Whether a filter hides rows of the sheet, or of a table on it. Then every subtotal passes over
+    /// the hidden rows, and all of them, and else only the kind that is asked to.
+    pub is_filtered: bool,
+    /// The cells with a subtotal in their formula, by row and column.
+    pub subtotals: HashSet<(u32, u32)>,
 }
 
 impl Book {
@@ -254,7 +297,39 @@ impl Book {
             }
             columns
         };
-        Book { sheets: sheets.into_iter().map(by_column).collect(), dates }
+        Book { sheets: sheets.into_iter().map(by_column).collect(), dates, passed: Vec::new() }
+    }
+
+    /// The cells of each sheet with what they hold, and `LiteralValue::Empty` for a formula that has no
+    /// result yet.
+    pub fn of(sheets: Vec<Vec<(u32, u32, LiteralValue)>>, dates: DateSystem) -> Book {
+        let by_column = |cells: Vec<(u32, u32, LiteralValue)>| {
+            let mut columns = BTreeMap::<u32, BTreeMap<u32, LiteralValue>>::new();
+            for (row, column, value) in cells {
+                columns.entry(column).or_default().insert(row, value);
+            }
+            let kept = columns.into_iter().map(|(column, cells)| {
+                let (rows, values): (Vec<_>, Vec<_>) = cells.into_iter().unzip();
+                let read = OnceLock::from(Arc::new(Column::new(rows.clone(), values, dates)));
+                (column, (rows, read))
+            });
+            kept.collect()
+        };
+        Book { sheets: sheets.into_iter().map(by_column).collect(), dates, passed: Vec::new() }
+    }
+
+    /// Puts a result where its formula stands. Nobody may hold cells of the column while it changes.
+    pub fn fill(&mut self, sheet: usize, row: u32, column: u32, value: LiteralValue) {
+        let kept = self.sheets[sheet].get_mut(&column).and_then(|(_, read)| read.get_mut());
+        if let Some(column) = kept.and_then(Arc::get_mut) {
+            column.fill(row, value);
+        }
+    }
+
+    /// What stands in one cell.
+    pub fn at(&self, sheet: usize, row: u32, column: u32) -> &LiteralValue {
+        let kept = self.sheets[sheet].get(&column).and_then(|(_, read)| read.get());
+        kept.map_or(&NOTHING, |column| column.at(row))
     }
 
     /// The cells of `block` on a sheet, of which `read` says what stands in a row and a column.

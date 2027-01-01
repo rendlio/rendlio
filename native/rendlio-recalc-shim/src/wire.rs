@@ -21,6 +21,19 @@ pub const MAGIC_PREPARED: u32 = 0x3244_5252; // "RRD2"
 pub const MAGIC_VALUES: u32 = 0x3156_5252; // "RRV1"
 /// `engine_info`'s response.
 pub const MAGIC_ENGINE_INFO: u32 = 0x3149_5252; // "RRI1"
+pub const MAGIC_FORMULAS: u32 = 0x3143_5252; // "RRC1"
+pub const MAGIC_FACTS: u32 = 0x3147_5252; // "RRG1"
+pub const MAGIC_RESULTS: u32 = 0x3152_5252; // "RRR1"
+/// The texts `calculate` asked for: a count, then for each [`TEXT_WRITTEN`] and the text, or one byte.
+pub const MAGIC_TEXTS: u32 = 0x3154_5252; // "RRT1"
+
+/// What a text is asked of: a number or another text.
+pub const TEXT_OF_NUMBER: u8 = 0;
+pub const TEXT_OF_TEXT: u8 = 1;
+/// The answer: a text, `#VALUE!`, or none.
+pub const TEXT_WRITTEN: u8 = 0;
+pub const TEXT_IS_ERROR: u8 = 1;
+pub const TEXT_UNKNOWN: u8 = 2;
 
 // -- `evaluate_formatting`'s expression field ---------------------------------------------------
 //
@@ -119,6 +132,26 @@ pub const LIMIT_LENGTH: u32 = 1 << 0;
 pub const LIMIT_DEPTH: u32 = 1 << 1;
 /// A call with more than [`crate::MAX_ARGS`] arguments.
 pub const LIMIT_ARGS: u32 = 1 << 2;
+
+// -- the formulas of a workbook --------------------------------------------------------------
+
+/// A formula in one cell.
+pub const FORMULA_ORDINARY: u8 = 0;
+/// An array formula, with how many rows and columns it fills.
+pub const FORMULA_ARRAY: u8 = 1;
+/// One that may fill another number of cells when it is calculated again.
+pub const FORMULA_DYNAMIC: u8 = 2;
+/// The formula of an earlier one of the list, moved here.
+pub const FORMULA_SHARED: u8 = 3;
+
+// Why a formula cannot be calculated, one FS-11 §3.3 row each.
+pub const REFUSED_PARSER: u32 = 0;
+pub const REFUSED_NAME: u32 = 1;
+pub const REFUSED_EXTERNAL: u32 = 2;
+pub const REFUSED_ARRAY: u32 = 3;
+pub const REFUSED_LIMIT: u32 = 4;
+pub const REFUSED_CIRCULAR: u32 = 5;
+pub const REFUSED_FORM: u32 = 6;
 
 pub type WireResult<T> = Result<T, &'static str>;
 
@@ -219,6 +252,10 @@ impl Writer {
     pub fn string(&mut self, v: &str) {
         self.u32(v.len() as u32);
         self.buf.extend_from_slice(v.as_bytes());
+    }
+
+    pub fn raw(&mut self, v: &[u8]) {
+        self.buf.extend_from_slice(v);
     }
 
     pub fn finish(self) -> Vec<u8> {

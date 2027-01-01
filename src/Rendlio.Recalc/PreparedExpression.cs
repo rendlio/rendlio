@@ -1,48 +1,6 @@
 namespace Rendlio.Recalc;
 
 /// <summary>
-/// What the engine's parser found in one cell's formula (FS-11 §4, §3.2 step 2). Strict-v1's; the
-/// formatting scope reads <see cref="PreparedExpression"/> instead.
-/// </summary>
-/// <param name="Functions">Every function identifier the formula uses.</param>
-/// <param name="HasExternalRef">The formula reaches another workbook.</param>
-/// <param name="IsArrayFormula">The formula is an array formula, dynamic or legacy CSE.</param>
-/// <param name="HasStructuredRef">The formula carries a structured table reference.</param>
-/// <param name="EngineAst">
-/// The engine's own parse, opaque to Rendlio. Whether it is a real tree or a token the shim can
-/// look a cached parse up by is the shim's business and no document fixes it.
-/// </param>
-public sealed record ParsedFormula(
-    IReadOnlyList<string> Functions,
-    bool HasExternalRef,
-    bool IsArrayFormula,
-    bool HasStructuredRef,
-    object EngineAst);
-
-/// <summary>
-/// One range a parsed formula reads (FS-11 §4, §3.2 step 4). Strict-v1's.
-/// </summary>
-/// <param name="SheetIndex">The sheet, indexing <c>WorkbookModel.Sheets</c>.</param>
-/// <param name="Row1">Top row, 1-based.</param>
-/// <param name="Col1">Left column, 1-based.</param>
-/// <param name="Row2">Bottom row, 1-based, inclusive.</param>
-/// <param name="Col2">Right column, 1-based, inclusive.</param>
-/// <param name="IsExternal">The reference names another workbook.</param>
-/// <param name="DefinedName">The name the reference came from, or <see langword="null"/>.</param>
-/// <remarks>
-/// 1-based to match <see cref="Rendlio.Model.CellRef"/> and FS-01 §4.1, where FS-11 §4's sketch
-/// spells its own zero-based addresses — see the remarks on <see cref="IRecalcEngine"/>.
-/// </remarks>
-public sealed record DependencyRef(
-    int SheetIndex,
-    int Row1,
-    int Col1,
-    int Row2,
-    int Col2,
-    bool IsExternal,
-    string? DefinedName);
-
-/// <summary>
 /// The smallest and largest offsets an expression's <b>relative</b> references take from the
 /// prepared origin (FS-11 §4). Absolute parts are excluded because they do not shift.
 /// </summary>

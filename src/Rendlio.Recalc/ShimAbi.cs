@@ -93,6 +93,30 @@ internal sealed class ShimWorkbookHandle : SafeHandle
     }
 }
 
+/// <summary>The formulas of a workbook: <c>rendlio_recalc_v1_destroy_formulas</c> on release.</summary>
+internal sealed class ShimFormulasHandle : SafeHandle
+{
+    /// <summary>Creates an empty handle for the adapter to fill.</summary>
+    internal ShimFormulasHandle()
+        : base(nint.Zero, ownsHandle: true)
+    {
+    }
+
+    /// <inheritdoc/>
+    public override bool IsInvalid => handle == nint.Zero;
+
+    /// <summary>Takes ownership of a pointer the shim returned.</summary>
+    /// <param name="value">The pointer.</param>
+    internal void Adopt(nint value) => SetHandle(value);
+
+    /// <inheritdoc/>
+    protected override bool ReleaseHandle()
+    {
+        ShimAbi.DestroyFormulas(handle);
+        return true;
+    }
+}
+
 /// <summary>
 /// FS-11 §5.2's C ABI, as this assembly calls it. <b>The only native code of our own the product
 /// calls</b>: FS-12 §13's allowlist admits it, <c>Rendlio.Text</c>'s bindings and one question to the
@@ -114,11 +138,6 @@ internal sealed class ShimWorkbookHandle : SafeHandle
 /// raw pointer, because they are called from <see cref="SafeHandle.ReleaseHandle"/> — the one
 /// place where a <see cref="SafeHandle"/> cannot be handed to a marshaller that would ref-count
 /// it.</para>
-/// <para>The three strict-v1 entry points FS-11 §5.2 sketches — <c>parse</c>,
-/// <c>dependencies</c>, <c>evaluate</c> — are <b>absent here because they are absent from the
-/// shim</b> (M4's programme; ADR-019 §OPEN-E's third reason calls it an absence rather than an
-/// oversight). Declaring them would compile and then fail at the first call with
-/// <see cref="EntryPointNotFoundException"/>.</para>
 /// <para><b>No <c>DefaultDllImportSearchPaths</c>.</b> It would be inert: <see cref="ShimLibrary"/>
 /// installs a resolver that answers with an <em>absolute</em> path it has already confirmed exists,
 /// so the platform's own search order is never consulted for this library — and an attribute
@@ -235,6 +254,44 @@ internal static partial class ShimAbi
         ReadOnlySpan<byte> request,
         nuint length,
         out RBuf buffer);
+
+    /// <summary>Reads every formula of a workbook and puts them in order (FS-11 §3).</summary>
+    /// <param name="engine">The engine handle.</param>
+    /// <param name="blob">The <c>MAGIC_FORMULAS</c> request.</param>
+    /// <param name="length">Its byte length.</param>
+    /// <param name="formulas">The formulas' pointer, on <see cref="Ok"/>.</param>
+    /// <param name="buffer">The <c>MAGIC_FACTS</c> payload.</param>
+    /// <returns>An ABI status.</returns>
+    [LibraryImport(ShimLibrary.Name, EntryPoint = "rendlio_recalc_v1_load_formulas")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int LoadFormulas(
+        ShimEngineHandle engine,
+        ReadOnlySpan<byte> blob,
+        nuint length,
+        out nint formulas,
+        out RBuf buffer);
+
+    /// <summary>Calculates the next formulas.</summary>
+    /// <param name="formulas">The handle.</param>
+    /// <param name="count">How many at most.</param>
+    /// <param name="texts">The <c>MAGIC_TEXTS</c> answers to what the last call asked, or nothing.</param>
+    /// <param name="length">The length of <paramref name="texts"/>.</param>
+    /// <param name="buffer">The <c>MAGIC_RESULTS</c> payload, empty but for its counts once all are done.</param>
+    /// <returns>An ABI status.</returns>
+    [LibraryImport(ShimLibrary.Name, EntryPoint = "rendlio_recalc_v1_calculate")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int Calculate(
+        ShimFormulasHandle formulas,
+        uint count,
+        ReadOnlySpan<byte> texts,
+        nuint length,
+        out RBuf buffer);
+
+    /// <summary>Releases the formulas of a workbook. Null-tolerant.</summary>
+    /// <param name="formulas">The raw handle.</param>
+    [LibraryImport(ShimLibrary.Name, EntryPoint = "rendlio_recalc_v1_destroy_formulas")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial void DestroyFormulas(nint formulas);
 
     /// <summary>
     /// Copies an engine-allocated buffer into managed memory and frees it, whatever happened.

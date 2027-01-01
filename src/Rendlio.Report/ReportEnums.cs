@@ -102,8 +102,14 @@ public enum RecalcMode
     /// <summary>Cached values only — no formula evaluation.</summary>
     Off,
 
-    /// <summary>The strict v1 profile evaluated (or refused) the closure.</summary>
+    /// <summary>Every formula was calculated, or the run was to calculate every one and refused.</summary>
     StrictV1,
+
+    /// <summary>
+    /// The option's default: a workbook whose formulas have no saved results is calculated, and any other
+    /// prints the saved ones. A report says which of the two it was and never this.
+    /// </summary>
+    Auto,
 }
 
 /// <summary>
@@ -184,6 +190,7 @@ public static class ReportEnumNames
     {
         RecalcMode.Off => "off",
         RecalcMode.StrictV1 => "strict-v1",
+        RecalcMode.Auto => "auto",
         _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null),
     };
 }

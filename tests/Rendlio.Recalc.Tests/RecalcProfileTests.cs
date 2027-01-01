@@ -42,7 +42,7 @@ public sealed class RecalcProfileTests
         RecalcProfile profile = RecalcProfile.Published;
 
         profile.Schema.ShouldBe(RecalcProfile.SchemaId);
-        profile.ProfileVersion.ShouldBe("1.1");
+        profile.ProfileVersion.ShouldBe("1.2");
         profile.Engine.ShouldBe("formualizer", "ADR-019 chose Formualizer on capability (FS-11 §5.1).");
         profile.EngineVersion.ShouldNotBeEmpty();
         profile.ClockBinding.ShouldBe(
@@ -74,19 +74,19 @@ public sealed class RecalcProfileTests
     /// is a MEASUREMENT, and the assembly that takes it is the native lane's
     /// <c>FormattingProfileCertificationTests</c>, which asserts the published list equals the set
     /// of functions with a passing certification row and nothing else. What this row holds is the
-    /// half that survives without an engine — that the scope is not empty, and that strict-v1 is.
+    /// half that survives without an engine: that neither scope is empty.
     /// </remarks>
     [Fact]
-    public void The_formatting_scope_is_populated_and_strict_v1_is_not()
+    public void Both_scopes_are_populated()
     {
         RecalcProfile.Published.FunctionsInScope(RecalcProfile.FormattingScope).ShouldNotBeEmpty(
             "FS-11 §6 rule 4 as amended: phase 3e (RE-1185) certified this scope against "
             + "Excel-saved values. An empty scope here would refuse every conditional-formatting "
             + "expression in the product.");
 
-        RecalcProfile.Published.FunctionsInScope(RecalcProfile.StrictV1Scope).ShouldBeEmpty(
-            "FS-11 §6 rule 1 gives strict-v1 a different oracle — the FS-13 Excel rig — and §3 "
-            + "ships at M4. Nothing has been run against it, so the scope promises nothing.");
+        RecalcProfile.Published.FunctionsInScope(RecalcProfile.StrictV1Scope).ShouldNotBeEmpty(
+            "FS-11 §3.3: a workbook with a function outside this list is not calculated, so an empty one "
+            + "refuses every workbook.");
     }
 
     /// <summary>
@@ -195,8 +195,7 @@ public sealed class RecalcProfileTests
                 "external-references",
                 "iterative-calculation",
                 "circular-references",
-                "dynamic-arrays",
-                "cse-arrays",
+                "data-tables",
             ],
             ignoreOrder: true);
 

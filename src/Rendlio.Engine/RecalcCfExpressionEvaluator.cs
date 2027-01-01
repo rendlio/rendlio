@@ -137,100 +137,51 @@ public sealed class RecalcCfExpressionEvaluator : ICfExpressionEvaluator, IDispo
 
         var hook = new SpendHook();
 
-        return engineFactory is null
-            ? Native(workbook, referenceDate, governor, hook)
-            : Supplied(engineFactory, workbook, referenceDate, governor, hook);
-    }
-
-    /// <summary>
-    /// The shipped composition: FS-11 §4's adapter over FS-11 §5.3's layout, or (g) case 1 with the
-    /// reason the probe gives.
-    /// </summary>
-    /// <param name="workbook">The model, as FS-01's parse left it.</param>
-    /// <param name="referenceDate">FS-04 §5.7's <b>R</b>, already resolved.</param>
-    /// <param name="governor">The run's FS-12 §6 governor.</param>
-    /// <param name="hook">The budget hook this evaluator will hold.</param>
-    /// <returns>The evaluation, with an engine behind it or with the cause there is none.</returns>
-    /// <remarks>
-    /// <para><b>The options are built here and again inside
-    /// <see cref="FormattingEvaluation.Create"/>, from the same three values.</b>
-    /// <see cref="EvalOptions.For(DateOnly, DateSystem, ResourceLimits)"/> is a pure function of the
-    /// reference date, the workbook's date system and the governor's limits, and both calls pass
-    /// exactly those, so the engine is created under the options it is then evaluated under. The
-    /// alternative — threading a constructed record into <see cref="FormattingEvaluation"/> — would
-    /// put the run's frozen clock on the call and let a caller hand the two halves different
-    /// values, which is the disagreement FS-11 §4 rule 3 has the adapter construct its way out of.
-    /// </para>
-    /// <para><b>The probe runs inside the source, so nothing is loaded for a workbook that never
-    /// asks</b> (FS-11 §2.7 (b)). <see cref="FormattingEvaluation"/> calls it on the first rule and
-    /// at most once, and owns what it returns from that instant — so there is no window here in
-    /// which this method holds a native handle nothing else can release, and no
-    /// <c>finally</c> guarding one. A workbook stating no conditional formatting reaches
-    /// <c>rendlio_recalc_v1_create</c> not at all.</para>
-    /// <para><b>The reason survives because the source can give one.</b>
-    /// <see cref="NativeRecalcEngine.TryCreate(EvalOptions, out NativeRecalcEngine?, out string?)"/>
-    /// documents a detail on every <see langword="false"/> and documents that it never throws for
-    /// any of them; <see cref="EngineSource"/>'s out parameter is what carries that detail through
-    /// unchanged, rather than an exception raised for the state a fresh checkout is normally in.
-    /// A missing library names the locations probed and the build that would produce one, a refused
-    /// <c>create</c> names its status, and a resolver that would not install names itself. Each is
-    /// something a reader can act on; "this build has no engine" was not.</para>
-    /// </remarks>
-    private static RecalcCfExpressionEvaluator Native(
-        WorkbookModel workbook,
-        DateOnly referenceDate,
-        ResourceGovernor governor,
-        SpendHook hook)
-    {
-        var options = EvalOptions.For(referenceDate, workbook.DateSystem, governor.Limits);
-
         return Supplied(
-            (out string? unavailableDetail) =>
-            {
-                if (NativeRecalcEngine.TryCreate(options, out NativeRecalcEngine? created, out string? missing))
-                {
-                    unavailableDetail = null;
-                    return created;
-                }
-
-                unavailableDetail = string.IsNullOrEmpty(missing) ? NoEngineDetail : missing;
-                return null;
-            },
-            workbook,
-            referenceDate,
-            governor,
-            hook);
+            SourceOf(workbook, referenceDate, governor, engineFactory), workbook, referenceDate, governor, hook);
     }
 
-    /// <summary>The composition over a factory a caller supplied — FS-11 §2.7 (b)'s "loaded once".</summary>
-    /// <param name="engineFactory">Produces the engine (FS-11 §4).</param>
-    /// <param name="workbook">The model, as FS-01's parse left it.</param>
-    /// <param name="referenceDate">FS-04 §5.7's <b>R</b>, already resolved.</param>
-    /// <param name="governor">The run's FS-12 §6 governor.</param>
-    /// <param name="hook">The budget hook this evaluator will hold.</param>
-    /// <returns>The evaluator, ready for every sheet's collection.</returns>
-    /// <remarks>
-    /// A caller that composed its own engine has no probe to report on, so its
-    /// <see langword="null"/> carries no detail and FS-11 §2.7 (g) case 1 names the absence itself
-    /// — "a factory that answers <see langword="null"/> is a <em>different</em> (g) case 1", which
-    /// is the reading <see cref="Create"/> documents.
-    /// </remarks>
-    private static RecalcCfExpressionEvaluator Supplied(
-        Func<IRecalcEngine?> engineFactory,
+    /// <summary>Where the engine of one workbook comes from, for its rules and for its formulas.</summary>
+    /// <param name="workbook">The model, for its date system.</param>
+    /// <param name="referenceDate">What <c>TODAY</c> and <c>NOW</c> give (FS-11 §2.7 (d)).</param>
+    /// <param name="governor">The run's FS-12 §6 governor, for the memory the engine may take.</param>
+    /// <param name="engineFactory">
+    /// A caller's own engine, or <see langword="null"/> for the native one. It has no probe to report on, so
+    /// its <see langword="null"/> carries no detail and the absence itself is what is named.
+    /// </param>
+    /// <returns>
+    /// The source. Nothing is created before it is asked, and a workbook without a rule and without a
+    /// formula never asks. The native engine says why there is none: which places were searched for the
+    /// library, or what it answered.
+    /// </returns>
+    internal static EngineSource SourceOf(
         WorkbookModel workbook,
         DateOnly referenceDate,
         ResourceGovernor governor,
-        SpendHook hook) =>
-        Supplied(
-            (out string? unavailableDetail) =>
+        Func<IRecalcEngine?>? engineFactory)
+    {
+        if (engineFactory is not null)
+        {
+            return (out string? unavailableDetail) =>
             {
                 unavailableDetail = null;
                 return engineFactory();
-            },
-            workbook,
-            referenceDate,
-            governor,
-            hook);
+            };
+        }
+
+        var options = EvalOptions.For(referenceDate, workbook.DateSystem, governor.Limits);
+        return (out string? unavailableDetail) =>
+        {
+            if (NativeRecalcEngine.TryCreate(options, out NativeRecalcEngine? created, out string? missing))
+            {
+                unavailableDetail = null;
+                return created;
+            }
+
+            unavailableDetail = string.IsNullOrEmpty(missing) ? NoEngineDetail : missing;
+            return null;
+        };
+    }
 
     /// <summary>The one composition — FS-11 §2.7 (b)'s evaluation, over whichever engine source.</summary>
     /// <param name="engineSource">Produces the engine on the first ask, or says why there is none.</param>

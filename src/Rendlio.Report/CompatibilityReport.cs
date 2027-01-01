@@ -161,8 +161,8 @@ public sealed record ExpressionEvaluatorReport(
 /// <summary>Formula and recalculation facts for the run (FS-09 §2, ENG-50).</summary>
 /// <param name="CellsTotal">Formula cells seen.</param>
 /// <param name="CachedMissing">Formula cells with no cached result.</param>
-/// <param name="RecalcMode">Recalculation mode in force.</param>
-/// <param name="ClosureSize">Closure size when strict-v1 evaluated or refused; otherwise <see langword="null"/>.</param>
+/// <param name="RecalcMode">Whether the cells were calculated: <c>off</c> or <c>strict-v1</c>, never <c>auto</c>.</param>
+/// <param name="ClosureSize">How many cells were calculated, or <see langword="null"/> when none was.</param>
 /// <param name="ExpressionEvaluator">
 /// FS-11 §2.7's formatting evaluation, or <see langword="null"/> when no rule ever needed the
 /// engine — see the remarks.
@@ -173,9 +173,8 @@ public sealed record ExpressionEvaluatorReport(
 /// no expression formatting emits the <c>formulas</c> object it emits today, unchanged byte for
 /// byte. A consumer must therefore treat absence as 'not applicable', never as 'no engine'."
 /// FS-11 §2.7 (g) case 1 is present-with-nulls, not absent.</para>
-/// <para><b><see cref="RecalcMode"/> stays <see cref="RecalcMode.Off"/> while it is present</b>
-/// (FS-09 §2 rule 2). Nothing was recalculated; a third enum token would tell every existing
-/// consumer that a mode it does not know about ran.</para>
+/// <para>It is about the formulas of rules, and <see cref="RecalcMode"/> about those of cells (FS-09 §2
+/// rule 2).</para>
 /// </remarks>
 public sealed record FormulaReport(
     int CellsTotal,

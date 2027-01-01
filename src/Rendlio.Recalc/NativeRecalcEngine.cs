@@ -385,9 +385,26 @@ public sealed class NativeRecalcEngine : IRecalcEngine
     public IWorkbookHandle LoadWorkbook(WorkbookModel model, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        ArgumentNullException.ThrowIfNull(model);
+        RequireTheDateSystem(model);
         cancellationToken.ThrowIfCancellationRequested();
 
+        WireWriter request = Snapshot(model, ShimWire.MagicWorkbook, static (_, _) => true);
+        ReadOnlySpan<byte> blob = request.Written;
+
+        ShimWorkbookHandle handle = new();
+        int status = ShimAbi.LoadWorkbook(_engine, blob, (nuint)blob.Length, out nint loaded);
+        if (status != ShimAbi.Ok)
+        {
+            throw Fault(status, "rendlio_recalc_v1_load_workbook");
+        }
+
+        handle.Adopt(loaded);
+        return new NativeWorkbook(this, handle, model.Sheets.Count);
+    }
+
+    private void RequireTheDateSystem(WorkbookModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
         if (model.DateSystem != _options.DateSystem)
         {
             // FS-11 §4 rule 3 makes EvalOptions.DateSystem "the workbook's date system", and the
@@ -406,50 +423,19 @@ public sealed class NativeRecalcEngine : IRecalcEngine
                 + "options with EvalOptions.For(referenceDate, model.DateSystem, limits).",
                 nameof(model));
         }
-
-        WireWriter request = WorkbookSnapshot(model);
-        ReadOnlySpan<byte> blob = request.Written;
-
-        ShimWorkbookHandle handle = new();
-        int status = ShimAbi.LoadWorkbook(_engine, blob, (nuint)blob.Length, out nint loaded);
-        if (status != ShimAbi.Ok)
-        {
-            throw Fault(status, "rendlio_recalc_v1_load_workbook");
-        }
-
-        handle.Adopt(loaded);
-        return new NativeWorkbook(this, handle, model.Sheets.Count);
     }
 
     /// <inheritdoc/>
-    /// <exception cref="NotSupportedException">Always — see the remarks.</exception>
-    /// <remarks>
-    /// Strict-v1's, and the shim exports no <c>rendlio_recalc_v1_parse</c>. FS-11 §5.2 lists the
-    /// symbol and ADR-019 §OPEN-E's third reason records that it is deliberately not exported yet:
-    /// its unit is a print closure, which §2.7 substitutes nothing from. The member is declared
-    /// because §4 rule 5 requires every member of any engine behind the shim; what it cannot do, it
-    /// says rather than approximates.
-    /// </remarks>
-    public ParsedFormula ParseFormula(
-        IWorkbookHandle workbook,
-        int sheetIndex,
-        CellRef cell,
-        string formulaText) =>
-        throw StrictV1NotExported(nameof(ParseFormula), "rendlio_recalc_v1_parse");
+    public IFormulaCalculation LoadFormulas(
+        WorkbookModel model,
+        IReadOnlyList<FormulaCell> formulas)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(formulas);
+        RequireTheDateSystem(model);
 
-    /// <inheritdoc/>
-    /// <exception cref="NotSupportedException">Always — see <see cref="ParseFormula"/>.</exception>
-    public IReadOnlyList<DependencyRef> GetDependencies(IWorkbookHandle workbook, ParsedFormula formula) =>
-        throw StrictV1NotExported(nameof(GetDependencies), "rendlio_recalc_v1_dependencies");
-
-    /// <inheritdoc/>
-    /// <exception cref="NotSupportedException">Always — see <see cref="ParseFormula"/>.</exception>
-    public EvaluationResult EvaluateClosure(
-        IWorkbookHandle workbook,
-        IReadOnlySet<CellRef> closure,
-        EvalOptions options,
-        CancellationToken cancellationToken) =>
-        throw StrictV1NotExported(nameof(EvaluateClosure), "rendlio_recalc_v1_evaluate");
+        return NativeFormulaCalculation.Load(this, _engine, model, formulas);
+    }
 
     /// <inheritdoc/>
     public PreparedExpression PrepareExpression(
@@ -737,13 +723,6 @@ public sealed class NativeRecalcEngine : IRecalcEngine
             + "Rebuild it with `" + ShimLibrary.BuildCommand + "`.";
     }
 
-    private static NotSupportedException StrictV1NotExported(string member, string entryPoint) =>
-        new(member + " is FS-11 §3's strict-v1 member and " + entryPoint + " is not exported by "
-            + "this shim. FS-11 §5.2 lists the symbol and ADR-019 §OPEN-E records the absence as "
-            + "deliberate: its unit is a print closure, which the formatting scope substitutes "
-            + "nothing from, so it belongs to the M4 --recalculate=strict-v1 programme. Nothing in "
-            + "FS-11 §2.7's path calls this member.");
-
     /// <summary>The engine's identity, read once per handle.</summary>
     /// <param name="engine">The handle.</param>
     /// <returns>FS-11 §4's <c>EngineInfo</c>.</returns>
@@ -773,33 +752,36 @@ public sealed class NativeRecalcEngine : IRecalcEngine
         return new EngineInfo(name, version, abi);
     }
 
-    /// <summary>The values-only snapshot FS-11 §2.7 (a) and §5.4 describe.</summary>
+    /// <summary>The cells and the names of a workbook (FS-11 §2.7 (a), §5.4).</summary>
     /// <param name="model">The model, as FS-01's parse left it.</param>
-    /// <returns>The <c>MAGIC_WORKBOOK</c> blob.</returns>
+    /// <param name="magic">Which request it opens.</param>
+    /// <param name="isTaken">Whether a cell of the sheet with this number goes along.</param>
+    /// <returns>The request so far.</returns>
     /// <remarks>
-    /// <b>No formula text is ever sent.</b> A formula cell contributes its cached value and nothing
-    /// else, which is what makes FS-11 §1 constraint 2 — never mix fresh and stale — hold by
-    /// construction: there is no field on this wire for a formula, so nothing downstream can
-    /// recalculate one.
+    /// A rule is evaluated over the results the file holds, and gets a formula cell as its saved result: no
+    /// formula goes along, so nothing can be recalculated by the way. Where the cells themselves are
+    /// calculated it is the other way round. The formulas follow this and their saved results are left out, so
+    /// no old one can stand beside a new one (FS-11 §1 constraint 2).
     /// </remarks>
-    private static WireWriter WorkbookSnapshot(WorkbookModel model)
+    internal static WireWriter Snapshot(WorkbookModel model, uint magic, Func<int, Cell, bool> isTaken)
     {
-        WireWriter writer = new(ShimWire.MagicWorkbook, 64 * 1024);
+        WireWriter writer = new(magic, 64 * 1024);
         writer.UInt8(model.DateSystem.Is1904()
             ? ShimWire.DateSystem1904
             : ShimWire.DateSystem1900);
 
         writer.UInt32((uint)model.Sheets.Count);
-        foreach (Sheet sheet in model.Sheets)
+        for (int sheet = 0; sheet < model.Sheets.Count; sheet++)
         {
-            WriteSheet(writer, sheet);
+            int number = sheet;
+            WriteSheet(writer, model.Sheets[sheet], cell => isTaken(number, cell));
         }
 
         WriteDefinedNames(writer, model);
         return writer;
     }
 
-    private static void WriteSheet(WireWriter writer, Sheet sheet)
+    private static void WriteSheet(WireWriter writer, Sheet sheet, Func<Cell, bool> isTaken)
     {
         // The planes are written in five runs and the address plane last, so the cell set has to
         // be settled before the first byte of any of them goes down.
@@ -811,7 +793,7 @@ public sealed class NativeRecalcEngine : IRecalcEngine
                 // FS-01 §4.2: an address outside the addressable range "names no cell in any
                 // workbook, whatever the markup says", and the parse has already reported it
                 // (W1016). Sending it would ask the engine to model a cell that does not exist.
-                if (!cell.Ref.IsAddressable)
+                if (!cell.Ref.IsAddressable || !isTaken(cell))
                 {
                     continue;
                 }
@@ -994,7 +976,7 @@ public sealed class NativeRecalcEngine : IRecalcEngine
     }
 
     /// <summary>One call as the wire spells it: the function, then its arguments, tab-separated.</summary>
-    private static FunctionCall Call(string words)
+    internal static FunctionCall Call(string words)
     {
         string[] parts = words.Split('\t');
         return new FunctionCall(parts[0], parts[1..]);
@@ -1017,7 +999,7 @@ public sealed class NativeRecalcEngine : IRecalcEngine
     /// <param name="payload">The <c>MAGIC_VALUES</c> bytes.</param>
     /// <param name="expected">How many cells were asked for.</param>
     /// <param name="into">The list the values are appended to, in request order.</param>
-    private static void ReadValues(byte[] payload, int expected, List<EngineValue> into)
+    internal static void ReadValues(ReadOnlySpan<byte> payload, int expected, List<EngineValue> into)
     {
         WireReader reader = new(payload, "evaluated values");
         reader.ExpectMagic(ShimWire.MagicValues);
@@ -1217,7 +1199,7 @@ public sealed class NativeRecalcEngine : IRecalcEngine
     /// <param name="status">The status the call returned.</param>
     /// <param name="call">The export that returned it.</param>
     /// <returns>The fault, carrying the shim's own message when it recorded one.</returns>
-    private RecalcEngineException Fault(int status, string call) => Fault(status, call, _engine);
+    internal RecalcEngineException Fault(int status, string call) => Fault(status, call, _engine);
 
     /// <summary>The same fault, before an instance exists to read the error slot through.</summary>
     /// <param name="status">The status the call returned.</param>
@@ -1246,7 +1228,7 @@ public sealed class NativeRecalcEngine : IRecalcEngine
     /// signature takes — and which is why it reaches a fault raised inside a workbook call: the
     /// shim shares one error slot between an engine and every workbook it loaded.
     /// </remarks>
-    private string ReadLastError() => ReadLastError(_engine);
+    internal string ReadLastError() => ReadLastError(_engine);
 
     /// <summary>The shim's message behind the last nonzero status, before an instance exists.</summary>
     /// <param name="engine">The handle whose error slot to read.</param>

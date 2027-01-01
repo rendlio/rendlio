@@ -6,14 +6,11 @@
 //! rebuild; the C# side does not change. What this crate exports is the C ABI FS-11 §5.2 fixes,
 //! versioned `rendlio_recalc_v1_*`.
 //!
-//! **Scope.** This crate serves FS-11 §2.7's conditional-formatting evaluation, and it exports the
-//! entry points that unit needs. §5.2's `parse` / `dependencies` / `evaluate` trio, whose unit is a
-//! print closure, belongs to the M4 `--recalculate=strict-v1` programme and is deliberately not
-//! exported yet — an absence rather than an oversight. `evaluate` keeps its closure unit for that
-//! programme, and a later shim that exports both serves both scopes (ADR-019 §OPEN-E, third
-//! reason).
+//! **Scope.** This crate evaluates the formulas of conditional-formatting rules (FS-11 §2.7) and
+//! calculates the cells of a workbook whose formulas have no results (§3, [`calculate`]). Both go through
+//! the same evaluator ([`evaluate`]), so what was measured of it for the one holds for the other.
 //!
-//! **One entry point, two forms.** FS-11 §5.2 gives this scope exactly one evaluating export —
+//! **One entry point for rules, in two forms.** FS-11 §5.2 gives the rules exactly one evaluating export —
 //! [`rendlio_recalc_v1_evaluate_formatting`] — and the request's cell list selects between the
 //! analysis form (empty) and the evaluating form (non-empty). §4's `PrepareExpression` and
 //! `EvaluateExpressions` are that call's two forms rather than two exports, which is ADR-019's
@@ -34,7 +31,9 @@
 //! | FS-11 §1 constraint 1 | [`names`], [`shape`], [`corrections`] and [`reanchor`] walk the AST; no formula text is ever rewritten |
 //! | ADR-002 | the engine computes every value; [`corrections`] answers what it answers differently from Excel, and [`criteria`] and [`lookup`] look at the cells themselves where Excel looks at them in a way of its own |
 //! | FS-11 §2.7 (f) | [`evaluate::MOST`], the work that the rules of one workbook may be |
-//! | FS-11 §1 constraint 2 | [`rendlio_recalc_v1_load_workbook`] takes VALUES only; no formula is ever ingested |
+//! | FS-11 §1 constraint 2 | [`rendlio_recalc_v1_load_workbook`] takes VALUES only; [`rendlio_recalc_v1_load_formulas`] takes the formulas and no saved result of one |
+//! | FS-11 §3.2 what a formula means | [`calculate`] puts them in order; [`intersect`], [`tables`] and [`names`] write out what an ordinary formula, a table and a name mean |
+//! | FS-11 §3.4 functions | [`functions`], where the engine's answer is not Excel's; [`shown`], `TEXT`, which the caller writes |
 //! | FS-11 §3.7 | every fault is a nonzero status plus [`rendlio_recalc_v1_last_error`]; a panic is caught at the boundary and becomes one |
 //! | FS-04 §5.1 | [`reanchor::reanchor`], wrap included |
 //! | FS-11 OPEN-1 | [`wire`], the columnar format ADR-019 decision 5 measured |
@@ -47,11 +46,14 @@
 //! conversions running side by side cannot observe each other. The engine's function registry is one
 //! for the process: its functions are added once, and after that it is only read.
 
+pub mod calculate;
 pub mod cells;
 pub mod corrections;
 pub mod criteria;
 pub mod evaluate;
+pub mod functions;
 pub mod given;
+pub mod intersect;
 pub mod lookup;
 pub mod names;
 pub mod pattern;
@@ -59,6 +61,8 @@ pub mod preflight;
 pub mod reading;
 pub mod reanchor;
 pub mod shape;
+pub mod shown;
+pub mod tables;
 pub mod wire;
 
 use std::cell::RefCell;
@@ -89,8 +93,8 @@ pub const ERR_ARGUMENT: c_int = 1;
 pub const ERR_WIRE: c_int = 2;
 /// An engine fault — FS-11 §3.7's "engine returns an evaluation fault" row. What it costs depends
 /// on which export returned it (§5.2): out of the formatting scope's entry point it is §2.7 (g)
-/// case 2's per-rule `EngineFault` refusal and never an exit code; out of strict-v1's `evaluate` it
-/// is §3.7's exit 5.
+/// case 2's per-rule `EngineFault` refusal and never an exit code; out of
+/// [`rendlio_recalc_v1_calculate`] it leaves the workbook uncalculated (§3.7).
 pub const ERR_ENGINE: c_int = 3;
 /// A **per-rule refusal**, not a fault: an excluded-by-design function (FS-11 §3.4, the W6100
 /// path), an external reference (§2.7 (c) row 3, W6101), an array formula (row 4), a structured
@@ -99,16 +103,15 @@ pub const ERR_ENGINE: c_int = 3;
 ///
 /// FS-11 §5.2 reads this status and [`ERR_LIMIT`] "before anything else": in the formatting scope
 /// the adapter turns them into §4's populated `ExpressionRefusal` and goes on to the next rule,
-/// which is the ordinary outcome of a call rather than an error. (In strict-v1's scope the same
-/// content refuses the conversion with exit 2; that is §3.3's reading of it and not this one.)
+/// which is the ordinary outcome of a call rather than an error. Out of [`rendlio_recalc_v1_calculate`]
+/// it is a value that came up while calculating and that Excel reads in a way nobody knows (§3.3).
 ///
 /// Deliberately NOT a cell-level error value. FS-04 §5.1 reads an error operand as "this rule does
 /// not match this cell", so writing `#NAME?` into the covered cells would spell a refused rule as
 /// one that silently matches nothing — the opposite outcome from the same input.
 pub const ERR_REFUSED: c_int = 4;
 /// A structural-limit breach — FS-11 §3.2's maxima, §2.7 (c) row 8, W6109. A different FS row from
-/// [`ERR_REFUSED`] and, in strict-v1's scope, a different exit (3, invalid input), so a different
-/// status; in the formatting scope it is the same kind of per-rule refusal.
+/// [`ERR_REFUSED`], so a different status; in the formatting scope it is the same kind of per-rule refusal.
 pub const ERR_LIMIT: c_int = 5;
 /// A panic was caught at the ABI boundary. FS-11 §3.7's fault row, exit 5 — and never an abort,
 /// which would take the host process down with no output, no compat report and no exit code.
@@ -168,7 +171,7 @@ pub struct EvalOptions {
 /// The error slot. Shared by an engine and every workbook it loaded, so a fault raised inside a
 /// workbook call is readable through `last_error(engine)` — which is the only handle FS-11 §5.2's
 /// `last_error` signature takes.
-type ErrorSlot = Arc<Mutex<String>>;
+pub(crate) type ErrorSlot = Arc<Mutex<String>>;
 
 pub struct Engine {
     opts: EvalOptions,
@@ -234,9 +237,9 @@ fn record(slot: Option<&ErrorSlot>, msg: impl Into<String>) {
 /// An error crossing the ABI: the message, plus the status it goes back as. A bare string is an
 /// engine fault; the refusal paths construct the status explicitly.
 #[derive(Debug)]
-struct ShimError {
-    code: c_int,
-    message: String,
+pub(crate) struct ShimError {
+    pub(crate) code: c_int,
+    pub(crate) message: String,
 }
 
 impl From<String> for ShimError {
@@ -632,30 +635,76 @@ fn ready(wb: &mut Workbook, sheet: &str, places: &[(u32, u32)]) -> u64 {
 fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
     let mut r = wire::Reader::new(blob);
     r.expect_magic(wire::MAGIC_WORKBOOK)?;
+    let dates = read_date_system(&mut r)?;
+    let mut wb = new_workbook(e, dates);
 
-    let date_system = match r.u8()? {
-        wire::DATE_SYSTEM_1900 => DateSystem::Excel1900,
-        wire::DATE_SYSTEM_1904 => DateSystem::Excel1904,
-        other => {
+    let mut sheet_names = Vec::new();
+    let mut held = Vec::new();
+    let mut room = 0u64;
+    for (name, cells) in read_sheets(&mut r)? {
+        wb.add_sheet(&name).ok();
+        let places: Vec<(u32, u32)> = cells.iter().map(|&(row, col, _)| (row, col)).collect();
+        // Asked before the engine keeps any of it, and over all sheets: ten thousand values far from each other
+        // are a file of 30 KB.
+        room += ready(&mut wb, &name, &places);
+        if room > evaluate::WIDEST {
             return Err(ShimError {
-                code: ERR_WIRE,
-                message: format!("unknown date system {other}"),
-            })
+                code: ERR_LIMIT,
+                message: format!("the values of {name} lie too far apart to be read"),
+            });
         }
-    };
+        held.push(places);
+        for (row, col, value) in cells {
+            wb.set_value(&name, row, col, value)
+                .map_err(|err| format!("set_value at {name}!R{row}C{col}: {err}"))?;
+        }
+        sheet_names.push(name);
+    }
+    let names = read_names(&mut r, &sheet_names, false)?;
+    if !r.at_end() {
+        return Err("trailing bytes after the workbook blob".into());
+    }
+    Ok(WorkbookHandle {
+        wb,
+        sheet_names,
+        book: cells::Book::new(held, dates),
+        dates,
+        names,
+        prepared: Mutex::new(Vec::new()),
+        spent: AtomicU64::new(0),
+        last_error: e.last_error.clone(),
+    })
+}
 
-    // The clock and the date system are set at CONSTRUCTION rather than after it. The date system
-    // decides what serial `TODAY()` answers with, and `DeterministicMode` is the only clock the
-    // engine has at all — `system-clock` is compiled out (ADR-019 decision 3), so there is no
-    // ambient time for an unset field to fall back to.
+fn read_date_system(r: &mut wire::Reader<'_>) -> Result<DateSystem, ShimError> {
+    match r.u8()? {
+        wire::DATE_SYSTEM_1900 => Ok(DateSystem::Excel1900),
+        wire::DATE_SYSTEM_1904 => Ok(DateSystem::Excel1904),
+        other => Err(ShimError { code: ERR_WIRE, message: format!("unknown date system {other}") }),
+    }
+}
+
+/// An engine without a cell in it, bound to the run's clock.
+///
+/// The clock and the date system are set at CONSTRUCTION rather than after it. The date system
+/// decides what serial `TODAY()` answers with, and `DeterministicMode` is the only clock the
+/// engine has at all — `system-clock` is compiled out (ADR-019 decision 3), so there is no
+/// ambient time for an unset field to fall back to.
+fn new_workbook(e: &Engine, dates: DateSystem) -> Workbook {
     let mut config = WorkbookConfig::interactive();
-    config.eval.date_system = date_system;
+    config.eval.date_system = dates;
     config.eval.deterministic_mode = DeterministicMode::Enabled {
         timestamp_utc: e.opts.reference_instant,
         timezone: TimeZoneSpec::Utc,
     };
-    let mut wb = Workbook::new_with_config(config);
+    Workbook::new_with_config(config)
+}
 
+/// The cells of one sheet that hold something, by row and column.
+type SheetCells = Vec<(u32, u32, LiteralValue)>;
+
+/// Every sheet of the snapshot, by its name.
+fn read_sheets(r: &mut wire::Reader<'_>) -> Result<Vec<(String, SheetCells)>, ShimError> {
     // `Vec::new()`, NOT `with_capacity(sheet_count)`. The count is a field in the blob and nothing
     // has bounded it yet: a 13-byte blob saying `0xFFFFFFFF` would ask for 4,294,967,295 × 24 bytes
     // (~96 GiB), the allocator would refuse, and `handle_alloc_error` ABORTS — which is not a panic,
@@ -669,12 +718,9 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
     // of the cell block, `pool_len` likewise — so this was the one site where a field decided an
     // allocation the buffer had not yet proved it could fill.
     let sheet_count = r.u32()? as usize;
-    let mut sheet_names = Vec::new();
-    let mut held = Vec::new();
-    let mut room = 0u64;
+    let mut sheets = Vec::new();
     for _ in 0..sheet_count {
         let name = r.string()?;
-        wb.add_sheet(&name).ok();
         let n = r.u32()? as usize;
         let kinds = r.bytes(n)?.to_vec();
         let mut nums = Vec::with_capacity(n);
@@ -687,21 +733,10 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
         }
         let pool_len = r.u32()? as usize;
         let pool = r.bytes(pool_len)?;
-        let mut places = Vec::with_capacity(n);
-        for _ in 0..n {
-            places.push((r.u32()?, r.u32()?));
-        }
-        // Asked before the engine keeps any of it, and over all sheets: ten thousand values far from each other
-        // are a file of 30 KB.
-        room += ready(&mut wb, &name, &places);
-        if room > evaluate::WIDEST {
-            return Err(ShimError {
-                code: ERR_LIMIT,
-                message: format!("the values of {name} lie too far apart to be read"),
-            });
-        }
-        let mut filled = Vec::with_capacity(n);
-        for (i, &(row, col)) in places.iter().enumerate() {
+        let mut cells = Vec::with_capacity(n);
+        for i in 0..n {
+            let row = r.u32()?;
+            let col = r.u32()?;
             let text = || -> Result<&str, ShimError> {
                 let (a, z) = (offs[i], offs[i + 1]);
                 if z < a || z > pool.len() {
@@ -730,27 +765,36 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
                     })
                 }
             };
-            filled.push((row, col));
-            wb.set_value(&name, row, col, value)
-                .map_err(|err| format!("set_value at {name}!R{row}C{col}: {err}"))?;
+            cells.push((row, col, value));
         }
-        sheet_names.push(name);
-        held.push(filled);
+        sheets.push((name, cells));
     }
+    Ok(sheets)
+}
 
-    // Defined names stay texts here and never reach the engine: a rule that reads one gets it
-    // written out where it stands ([`names`]). One that cannot be is kept with its reason and
-    // refuses the rules that read it, which is all FS-11 §2.7 (c) row 6 lets it cost. A scope that
-    // names no sheet is a corrupt blob, and that is fatal like every other one.
-    let name_count = r.u32()?;
+/// The defined names of the snapshot.
+///
+/// They stay texts here and never reach the engine: a formula that reads one gets it written out
+/// where it stands ([`names`]). One that cannot be is kept with its reason and refuses the formulas
+/// that read it, which is all FS-11 §2.7 (c) row 6 lets it cost a rule. A scope that names no sheet
+/// is a corrupt blob, and that is fatal like every other one.
+fn read_names(
+    r: &mut wire::Reader<'_>,
+    sheets: &[String],
+    is_for_cells: bool,
+) -> Result<names::Names, ShimError> {
     let mut names = names::Names::default();
-    for _ in 0..name_count {
+    names.is_for_cells = is_for_cells;
+    if is_for_cells {
+        names.sheets = sheets.to_vec();
+    }
+    for _ in 0..r.u32()? {
         let name = r.string()?;
         let scope = r.u32()?;
         let text = r.string()?;
         let sheet = match scope {
             wire::SCOPE_WORKBOOK => None,
-            sheet if (sheet as usize) < sheet_names.len() => Some(sheet as usize),
+            sheet if (sheet as usize) < sheets.len() => Some(sheet as usize),
             _ => {
                 return Err(format!(
                     "defined name {name} scopes a sheet the workbook does not have"
@@ -760,20 +804,7 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
         };
         names.declare(&name, sheet, &text);
     }
-
-    if !r.at_end() {
-        return Err("trailing bytes after the workbook blob".into());
-    }
-    Ok(WorkbookHandle {
-        wb,
-        sheet_names,
-        book: cells::Book::new(held, date_system),
-        dates: date_system,
-        names,
-        prepared: Mutex::new(Vec::new()),
-        spent: AtomicU64::new(0),
-        last_error: e.last_error.clone(),
-    })
+    Ok(names)
 }
 
 /// One formula text as a tree. A `cfRule` and a `definedName` store theirs without the `=` that
@@ -821,6 +852,104 @@ fn error_code_of(kind: ExcelErrorKind) -> f64 {
     // `NImpl`, `Circ` and `Cancelled` — the engine kinds FS-01 §4.3 does not name. 255 rather than
     // a guessed ordinal, with the error's own text beside it on the wire.
     ERROR_KINDS.iter().find(|(_, k)| *k == kind).map_or(wire::ERR_OTHER, |(code, _)| *code)
+}
+
+// -- C ABI: calculating the cells ------------------------------------------------------------------
+
+/// Read every formula of a workbook, say what they are made of, and put them in order — FS-11 §3.
+///
+/// The request is a snapshot of the workbook as [`rendlio_recalc_v1_load_workbook`] takes it, but
+/// without the saved result of any formula, and after it the tables, the hidden rows and the formulas
+/// themselves ([`wire::MAGIC_FORMULAS`]). The response ([`wire::MAGIC_FACTS`]) names every call with the
+/// form of its arguments, for the caller to hold against the published profile, and everything here
+/// that cannot be calculated as Excel does. **Nothing is calculated yet**, and a formula that is not
+/// understood does not end the call: the caller reports all of them together.
+///
+/// # Safety
+/// `engine` must be live; `blob`/`len` must describe a readable blob; `out` and `out_formulas` must be
+/// writable. The handle is freed with [`rendlio_recalc_v1_destroy_formulas`].
+#[no_mangle]
+pub unsafe extern "C" fn rendlio_recalc_v1_load_formulas(
+    engine: *mut c_void,
+    blob: *const u8,
+    len: usize,
+    out_formulas: *mut *mut c_void,
+    out: *mut RBuf,
+) -> c_int {
+    guard(None, || {
+        if engine.is_null() || blob.is_null() || out_formulas.is_null() || out.is_null() {
+            record(None, "null argument");
+            return ERR_ARGUMENT;
+        }
+        let e = &*(engine as *mut Engine);
+        let slot = e.last_error.clone();
+        guard(Some(&slot), || match calculate::load(e, core::slice::from_raw_parts(blob, len)) {
+            Ok((formulas, facts)) => {
+                *out = RBuf::from_vec(facts);
+                *out_formulas = Box::into_raw(Box::new(formulas)) as *mut c_void;
+                OK
+            }
+            Err(err) => {
+                record(Some(&e.last_error), err.message);
+                err.code
+            }
+        })
+    })
+}
+
+/// Calculate the next `count` formulas and hand back their results ([`wire::MAGIC_RESULTS`]).
+///
+/// The answer can end sooner and ask how some numbers look in the format of a `TEXT`: the next call then
+/// brings the texts in `blob` ([`wire::MAGIC_TEXTS`]), and `len` is 0 where nothing was asked. An answer
+/// without results and without questions says that all are done.
+///
+/// [`ERR_REFUSED`] is Excel's answer being out of reach for values that came up, with the cell in
+/// [`rendlio_recalc_v1_last_error`]. No result counts then, not even those of earlier calls: a page shows
+/// all results or none (FS-11 §1 constraint 2).
+///
+/// # Safety
+/// `formulas` must be a live handle from [`rendlio_recalc_v1_load_formulas`]; `blob`/`len` must describe
+/// a readable blob, or `len` be 0; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn rendlio_recalc_v1_calculate(
+    formulas: *mut c_void,
+    count: u32,
+    blob: *const u8,
+    len: usize,
+    out: *mut RBuf,
+) -> c_int {
+    guard(None, || {
+        if formulas.is_null() || out.is_null() || blob.is_null() && len > 0 {
+            record(None, "null argument");
+            return ERR_ARGUMENT;
+        }
+        let c = &mut *(formulas as *mut calculate::Calculation);
+        let slot = c.last_error.clone();
+        let texts = if len == 0 { &[][..] } else { core::slice::from_raw_parts(blob, len) };
+        guard(Some(&slot), || match c.calculate(count as usize, texts) {
+            Ok(bytes) => {
+                *out = RBuf::from_vec(bytes);
+                OK
+            }
+            Err(e) => {
+                record(Some(&c.last_error), e.message);
+                *out = RBuf::empty();
+                e.code
+            }
+        })
+    })
+}
+
+/// # Safety
+/// `formulas` must be a handle from [`rendlio_recalc_v1_load_formulas`], or null.
+#[no_mangle]
+pub unsafe extern "C" fn rendlio_recalc_v1_destroy_formulas(formulas: *mut c_void) {
+    let _ = guard(None, || {
+        if !formulas.is_null() {
+            drop(Box::from_raw(formulas as *mut calculate::Calculation));
+        }
+        OK
+    });
 }
 
 // -- C ABI: the formatting scope's one entry point ------------------------------------------------
@@ -1167,6 +1296,8 @@ fn evaluate_cells(
         number: p.sheet_index,
         book: &h.book,
         dates: h.dates,
+        shown: None,
+        open: None,
         spent: [&p.spent, &h.spent],
     };
     let ast = p.settled.get_or_init(|| on.settled(ast));
@@ -1240,5 +1371,7 @@ fn write_value(
     Ok(())
 }
 
+#[cfg(test)]
+mod calculate_tests;
 #[cfg(test)]
 mod tests;

@@ -228,11 +228,12 @@ pub fn answer(
         _ => None,
     };
     let (sum, pairs) = match name {
-        "SUMIF" => (range(2).or_else(|| range(0)), &args[..args.len().min(2)]),
-        "SUMIFS" => (range(0), &args[args.len().min(1)..]),
+        "SUMIF" | "AVERAGEIF" => (range(2).or_else(|| range(0)), &args[..args.len().min(2)]),
+        "SUMIFS" | "AVERAGEIFS" | "MAXIFS" | "MINIFS" => (range(0), &args[args.len().min(1)..]),
         _ => (None, args),
     };
-    if name.starts_with("SUM") && sum.is_none() || pairs.is_empty() || pairs.len() % 2 == 1 {
+    let is_count = name.starts_with("COUNT");
+    if !is_count && sum.is_none() || pairs.is_empty() || pairs.len() % 2 == 1 {
         return None;
     }
     let mut conditions = Vec::new();
@@ -249,7 +250,7 @@ pub fn answer(
     let (rows, columns) = size(conditions[0].0);
     let sum = match sum {
         // `SUMIF` adds as many cells as it looks at, from the first one on.
-        Some(sum) if name == "SUMIF" => Some(cells(sum.block.part((0, 0), (rows, columns)))?),
+        Some(sum) if name.ends_with("IF") => Some(cells(sum.block.part((0, 0), (rows, columns)))?),
         other => other.cloned(),
     };
     if conditions.iter().map(|(range, _)| *range).chain(&sum).any(|c| size(c) != (rows, columns)) {
@@ -258,17 +259,29 @@ pub fn answer(
     Some(match sum {
         None => count(&conditions, dates, look).map_or_else(|why| why, LiteralValue::Number),
         Some(sum) => {
-            let mut total = 0.0;
+            let (mut total, mut met) = (0.0, 0_u32);
+            let (mut least, mut most) = (f64::INFINITY, f64::NEG_INFINITY);
             let mut failed = None;
             let answer = each(&conditions, Some(&sum), dates, look, |down, across| {
                 match sum.at(down, across) {
                     e @ LiteralValue::Error(_) => {
                         failed.get_or_insert_with(|| e.clone());
                     }
-                    v => total += number_of(v).unwrap_or(0.0),
+                    v => {
+                        if let Some(n) = number_of(v) {
+                            (total, met) = (total + n, met + 1);
+                            (least, most) = (least.min(n), most.max(n));
+                        }
+                    }
                 }
             });
-            answer.err().or(failed).unwrap_or(LiteralValue::Number(total))
+            answer.err().or(failed).unwrap_or_else(|| match name {
+                "AVERAGEIF" | "AVERAGEIFS" if met == 0 => error(ExcelErrorKind::Div),
+                "AVERAGEIF" | "AVERAGEIFS" => LiteralValue::Number(total / f64::from(met)),
+                "MAXIFS" if met > 0 => LiteralValue::Number(most),
+                "MINIFS" if met > 0 => LiteralValue::Number(least),
+                _ => LiteralValue::Number(total),
+            })
         }
     })
 }

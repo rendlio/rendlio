@@ -1,0 +1,3550 @@
+Functions	T1	ABS(12345.678)	n:12345.678
+Functions	U1	ABS($A$17)	n:5
+Functions	V1	ABS($A$22)	n:12.345
+Functions	W1	ABS($A$7)	n:12345.678
+Functions	X1	ABS($A$21)	n:999999.995
+Functions	Y1	ABS($A$2)	n:1
+Functions	Z1	ABS(-12.345)	n:12.345
+Functions	AA1	ABS($A$16)	e:Value
+Functions	AB1	ABS(2.5)	n:2.5
+Functions	AC1	ABS($A$19)	e:Div0
+Functions	AD1	ABS("abc")	e:Value
+Functions	T2	ACOS(TRUE)	n:0
+Functions	U2	ACOS(7)	e:Num
+Functions	V2	ACOS($A$19)	e:Div0
+Functions	W2	ACOS(-2.5)	e:Num
+Functions	X2	ACOS($A$15)	n:1.5707963267948966
+Functions	Y2	ACOS(1)	n:0
+Functions	Z2	ACOS($A$16)	e:Value
+Functions	AA2	ACOS($A$14)	n:1.0471975511965976
+Functions	AB2	ACOS($A$6)	n:1.4706289056333368
+Functions	AC2	ACOS($A$3)	n:3.141592653589793
+Functions	AD2	ACOS(0.0000001)	n:1.5707962267948965
+Functions	AE2	ACOS(-0.004)	n:1.57479633746164
+Functions	T3	_xlfn.AGGREGATE(1,6,$P$1:$P$8)	n:4.071428571428571
+Functions	U3	_xlfn.AGGREGATE(4,4,$P$1:$P$8)	e:Ref
+Functions	V3	_xlfn.AGGREGATE(14,6,$M$1:$M$8/($N$1:$N$8>4),1)	n:8
+Functions	W3	_xlfn.AGGREGATE(3,2,$L$1:$L$8)	n:7
+Functions	X3	_xlfn.AGGREGATE(16,6,$N$1:$N$8,0.3)	n:4.1
+Functions	Y3	_xlfn.AGGREGATE(2,6,$P$1:$P$8)	n:7
+Functions	Z3	_xlfn.AGGREGATE(15,6,ROW($M$1:$M$8)/($O$1:$O$8="a"),2)	n:3
+Functions	AA3	_xlfn.AGGREGATE(12,6,$N$1:$N$8)	n:5
+Functions	AB3	_xlfn.AGGREGATE(9,6,$P$1:$P$8)	n:28.5
+Functions	AC3	_xlfn.AGGREGATE(13,6,$N$1:$N$8)	n:4
+Functions	AD3	_xlfn.AGGREGATE(9,,$M$1:$M$8)	n:36
+Functions	AE3	_xlfn.AGGREGATE(17,6,$N$1:$N$8,1)	n:4
+Functions	T4	AND(TRUE,-3)	b:1
+Functions	U4	AND($A$6,$B$14)	b:1
+Functions	V4	AND($A$14,0)	b:0
+Functions	W4	AND($A$16,$B$1)	b:0
+Functions	X4	AND($A$16,$B$19)	e:NA
+Functions	Y4	AND($A$21,$B$19)	e:NA
+Functions	Z4	AND($A$19,$B$8)	e:Div0
+Functions	AA4	AND($A$19,1)	e:Div0
+Functions	AB4	AND($A$17,$B$15)	e:Value
+Functions	AC4	AND($A$15,$B$14)	e:Value
+Functions	T5	ASIN($A$4)	e:Num
+Functions	U5	ASIN($A$5)	e:Num
+Functions	V5	ASIN(1)	n:1.5707963267948966
+Functions	W5	ASIN($A$20)	n:1.0000000000000018E-07
+Functions	X5	ASIN($A$12)	n:-0.004000010666743468
+Functions	Y5	ASIN($A$2)	n:1.5707963267948966
+Functions	Z5	ASIN(TRUE)	n:1.5707963267948966
+Functions	AA5	ASIN($A$19)	e:Div0
+Functions	AB5	ASIN(-0.004)	n:-0.004000010666743468
+Functions	AC5	ASIN($A$1)	n:0
+Functions	AD5	ASIN($A$16)	e:Value
+Functions	AE5	ASIN($A$6)	n:0.1001674211615598
+Functions	T6	ATAN($A$1)	n:0
+Functions	U6	ATAN($A$8)	n:1.5707963266948965
+Functions	V6	ATAN($A$12)	n:-0.003999978666871465
+Functions	W6	ATAN(999999.995)	n:1.5707953267948915
+Functions	X6	ATAN(7)	n:1.4288992721907328
+Functions	Y6	ATAN($A$19)	e:Div0
+Functions	Z6	ATAN($A$21)	n:1.5707953267948915
+Functions	AA6	ATAN(-1)	n:-0.7853981633974483
+Functions	AB6	ATAN($A$22)	n:-1.489968353486419
+Functions	AC6	ATAN("abc")	e:Value
+Functions	AD6	ATAN($A$16)	e:Value
+Functions	T7	ATAN2($A$13,-1)	n:-0.7829044029808595
+Functions	U7	ATAN2(-0.004,$A$19)	e:Div0
+Functions	V7	ATAN2($A$19,$A$22)	e:Div0
+Functions	W7	ATAN2($A$8,$A$16)	e:Value
+Functions	X7	ATAN2($A$3,$A$14)	n:2.677945044588987
+Functions	Y7	ATAN2(999999.995,$A$12)	n:-4.00000002E-09
+Functions	Z7	ATAN2($A$4,$A$18)	n:0.3805063771123649
+Functions	AA7	ATAN2($A$20,$A$11)	n:1.5707963125091824
+Functions	AB7	ATAN2($A$12,$A$17)	n:1.5715963266242299
+Functions	AC7	ATAN2($A$6,"abc")	e:Value
+Functions	AD7	ATAN2(2.5,$A$12)	n:-0.001599998634668764
+Functions	AE7	ATAN2("5",$A$3)	n:-0.19739555984988078
+Functions	T8	AVEDEV($L$2:$L$7)	n:3.3333333333333335
+Functions	U8	AVEDEV($J$4:$J$8)	n:12
+Functions	V8	AVEDEV($N$3:$N$7)	n:1.3599999999999999
+Functions	W8	AVEDEV($N$2:$N$5)	n:0.5
+Functions	X8	AVEDEV($L$4:$L$8)	n:3.3333333333333335
+Functions	Y8	AVEDEV($J$3:$J$8)	n:15
+Functions	Z8	AVEDEV($M$4:$M$7)	n:1
+Functions	AA8	AVEDEV($P$1:$P$5)	e:Ref
+Functions	AB8	AVEDEV($L$2:$L$8)	n:2.5
+Functions	AC8	AVEDEV($P$2:$P$4)	e:Ref
+Functions	AD8	AVEDEV($L$4:$L$4)	e:Num
+Functions	AE8	AVEDEV($L$3:$L$4)	e:Num
+Functions	T9	AVERAGE($M$4:$M$8,TRUE)	n:5.166666666666667
+Functions	U9	AVERAGE($J$1:$J$8,$A$13)	n:40.111666666666665
+Functions	V9	AVERAGE($M$1:$M$8,-12.345)	n:2.6283333333333334
+Functions	W9	AVERAGE($L$4:$L$6,1)	n:2.3333333333333335
+Functions	X9	AVERAGE($P$1:$P$8,"5")	e:Ref
+Functions	Y9	AVERAGE($M$1:$M$8,$A$10)	n:4.333333333333333
+Functions	Z9	AVERAGE($P$4:$P$8)	n:5
+Functions	AA9	AVERAGE($N$1:$N$8,$A$6)	n:4.9
+Functions	AB9	AVERAGE($J$4:$J$4)	n:40
+Functions	AC9	AVERAGE($P$2:$P$5)	e:Ref
+Functions	AD9	AVERAGE($J$1:$J$8,"abc")	e:Value
+Functions	AE9	AVERAGE($M$1:$M$8,$A$19)	e:Div0
+Functions	T10	AVERAGEIF($O$1:$O$8,$Q$1)	e:Div0
+Functions	U10	AVERAGEIF($O$1:$O$8,"=5",$M$1:$M$8)	e:Div0
+Functions	V10	AVERAGEIF($O$1:$O$8,"a",$M$1:$M$8)	n:3.3333333333333335
+Functions	W10	AVERAGEIF($O$1:$O$8,">=b",$M$1:$M$8)	n:3.6666666666666665
+Functions	X10	AVERAGEIF($O$1:$O$8,"a*",$M$1:$M$8)	n:4.5
+Functions	Y10	AVERAGEIF($O$1:$O$8,$Q$8,$M$1:$M$8)	n:4.5
+Functions	Z10	AVERAGEIF($O$1:$O$8,$Q$3,$M$1:$M$8)	n:5.2
+Functions	AA10	AVERAGEIF($O$1:$O$8,"?",$M$1:$M$8)	n:3.5
+Functions	AB10	AVERAGEIF($O$1:$O$8,$Q$7,$M$1:$M$8)	n:4.142857142857143
+Functions	AC10	AVERAGEIF($O$1:$O$8,"*",$M$1:$M$8)	n:4.142857142857143
+Functions	T11	AVERAGEIFS($M$1:$M$8,$O$1:$O$8,"<>",$N$1:$N$8,$Q$9)	n:2.3333333333333335
+Functions	U11	AVERAGEIFS($M$1:$M$8,$O$1:$O$8,"",$N$1:$N$8,$Q$3)	n:7
+Functions	V11	AVERAGEIFS($M$1:$M$8,$O$1:$O$8,$Q$4,$N$1:$N$8,$Q$12)	e:Div0
+Functions	W11	AVERAGEIFS($M$1:$M$8,$O$1:$O$8,$Q$6,$N$1:$N$8,$Q$3)	n:7
+Functions	X11	AVERAGEIFS($M$1:$M$8,$O$1:$O$8,$Q$2,$N$1:$N$8,$Q$9)	e:Div0
+Functions	Y11	AVERAGEIFS($M$1:$M$8,$O$1:$O$8,"a",$N$1:$N$8,$Q$13)	n:3.3333333333333335
+Functions	Z11	AVERAGEIFS($M$1:$M$8,$O$1:$O$8,"a*",$N$1:$N$8,$Q$13)	n:4.5
+Functions	AA11	AVERAGEIFS($M$1:$M$8,$O$1:$O$8,"?",$N$1:$N$8,$Q$13)	n:3.5
+Functions	AB11	AVERAGEIFS($M$1:$M$8,$O$1:$O$8,$Q$1,$N$1:$N$8,"<=4")	n:1
+Functions	AC11	AVERAGEIFS($M$1:$M$8,$O$1:$O$8,$Q$13,$N$1:$N$8,$Q$13)	n:4.142857142857143
+Functions	T12	CEILING($A$9,$A$12)	e:Num
+Functions	U12	CEILING($A$15,$A$6)	n:0
+Functions	V12	CEILING(-1,$A$3)	n:-1
+Functions	W12	CEILING($A$3,12345.678)	n:0
+Functions	X12	CEILING(TRUE,-12.345)	e:Num
+Functions	Y12	CEILING($A$14,$A$10)	n:3
+Functions	Z12	CEILING($A$7,$A$21)	n:999999.995
+Functions	AA12	CEILING($A$12,$A$9)	n:0
+Functions	AB12	CEILING($A$14,$A$6)	n:0.5
+Functions	AC12	CEILING(TRUE,$A$1)	n:0
+Functions	AD12	CEILING($A$16,$A$15)	e:Value
+Functions	AE12	CEILING($A$19,-12.345)	e:Div0
+Functions	T13	_xlfn.CEILING.MATH(10000000000,$A$15,$B$15)	n:0
+Functions	U13	_xlfn.CEILING.MATH($A$10,$A$18,12)	n:3
+Functions	V13	_xlfn.CEILING.MATH($A$4,-1,$B$4)	n:3
+Functions	W13	_xlfn.CEILING.MATH($A$10,$A$12)	n:3
+Functions	X13	_xlfn.CEILING.MATH($A$9,$A$1,TRUE)	n:0
+Functions	Y13	_xlfn.CEILING.MATH($A$9,7,$B$5)	n:105
+Functions	Z13	_xlfn.CEILING.MATH($A$15,-12.345,$B$18)	e:Value
+Functions	AA13	_xlfn.CEILING.MATH($A$18,0.5)	n:1
+Functions	AB13	_xlfn.CEILING.MATH($A$17,$A$5,$B$10)	n:5
+Functions	AC13	_xlfn.CEILING.MATH($A$22,$A$12,$B$18)	e:Value
+Functions	AD13	_xlfn.CEILING.MATH(2.5,$A$6,$B$19)	e:NA
+Functions	AE13	_xlfn.CEILING.MATH($A$19,$A$18,$B$3)	e:Div0
+Functions	T14	CHAR(-0.004)	e:Value
+Functions	U14	CHAR($A$8)	e:Value
+Functions	V14	CHAR($A$13)	s:
+Functions	W14	CHAR(2.5)	s:
+Functions	X14	CHAR($A$18)	s:
+Functions	Y14	CHAR($A$17)	s:
+Functions	Z14	CHAR($A$19)	e:Div0
+Functions	T15	CHOOSE($B$13,$A$4,"aaa",$I$6)	n:2.5
+Functions	U15	CHOOSE(5,$A$18,$H$10,$I$3)	e:Value
+Functions	V15	CHOOSE($B$12,1,"12.5",$I$8)	e:Value
+Functions	W15	CHOOSE($B$16,0,$H$18,$I$10)	n:0
+Functions	X15	CHOOSE($B$13,$A$21,$H$5,$I$10)	n:999999.995
+Functions	Y15	CHOOSE($B$13,$A$16,$H$17,$I$4)	s:abc
+Functions	Z15	CHOOSE($B$15,$A$8,$H$16,$I$9)	n:0
+Functions	AA15	CHOOSE($B$3,0,"a,b,c",$I$10)	s:a,b,c
+Functions	AB15	CHOOSE($B$15,$A$17,$H$15,$I$4)	s:,
+Functions	AC15	CHOOSE($B$3,10000000000,$H$6,$I$5)	s:ÄÖü ß
+Functions	AD15	CHOOSE($B$4,$A$20,$H$10,$I$10)	n:1
+Functions	AE15	CHOOSE($B$2,$A$9,$H$10,$I$10)	n:100
+Functions	T16	CLEAN($H$13)	s:O'Neil mc-donald
+Functions	U16	CLEAN($H$1)	s:abc
+Functions	V16	CLEAN(" two  spaces ")	s: two  spaces 
+Functions	W16	CLEAN("12.5")	s:12.5
+Functions	X16	CLEAN($H$18)	e:Value
+Functions	T17	CODE("aaa")	n:97
+Functions	U17	CODE($H$16)	n:97
+Functions	V17	CODE(123.45)	n:49
+Functions	W17	CODE("Hello World")	n:72
+Functions	X17	CODE($H$8)	n:120
+Functions	Y17	CODE("ÄÖü ß")	n:196
+Functions	Z17	CODE($H$14)	n:49
+Functions	AA17	CODE($H$9)	n:77
+Functions	AB17	CODE($H$3)	e:Value
+Functions	AC17	CODE("")	e:Value
+Functions	T18	COLUMN($L$3:$N$6)	n:12
+Functions	U18	COLUMN()	n:21
+Functions	V18	COLUMN($A$5)	n:1
+Functions	W18	COLUMN(C7)	n:3
+Functions	T19	COLUMNS($A$5)	n:1
+Functions	U19	COLUMNS($L$3:$N$6)	n:3
+Functions	V19	COLUMNS($L$1:$P$9)	n:5
+Functions	W19	COLUMNS($3:$3)	n:16384
+Functions	X19	COLUMNS({1,2;3,4})	n:2
+Functions	T20	COMBIN($B$1,1)	e:Num
+Functions	U20	COMBIN(12,$B$9)	n:1
+Functions	V20	COMBIN($B$10,4)	e:Num
+Functions	W20	COMBIN($B$19,$B$4)	e:NA
+Functions	X20	COMBIN(10,1.9)	n:10
+Functions	Y20	COMBIN($B$18,TRUE)	e:Value
+Functions	Z20	COMBIN($B$17,$B$18)	e:Value
+Functions	AA20	COMBIN($B$9,$B$16)	n:12
+Functions	AB20	COMBIN($B$15,$B$13)	n:3
+Functions	AC20	COMBIN(6,0)	n:1
+Functions	AD20	COMBIN($B$4,$B$16)	n:3
+Functions	AE20	COMBIN("3",$B$2)	n:3
+Functions	T21	_xlfn.CONCAT($H$8,$O$1:$O$8)	s:xabacBaab
+Functions	U21	_xlfn.CONCAT($H$14,$O$1:$O$8,$A$4)	s:1/2/2026abacBaab2.5
+Functions	V21	_xlfn.CONCAT("a,b,c",$O$1:$O$8,$A$1)	s:a,b,cabacBaab0
+Functions	W21	_xlfn.CONCAT($H$3,$O$1:$O$8,$A$19)	e:Div0
+Functions	X21	_xlfn.CONCAT($H$10,$O$1:$O$8,$A$22)	s:abacBaab-12.345
+Functions	Y21	_xlfn.CONCAT($H$18,$O$1:$O$8,$A$18)	e:Value
+Functions	Z21	_xlfn.CONCAT($H$18,$O$1:$O$8,$A$5)	e:Value
+Functions	AA21	_xlfn.CONCAT($H$11,$O$1:$O$8,$A$19)	e:Div0
+Functions	T22	CONCATENATE($H$15,$A$16,"12.5")	s:étéabc12.5
+Functions	U22	CONCATENATE($H$14,1.005,$H$16)	s:1/2/20261.005aaa
+Functions	V22	CONCATENATE("ÄÖü ß",-0.004,$H$18)	e:Value
+Functions	W22	CONCATENATE("1/2/2026",7,"ÄÖü ß")	s:1/2/20267ÄÖü ß
+Functions	X22	CONCATENATE($H$17,$A$22,"a,b,c")	s:line\nbreak-12.345a,b,c
+Functions	Y22	CONCATENATE($H$15,$A$19,$H$7)	e:Div0
+Functions	Z22	CONCATENATE("aaa",$A$2,$H$18)	e:Value
+Functions	AA22	CONCATENATE($H$9,$A$19,$H$12)	e:Div0
+Functions	T23	CORREL($N$4:$N$7,$J$1:$J$8)	e:NA
+Functions	U23	CORREL($N$1:$N$4,$N$1:$N$8)	e:NA
+Functions	V23	CORREL($J$2:$J$5,$M$2:$M$5)	n:0.9999999999999999
+Functions	W23	CORREL($M$2:$M$6,$M$2:$M$6)	n:0.9999999999999998
+Functions	X23	CORREL($N$1:$N$8,$N$1:$N$8)	n:0.9999999999999998
+Functions	Y23	CORREL($M$1:$M$8,$M$1:$M$8)	n:1
+Functions	Z23	CORREL($N$1:$N$8,$J$1:$J$8)	n:0.9511897312113419
+Functions	AA23	CORREL($J$1:$J$8,$M$1:$M$8)	n:1.0000000000000002
+Functions	AB23	CORREL($M$1:$M$8,$J$1:$J$8)	n:1.0000000000000002
+Functions	AC23	CORREL($M$1:$M$8,$N$1:$N$8)	n:0.9511897312113418
+Functions	T24	COS(100)	n:0.8623188722876839
+Functions	U24	COS($A$16)	e:Value
+Functions	V24	COS($A$22)	n:0.9755974241168766
+Functions	W24	COS(2.5)	n:-0.8011436155469337
+Functions	X24	COS($A$2)	n:0.5403023058681398
+Functions	Y24	COS(999999.995)	n:0.9349904579349537
+Functions	Z24	COS($A$6)	n:0.9950041652780258
+Functions	AA24	COS(0.1)	n:0.9950041652780258
+Functions	AB24	COS($A$9)	n:0.8623188722876839
+Functions	AC24	COS($A$19)	e:Div0
+Functions	AD24	COS($A$8)	e:Num
+Functions	AE24	COS("abc")	e:Value
+Functions	T25	COSH($A$2)	n:1.5430806348152437
+Functions	U25	COSH("abc")	e:Value
+Functions	V25	COSH($A$13)	n:1.548975953814971
+Functions	W25	COSH(-2.5)	n:6.132289479663686
+Functions	X25	COSH(-12.345)	n:114904.06243279878
+Functions	Y25	COSH("5")	n:74.20994852478785
+Functions	Z25	COSH(1.005)	n:1.548975953814971
+Functions	AA25	COSH($A$8)	e:Num
+Functions	AB25	COSH(-0.004)	n:1.0000080000106668
+Functions	AC25	COSH(0.0000001)	n:1.0000000000000049
+Functions	AD25	COSH(12345.678)	e:Num
+Functions	AE25	COSH($A$19)	e:Div0
+Functions	T26	COUNT($J$2:$J$4,$A$2)	n:4
+Functions	U26	COUNT($L$1:$L$8,$A$12)	n:6
+Functions	V26	COUNT($L$4:$L$5,$A$10)	n:2
+Functions	W26	COUNT($J$1:$J$8)	n:8
+Functions	X26	COUNT($O$4:$O$6,$A$7)	n:1
+Functions	Y26	COUNT($J$1:$J$8,TRUE)	n:9
+Functions	Z26	COUNT($O$1:$O$4,$A$6)	n:1
+Functions	AA26	COUNT($O$4:$O$5,$A$15)	n:0
+Functions	T27	COUNTA($L$1:$L$8,$H$16)	n:8
+Functions	U27	COUNTA($M$2:$M$4,$H$9)	n:4
+Functions	V27	COUNTA($N$1:$N$8)	n:8
+Functions	W27	COUNTA($M$1:$M$8,$H$14)	n:9
+Functions	X27	COUNTA($N$1:$N$8," two  spaces ")	n:9
+Functions	Y27	COUNTA($N$1:$N$8,123.45)	n:9
+Functions	Z27	COUNTA($L$1:$L$8,"été")	n:8
+Functions	AA27	COUNTA($M$1:$M$8,$H$10)	n:8
+Functions	T28	COUNTBLANK($N$4:$N$5)	n:0
+Functions	U28	COUNTBLANK($O$3:$O$7)	n:1
+Functions	V28	COUNTBLANK($J$3:$J$6)	n:0
+Functions	W28	COUNTBLANK($N$3:$N$6)	n:0
+Functions	X28	COUNTBLANK($J$4:$J$5)	n:0
+Functions	Y28	COUNTBLANK($O$4:$O$8)	n:1
+Functions	Z28	COUNTBLANK($M$4:$M$5)	n:0
+Functions	AA28	COUNTBLANK($J$2:$J$8)	n:0
+Functions	T29	COUNTIF($O$1:$O$8,3)	n:0
+Functions	U29	COUNTIF($O$1:$O$8,">3")	n:0
+Functions	V29	COUNTIF($O$1:$O$8,$Q$11)	n:3
+Functions	W29	COUNTIF($O$1:$O$8,"a")	n:3
+Functions	X29	COUNTIF($O$1:$O$8,$Q$13)	n:7
+Functions	Y29	COUNTIF($O$1:$O$8,$Q$4)	n:0
+Functions	Z29	COUNTIF($O$1:$O$8,"*")	n:7
+Functions	AA29	COUNTIF($O$1:$O$8,$Q$10)	n:0
+Functions	T30	COUNTIFS($O$1:$O$8,$Q$2,$N$1:$N$8,$Q$10)	n:0
+Functions	U30	COUNTIFS($O$1:$O$8,$Q$12,$N$1:$N$8,$Q$1)	n:0
+Functions	V30	COUNTIFS($O$1:$O$8,$Q$8,$N$1:$N$8,$Q$13)	n:4
+Functions	W30	COUNTIFS($O$1:$O$8,"<>a",$N$1:$N$8,"<>a")	n:5
+Functions	X30	COUNTIFS($O$1:$O$8,$Q$4,$N$1:$N$8,">3")	n:0
+Functions	Y30	COUNTIFS($O$1:$O$8,$Q$11,$N$1:$N$8,$Q$4)	n:0
+Functions	Z30	COUNTIFS($O$1:$O$8,$Q$7,$N$1:$N$8,">=b")	n:0
+Functions	AA30	COUNTIFS($O$1:$O$8,$Q$11,$N$1:$N$8,$Q$2)	n:3
+Functions	T31	COVAR($M$1:$M$8,$M$2:$M$4)	e:NA
+Functions	U31	COVAR($J$1:$J$8,$J$2:$J$8)	e:NA
+Functions	V31	COVAR($M$1:$M$7,$N$2:$N$8)	n:3.4285714285714284
+Functions	W31	COVAR($N$1:$N$8,$J$1:$J$8)	n:47.5
+Functions	X31	COVAR($M$4:$M$7,$J$4:$J$7)	n:12.5
+Functions	Y31	COVAR($M$2:$M$6,$J$3:$J$7)	n:20
+Functions	Z31	COVAR($M$1:$M$8,$M$1:$M$8)	n:5.25
+Functions	AA31	COVAR($J$1:$J$8,$M$1:$M$8)	n:52.5
+Functions	AB31	COVAR($J$1:$J$8,$J$1:$J$8)	n:525
+Functions	AC31	COVAR($J$2:$J$6,$J$1:$J$5)	n:200
+Functions	T32	CUMIPMT(0.004,$C$10,1000,$B$7,$B$14,0)	e:Num
+Functions	U32	CUMIPMT($D$3,$C$8,$E$5,-1,$B$2,0)	e:Num
+Functions	V32	CUMIPMT(-0.02,$C$7,$E$4,$B$9,$B$18,0)	e:Value
+Functions	W32	CUMIPMT($D$5,3,$E$4,$B$12,$B$18,0)	e:Value
+Functions	X32	CUMIPMT($D$7,$C$11,$E$1,$B$15,$B$19,0)	e:NA
+Functions	Y32	CUMIPMT($D$5,$C$8,$E$5,$B$1,$B$19,0)	e:NA
+Functions	Z32	CUMIPMT($D$8,$C$10,$E$7,$B$5,$B$7,1)	n:-478991.5966386554
+Functions	AA32	CUMIPMT($D$2,$C$7,$E$7,$B$2,5,1)	n:-363636.3636363635
+Functions	AB32	CUMIPMT($D$3,$C$3,$E$1,$B$2,"3",1)	n:-3.9946666949977043
+Functions	AC32	CUMIPMT(0.1,24,1000000,5,$B$7,0)	n:-187857.1473357874
+Functions	T33	CUMPRINC($D$1,$C$3,$E$4,$B$10,$B$3,1)	e:Num
+Functions	U33	CUMPRINC($D$7,$C$11,$E$6,0,$B$2,0)	e:Num
+Functions	V33	CUMPRINC($D$2,360,$E$1,$B$18,5,1)	e:Value
+Functions	W33	CUMPRINC($D$8,$C$10,$E$6,1,$B$17,1)	e:Value
+Functions	X33	CUMPRINC($D$5,$C$4,$E$1,$B$15,$B$8,1)	n:-792.4202166719417
+Functions	Y33	CUMPRINC($D$6,2,$E$7,$B$10,$B$19,0)	e:NA
+Functions	Z33	CUMPRINC($D$8,100,$E$7,$B$15,$B$8,0)	n:-0.11928996586727401
+Functions	AA33	CUMPRINC($D$7,$C$7,$E$4,$B$19,"3",0)	e:NA
+Functions	AB33	CUMPRINC($D$1,$C$9,$E$7,$B$4,$B$8,0)	n:-4033.6364220902524
+Functions	AC33	CUMPRINC($D$2,24,$E$1,3,$B$15,0)	n:-13.672729384332253
+Functions	AD33	CUMPRINC($D$1,$C$4,$E$7,$B$6,$B$6,0)	n:-96638.30777410614
+Functions	AE33	CUMPRINC(0.004,10,$E$1,$B$15,$B$5,1)	n:-197.6064761241869
+Functions	T34	DATE($B$8,$B$13,$B$1)	n:3653
+Functions	U34	DATE($B$19,$B$3,$B$15)	e:NA
+Functions	V34	DATE(0,$B$11,$B$5)	e:Num
+Functions	W34	DATE(1.9,$B$10,1.9)	n:306
+Functions	X34	DATE($B$13,$B$19,$B$16)	e:NA
+Functions	Y34	DATE(10,$B$4,25)	n:3737
+Functions	Z34	DATE(1.9,-3,$B$17)	n:244
+Functions	AA34	DATE($B$5,$B$8,$B$2)	n:1736
+Functions	AB34	DATE($B$14,$B$16,$B$3)	n:2
+Functions	AC34	DATE($B$7,10,$B$8)	n:2475
+Functions	AD34	DATE($B$9,$B$14,"3")	n:4355
+Functions	AE34	DATE($B$1,"x",$B$12)	e:Value
+Functions	T35	DATEDIF(2958465,46385,"yd")	e:Num
+Functions	U35	DATEDIF($F$11,$F$16,"y")	e:Num
+Functions	V35	DATEDIF(45351,46385,"M")	n:34
+Functions	W35	DATEDIF(46081,$F$1,"y")	n:0
+Functions	X35	DATEDIF($F$14,$F$17,"m")	e:Value
+Functions	Y35	DATEDIF($F$17,$F$2,"d")	e:Value
+Functions	Z35	DATEDIF(367.5,$F$3,"md")	n:14
+Functions	AA35	DATEDIF($F$2,$F$10,"y")	n:0
+Functions	AB35	DATEDIF($F$8,$F$15,"d")	n:762
+Functions	AC35	DATEDIF(44620.9,45382.5,"YM")	n:1
+Functions	AD35	DATEDIF($F$2,46081,"y")	n:0
+Functions	AE35	DATEDIF(46081,46081,"m")	n:0
+Functions	T36	DATEVALUE("2024-02-29")	n:45351
+Functions	U36	DATEVALUE("abc")	e:Value
+Functions	V36	DATEVALUE($H$5)	e:Value
+Functions	W36	DATEVALUE("2026-03-04")	n:46085
+Functions	X36	DATEVALUE("1999-12-31")	n:36525
+Functions	Y36	DATEVALUE("2026-1-5")	n:46027
+Functions	T37	DAY(45351)	n:29
+Functions	U37	DAY($F$15)	n:31
+Functions	V37	DAY($F$7)	n:0
+Functions	W37	DAY($F$2)	n:31
+Functions	X37	DAY(2958465)	n:31
+Functions	Y37	DAY(46022)	n:31
+Functions	Z37	DAY(60)	n:29
+Functions	AA37	DAY(46081)	n:28
+Functions	AB37	DAY($F$16)	e:Num
+Functions	AC37	DAY($F$17)	e:Value
+Functions	AD37	DAY("x")	e:Value
+Functions	AE37	DAY(-1)	e:Num
+Functions	T38	_xlfn.DAYS($F$10,46081)	n:0
+Functions	U38	_xlfn.DAYS($F$7,60)	n:-60
+Functions	V38	_xlfn.DAYS($F$15,$F$14)	n:31
+Functions	W38	_xlfn.DAYS($F$9,$F$13)	n:2912384
+Functions	X38	_xlfn.DAYS($F$10,$F$2)	n:59
+Functions	Y38	_xlfn.DAYS($F$9,$F$12)	n:2958098
+Functions	Z38	_xlfn.DAYS($F$15,46022)	n:-640
+Functions	AA38	_xlfn.DAYS(61,$F$11)	n:61
+Functions	AB38	_xlfn.DAYS($F$7,$F$16)	e:Num
+Functions	AC38	_xlfn.DAYS($F$17,$F$14)	e:Value
+Functions	AD38	_xlfn.DAYS(2958465,$F$17)	e:Value
+Functions	AE38	_xlfn.DAYS($F$9,$F$16)	e:Num
+Functions	T39	DAYS360($F$14,$F$3,FALSE)	n:-345
+Functions	U39	DAYS360($F$17,$F$13,FALSE)	e:Value
+Functions	V39	DAYS360($F$5,$F$16)	e:Num
+Functions	W39	DAYS360(46081,$F$13,TRUE)	n:0
+Functions	X39	DAYS360(46385,$F$12,TRUE)	n:-45358
+Functions	Y39	DAYS360($F$13,46081,TRUE)	n:0
+Functions	Z39	DAYS360($F$13,$F$17,TRUE)	e:Value
+Functions	AA39	DAYS360(2958465,-1,FALSE)	e:Num
+Functions	AB39	DAYS360(61,$F$9)	n:2915940
+Functions	AC39	DAYS360($F$15,$F$15)	n:0
+Functions	AD39	DAYS360($F$8,"2026-02-28",TRUE)	n:1440
+Functions	AE39	DAYS360($F$12,2958465)	n:2915640
+Functions	T40	DEGREES($A$10)	n:171.88733853924697
+Functions	U40	DEGREES($A$9)	n:5729.5779513082325
+Functions	V40	DEGREES(999999.995)	n:57295779.226603426
+Functions	W40	DEGREES(0.0000001)	n:5.729577951308232E-06
+Functions	X40	DEGREES(0)	n:0
+Functions	Y40	DEGREES($A$2)	n:57.29577951308232
+Functions	Z40	DEGREES($A$11)	n:401.07045659157626
+Functions	AA40	DEGREES($A$18)	n:57.29577951308232
+Functions	AB40	DEGREES($A$19)	e:Div0
+Functions	AC40	DEGREES($A$16)	e:Value
+Functions	AD40	DEGREES("abc")	e:Value
+Functions	T41	DEVSQ($N$4:$N$6)	n:4.666666666666666
+Functions	U41	DEVSQ($L$1:$L$7)	n:54.6875
+Functions	V41	DEVSQ($J$4:$J$4)	n:0
+Functions	W41	DEVSQ($L$3:$L$4)	e:Num
+Functions	X41	DEVSQ($L$2:$L$4)	n:0
+Functions	Y41	DEVSQ($M$3:$M$5)	n:2
+Functions	Z41	DEVSQ($M$1:$M$8)	n:42
+Functions	AA41	DEVSQ($M$3:$M$7)	n:10
+Functions	AB41	DEVSQ($L$1:$L$6)	n:54.6875
+Functions	AC41	DEVSQ($P$2:$P$4)	e:Ref
+Functions	AD41	DEVSQ($P$1:$P$6)	e:Ref
+Functions	AE41	DEVSQ($L$4:$L$4)	e:Num
+Functions	T42	EDATE($F$1,$B$14)	n:46385
+Functions	U42	EDATE(44620.9999,$B$16)	e:Value
+Functions	V42	EDATE(60,$B$11)	e:Num
+Functions	W42	EDATE($F$1,$B$2)	n:46416
+Functions	X42	EDATE(45351,$B$17)	e:Value
+Functions	Y42	EDATE($F$15,$B$13)	n:45412
+Functions	Z42	EDATE($F$11,$B$12)	n:762
+Functions	AA42	EDATE(0,$B$5)	n:121
+Functions	AB42	EDATE($F$4,$B$19)	e:NA
+Functions	AC42	EDATE($F$11,$B$1)	n:0
+Functions	AD42	EDATE($F$4,$B$12)	n:763
+Functions	AE42	EDATE($F$11,2)	n:60
+Functions	T43	EFFECT($D$6,10)	n:1.5937424601000019
+Functions	U43	EFFECT(0.1,TRUE)	e:Value
+Functions	V43	EFFECT($D$3,$B$16)	e:Value
+Functions	W43	EFFECT($D$6,$B$13)	n:1
+Functions	X43	EFFECT($D$8,$B$6)	n:0.2049992249151682
+Functions	Y43	EFFECT($D$6,2)	n:1.25
+Functions	Z43	EFFECT(0.0833,1)	n:0.08329999999999993
+Functions	AA43	EFFECT($D$2,$B$11)	e:Num
+Functions	AB43	EFFECT($D$4,$B$7)	e:Num
+Functions	AC43	EFFECT(0.05,$B$5)	n:0.050945336914062445
+Functions	AD43	EFFECT($D$2,$B$4)	n:0.10337037037037056
+Functions	AE43	EFFECT($D$5,$B$15)	n:0.0856343710939631
+Functions	T44	EOMONTH($F$9,$B$6)	e:Num
+Functions	U44	EOMONTH(1,$B$17)	e:Value
+Functions	V44	EOMONTH($F$5,5)	n:213
+Functions	W44	EOMONTH($F$12,$B$15)	n:486
+Functions	X44	EOMONTH($F$5,$B$15)	n:152
+Functions	Y44	EOMONTH($F$5,$B$12)	n:821
+Functions	Z44	EOMONTH(44620.9999,$B$5)	n:44742
+Functions	AA44	EOMONTH($F$17,$B$14)	e:Value
+Functions	AB44	EOMONTH($F$1,$B$13)	n:46418
+Functions	AC44	EOMONTH($F$13,$B$3)	n:46142
+Functions	AD44	EOMONTH($F$1,$B$6)	n:46538
+Functions	AE44	EOMONTH($F$16,$B$4)	e:Num
+Functions	T45	ERROR.TYPE($A$3)	e:NA
+Functions	U45	ERROR.TYPE($A$2)	e:NA
+Functions	V45	ERROR.TYPE($A$19)	n:2
+Functions	T46	EVEN(999999.995)	n:1000000
+Functions	U46	EVEN($A$19)	e:Div0
+Functions	V46	EVEN($A$13)	n:2
+Functions	W46	EVEN(0.1)	n:2
+Functions	X46	EVEN(1.005)	n:2
+Functions	Y46	EVEN($A$8)	n:10000000000
+Functions	Z46	EVEN($A$21)	n:1000000
+Functions	AA46	EVEN($A$2)	n:2
+Functions	AB46	EVEN("abc")	e:Value
+Functions	AC46	EVEN($A$5)	n:-4
+Functions	AD46	EVEN($A$16)	e:Value
+Functions	T47	EXACT($H$18,"12.5")	e:Value
+Functions	U47	EXACT(TRUE,"")	b:0
+Functions	V47	EXACT(" two  spaces ",$H$2)	b:0
+Functions	W47	EXACT($H$18,$H$7)	e:Value
+Functions	X47	EXACT($H$3,$H$10)	b:1
+Functions	Y47	EXACT($H$9,$H$9)	b:1
+Functions	T48	EXP($A$15)	n:1
+Functions	U48	EXP($A$17)	n:148.4131591025766
+Functions	V48	EXP("5")	n:148.4131591025766
+Functions	W48	EXP($A$9)	n:2.6881171418161356E+43
+Functions	X48	EXP($A$11)	n:1096.6331584284585
+Functions	Y48	EXP($A$19)	e:Div0
+Functions	Z48	EXP($A$1)	n:1
+Functions	AA48	EXP($A$13)	n:2.731907272825927
+Functions	AB48	EXP(1)	n:2.718281828459045
+Functions	AC48	EXP(12345.678)	e:Num
+Functions	AD48	EXP($A$7)	e:Num
+Functions	AE48	EXP($A$16)	e:Value
+Functions	T49	FACT(-1)	e:Num
+Functions	U49	FACT(5)	n:120
+Functions	V49	FACT($B$16)	n:1
+Functions	W49	FACT($B$11)	e:Num
+Functions	X49	FACT($B$7)	n:720
+Functions	Y49	FACT(1.9)	n:1
+Functions	Z49	FACT("3")	n:6
+Functions	AA49	FACT($B$13)	n:1
+Functions	AB49	FACT($B$12)	n:1.5511210043330984E+25
+Functions	AC49	FACT(10)	n:3628800
+Functions	AD49	FACT($B$18)	e:Value
+Functions	AE49	FACT($B$19)	e:NA
+Functions	T50	FALSE()	b:0
+Functions	T51	FIND($I$8,"ÄÖü ß")	e:Value
+Functions	U51	FIND("World","12.5",1.9)	e:Value
+Functions	V51	FIND($I$7,$H$13)	n:1
+Functions	W51	FIND($I$9,$H$7)	n:1
+Functions	X51	FIND($I$2,$H$17)	n:6
+Functions	Y51	FIND($I$9,"a,b,c")	n:1
+Functions	Z51	FIND($I$7,$H$5,$B$6)	n:5
+Functions	AA51	FIND($I$7,$H$13,$B$5)	n:4
+Functions	AB51	FIND($I$9,$H$16,TRUE)	n:1
+Functions	AC51	FIND($I$6,$H$2)	n:7
+Functions	AD51	FIND($I$5,$H$12,$B$19)	e:NA
+Functions	AE51	FIND($I$5,$H$16,$B$19)	e:NA
+Functions	T52	FIXED(0,0)	s:0
+Functions	U52	FIXED("abc",$B$13,TRUE)	e:Value
+Functions	V52	FIXED($A$15,$B$7)	s:0.000000
+Functions	W52	FIXED($A$16,$B$1,FALSE)	e:Value
+Functions	X52	FIXED(10000000000,-3,TRUE)	s:10000000000
+Functions	Y52	FIXED($A$21)	s:1,000,000.00
+Functions	Z52	FIXED($A$19,$B$12)	e:Div0
+Functions	AA52	FIXED($A$19,$B$5,FALSE)	e:Div0
+Functions	AB52	FIXED($A$17,$B$19,FALSE)	e:NA
+Functions	AC52	FIXED($A$2,$B$19,FALSE)	e:NA
+Functions	T53	FLOOR(0,$A$13)	n:0
+Functions	U53	FLOOR($A$9,$A$7)	n:0
+Functions	V53	FLOOR($A$14,$A$11)	n:0
+Functions	W53	FLOOR($A$13,$A$5)	e:Num
+Functions	X53	FLOOR($A$1,$A$9)	n:0
+Functions	Y53	FLOOR($A$17,$A$21)	n:0
+Functions	Z53	FLOOR($A$17,$A$3)	e:Num
+Functions	AA53	FLOOR($A$14,2.5)	n:0
+Functions	AB53	FLOOR(10000000000,$A$18)	n:10000000000
+Functions	AC53	FLOOR($A$11,$A$13)	n:6.029999999999999
+Functions	AD53	FLOOR($A$14,$A$16)	e:Value
+Functions	AE53	FLOOR($A$19,$A$6)	e:Div0
+Functions	T54	_xlfn.FLOOR.MATH(0.5,$A$19,$B$16)	e:Div0
+Functions	U54	_xlfn.FLOOR.MATH($A$8,$A$21,$B$16)	n:9999999950
+Functions	V54	_xlfn.FLOOR.MATH($A$16)	e:Value
+Functions	W54	_xlfn.FLOOR.MATH($A$16,$A$13,$B$17)	e:Value
+Functions	X54	_xlfn.FLOOR.MATH($A$10,$A$6,-1)	n:3
+Functions	Y54	_xlfn.FLOOR.MATH($A$12)	n:-1
+Functions	Z54	_xlfn.FLOOR.MATH($A$19,$A$4,$B$5)	e:Div0
+Functions	AA54	_xlfn.FLOOR.MATH($A$9,$A$22,$B$7)	n:98.76
+Functions	AB54	_xlfn.FLOOR.MATH($A$2,$A$12)	n:1
+Functions	AC54	_xlfn.FLOOR.MATH($A$11,7)	n:7
+Functions	AD54	_xlfn.FLOOR.MATH($A$10,$A$17,12)	n:0
+Functions	AE54	_xlfn.FLOOR.MATH($A$11,12345.678,$B$14)	n:0
+Functions	T55	FORECAST(12345.678,$M$1:$M$8,$N$1:$N$8)	n:12344.678
+Functions	U55	FORECAST(3,$J$1:$J$4,$M$1:$M$8)	e:NA
+Functions	V55	FORECAST($A$21,$J$1:$J$8,$J$1:$J$8)	n:999999.995
+Functions	W55	FORECAST($A$20,$N$1:$N$8,$M$1:$M$8)	n:1.4285715190476194
+Functions	X55	FORECAST(-0.004,$J$1:$J$8,$N$1:$N$8)	n:-10.04
+Functions	Y55	FORECAST($A$19,$M$1:$M$8,$M$1:$M$8)	e:Div0
+Functions	Z55	FORECAST($A$14,$J$1:$J$8,$J$1:$J$8)	n:0.5
+Functions	AA55	FORECAST($A$8,$J$1:$J$8,$M$1:$M$8)	n:100000000000
+Functions	AB55	FORECAST(999999.995,$M$1:$M$8,$J$1:$J$6)	e:NA
+Functions	AC55	FORECAST($A$21,$M$1:$M$8,$M$1:$M$8)	n:999999.995
+Functions	AD55	FORECAST($A$22,$N$1:$N$8,$N$1:$N$8)	n:-12.345
+Functions	AE55	FORECAST("abc",$N$1:$N$8,$M$2:$M$7)	e:Value
+Functions	T56	FV($D$6,360,$E$6)	n:4.6970851655476665E+109
+Functions	U56	FV($D$4,$C$6,$E$1,$E$3,0)	n:-274000
+Functions	V56	FV($D$2,1,$E$1,$E$7,0)	n:-1101000
+Functions	W56	FV($D$4,$C$5,$E$2,1000)	n:11000
+Functions	X56	FV(0.1,$C$1,$E$2,$E$2,1)	n:2200.000000000001
+Functions	Y56	FV(-0.02,$C$5,$E$3)	n:-2691040.9533150033
+Functions	Z56	FV($D$8,$C$2,-20,-20,0)	n:72.12199999999999
+Functions	AA56	FV(0.05,3,$E$1,$E$5,1)	n:-3425.3086875000026
+Functions	AB56	FV($D$6,$C$10,$E$1,$E$4,1)	e:Num
+Functions	AC56	FV(1,$C$10,$E$5,$E$1,0)	e:Num
+Functions	T57	GCD($B$17,$B$15)	e:Value
+Functions	U57	GCD($B$8,$B$9)	n:2
+Functions	V57	GCD($B$18,$B$8)	e:Value
+Functions	W57	GCD($B$9,$B$1)	n:12
+Functions	X57	GCD(1.9,$B$8)	n:1
+Functions	Y57	GCD($B$8,$B$15)	n:1
+Functions	Z57	GCD($B$1,$B$11)	e:Num
+Functions	AA57	GCD($B$5,5)	n:1
+Functions	AB57	GCD(10,$B$2)	n:1
+Functions	AC57	GCD($B$5,$B$13)	n:1
+Functions	AD57	GCD($P$3:$P$6)	n:1
+Functions	AE57	GCD(-3,-1)	e:Num
+Functions	T58	GEOMEAN($J$4:$J$7)	n:53.835632709552954
+Functions	U58	GEOMEAN($N$1:$N$8)	n:5.01984220261428
+Functions	V58	GEOMEAN($M$1:$M$8)	n:3.764350599503129
+Functions	W58	GEOMEAN($J$2:$J$8)	n:45.49163053788555
+Functions	X58	GEOMEAN($N$3:$N$8)	n:6.07768829481709
+Functions	Y58	GEOMEAN($J$3:$J$7)	n:47.89388953186989
+Functions	Z58	GEOMEAN($M$1:$M$6)	n:2.993795165523909
+Functions	AA58	GEOMEAN($N$1:$N$5)	n:3.8073078774317572
+Functions	T59	HARMEAN($J$4:$J$8)	n:56.527590847913864
+Functions	U59	HARMEAN($J$2:$J$7)	n:37.668161434977584
+Functions	V59	HARMEAN($J$4:$J$6)	n:48.64864864864865
+Functions	W59	HARMEAN($M$4:$M$6)	n:4.864864864864864
+Functions	X59	HARMEAN($M$2:$M$8)	n:4.0748440748440755
+Functions	Y59	HARMEAN($J$1:$J$5)	n:21.8978102189781
+Functions	Z59	HARMEAN($J$3:$J$8)	n:49.266862170087975
+Functions	AA59	HARMEAN($M$2:$M$7)	n:3.7668161434977576
+Functions	T60	HLOOKUP($A$15,$L$1:$P$3,$B$3,1)	e:NA
+Functions	U60	HLOOKUP($A$15,$J$1:$P$8,$B$12)	e:NA
+Functions	V60	HLOOKUP(20,$L$1:$P$3,12)	e:Ref
+Functions	W60	HLOOKUP(1,$J$1:$P$8,$B$13)	n:1
+Functions	X60	HLOOKUP("a",$L$1:$P$3,$B$11)	e:Value
+Functions	Y60	HLOOKUP(20,$J$1:$P$8,$B$7)	n:5
+Functions	Z60	HLOOKUP("a",$J$1:$P$8,5)	s:B
+Functions	AA60	HLOOKUP(20,$J$1:$P$8,$B$9)	e:Ref
+Functions	AB60	HLOOKUP(5.5,$L$1:$P$3,$B$10,0)	e:Value
+Functions	AC60	HLOOKUP("a",$J$1:$P$8,$B$6)	s:B
+Functions	AD60	HLOOKUP("a",$J$1:$P$8,$B$16,FALSE)	s:a
+Functions	AE60	HLOOKUP($B$3,$L$1:$P$3,$B$16)	n:2
+Functions	T61	HOUR($G$1)	n:12
+Functions	U61	HOUR($G$9)	n:0
+Functions	V61	HOUR(0)	n:0
+Functions	W61	HOUR($G$2)	n:6
+Functions	X61	HOUR("x")	e:Value
+Functions	Y61	HOUR($G$10)	e:Value
+Functions	Z61	HOUR(0.999999)	n:0
+Functions	AA61	HOUR(0.0423611111)	n:1
+Functions	AB61	HOUR($G$8)	n:17
+Functions	AC61	HOUR($G$7)	n:1
+Functions	T62	HYPERLINK(" two  spaces ",$H$14)	s:1/2/2026
+Functions	U62	HYPERLINK($H$5,$H$11)	n:123.45
+Functions	V62	HYPERLINK($H$9,$H$11)	n:123.45
+Functions	W62	HYPERLINK("a,b,c","12.5")	s:12.5
+Functions	X62	HYPERLINK($H$18,$H$16)	e:Value
+Functions	Y62	HYPERLINK("a,b,c",$H$18)	e:Value
+Functions	Z62	HYPERLINK($H$4,$H$7)	s:a,b,c
+Functions	AA62	HYPERLINK($H$2,$H$14)	s:1/2/2026
+Functions	AB62	HYPERLINK($H$4,$H$12)	b:1
+Functions	AC62	HYPERLINK($H$5,$H$12)	b:1
+Functions	AD62	HYPERLINK($H$5,$H$10)	n:0
+Functions	AE62	HYPERLINK("x",$H$10)	n:0
+Functions	T63	IF($A$15,$H$6)	b:0
+Functions	U63	IF($A$17,$H$16,"A")	e:Value
+Functions	V63	IF($A$4,$H$10)	n:0
+Functions	W63	IF($A$19,$H$2,$I$1)	e:Div0
+Functions	X63	IF(0.5,$H$9,$I$2)	s:MIXED case tExt
+Functions	Y63	IF($A$13,$H$8,$I$5)	s:x
+Functions	Z63	IF($A$3,$H$11,$I$1)	n:123.45
+Functions	AA63	IF($A$18,$H$11)	n:123.45
+Functions	AB63	IF($A$7,"a,b,c",$I$1)	s:a,b,c
+Functions	AC63	IF(0.5,$H$10)	n:0
+Functions	AD63	IF(7,"12.5",$I$6)	s:12.5
+Functions	AE63	IF("abc",$H$12,$I$6)	e:Value
+Functions	T64	IFERROR($A$15,$H$4)	n:0
+Functions	U64	IFERROR($A$4,$H$13)	n:2.5
+Functions	V64	IFERROR($A$12,$H$7)	n:-0.004
+Functions	W64	IFERROR(TRUE,$H$12)	b:1
+Functions	X64	IFERROR($A$22,$H$5)	n:-12.345
+Functions	Y64	IFERROR(7,$H$4)	n:7
+Functions	Z64	IFERROR(0,$H$3)	n:0
+Functions	AA64	IFERROR($A$2,$H$15)	n:1
+Functions	AB64	IFERROR($A$8,$H$17)	n:10000000000
+Functions	AC64	IFERROR($A$17,"12.5")	s:5
+Functions	AD64	IFERROR("5",$H$1)	s:5
+Functions	AE64	IFERROR($A$17,$H$13)	s:5
+Functions	T65	_xlfn.IFNA($B$13,"a,b,c")	n:1.9
+Functions	U65	_xlfn.IFNA($B$14,$H$6)	n:0
+Functions	V65	_xlfn.IFNA($B$13,"O'Neil mc-donald")	n:1.9
+Functions	W65	_xlfn.IFNA(-1,"x")	n:-1
+Functions	X65	_xlfn.IFNA($B$3,$H$6)	n:2
+Functions	Y65	_xlfn.IFNA(-1,$H$17)	n:-1
+Functions	Z65	_xlfn.IFNA($B$7,$H$6)	n:6
+Functions	AA65	_xlfn.IFNA($B$17,$H$2)	b:0
+Functions	AB65	_xlfn.IFNA($B$19,$H$11)	n:123.45
+Functions	AC65	_xlfn.IFNA($B$19,$H$6)	s:ÄÖü ß
+Functions	AD65	_xlfn.IFNA($B$15,123.45)	s:3
+Functions	AE65	_xlfn.IFNA($B$18,"ÄÖü ß")	s:x
+Functions	T66	_xlfn.IFS(FALSE,$A$1,1,$H$6)	s:ÄÖü ß
+Functions	U66	_xlfn.IFS($A$1,$A$19,1,$H$18)	e:Value
+Functions	V66	_xlfn.IFS(TRUE,$A$19,1,$H$15)	e:Div0
+Functions	W66	_xlfn.IFS($A$15,$A$3,TRUE,$H$13)	s:O'Neil mc-donald
+Functions	X66	_xlfn.IFS($A$1,$A$21,TRUE,$H$4)	s: two  spaces 
+Functions	Y66	_xlfn.IFS($A$2,0.5,1,$H$16)	n:0.5
+Functions	Z66	_xlfn.IFS($A$1,$A$7,1,$H$6)	s:ÄÖü ß
+Functions	AA66	_xlfn.IFS(TRUE,0.5,1,$H$16)	n:0.5
+Functions	AB66	_xlfn.IFS($A$2,$A$22,TRUE,"ÄÖü ß")	n:-12.345
+Functions	AC66	_xlfn.IFS(TRUE,$A$21,FALSE,"a,b,c")	n:999999.995
+Functions	AD66	_xlfn.IFS(TRUE,$A$13,1,$H$4)	n:1.005
+Functions	AE66	_xlfn.IFS(TRUE,$A$15,1,$H$12)	n:0
+Functions	T67	INDEX($J$1:$N$8,$B$11,$B$2)	e:Value
+Functions	U67	INDEX($J$1:$N$8,4,5)	n:4
+Functions	V67	INDEX($J$1:$N$8,1,-1)	e:Value
+Functions	W67	INDEX($J$1:$N$8,$B$9,$B$6)	e:Ref
+Functions	X67	INDEX($J$1:$N$8,10)	e:Ref
+Functions	Y67	INDEX($J$1:$N$8,$B$3,$B$19)	e:NA
+Functions	Z67	INDEX($J$1:$N$8,$B$6,$B$6)	n:5
+Functions	AA67	INDEX($J$1:$N$8,$B$6,$B$4)	n:8
+Functions	AB67	INDEX($J$1:$N$8,$B$19,1)	e:NA
+Functions	AC67	INDEX($J$1:$N$8,$B$16,$B$15)	n:5.5
+Functions	AD67	INDEX($J$1:$N$8,3,$B$3)	s:cat
+Functions	AE67	INDEX($J$1:$N$8,$B$7,1)	n:60
+Functions	T68	INT($A$14)	n:0
+Functions	U68	INT($A$12)	n:-1
+Functions	V68	INT(0.5)	n:0
+Functions	W68	INT($A$7)	n:12345
+Functions	X68	INT(0)	n:0
+Functions	Y68	INT($A$10)	n:3
+Functions	Z68	INT($A$9)	n:100
+Functions	AA68	INT(3)	n:3
+Functions	AB68	INT($A$16)	e:Value
+Functions	AC68	INT("abc")	e:Value
+Functions	AD68	INT($A$19)	e:Div0
+Functions	T69	INTERCEPT($M$2:$M$4,$M$4:$M$8)	e:NA
+Functions	U69	INTERCEPT($M$1:$M$8,$M$2:$M$7)	e:NA
+Functions	V69	INTERCEPT($N$1:$N$8,$M$1:$M$8)	n:1.4285714285714288
+Functions	W69	INTERCEPT($N$1:$N$8,$N$1:$N$8)	n:0
+Functions	X69	INTERCEPT($M$1:$M$8,$J$1:$J$8)	n:0
+Functions	Y69	INTERCEPT($J$1:$J$8,$N$1:$N$8)	n:-10
+Functions	Z69	INTERCEPT($M$1:$M$8,$M$1:$M$8)	n:0
+Functions	AA69	INTERCEPT($J$1:$J$8,$M$1:$M$8)	n:0
+Functions	AB69	INTERCEPT($N$3:$N$7,$N$1:$N$5)	n:3.8
+Functions	AC69	INTERCEPT($N$4:$N$7,$M$3:$M$6)	n:-0.2999999999999998
+Functions	T70	IPMT($D$7,25,10,$E$4,$E$2,0)	e:Num
+Functions	U70	IPMT($D$7,$B$6,$C$10,99.5,$E$4)	n:1.8355126383999996
+Functions	V70	IPMT($D$2,$B$17,$C$1,$E$5)	e:Num
+Functions	W70	IPMT(0.05,$B$3,$C$5,$E$4,$E$6,0)	n:-0.06282541002081513
+Functions	X70	IPMT($D$6,$B$7,$C$4,0)	n:0
+Functions	Y70	IPMT(0.0833,12,$C$9,$E$7,$E$7,0)	n:-83221.19753313267
+Functions	Z70	IPMT(0.0833,$B$3,12,$E$1,$E$4,1)	n:-72.92132030866439
+Functions	AA70	IPMT($D$8,$B$19,$C$10,1000)	e:NA
+Functions	AB70	IPMT($D$8,$B$18,$C$1,$E$2,1000,1)	e:Value
+Functions	AC70	IPMT($D$3,$B$4,$C$4,$E$7,$E$6,0)	n:-3212.738948228429
+Functions	AD70	IPMT(1,$B$2,2,$E$3,250000,1)	n:0
+Functions	AE70	IPMT($D$4,5,$C$4,$E$5,$E$7,0)	n:0
+Functions	T71	IRR($R$1:$R$8,$D$7)	n:0.20749278517737513
+Functions	U71	IRR({-100,30,40,50},0.1)	n:0.0889633946933499
+Functions	V71	IRR({-100,30,40,50},0)	n:0.08896339469334968
+Functions	W71	IRR({-100,30,40,50})	n:0.0889633946933499
+Functions	X71	IRR($R$1:$R$5,0.1)	n:0.19109916008940475
+Functions	Y71	IRR($R$1:$R$8,0.004)	n:0.20749278517737624
+Functions	Z71	IRR($R$1:$R$8,-0.02)	n:0.20749278517737513
+Functions	AA71	IRR($R$1:$R$5,0)	n:0.1910991600894052
+Functions	T72	ISBLANK("12.5")	b:0
+Functions	U72	ISBLANK($H$16)	b:0
+Functions	V72	ISBLANK($H$10)	b:1
+Functions	T73	ISERR($H$4)	b:0
+Functions	U73	ISERR($H$7)	b:0
+Functions	V73	ISERR($H$18)	b:1
+Functions	T74	ISERROR($H$15)	b:0
+Functions	U74	ISERROR($H$17)	b:0
+Functions	V74	ISERROR($H$18)	b:1
+Functions	T75	ISEVEN($A$13)	b:0
+Functions	U75	ISEVEN($A$2)	b:0
+Functions	V75	ISEVEN($A$6)	b:1
+Functions	W75	ISEVEN($A$5)	b:1
+Functions	X75	ISEVEN($A$19)	e:Div0
+Functions	Y75	ISEVEN(TRUE)	e:Value
+Functions	Z75	ISEVEN($A$16)	e:Value
+Functions	T76	ISLOGICAL($H$3)	b:0
+Functions	U76	ISLOGICAL("12.5")	b:0
+Functions	V76	ISLOGICAL($H$12)	b:1
+Functions	W76	ISLOGICAL(TRUE)	b:1
+Functions	T77	ISNA(-1)	b:0
+Functions	U77	ISNA(6)	b:0
+Functions	V77	ISNA($B$19)	b:1
+Functions	T78	ISNONTEXT("12.5")	b:0
+Functions	U78	ISNONTEXT("été")	b:0
+Functions	V78	ISNONTEXT(TRUE)	b:1
+Functions	W78	ISNONTEXT(123.45)	b:1
+Functions	T79	ISNUMBER("a,b,c")	b:0
+Functions	U79	ISNUMBER("x")	b:0
+Functions	V79	ISNUMBER($H$11)	b:1
+Functions	W79	ISNUMBER(123.45)	b:1
+Functions	T80	ISODD(2.5)	b:0
+Functions	U80	ISODD($A$21)	b:1
+Functions	V80	ISODD("5")	b:1
+Functions	W80	ISODD($A$16)	e:Value
+Functions	X80	ISODD($A$22)	b:0
+Functions	Y80	ISODD(TRUE)	e:Value
+Functions	Z80	ISODD($A$19)	e:Div0
+Functions	T81	_xlfn.ISOWEEKNUM(367.5)	n:1
+Functions	U81	_xlfn.ISOWEEKNUM($F$16)	e:Num
+Functions	V81	_xlfn.ISOWEEKNUM(44620.9999)	n:9
+Functions	W81	_xlfn.ISOWEEKNUM(0)	n:52
+Functions	X81	_xlfn.ISOWEEKNUM("2026-02-28")	n:9
+Functions	Y81	_xlfn.ISOWEEKNUM($F$13)	n:9
+Functions	Z81	_xlfn.ISOWEEKNUM(46081)	n:9
+Functions	AA81	_xlfn.ISOWEEKNUM(46022)	n:1
+Functions	AB81	_xlfn.ISOWEEKNUM(1)	n:52
+Functions	AC81	_xlfn.ISOWEEKNUM(-1)	e:Num
+Functions	AD81	_xlfn.ISOWEEKNUM("x")	e:Value
+Functions	AE81	_xlfn.ISOWEEKNUM($F$17)	e:Value
+Functions	T82	ISREF(12345.678)	b:0
+Functions	U82	ISREF("5")	b:0
+Functions	V82	ISREF($A$11)	b:1
+Functions	W82	ISREF($A$9)	b:1
+Functions	T83	ISTEXT($H$10)	b:0
+Functions	U83	ISTEXT("a,b,c")	b:1
+Functions	V83	ISTEXT($H$6)	b:1
+Functions	W83	ISTEXT($H$11)	b:0
+Functions	T84	LARGE($J$1:$J$6,$B$8)	e:Num
+Functions	U84	LARGE($N$2:$N$5,$B$9)	e:Num
+Functions	V84	LARGE($J$1:$J$8,$B$13)	n:70
+Functions	W84	LARGE($P$4:$P$7,$B$3)	n:5
+Functions	X84	LARGE($P$1:$P$8,$B$15)	e:Ref
+Functions	Y84	LARGE($J$1:$J$8,$B$15)	n:60
+Functions	Z84	LARGE($J$1:$J$8,"x")	e:Value
+Functions	AA84	LARGE($M$2:$M$4,3)	n:2
+Functions	AB84	LARGE($M$1:$M$5,$B$18)	e:Value
+Functions	AC84	LARGE($N$1:$N$8,$B$16)	n:9
+Functions	AD84	LARGE($L$1:$L$8,$B$5)	n:3
+Functions	AE84	LARGE($J$3:$J$4,TRUE)	n:40
+Functions	T85	LEFT("été")	s:é
+Functions	U85	LEFT($H$16)	s:a
+Functions	V85	LEFT("O'Neil mc-donald",6)	s:O'Neil
+Functions	W85	LEFT("été",$B$1)	s:
+Functions	X85	LEFT($H$18,$B$6)	e:Value
+Functions	Y85	LEFT($H$1,$B$19)	e:NA
+Functions	Z85	LEFT($H$16,$B$10)	e:Value
+Functions	AA85	LEFT($H$8,$B$19)	e:NA
+Functions	T86	LEN($H$9)	n:15
+Functions	U86	LEN("été")	n:3
+Functions	V86	LEN($H$15)	n:3
+Functions	W86	LEN("aaa")	n:3
+Functions	X86	LEN("abc")	n:3
+Functions	Y86	LEN($H$14)	n:8
+Functions	Z86	LEN("ÄÖü ß")	n:5
+Functions	AA86	LEN("")	n:0
+Functions	AB86	LEN($H$18)	e:Value
+Functions	T87	LN($A$4)	n:0.9162907318741551
+Functions	U87	LN($A$1)	e:Num
+Functions	V87	LN(-2.5)	e:Num
+Functions	W87	LN($A$21)	n:13.815510552964273
+Functions	X87	LN($A$6)	n:-2.3025850929940455
+Functions	Y87	LN(2.5)	n:0.9162907318741551
+Functions	Z87	LN(1)	n:0
+Functions	AA87	LN(0.0000001)	n:-16.11809565095832
+Functions	AB87	LN("abc")	e:Value
+Functions	AC87	LN($A$10)	n:1.0986122886681098
+Functions	AD87	LN($A$20)	n:-16.11809565095832
+Functions	AE87	LN($A$19)	e:Div0
+Functions	T88	LOG($A$16,$B$14)	e:Value
+Functions	U88	LOG($A$13,$B$14)	e:Num
+Functions	V88	LOG(2.5,$B$2)	e:Div0
+Functions	W88	LOG(12345.678,10)	n:4.091514945509201
+Functions	X88	LOG($A$2)	n:0
+Functions	Y88	LOG($A$14,$B$10)	e:Num
+Functions	Z88	LOG($A$18,6)	n:0
+Functions	AA88	LOG($A$9,$B$3)	n:6.643856189774725
+Functions	AB88	LOG(100,25)	n:1.4306765580733933
+Functions	AC88	LOG(1,$B$16)	e:Div0
+Functions	AD88	LOG(0.1)	n:-1
+Functions	AE88	LOG($A$11,$B$12)	n:0.6045309775610838
+Functions	T89	LOG10(-1)	e:Num
+Functions	U89	LOG10(100)	n:2
+Functions	V89	LOG10(1)	n:0
+Functions	W89	LOG10(-2.5)	e:Num
+Functions	X89	LOG10($A$17)	n:0.6989700043360189
+Functions	Y89	LOG10($A$16)	e:Value
+Functions	Z89	LOG10($A$10)	n:0.47712125471966244
+Functions	AA89	LOG10($A$9)	n:2
+Functions	AB89	LOG10($A$11)	n:0.8450980400142568
+Functions	AC89	LOG10(2.5)	n:0.3979400086720376
+Functions	AD89	LOG10(12345.678)	n:4.091514945509202
+Functions	AE89	LOG10("abc")	e:Value
+Functions	T90	LOOKUP($A$12,$J$1:$J$8)	e:NA
+Functions	U90	LOOKUP($A$1,$J$1:$J$8)	e:NA
+Functions	V90	LOOKUP($A$21,$J$1:$J$8,$K$1:$K$8)	s:hen
+Functions	W90	LOOKUP(12345.678,$J$1:$J$8,$K$1:$K$8)	s:hen
+Functions	X90	LOOKUP($A$7,$J$1:$J$8)	n:80
+Functions	Y90	LOOKUP(999999.995,$J$1:$J$8,$K$1:$K$8)	s:hen
+Functions	Z90	LOOKUP($A$21,$J$1:$J$8)	n:80
+Functions	AA90	LOOKUP($A$19,$J$1:$J$8)	e:Div0
+Functions	AB90	LOOKUP(999999.995,$J$1:$J$8)	n:80
+Functions	AC90	LOOKUP($A$9,$J$1:$J$8)	n:80
+Functions	AD90	LOOKUP(100,$J$1:$J$8,$K$1:$K$8)	s:hen
+Functions	AE90	LOOKUP($A$19,$J$1:$J$8,$K$1:$K$8)	e:Div0
+Functions	T91	LOWER($H$2)	s:hello world
+Functions	U91	LOWER($H$17)	s:line\nbreak
+Functions	V91	LOWER($H$7)	s:a,b,c
+Functions	W91	LOWER($H$15)	s:été
+Functions	X91	LOWER($H$18)	e:Value
+Functions	T92	MATCH(2.5,$J$1:$J$8,1)	e:NA
+Functions	U92	MATCH(-2.5,$J$1:$J$8,0)	e:NA
+Functions	V92	MATCH(-0.004,$J$1:$J$8,-1)	n:8
+Functions	W92	MATCH($A$7,$J$1:$J$8)	n:8
+Functions	X92	MATCH($A$8,$J$1:$J$8,1)	n:8
+Functions	Y92	MATCH($A$15,$J$1:$J$8,-1)	n:8
+Functions	Z92	MATCH($A$8,$J$1:$J$8)	n:8
+Functions	AA92	MATCH($A$7,$J$1:$J$8,1)	n:8
+Functions	AB92	MATCH($A$6,$J$1:$J$8,-1)	n:8
+Functions	AC92	MATCH(1,$J$1:$J$8,-1)	n:8
+Functions	AD92	MATCH($A$19,$J$1:$J$8,-1)	e:Div0
+Functions	AE92	MATCH($A$19,$J$1:$J$8,1)	e:Div0
+Functions	T93	MAX($J$2:$J$5)	n:50
+Functions	U93	MAX($P$1:$P$7)	e:Ref
+Functions	V93	MAX($M$1:$M$8,1)	n:8
+Functions	W93	MAX($N$1:$N$8,$A$14)	n:9
+Functions	X93	MAX($N$1:$N$8,$A$3)	n:9
+Functions	Y93	MAX($L$2:$L$5)	n:8
+Functions	Z93	MAX($P$4:$P$5)	n:4
+Functions	AA93	MAX($L$2:$L$4)	n:3
+Functions	AB93	MAX($P$1:$P$8,$A$22)	e:Ref
+Functions	AC93	MAX($M$1:$M$8,$A$13)	n:8
+Functions	AD93	MAX($J$2:$J$4,$A$19)	e:Div0
+Functions	AE93	MAX($N$3:$N$4,$A$19)	e:Div0
+Functions	T94	_xlfn.MAXIFS($M$1:$M$8,$O$1:$O$8,$Q$10)	n:0
+Functions	U94	_xlfn.MAXIFS($M$1:$M$8,$O$1:$O$8,"")	n:7
+Functions	V94	_xlfn.MAXIFS($M$1:$M$8,$O$1:$O$8,"*")	n:8
+Functions	W94	_xlfn.MAXIFS($M$1:$M$8,$O$1:$O$8,"<=4")	n:0
+Functions	X94	_xlfn.MAXIFS($M$1:$M$8,$O$1:$O$8,$Q$1)	n:6
+Functions	Y94	_xlfn.MAXIFS($M$1:$M$8,$O$1:$O$8,">=b")	n:5
+Functions	Z94	_xlfn.MAXIFS($M$1:$M$8,$O$1:$O$8,$Q$12)	n:6
+Functions	AA94	_xlfn.MAXIFS($M$1:$M$8,$O$1:$O$8,"?")	n:6
+Functions	T95	MEDIAN($P$1:$P$8,0.0000001)	e:Ref
+Functions	U95	MEDIAN($P$1:$P$8,$A$9)	e:Ref
+Functions	V95	MEDIAN($N$1:$N$8,$A$5)	n:5
+Functions	W95	MEDIAN($L$1:$L$4,$A$15)	n:4.25
+Functions	X95	MEDIAN($J$2:$J$4)	n:30
+Functions	Y95	MEDIAN($J$4:$J$8)	n:60
+Functions	Z95	MEDIAN($N$3:$N$8)	n:6
+Functions	AA95	MEDIAN($N$4:$N$7,$A$4)	n:5
+Functions	AB95	MEDIAN($M$1:$M$8,0.5)	n:4
+Functions	AC95	MEDIAN($M$1:$M$8,-0.004)	n:4
+Functions	AD95	MEDIAN($N$4:$N$6,$A$19)	e:Div0
+Functions	AE95	MEDIAN($N$1:$N$8,$A$19)	e:Div0
+Functions	T96	MID($H$10,$B$8,$B$17)	s:
+Functions	U96	MID($H$2,$B$6,$B$7)	s:o Worl
+Functions	V96	MID($H$17,$B$11,$B$14)	e:Value
+Functions	W96	MID($H$16,$B$7,$B$1)	s:
+Functions	X96	MID($H$9,$B$7,$B$19)	e:NA
+Functions	Y96	MID("MIXED case tExt",$B$2,$B$12)	s:MIXED case tExt
+Functions	Z96	MID($H$2,$B$19,$B$16)	e:NA
+Functions	AA96	MID("x",$B$10,$B$18)	e:Value
+Functions	T97	MIN($M$1:$M$8,$A$20)	n:1E-07
+Functions	U97	MIN($L$3:$L$6)	n:-2
+Functions	V97	MIN($M$1:$M$8,$A$1)	n:0
+Functions	W97	MIN($N$1:$N$8,$A$21)	n:2
+Functions	X97	MIN($L$1:$L$8,0.5)	n:-2
+Functions	Y97	MIN($L$2:$L$4)	n:3
+Functions	Z97	MIN($P$1:$P$8,12345.678)	e:Ref
+Functions	AA97	MIN($N$2:$N$8,$A$3)	n:-1
+Functions	AB97	MIN($N$1:$N$8,2.5)	n:2
+Functions	AC97	MIN($P$1:$P$8,$A$13)	e:Ref
+Functions	AD97	MIN($L$3:$L$6,$A$19)	e:Div0
+Functions	AE97	MIN($L$1:$L$5,"abc")	e:Value
+Functions	T98	_xlfn.MINIFS($M$1:$M$8,$O$1:$O$8,$Q$10,$N$1:$N$8,$Q$13)	n:0
+Functions	U98	_xlfn.MINIFS($M$1:$M$8,$O$1:$O$8,$Q$2,$N$1:$N$8,$Q$10)	n:0
+Functions	V98	_xlfn.MINIFS($M$1:$M$8,$O$1:$O$8,"a",$N$1:$N$8,$Q$6)	n:0
+Functions	W98	_xlfn.MINIFS($M$1:$M$8,$O$1:$O$8,"<>",$N$1:$N$8,$Q$6)	n:0
+Functions	X98	_xlfn.MINIFS($M$1:$M$8,$O$1:$O$8,$Q$13,$N$1:$N$8,"*")	n:0
+Functions	Y98	_xlfn.MINIFS($M$1:$M$8,$O$1:$O$8,$Q$6,$N$1:$N$8,"<>a")	n:7
+Functions	Z98	_xlfn.MINIFS($M$1:$M$8,$O$1:$O$8,3,$N$1:$N$8,$Q$9)	n:0
+Functions	AA98	_xlfn.MINIFS($M$1:$M$8,$O$1:$O$8,">=b",$N$1:$N$8,$Q$7)	n:0
+Functions	T99	MINUTE($G$7)	n:1
+Functions	U99	MINUTE(0.0423611111)	n:1
+Functions	V99	MINUTE($G$11)	n:0
+Functions	W99	MINUTE(0.5)	n:0
+Functions	X99	MINUTE($G$6)	n:0
+Functions	Y99	MINUTE(0.000011574)	n:0
+Functions	Z99	MINUTE($G$10)	e:Value
+Functions	AA99	MINUTE(0.7083333333)	n:0
+Functions	AB99	MINUTE($G$5)	n:0
+Functions	AC99	MINUTE("x")	e:Value
+Functions	T100	MIRR($R$1:$R$8,0,$D$4)	n:0.06801071416310212
+Functions	U100	MIRR($R$1:$R$8,$D$4,0.05)	n:0.10184790900472862
+Functions	V100	MIRR($R$1:$R$8,$D$1,$D$3)	n:0.07072288895877699
+Functions	W100	MIRR($R$1:$R$8,$D$1,$D$8)	n:0.19582877975112156
+Functions	X100	MIRR($R$1:$R$8,$D$2,-0.02)	n:0.054436497375091264
+Functions	Y100	MIRR($R$1:$R$8,$D$6,$D$2)	n:0.1355419781013918
+Functions	Z100	MIRR($R$1:$R$8,0.1,$D$6)	n:0.7202494898856331
+Functions	AA100	MIRR($R$1:$R$8,-0.02,0.19)	n:0.19582877975112156
+Functions	T101	MOD($A$11,$A$6)	n:0.09999999999999962
+Functions	U101	MOD($A$3,"abc")	e:Value
+Functions	V101	MOD($A$10,$A$4)	n:0.5
+Functions	W101	MOD($A$14,$A$4)	n:0.5
+Functions	X101	MOD($A$9,-12.345)	n:-11.105000000000006
+Functions	Y101	MOD($A$10,$A$3)	n:0
+Functions	Z101	MOD($A$9,$A$12)	n:-2.0816681711721685E-15
+Functions	AA101	MOD($A$15,"abc")	e:Value
+Functions	AB101	MOD($A$5,$A$9)	n:97.5
+Functions	AC101	MOD(3,$A$12)	n:-6.245004513516506E-17
+Functions	AD101	MOD($A$19,$A$9)	e:Div0
+Functions	AE101	MOD($A$19,2.5)	e:Div0
+Functions	T102	MODE($J$3:$J$6)	e:NA
+Functions	U102	MODE($M$1:$M$4)	e:NA
+Functions	V102	MODE($N$2:$N$4)	n:4
+Functions	W102	MODE($P$2:$P$6)	e:Ref
+Functions	X102	MODE($N$1:$N$4)	n:4
+Functions	Y102	MODE($P$1:$P$7)	e:Ref
+Functions	Z102	MODE($N$2:$N$7)	n:4
+Functions	AA102	MODE($N$1:$N$6)	n:4
+Functions	AB102	MODE($N$1:$N$8)	n:4
+Functions	AC102	MODE($N$2:$N$8)	n:4
+Functions	AD102	MODE($L$2:$L$8)	n:3
+Functions	AE102	MODE($N$1:$N$5)	n:4
+Functions	T103	_xlfn.MODE.SNGL($M$3:$M$7)	e:NA
+Functions	U103	_xlfn.MODE.SNGL($M$3:$M$4)	e:NA
+Functions	V103	_xlfn.MODE.SNGL($N$3:$N$5)	n:5
+Functions	W103	_xlfn.MODE.SNGL($L$1:$L$8)	n:3
+Functions	X103	_xlfn.MODE.SNGL($N$1:$N$4)	n:4
+Functions	Y103	_xlfn.MODE.SNGL($P$1:$P$7)	e:Ref
+Functions	Z103	_xlfn.MODE.SNGL($P$1:$P$8)	e:Ref
+Functions	AA103	_xlfn.MODE.SNGL($N$1:$N$6)	n:4
+Functions	AB103	_xlfn.MODE.SNGL($N$1:$N$7)	n:4
+Functions	AC103	_xlfn.MODE.SNGL($N$2:$N$8)	n:4
+Functions	AD103	_xlfn.MODE.SNGL($N$2:$N$4)	n:4
+Functions	AE103	_xlfn.MODE.SNGL($N$3:$N$6)	n:5
+Functions	T104	MONTH($F$15)	n:3
+Functions	U104	MONTH($F$5)	n:2
+Functions	V104	MONTH($F$8)	n:2
+Functions	W104	MONTH(367.5)	n:1
+Functions	X104	MONTH(0)	n:1
+Functions	Y104	MONTH($F$3)	n:3
+Functions	Z104	MONTH(1)	n:1
+Functions	AA104	MONTH($F$7)	n:1
+Functions	AB104	MONTH($F$17)	e:Value
+Functions	AC104	MONTH($F$16)	e:Num
+Functions	AD104	MONTH(-1)	e:Num
+Functions	AE104	MONTH("x")	e:Value
+Functions	T105	MROUND($A$10,$A$6)	n:3
+Functions	U105	MROUND("5",$A$17)	n:5
+Functions	V105	MROUND(1,$A$12)	e:Num
+Functions	W105	MROUND($A$1,10000000000)	n:0
+Functions	X105	MROUND($A$3,$A$7)	e:Num
+Functions	Y105	MROUND($A$16,-12.345)	e:Value
+Functions	Z105	MROUND(0.1,$A$4)	n:0
+Functions	AA105	MROUND($A$16,$A$12)	e:Value
+Functions	AB105	MROUND(3,$A$19)	e:Div0
+Functions	AC105	MROUND($A$8,$A$15)	n:0
+Functions	AD105	MROUND($A$20,$A$11)	n:0
+Functions	AE105	MROUND($A$8,$A$8)	n:10000000000
+Functions	T106	N("")	n:0
+Functions	U106	N($H$4)	n:0
+Functions	V106	N($H$8)	n:0
+Functions	W106	N(" two  spaces ")	n:0
+Functions	X106	N($H$1)	n:0
+Functions	Y106	N($H$14)	n:0
+Functions	Z106	N("aaa")	n:0
+Functions	AA106	N(123.45)	n:123.45
+Functions	AB106	N($H$18)	e:Value
+Functions	T107	NA()	e:NA
+Functions	T108	NETWORKDAYS($F$8,"x")	e:Value
+Functions	U108	NETWORKDAYS($F$13,$F$15)	n:-500
+Functions	V108	NETWORKDAYS($F$4,$F$4)	n:0
+Functions	W108	NETWORKDAYS($F$17,$F$5)	e:Value
+Functions	X108	NETWORKDAYS($F$13,$F$16)	e:Num
+Functions	Y108	NETWORKDAYS($F$7,$F$14)	n:32394
+Functions	Z108	NETWORKDAYS(45351,$F$4)	n:-32394
+Functions	AA108	NETWORKDAYS($F$12,$F$8)	n:31610
+Functions	AB108	NETWORKDAYS($F$8,44620.9999)	n:1
+Functions	AC108	NETWORKDAYS(0,$F$15)	n:32415
+Functions	AD108	NETWORKDAYS(45382.5,$F$15)	n:0
+Functions	AE108	NETWORKDAYS(-1,1)	e:Num
+Functions	T109	NOMINAL($D$6,$B$19)	e:NA
+Functions	U109	NOMINAL($D$5,$B$15)	n:0.0810884723188714
+Functions	V109	NOMINAL($D$5,$B$7)	n:0.08054780984628573
+Functions	W109	NOMINAL($D$7,$B$12)	e:Num
+Functions	X109	NOMINAL(0.19,$B$5)	n:0.1777912086911595
+Functions	Y109	NOMINAL($D$4,"x")	e:Value
+Functions	Z109	NOMINAL($D$6,$B$1)	e:Num
+Functions	AA109	NOMINAL($D$3,"x")	e:Value
+Functions	AB109	NOMINAL(0.0833,$B$9)	n:0.08027927807593649
+Functions	AC109	NOMINAL($D$3,"3")	n:0.003994678487005965
+Functions	AD109	NOMINAL($D$8,$B$8)	n:0.17547510603523886
+Functions	AE109	NOMINAL(1,$B$19)	e:NA
+Functions	T110	NOT($A$11)	b:0
+Functions	U110	NOT($A$2)	b:0
+Functions	V110	NOT($A$15)	b:1
+Functions	W110	NOT($A$17)	e:Value
+Functions	X110	NOT("5")	e:Value
+Functions	Y110	NOT($A$19)	e:Div0
+Functions	Z110	NOT($A$1)	b:1
+Functions	T111	NPER(-0.02,$E$7,$E$7,-1000,1)	n:-1.0196098229546622
+Functions	U111	NPER($D$5,-20,$E$5,250000,1)	n:91.87833831970437
+Functions	V111	NPER($D$2,$E$5,250000)	n:-58.02575938679777
+Functions	W111	NPER($D$3,1000000,$E$5,$E$2,1)	n:0.0008987030134421591
+Functions	X111	NPER($D$5,$E$2,$E$4,$E$1,1)	n:0.9258818027425063
+Functions	Y111	NPER($D$5,-20,$E$1,$E$1,0)	e:Num
+Functions	Z111	NPER($D$8,-1000,$E$3,-20,0)	e:Num
+Functions	AA111	NPER($D$3,$E$6,$E$4,$E$1)	n:45.67148932427398
+Functions	AB111	NPER($D$7,$E$1,$E$4)	n:0
+Functions	AC111	NPER(0.0833,250000,$E$2)	n:0.004165072511822828
+Functions	AD111	NPER($D$4,0,$E$4,$E$5)	e:Div0
+Functions	AE111	NPER($D$4,$E$4,1000)	e:Div0
+Functions	T112	NPV(-0.02,$R$1:$R$8,$E$2)	n:-516.3420213818672
+Functions	U112	NPV(1,$R$1:$R$8,$E$4)	n:-325.859375
+Functions	V112	NPV($D$2,$R$1:$R$8,$E$3)	n:106251.05878992114
+Functions	W112	NPV(0.004,$R$1:$R$8,99.5)	n:662.6521286919648
+Functions	X112	NPV($D$1,$R$1:$R$8,250000)	n:161534.40523319965
+Functions	Y112	NPV($D$2,$R$1:$R$8,$E$2)	n:-197.44342157249315
+Functions	Z112	NPV($D$4,$R$1:$R$8,$E$4)	n:585
+Functions	AA112	NPV($D$2,$R$1:$R$8,250000)	n:106251.05878992114
+Functions	T113	ODD($A$11)	n:7
+Functions	U113	ODD(0.5)	n:1
+Functions	V113	ODD(999999.995)	n:1000001
+Functions	W113	ODD($A$10)	n:3
+Functions	X113	ODD(-0.004)	n:-1
+Functions	Y113	ODD(TRUE)	n:1
+Functions	Z113	ODD($A$18)	n:1
+Functions	AA113	ODD(0.0000001)	n:1
+Functions	AB113	ODD($A$19)	e:Div0
+Functions	AC113	ODD("abc")	e:Value
+Functions	AD113	ODD($A$16)	e:Value
+Functions	T114	OR("5",$B$16)	b:1
+Functions	U114	OR($A$3,$B$2)	b:1
+Functions	V114	OR($A$11,$B$19)	e:NA
+Functions	W114	OR($A$19,$B$17)	e:Div0
+Functions	X114	OR($A$19,$B$8)	e:Div0
+Functions	Y114	OR($A$15,0)	b:0
+Functions	Z114	OR($A$22,$B$19)	e:NA
+Functions	AA114	OR(0,$B$15)	b:0
+Functions	AB114	OR("abc",$B$14)	e:Value
+Functions	AC114	OR($A$15,$B$18)	e:Value
+Functions	T115	PERCENTILE($M$3:$M$5,$D$6)	n:5
+Functions	U115	PERCENTILE($M$2:$M$5,$D$2)	n:2.3
+Functions	V115	PERCENTILE($M$1:$M$8,0.1)	n:1.7000000000000002
+Functions	W115	PERCENTILE($N$4:$N$4,-0.02)	e:Num
+Functions	X115	PERCENTILE($L$1:$L$6,0.004)	n:-1.94
+Functions	Y115	PERCENTILE($N$3:$N$5,$D$2)	n:4.2
+Functions	Z115	PERCENTILE($P$1:$P$5,$D$1)	e:Ref
+Functions	AA115	PERCENTILE($P$1:$P$8,0.1)	e:Ref
+Functions	AB115	PERCENTILE($M$3:$M$7,0.0833)	n:3.3331999999999997
+Functions	AC115	PERCENTILE($L$3:$L$7,$D$5)	n:-1.1670000000000007
+Functions	AD115	PERCENTILE($P$4:$P$7,$D$4)	n:3
+Functions	AE115	PERCENTILE($M$1:$M$8,$D$7)	e:Num
+Functions	T116	_xlfn.PERCENTILE.INC($L$4:$L$8,$D$2)	n:-1.0000000000000002
+Functions	U116	_xlfn.PERCENTILE.INC($P$4:$P$6,$D$8)	n:3.38
+Functions	V116	_xlfn.PERCENTILE.INC($P$1:$P$6,$D$2)	e:Ref
+Functions	W116	_xlfn.PERCENTILE.INC($P$2:$P$7,$D$3)	e:Ref
+Functions	X116	_xlfn.PERCENTILE.INC($M$1:$M$8,$D$7)	e:Num
+Functions	Y116	_xlfn.PERCENTILE.INC($M$4:$M$7,$D$4)	n:4
+Functions	Z116	_xlfn.PERCENTILE.INC($L$4:$L$8,$D$5)	n:-1.1669999999999996
+Functions	AA116	_xlfn.PERCENTILE.INC($N$1:$N$8,0.0833)	n:3.1662
+Functions	AB116	_xlfn.PERCENTILE.INC($M$2:$M$4,$D$1)	n:2.1
+Functions	AC116	_xlfn.PERCENTILE.INC($N$1:$N$8,$D$4)	n:2
+Functions	AD116	_xlfn.PERCENTILE.INC($M$1:$M$8,$D$1)	n:1.35
+Functions	AE116	_xlfn.PERCENTILE.INC($J$2:$J$4,-0.02)	e:Num
+Functions	T117	PERMUT(3,$B$8)	e:Num
+Functions	U117	PERMUT("3",2)	n:6
+Functions	V117	PERMUT($B$18,-1)	e:Value
+Functions	W117	PERMUT("x",4)	e:Value
+Functions	X117	PERMUT(TRUE,$B$17)	n:1
+Functions	Y117	PERMUT($B$14,$B$15)	e:Num
+Functions	Z117	PERMUT($B$2,$B$19)	e:NA
+Functions	AA117	PERMUT(12,$B$8)	n:239500800
+Functions	AB117	PERMUT(1,0)	n:1
+Functions	AC117	PERMUT($B$8,$B$7)	n:151200
+Functions	AD117	PERMUT(10,$B$17)	n:1
+Functions	AE117	PERMUT($B$3,1.9)	n:2
+Functions	T118	PI()	n:3.141592653589793
+Functions	T119	PMT(1,$C$9,$E$4,$E$5,0)	n:0
+Functions	U119	PMT($D$8,12,$E$4)	n:0
+Functions	V119	PMT(0.19,$C$9,0)	n:0
+Functions	W119	PMT($D$7,$C$9,$E$2)	n:3.0579328089776787
+Functions	X119	PMT($D$3,$C$7,0,$E$4,1)	n:0
+Functions	Y119	PMT($D$3,$C$7,$E$4,$E$3)	n:-311.66338585333665
+Functions	Z119	PMT($D$7,0.5,$E$5,$E$4)	n:-196.00997461928606
+Functions	AA119	PMT($D$5,$C$4,1000)	n:-151.2552533381105
+Functions	AB119	PMT($D$3,$C$11,1000000)	e:Num
+Functions	AC119	PMT($D$6,0,$E$3,$E$5,1)	e:Num
+Functions	T120	POWER($A$1,$A$17)	n:0
+Functions	U120	POWER($A$9,$A$7)	e:Num
+Functions	V120	POWER($A$19,$A$18)	e:Div0
+Functions	W120	POWER(3,$A$12)	n:0.99561519230887
+Functions	X120	POWER($A$16,$A$17)	e:Value
+Functions	Y120	POWER($A$2,$A$15)	n:1
+Functions	Z120	POWER($A$17,$A$1)	n:1
+Functions	AA120	POWER($A$7,"abc")	e:Value
+Functions	AB120	POWER($A$12,$A$1)	n:1
+Functions	AC120	POWER($A$10,$A$15)	n:1
+Functions	AD120	POWER($A$20,$A$18)	n:1E-07
+Functions	AE120	POWER($A$10,1)	n:3
+Functions	T121	PPMT($D$6,$B$4,$C$9,$E$1,$E$4,1)	n:-1.5777218104420268E-27
+Functions	U121	PPMT($D$8,$B$2,$C$1,$E$3,$E$3)	n:-499999.99999999994
+Functions	V121	PPMT($D$3,$B$2,$C$9,$E$3,$E$2)	n:-2030.0227911531804
+Functions	W121	PPMT($D$6,$B$8,1,1000000)	e:Num
+Functions	X121	PPMT(-0.02,6,$C$5,$E$4,$E$2,0)	n:83.97501306014048
+Functions	Y121	PPMT($D$8,$B$15,$C$10,0,$E$7)	n:-3.6512707865486505E-184
+Functions	Z121	PPMT($D$3,$B$18,$C$11,1000,$E$3,0)	e:Value
+Functions	AA121	PPMT($D$6,$B$17,$C$2,$E$5,99.5,0)	e:Num
+Functions	AB121	PPMT(0.004,$B$16,$C$10,$E$4)	n:0
+Functions	AC121	PPMT(-0.02,TRUE,10,$E$4)	n:0
+Functions	AD121	PPMT($D$6,$B$3,$C$5,$E$7,$E$5,0)	n:-488.4490842490842
+Functions	AE121	PPMT(0.05,$B$19,$C$2,$E$1,$E$7)	e:NA
+Functions	T122	PRODUCT($L$1:$L$8,$A$22)	n:9777.24
+Functions	U122	PRODUCT($N$1:$N$8,$A$13)	n:405215.99999999994
+Functions	V122	PRODUCT($J$1:$J$8,$A$16)	n:4032000000000
+Functions	W122	PRODUCT($M$1:$M$8,$A$14)	n:20160
+Functions	X122	PRODUCT($P$1:$P$6)	e:Ref
+Functions	Y122	PRODUCT($P$1:$P$8,$A$2)	e:Ref
+Functions	Z122	PRODUCT($L$3:$L$5)	n:8
+Functions	AA122	PRODUCT($M$1:$M$8,$A$17)	n:40320
+Functions	AB122	PRODUCT($M$3:$M$8)	n:20160
+Functions	AC122	PRODUCT($N$1:$N$8,-0.004)	n:-1612.8
+Functions	AD122	PRODUCT($J$1:$J$8,"abc")	e:Value
+Functions	AE122	PRODUCT($M$1:$M$8,$A$19)	e:Div0
+Functions	T123	PROPER("abc")	s:Abc
+Functions	U123	PROPER("")	s:
+Functions	V123	PROPER($H$7)	s:A,B,C
+Functions	W123	PROPER($H$13)	s:O'Neil Mc-Donald
+Functions	X123	PROPER($H$18)	e:Value
+Functions	T124	PV($D$4,$C$10,$E$4,1000,1)	n:-1000
+Functions	U124	PV($D$2,$C$8,$E$4,$E$2,1)	n:953.4625892455922
+Functions	V124	PV($D$6,$C$3,$E$4,$E$6,1)	n:2.5
+Functions	W124	PV(-0.02,$C$9,$E$6,1000,1)	n:-1130.8073214773253
+Functions	X124	PV($D$6,1,-1000,$E$4,0)	n:500
+Functions	Y124	PV($D$1,0,$E$2,1000000,1)	n:-1000000
+Functions	Z124	PV($D$3,$C$7,$E$3,$E$7)	n:-47887029.60172188
+Functions	AA124	PV($D$2,$C$11,0,$E$1,0)	n:-1000
+Functions	AB124	PV($D$6,$C$10,$E$3,99.5,0)	e:Num
+Functions	AC124	PV($D$6,$C$10,-1000,$E$3,0)	e:Num
+Functions	T125	QUARTILE($M$3:$M$4,$B$19)	e:NA
+Functions	U125	QUARTILE($N$1:$N$8,FALSE)	n:2
+Functions	V125	QUARTILE($N$1:$N$8,$B$14)	n:2
+Functions	W125	QUARTILE($J$2:$J$5,$B$15)	n:42.5
+Functions	X125	QUARTILE($J$1:$J$8,$B$4)	n:62.5
+Functions	Y125	QUARTILE($P$4:$P$6,TRUE)	n:3.5
+Functions	Z125	QUARTILE($N$1:$N$8,$B$17)	n:2
+Functions	AA125	QUARTILE($N$1:$N$8,$B$1)	n:2
+Functions	AB125	QUARTILE($J$1:$J$8,$B$2)	n:27.5
+Functions	AC125	QUARTILE($M$2:$M$7,$B$18)	e:Value
+Functions	AD125	QUARTILE($N$1:$N$8,12)	e:Num
+Functions	AE125	QUARTILE($P$4:$P$7,5)	e:Num
+Functions	T126	_xlfn.QUARTILE.INC($J$3:$J$5,$B$3)	n:40
+Functions	U126	_xlfn.QUARTILE.INC($N$1:$N$8,5)	e:Num
+Functions	V126	_xlfn.QUARTILE.INC($J$2:$J$5,5)	e:Num
+Functions	W126	_xlfn.QUARTILE.INC($M$1:$M$8,$B$1)	n:1
+Functions	X126	_xlfn.QUARTILE.INC($J$1:$J$8,4)	n:80
+Functions	Y126	_xlfn.QUARTILE.INC($P$4:$P$4,$B$18)	e:Value
+Functions	Z126	_xlfn.QUARTILE.INC($M$1:$M$6,$B$18)	e:Value
+Functions	AA126	_xlfn.QUARTILE.INC($J$3:$J$6,"3")	n:52.5
+Functions	AB126	_xlfn.QUARTILE.INC($P$3:$P$5,$B$1)	n:2
+Functions	AC126	_xlfn.QUARTILE.INC($L$1:$L$8,$B$1)	n:-2
+Functions	AD126	_xlfn.QUARTILE.INC($P$1:$P$8,$B$7)	e:Ref
+Functions	AE126	_xlfn.QUARTILE.INC($P$3:$P$4,$B$2)	n:2.25
+Functions	T127	QUOTIENT($A$14,0.1)	n:5
+Functions	U127	QUOTIENT($A$7,$A$13)	n:12284
+Functions	V127	QUOTIENT($A$10,$A$22)	n:0
+Functions	W127	QUOTIENT($A$12,-0.004)	n:1
+Functions	X127	QUOTIENT(-0.004,$A$3)	n:0
+Functions	Y127	QUOTIENT($A$11,$A$5)	n:-2
+Functions	Z127	QUOTIENT(999999.995,10000000000)	n:0
+Functions	AA127	QUOTIENT($A$6,$A$18)	e:Value
+Functions	AB127	QUOTIENT(-0.004,$A$19)	e:Div0
+Functions	AC127	QUOTIENT($A$11,$A$2)	n:7
+Functions	AD127	QUOTIENT("abc",$A$13)	e:Value
+Functions	AE127	QUOTIENT($A$19,$A$17)	e:Div0
+Functions	T128	RADIANS($A$17)	n:0.08726646259971647
+Functions	U128	RADIANS(-1)	n:-0.017453292519943295
+Functions	V128	RADIANS(3)	n:0.05235987755982989
+Functions	W128	RADIANS($A$20)	n:1.7453292519943295E-09
+Functions	X128	RADIANS("abc")	e:Value
+Functions	Y128	RADIANS("5")	n:0.08726646259971647
+Functions	Z128	RADIANS($A$9)	n:1.7453292519943295
+Functions	AA128	RADIANS($A$6)	n:0.0017453292519943296
+Functions	AB128	RADIANS(0.1)	n:0.0017453292519943296
+Functions	AC128	RADIANS($A$16)	e:Value
+Functions	AD128	RADIANS($A$19)	e:Div0
+Functions	T129	RANK($B$19,$N$1:$N$8,$B$18)	e:NA
+Functions	U129	RANK($B$2,$N$1:$N$8,$B$2)	e:NA
+Functions	V129	RANK($B$3,$N$1:$N$8,$B$16)	n:1
+Functions	W129	RANK($B$5,$N$1:$N$8)	n:6
+Functions	X129	RANK($B$5,$N$1:$N$8,$B$8)	n:2
+Functions	Y129	RANK($B$3,$N$1:$N$8,$B$14)	n:8
+Functions	Z129	RANK($B$6,$N$1:$N$8)	n:4
+Functions	AA129	RANK($B$6,$N$1:$N$8,$B$2)	n:4
+Functions	AB129	RANK($B$6,$N$1:$N$8,1)	n:4
+Functions	AC129	RANK($B$6,$N$1:$N$8,$B$12)	n:4
+Functions	AD129	RANK($B$16,$N$1:$N$8,"x")	e:Value
+Functions	T130	_xlfn.RANK.AVG($B$19,$N$1:$N$8,$B$1)	e:NA
+Functions	U130	_xlfn.RANK.AVG($B$16,$N$1:$N$8)	e:NA
+Functions	V130	_xlfn.RANK.AVG("x",$N$1:$N$8,25)	e:Value
+Functions	W130	_xlfn.RANK.AVG($B$12,$N$1:$N$8,$B$15)	e:Value
+Functions	X130	_xlfn.RANK.AVG($B$5,$N$1:$N$8)	n:6.5
+Functions	Y130	_xlfn.RANK.AVG($B$6,$N$1:$N$8,$B$13)	n:4.5
+Functions	Z130	_xlfn.RANK.AVG($B$5,$N$1:$N$8,$B$4)	n:2.5
+Functions	AA130	_xlfn.RANK.AVG($B$6,$N$1:$N$8,-3)	n:4.5
+Functions	AB130	_xlfn.RANK.AVG($B$5,$N$1:$N$8,$B$16)	n:2.5
+Functions	AC130	_xlfn.RANK.AVG($B$3,$N$1:$N$8,$B$2)	n:1
+Functions	AD130	_xlfn.RANK.AVG(5,$N$1:$N$8)	n:4.5
+Functions	AE130	_xlfn.RANK.AVG($B$3,$N$1:$N$8,1)	n:1
+Functions	T131	_xlfn.RANK.EQ($B$18,$N$1:$N$8,$B$17)	e:Value
+Functions	U131	_xlfn.RANK.EQ(-3,$N$1:$N$8,$B$15)	e:Value
+Functions	V131	_xlfn.RANK.EQ(FALSE,$N$1:$N$8,$B$4)	e:NA
+Functions	W131	_xlfn.RANK.EQ($B$5,$N$1:$N$8,4)	n:2
+Functions	X131	_xlfn.RANK.EQ($B$17,$N$1:$N$8,FALSE)	e:NA
+Functions	Y131	_xlfn.RANK.EQ($B$3,$N$1:$N$8,$B$6)	n:1
+Functions	Z131	_xlfn.RANK.EQ($B$5,$N$1:$N$8,$B$7)	n:2
+Functions	AA131	_xlfn.RANK.EQ(4,$N$1:$N$8,$B$4)	n:2
+Functions	AB131	_xlfn.RANK.EQ(5,$N$1:$N$8,$B$12)	n:4
+Functions	AC131	_xlfn.RANK.EQ($B$6,$N$1:$N$8)	n:4
+Functions	AD131	_xlfn.RANK.EQ($B$5,$N$1:$N$8,$B$12)	n:2
+Functions	AE131	_xlfn.RANK.EQ($B$5,$N$1:$N$8,$B$3)	n:2
+Functions	T132	RATE(60,-$E$5,1000)	n:0.09915784792723402
+Functions	U132	RATE($C$5,$E$4,$E$2,99.5,0)	n:-0.17494052381577233
+Functions	V132	RATE($C$4,$E$2,$E$3,$E$4,1)	n:-0.4010940651895665
+Functions	W132	RATE(100,-20,$E$6,250000,0)	n:0.0692737651496639
+Functions	X132	RATE($C$2,$E$2,$E$6,$E$1,1)	n:-0.38535022847209316
+Functions	Y132	RATE(360,-250,20000,0,1,0.01)	n:0.012512468475058715
+Functions	Z132	RATE(24,$E$2,$E$5,250000)	n:0.17148071166047169
+Functions	AA132	RATE($C$5,-$E$5,20000,0,0,0.05)	n:-0.2879652903082034
+Functions	T133	REPLACE($H$15,$B$5,$B$12,$H$12)	s:étéTRUE
+Functions	U133	REPLACE($H$8,$B$7,$B$8,$H$13)	s:xO'Neil mc-donald
+Functions	V133	REPLACE($H$4,$B$4,$B$17,$H$17)	s: tline\nbreakwo  spaces 
+Functions	W133	REPLACE($H$15,1.9,$B$19,$H$11)	e:NA
+Functions	X133	REPLACE("Hello World",$B$12,$B$9,$H$13)	s:Hello WorldO'Neil mc-donald
+Functions	Y133	REPLACE($H$4,$B$9,"x",$H$4)	e:Value
+Functions	Z133	REPLACE($H$17,$B$4,$B$19,123.45)	e:NA
+Functions	AA133	REPLACE($H$18,$B$13,6,$H$18)	e:Value
+Functions	T134	REPT($H$18,$B$4)	e:Value
+Functions	U134	REPT($H$14,$B$12)	s:1/2/20261/2/20261/2/20261/2/20261/2/20261/2/20261/2/20261/2/20261/2/20261/2/20261/2/20261/2/20261/2/20261/2/20261/2/20261/2/20261/2/20261/2/20261/2/20261/2/20261/2/20261/2/20261/2/20261/2/20261/2/2026
+Functions	V134	REPT($H$12,$B$11)	e:Value
+Functions	W134	REPT($H$11,$B$16)	s:123.45
+Functions	X134	REPT($H$11,$B$4)	s:123.45123.45123.45
+Functions	Y134	REPT($H$7,$B$17)	s:
+Functions	Z134	REPT($H$5,$B$19)	e:NA
+Functions	AA134	REPT("abc",$B$19)	e:NA
+Functions	T135	RIGHT("x")	s:x
+Functions	U135	RIGHT($H$17,$B$5)	s:reak
+Functions	V135	RIGHT("O'Neil mc-donald",$B$14)	s:
+Functions	W135	RIGHT($H$7,$B$9)	s:a,b,c
+Functions	X135	RIGHT("1/2/2026",$B$19)	e:NA
+Functions	Y135	RIGHT($H$18,$B$17)	e:Value
+Functions	Z135	RIGHT("O'Neil mc-donald",$B$19)	e:NA
+Functions	AA135	RIGHT($H$4,$B$10)	e:Value
+Functions	T136	ROMAN("5")	s:V
+Functions	U136	ROMAN(2.9)	s:II
+Functions	V136	ROMAN(4)	s:IV
+Functions	W136	ROMAN(1999)	s:MCMXCIX
+Functions	X136	ROMAN(4000)	e:Value
+Functions	Y136	ROMAN(-1)	e:Value
+Functions	T137	ROUND($A$13,$B$6)	n:1.005
+Functions	U137	ROUND(TRUE,6)	n:1
+Functions	V137	ROUND($A$20,$B$7)	n:0
+Functions	W137	ROUND($A$19,$B$2)	e:Div0
+Functions	X137	ROUND($A$13,$B$11)	n:0
+Functions	Y137	ROUND($A$12,5)	n:-0.004
+Functions	Z137	ROUND($A$7,2)	n:12345.68
+Functions	AA137	ROUND($A$3,$B$9)	n:-1
+Functions	AB137	ROUND($A$12,$B$8)	n:-0.004
+Functions	AC137	ROUND($A$19,$B$3)	e:Div0
+Functions	AD137	ROUND($A$16,$B$17)	e:Value
+Functions	AE137	ROUND("abc",$B$9)	e:Value
+Functions	T138	ROUNDDOWN($A$18,$B$9)	n:1
+Functions	U138	ROUNDDOWN($A$13,$B$1)	n:1
+Functions	V138	ROUNDDOWN($A$22,$B$7)	n:-12.345
+Functions	W138	ROUNDDOWN($A$6,$B$16)	n:0.1
+Functions	X138	ROUNDDOWN(-0.004,10)	n:-0.004
+Functions	Y138	ROUNDDOWN($A$14,$B$19)	e:NA
+Functions	Z138	ROUNDDOWN(TRUE,$B$10)	n:0
+Functions	AA138	ROUNDDOWN($A$2,$B$9)	n:1
+Functions	AB138	ROUNDDOWN($A$18,$B$17)	n:1
+Functions	AC138	ROUNDDOWN($A$21,$B$19)	e:NA
+Functions	AD138	ROUNDDOWN($A$17,$B$18)	e:Value
+Functions	AE138	ROUNDDOWN(999999.995,$B$18)	e:Value
+Functions	T139	ROUNDUP($A$3,$B$6)	n:-1
+Functions	U139	ROUNDUP(-12.345,$B$5)	n:-12.345
+Functions	V139	ROUNDUP(TRUE,$B$14)	n:1
+Functions	W139	ROUNDUP($A$9,$B$16)	n:100
+Functions	X139	ROUNDUP($A$17,4)	n:5
+Functions	Y139	ROUNDUP(7,$B$14)	n:7
+Functions	Z139	ROUNDUP($A$9,$B$9)	n:100
+Functions	AA139	ROUNDUP($A$13,$B$15)	n:1.005
+Functions	AB139	ROUNDUP($A$9,$B$18)	e:Value
+Functions	AC139	ROUNDUP($A$7,$B$19)	e:NA
+Functions	AD139	ROUNDUP($A$16,$B$2)	e:Value
+Functions	AE139	ROUNDUP(TRUE,$B$19)	e:NA
+Functions	T140	ROW()	n:140
+Functions	U140	ROW($L$3:$L$6)	n:3
+Functions	V140	ROW(C7)	n:7
+Functions	W140	ROW($A$5)	n:5
+Functions	T141	ROWS($L$1:$X$9)	n:9
+Functions	U141	ROWS($B:$B)	n:1048576
+Functions	V141	ROWS($L$3:$L$6)	n:4
+Functions	W141	ROWS({1,2;3,4})	n:2
+Functions	X141	ROWS($A$5)	n:1
+Functions	T142	RSQ($N$1:$N$5,$N$1:$N$7)	e:NA
+Functions	U142	RSQ($N$1:$N$8,$M$1:$M$4)	e:NA
+Functions	V142	RSQ($N$1:$N$8,$M$1:$M$8)	n:0.9047619047619048
+Functions	W142	RSQ($M$1:$M$8,$M$1:$M$8)	n:1.0000000000000004
+Functions	X142	RSQ($M$3:$M$8,$M$3:$M$8)	n:1
+Functions	Y142	RSQ($M$3:$M$7,$N$4:$N$8)	n:0.9825581395348838
+Functions	Z142	RSQ($M$2:$M$7,$M$3:$M$8)	n:1
+Functions	AA142	RSQ($N$1:$N$8,$N$1:$N$8)	n:1
+Functions	AB142	RSQ($M$1:$M$5,$N$3:$N$7)	n:0.7499999999999997
+Functions	AC142	RSQ($N$1:$N$8,$J$1:$J$8)	n:0.9047619047619045
+Functions	T143	SEARCH($I$3,$H$8,$B$11)	e:Value
+Functions	U143	SEARCH($I$2,$H$7)	n:3
+Functions	V143	SEARCH($I$5,$H$18,$B$12)	e:Value
+Functions	W143	SEARCH($I$9,$H$9,$B$7)	n:6
+Functions	X143	SEARCH($I$8,"abc")	n:1
+Functions	Y143	SEARCH($I$1,$H$17)	n:9
+Functions	Z143	SEARCH($I$8,$H$16)	n:1
+Functions	AA143	SEARCH($I$8,$H$1)	n:1
+Functions	AB143	SEARCH("a",$H$16,$B$3)	n:2
+Functions	AC143	SEARCH($I$1,$H$9,$B$3)	n:8
+Functions	AD143	SEARCH($I$2,$H$15,$B$19)	e:NA
+Functions	AE143	SEARCH($I$6,$H$5,$B$19)	e:NA
+Functions	T144	SECOND(0.5)	n:0
+Functions	U144	SECOND($G$11)	n:1
+Functions	V144	SECOND($G$4)	n:47
+Functions	W144	SECOND($G$10)	e:Value
+Functions	X144	SECOND(1.75)	n:0
+Functions	Y144	SECOND(0.7083333333)	n:0
+Functions	Z144	SECOND(0.0423611111)	n:0
+Functions	AA144	SECOND(0.999999)	n:0
+Functions	AB144	SECOND($G$5)	n:0
+Functions	AC144	SECOND("x")	e:Value
+Functions	T145	SIGN("5")	n:1
+Functions	U145	SIGN(1)	n:1
+Functions	V145	SIGN(0.1)	n:1
+Functions	W145	SIGN(7)	n:1
+Functions	X145	SIGN($A$11)	n:1
+Functions	Y145	SIGN(-2.5)	n:-1
+Functions	Z145	SIGN($A$14)	n:1
+Functions	AA145	SIGN($A$13)	n:1
+Functions	AB145	SIGN($A$16)	e:Value
+Functions	AC145	SIGN($A$19)	e:Div0
+Functions	AD145	SIGN("abc")	e:Value
+Functions	T146	SIN($A$14)	n:0.479425538604203
+Functions	U146	SIN($A$5)	n:-0.5984721441039565
+Functions	V146	SIN($A$15)	n:0
+Functions	W146	SIN($A$6)	n:0.09983341664682815
+Functions	X146	SIN(0)	n:0
+Functions	Y146	SIN(-0.004)	n:-0.003999989333341867
+Functions	Z146	SIN($A$8)	e:Num
+Functions	AA146	SIN($A$10)	n:0.1411200080598672
+Functions	AB146	SIN($A$2)	n:0.8414709848078965
+Functions	AC146	SIN("abc")	e:Value
+Functions	AD146	SIN($A$16)	e:Value
+Functions	AE146	SIN(10000000000)	e:Num
+Functions	T147	SINH($A$3)	n:-1.1752011936438014
+Functions	U147	SINH(7)	n:548.3161232732465
+Functions	V147	SINH($A$20)	n:1.0000000000000015E-07
+Functions	W147	SINH(-0.004)	n:-0.0040000106666752
+Functions	X147	SINH($A$9)	n:1.3440585709080678E+43
+Functions	Y147	SINH(1)	n:1.1752011936438014
+Functions	Z147	SINH(3)	n:10.017874927409903
+Functions	AA147	SINH("abc")	e:Value
+Functions	AB147	SINH($A$4)	n:6.0502044810397875
+Functions	AC147	SINH($A$8)	e:Num
+Functions	AD147	SINH($A$7)	e:Num
+Functions	AE147	SINH($A$19)	e:Div0
+Functions	T148	SLN($E$4,$E$6,$C$4)	n:2
+Functions	U148	SLN($E$5,$E$2,24)	n:45.8125
+Functions	V148	SLN($E$3,$E$4,$C$10)	n:100
+Functions	W148	SLN(1000000,$E$1,$C$4)	n:99900
+Functions	X148	SLN($E$2,$E$6,$C$7)	n:-2.7222222222222223
+Functions	Y148	SLN($E$2,$E$1,$C$6)	n:-83.33333333333333
+Functions	Z148	SLN($E$4,-1000,$C$11)	e:Div0
+Functions	AA148	SLN($E$7,$E$2,$C$3)	n:333666.6666666667
+Functions	AB148	SLN($E$1,1000,$C$9)	n:0
+Functions	AC148	SLN($E$2,$E$1,0)	e:Div0
+Functions	T149	SLOPE($J$1:$J$8,$N$4:$N$7)	e:NA
+Functions	U149	SLOPE($J$1:$J$5,$J$1:$J$8)	e:NA
+Functions	V149	SLOPE($M$3:$M$7,$N$1:$N$5)	n:1
+Functions	W149	SLOPE($J$3:$J$8,$M$1:$M$6)	n:10
+Functions	X149	SLOPE($J$1:$J$8,$M$1:$M$8)	n:10
+Functions	Y149	SLOPE($M$1:$M$8,$M$1:$M$8)	n:1
+Functions	Z149	SLOPE($M$3:$M$7,$N$4:$N$8)	n:0.7558139534883721
+Functions	AA149	SLOPE($N$1:$N$8,$M$1:$M$8)	n:0.9047619047619048
+Functions	AB149	SLOPE($N$1:$N$8,$J$1:$J$8)	n:0.09047619047619047
+Functions	AC149	SLOPE($J$2:$J$4,$J$3:$J$5)	n:1
+Functions	T150	SMALL($L$1:$L$8,1)	n:-2
+Functions	U150	SMALL($J$4:$J$5,$B$1)	e:Num
+Functions	V150	SMALL($P$4:$P$8,$B$2)	n:3
+Functions	W150	SMALL($L$2:$L$6,2)	n:3
+Functions	X150	SMALL($N$1:$N$8,$B$4)	n:4
+Functions	Y150	SMALL($P$3:$P$5,$B$15)	n:4
+Functions	Z150	SMALL($M$1:$M$8,$B$17)	e:Num
+Functions	AA150	SMALL($J$1:$J$8,5)	n:50
+Functions	AB150	SMALL($J$1:$J$8,$B$6)	n:50
+Functions	AC150	SMALL($N$1:$N$8,$B$6)	n:5
+Functions	AD150	SMALL($L$1:$L$8,"x")	e:Value
+Functions	AE150	SMALL($M$1:$M$5,$B$18)	e:Value
+Functions	T151	SQRT($A$5)	e:Num
+Functions	U151	SQRT($A$22)	e:Num
+Functions	V151	SQRT($A$7)	n:111.11110655555547
+Functions	W151	SQRT(999999.995)	n:999.9999975
+Functions	X151	SQRT($A$17)	n:2.23606797749979
+Functions	Y151	SQRT("5")	n:2.23606797749979
+Functions	Z151	SQRT(0.5)	n:0.7071067811865476
+Functions	AA151	SQRT($A$6)	n:0.31622776601683794
+Functions	AB151	SQRT($A$18)	n:1
+Functions	AC151	SQRT(10000000000)	n:100000
+Functions	AD151	SQRT($A$16)	e:Value
+Functions	AE151	SQRT($A$19)	e:Div0
+Functions	T152	STDEV($N$4:$N$8)	n:2.0736441353327715
+Functions	U152	STDEV($J$1:$J$8,$A$8)	n:3333333318.333333
+Functions	V152	STDEV($J$3:$J$8,$A$1)	n:26.90370836538197
+Functions	W152	STDEV($M$1:$M$8,$A$15)	n:2.449489742783178
+Functions	X152	STDEV($L$1:$L$8,$A$14)	n:3.5355339059327378
+Functions	Y152	STDEV($J$2:$J$4,$A$19)	e:Div0
+Functions	Z152	STDEV($N$1:$N$8,$A$3)	n:3.0731814857642954
+Functions	AA152	STDEV($L$1:$L$8,$A$19)	e:Div0
+Functions	AB152	STDEV($N$1:$N$8,$A$4)	n:2.3979157616563596
+Functions	AC152	STDEV($L$1:$L$8,$A$15)	n:3.7080992435478315
+Functions	AD152	STDEV($P$1:$P$8,100)	e:Ref
+Functions	AE152	STDEV($P$1:$P$8,$A$9)	e:Ref
+Functions	T153	_xlfn.STDEV.P($L$3:$L$4)	e:Div0
+Functions	U153	_xlfn.STDEV.P($M$1:$M$8)	n:2.29128784747792
+Functions	V153	_xlfn.STDEV.P($J$3:$J$4)	n:5
+Functions	W153	_xlfn.STDEV.P($N$4:$N$6)	n:1.247219128924647
+Functions	X153	_xlfn.STDEV.P($P$3:$P$4)	n:0.5
+Functions	Y153	_xlfn.STDEV.P($P$3:$P$5)	n:0.816496580927726
+Functions	Z153	_xlfn.STDEV.P($M$1:$M$6)	n:1.707825127659933
+Functions	AA153	_xlfn.STDEV.P($P$3:$P$6)	n:1.118033988749895
+Functions	AB153	_xlfn.STDEV.P($J$1:$J$6)	n:17.07825127659933
+Functions	AC153	_xlfn.STDEV.P($P$1:$P$7)	e:Ref
+Functions	AD153	_xlfn.STDEV.P($L$4:$L$4)	e:Div0
+Functions	AE153	_xlfn.STDEV.P($P$1:$P$4)	e:Ref
+Functions	T154	_xlfn.STDEV.S($L$2:$L$5)	n:3.5355339059327378
+Functions	U154	_xlfn.STDEV.S($M$4:$M$5)	n:0.7071067811865476
+Functions	V154	_xlfn.STDEV.S($N$2:$N$5)	n:0.5773502691896257
+Functions	W154	_xlfn.STDEV.S($M$1:$M$8)	n:2.449489742783178
+Functions	X154	_xlfn.STDEV.S($N$4:$N$5)	n:0.7071067811865476
+Functions	Y154	_xlfn.STDEV.S($M$2:$M$7)	n:1.8708286933869707
+Functions	Z154	_xlfn.STDEV.S($L$2:$L$7)	n:5
+Functions	AA154	_xlfn.STDEV.S($N$3:$N$7)	n:1.6431676725154991
+Functions	AB154	_xlfn.STDEV.S($P$2:$P$6)	e:Ref
+Functions	AC154	_xlfn.STDEV.S($L$2:$L$4)	e:Div0
+Functions	AD154	_xlfn.STDEV.S($P$2:$P$8)	e:Ref
+Functions	AE154	_xlfn.STDEV.S($N$4:$N$4)	e:Div0
+Functions	T155	STDEVP($J$2:$J$8)	n:20
+Functions	U155	STDEVP($M$1:$M$4)	n:1.118033988749895
+Functions	V155	STDEVP($P$2:$P$5)	e:Ref
+Functions	W155	STDEVP($M$2:$M$6)	n:1.4142135623730951
+Functions	X155	STDEVP($L$3:$L$5)	n:0
+Functions	Y155	STDEVP($L$3:$L$8)	n:4.08248290463863
+Functions	Z155	STDEVP($P$4:$P$4)	n:0
+Functions	AA155	STDEVP($M$1:$M$5)	n:1.4142135623730951
+Functions	AB155	STDEVP($N$1:$N$8)	n:2.179449471770337
+Functions	AC155	STDEVP($P$2:$P$8)	e:Ref
+Functions	AD155	STDEVP($L$3:$L$4)	e:Div0
+Functions	AE155	STDEVP($L$4:$L$4)	e:Div0
+Functions	T156	SUBSTITUTE("MIXED case tExt",$I$3,$I$8,$B$1)	e:Value
+Functions	U156	SUBSTITUTE($H$14,$I$1," ",2)	s:1/2/2026
+Functions	V156	SUBSTITUTE($H$14,"A",$I$3,$B$14)	e:Value
+Functions	W156	SUBSTITUTE($H$17,$I$3,$I$1,$B$2)	s:line\nbreak
+Functions	X156	SUBSTITUTE($H$9,$I$7,$I$4,$B$6)	s:MIXED case tExt
+Functions	Y156	SUBSTITUTE($H$4,$I$10,$I$7,$B$9)	s: two  spaces 
+Functions	Z156	SUBSTITUTE($H$1,$I$9,$I$8,$B$19)	e:NA
+Functions	AA156	SUBSTITUTE($H$10,$I$8,$I$8,$B$19)	e:NA
+Functions	T157	SUBTOTAL(103,$N$1:$N$8,$P$3:$P$8)	n:14
+Functions	U157	SUBTOTAL(2,$N$1:$N$8)	n:8
+Functions	V157	SUBTOTAL(1,$N$1:$N$8,$P$3:$P$8)	n:5.071428571428571
+Functions	W157	SUBTOTAL(3,$O$1:$O$8,$P$3:$P$8)	n:13
+Functions	X157	SUBTOTAL(11,$N$1:$N$8,$P$3:$P$8)	n:4.209183673469388
+Functions	Y157	SUBTOTAL(6,$N$1:$N$8)	n:403200
+Functions	Z157	SUBTOTAL(1,$O$1:$O$8,$P$3:$P$8)	n:4.5
+Functions	AA157	SUBTOTAL(10,$L$1:$L$8,$P$3:$P$8)	n:7.522727272727272
+Functions	AB157	SUBTOTAL(11,$O$1:$O$8)	e:Div0
+Functions	AC157	SUBTOTAL(101,$O$1:$O$8)	e:Div0
+Functions	T158	SUM($J$1:$J$6,$A$15)	n:210
+Functions	U158	SUM($N$1:$N$8,$A$21)	n:1000043.995
+Functions	V158	SUM($N$1:$N$8,$A$20)	n:44.0000001
+Functions	W158	SUM($J$1:$J$8,$A$9)	n:460
+Functions	X158	SUM($L$1:$L$8,$A$14)	n:18
+Functions	Y158	SUM($M$1:$M$8,$A$9)	n:136
+Functions	Z158	SUM($M$1:$M$8,$A$11)	n:43
+Functions	AA158	SUM($J$1:$J$8,-12.345)	n:347.655
+Functions	AB158	SUM($P$2:$P$4,$A$9)	e:Ref
+Functions	AC158	SUM($P$1:$P$8,$A$10)	e:Ref
+Functions	AD158	SUM($J$1:$J$8,$A$19)	e:Div0
+Functions	AE158	SUM($L$1:$L$8,$A$19)	e:Div0
+Functions	T159	SUMIF($O$1:$O$8,$Q$3)	n:0
+Functions	U159	SUMIF($O$1:$O$8,"",$M$1:$M$8)	n:7
+Functions	V159	SUMIF($O$1:$O$8,"=5")	n:0
+Functions	W159	SUMIF($O$1:$O$8,$Q$11)	n:0
+Functions	X159	SUMIF($O$1:$O$8,"a*")	n:0
+Functions	Y159	SUMIF($O$1:$O$8,$Q$2,$M$1:$M$8)	n:0
+Functions	Z159	SUMIF($O$1:$O$8,$Q$6)	n:0
+Functions	AA159	SUMIF($O$1:$O$8,$Q$11,$M$1:$M$8)	n:11
+Functions	T160	SUMIFS($M$1:$M$8,$O$1:$O$8,$Q$12,$N$1:$N$8,$Q$2)	n:20
+Functions	U160	SUMIFS($M$1:$M$8,$O$1:$O$8,$Q$3,$N$1:$N$8,$Q$10)	n:0
+Functions	V160	SUMIFS($M$1:$M$8,$O$1:$O$8,$Q$7,$N$1:$N$8,$Q$12)	n:0
+Functions	W160	SUMIFS($M$1:$M$8,$O$1:$O$8,$Q$8,$N$1:$N$8,$Q$1)	n:0
+Functions	X160	SUMIFS($M$1:$M$8,$O$1:$O$8,"<>a",$N$1:$N$8,3)	n:0
+Functions	Y160	SUMIFS($M$1:$M$8,$O$1:$O$8,$Q$9,$N$1:$N$8,$Q$12)	n:0
+Functions	Z160	SUMIFS($M$1:$M$8,$O$1:$O$8,$Q$11,$N$1:$N$8,"<>a")	n:11
+Functions	AA160	SUMIFS($M$1:$M$8,$O$1:$O$8,$Q$9,$N$1:$N$8,$Q$3)	n:0
+Functions	T161	SUMPRODUCT($M$3:$M$4,$N$4:$N$4)	e:Value
+Functions	U161	SUMPRODUCT($N$1:$N$8,$M$3:$M$5)	e:Value
+Functions	V161	SUMPRODUCT($J$1:$J$8,$M$1:$M$8)	n:2040
+Functions	W161	SUMPRODUCT($J$2:$J$7,$M$3:$M$8)	n:1660
+Functions	X161	SUMPRODUCT($N$1:$N$8,$J$1:$J$8)	n:2360
+Functions	Y161	SUMPRODUCT($M$1:$M$8,$N$1:$N$8)	n:236
+Functions	Z161	SUMPRODUCT($M$2:$M$7,$J$2:$J$7)	n:1390
+Functions	AA161	SUMPRODUCT($N$1:$N$4,$J$3:$J$6)	n:710
+Functions	AB161	SUMPRODUCT($M$2:$M$8,$N$1:$N$7)	n:199
+Functions	AC161	SUMPRODUCT($N$2:$N$8,$J$1:$J$7)	n:1920
+Functions	T162	SUMSQ($J$1:$J$8,3)	n:20409
+Functions	U162	SUMSQ($P$4:$P$6)	n:50
+Functions	V162	SUMSQ($L$1:$L$8,$A$14)	n:116.5
+Functions	W162	SUMSQ($M$2:$M$5,$A$6)	n:54.01
+Functions	X162	SUMSQ($L$1:$L$8,$A$21)	n:999999990116.25
+Functions	Y162	SUMSQ($P$1:$P$8,$A$15)	e:Ref
+Functions	Z162	SUMSQ($M$3:$M$5)	n:50
+Functions	AA162	SUMSQ($N$3:$N$4)	n:41
+Functions	AB162	SUMSQ($M$1:$M$4)	n:30
+Functions	AC162	SUMSQ($P$1:$P$8,$A$11)	e:Ref
+Functions	AD162	SUMSQ($J$1:$J$8,"abc")	e:Value
+Functions	AE162	SUMSQ($J$1:$J$8,$A$19)	e:Div0
+Functions	T163	_xlfn.SWITCH($B$4,6,$H$14,$B$11,$H$9,"a")	s:a
+Functions	U163	_xlfn.SWITCH(-3,$B$13,"aaa",10,$H$5)	e:NA
+Functions	V163	_xlfn.SWITCH($B$19,$B$8,"ÄÖü ß",-3,$H$2)	e:NA
+Functions	W163	_xlfn.SWITCH($B$1,"a",$A$13,2,"été",0)	n:0
+Functions	X163	_xlfn.SWITCH($B$15,$B$9,"été",$B$5,"aaa",$I$4)	s:,
+Functions	Y163	_xlfn.SWITCH($B$4,$B$17,$H$11,$B$8,$H$9,$I$5)	s:l
+Functions	Z163	_xlfn.SWITCH($B$16,$B$7,$H$7,$B$10,$H$8,$I$6)	s:World
+Functions	AA163	_xlfn.SWITCH(2,"a",$A$9,3,$H$13,0)	n:0
+Functions	AB163	_xlfn.SWITCH($B$5,$B$7,"a,b,c",$B$12,$H$3,$I$10)	n:1
+Functions	AC163	_xlfn.SWITCH($O$1,"a",$A$11,"A",TRUE)	n:7
+Functions	AD163	_xlfn.SWITCH(2,"a",$A$15,3,$H$17,0)	n:0
+Functions	AE163	_xlfn.SWITCH($B$9,$B$2,"1/2/2026",$B$1,$H$13,$I$10)	n:1
+Functions	T164	T("a,b,c")	s:a,b,c
+Functions	U164	T("")	s:
+Functions	V164	T($H$15)	s:été
+Functions	W164	T("ÄÖü ß")	s:ÄÖü ß
+Functions	X164	T($H$18)	e:Value
+Functions	T165	TAN($A$20)	n:1.0000000000000033E-07
+Functions	U165	TAN($A$11)	n:0.8714479827243188
+Functions	V165	TAN(7)	n:0.8714479827243188
+Functions	W165	TAN(1)	n:1.5574077246549023
+Functions	X165	TAN($A$5)	n:0.7470222972386603
+Functions	Y165	TAN(0.5)	n:0.5463024898437905
+Functions	Z165	TAN($A$17)	n:-3.380515006246586
+Functions	AA165	TAN(1.005)	n:1.5746698837098227
+Functions	AB165	TAN($A$19)	e:Div0
+Functions	AC165	TAN($A$8)	e:Num
+Functions	AD165	TAN(10000000000)	e:Num
+Functions	AE165	TAN("abc")	e:Value
+Functions	T166	TANH(2.5)	n:0.9866142981514304
+Functions	U166	TANH(-2.5)	n:-0.9866142981514304
+Functions	V166	TANH(-12.345)	n:-0.9999999999621296
+Functions	W166	TANH(1)	n:0.7615941559557649
+Functions	X166	TANH("5")	n:0.999909204262595
+Functions	Y166	TANH(TRUE)	n:0.7615941559557649
+Functions	Z166	TANH($A$2)	n:0.7615941559557649
+Functions	AA166	TANH($A$18)	n:0.7615941559557649
+Functions	AB166	TANH($A$16)	e:Value
+Functions	AC166	TANH("abc")	e:Value
+Functions	AD166	TANH($A$19)	e:Div0
+Functions	T167	TEXT(-0.5,"$#,##0.00")	s:-$0.50
+Functions	U167	TEXT(1234.5,"[h]:mm")	s:29628:00
+Functions	V167	TEXT($A$15,"#,##0.00;(#,##0.00)")	s:0.00
+Functions	W167	TEXT($A$6,"#,##0.00;(#,##0.00)")	s:0.10
+Functions	X167	TEXT(-0.5,"[h]:mm")	e:Value
+Functions	Y167	TEXT(-0.5,"mmmm yyyy")	e:Value
+Functions	T168	_xlfn.TEXTJOIN($I$10,TRUE,$O$1:$O$8,$H$17)	s:a1b1a1c1B1a1ab1line\nbreak
+Functions	U168	_xlfn.TEXTJOIN($I$10,TRUE,$O$1:$O$8,$H$16)	s:a1b1a1c1B1a1ab1aaa
+Functions	V168	_xlfn.TEXTJOIN($I$2,FALSE,$O$1:$O$8,$H$8)	s:abbbabcbBbabbabbx
+Functions	W168	_xlfn.TEXTJOIN($I$6,FALSE,$O$1:$O$8,$H$17)	s:aWorldbWorldaWorldcWorldBWorldaWorldWorldabWorldline\nbreak
+Functions	X168	_xlfn.TEXTJOIN(" ",FALSE,$O$1:$O$8,$H$18)	e:Value
+Functions	Y168	_xlfn.TEXTJOIN($I$4,FALSE,$O$1:$O$8,$H$18)	e:Value
+Functions	T169	TIME($B$1,$B$17,$B$14)	n:0
+Functions	U169	TIME($B$1,$B$7,$B$13)	n:0.004178240740740741
+Functions	V169	TIME($B$5,$B$18,10)	e:Value
+Functions	W169	TIME($B$3,$B$13,4)	n:0.08407407407407408
+Functions	X169	TIME($B$12,2,1)	n:0.043067129629629664
+Functions	Y169	TIME($B$1,$B$12,$B$16)	n:0.017372685185185185
+Functions	Z169	TIME(4,10,$B$14)	n:0.1736111111111111
+Functions	AA169	TIME($B$13,$B$17,$B$2)	n:0.04167824074074074
+Functions	AB169	TIME($B$9,$B$18,-3)	e:Value
+Functions	AC169	TIME($B$5,$B$6,$B$13)	n:0.17015046296296296
+Functions	AD169	TIME($B$11,$B$14,$B$5)	e:Num
+Functions	AE169	TIME($B$13,$B$19,$B$15)	e:NA
+Functions	T170	TRIM($H$17)	s:line\nbreak
+Functions	U170	TRIM($H$16)	s:aaa
+Functions	V170	TRIM($H$1)	s:abc
+Functions	W170	TRIM(123.45)	s:123.45
+Functions	X170	TRIM($H$18)	e:Value
+Functions	T171	TRIMMEAN($M$1:$M$8,0.0833)	n:4.5
+Functions	U171	TRIMMEAN($J$4:$J$8,$D$6)	e:Num
+Functions	V171	TRIMMEAN($J$4:$J$7,0.1)	n:55
+Functions	W171	TRIMMEAN($J$3:$J$6,$D$4)	n:45
+Functions	X171	TRIMMEAN($M$3:$M$6,$D$3)	n:4.5
+Functions	Y171	TRIMMEAN($M$2:$M$4,$D$4)	n:3
+Functions	Z171	TRIMMEAN($M$3:$M$5,$D$6)	e:Num
+Functions	AA171	TRIMMEAN($J$3:$J$7,$D$8)	n:50
+Functions	AB171	TRIMMEAN($M$2:$M$5,0.19)	n:3.5
+Functions	AC171	TRIMMEAN($N$1:$N$8,0.05)	n:5.5
+Functions	T172	TRUE()	b:1
+Functions	T173	TRUNC($A$16,$B$13)	e:Value
+Functions	U173	TRUNC(-1,$B$4)	n:-1
+Functions	V173	TRUNC($A$21,$B$2)	n:999999.9
+Functions	W173	TRUNC($A$5,$B$2)	n:-2.5
+Functions	X173	TRUNC($A$1,1)	n:0
+Functions	Y173	TRUNC($A$1,$B$6)	n:0
+Functions	Z173	TRUNC($A$11)	n:7
+Functions	AA173	TRUNC(12345.678,$B$6)	n:12345.678
+Functions	AB173	TRUNC($A$19,$B$8)	e:Div0
+Functions	AC173	TRUNC($A$6,25)	n:0.1
+Functions	AD173	TRUNC($A$14,$B$18)	e:Value
+Functions	AE173	TRUNC($A$19)	e:Div0
+Functions	T174	_xlfn.UNICHAR($A$17)	s:
+Functions	U174	_xlfn.UNICHAR($A$5)	e:Value
+Functions	V174	_xlfn.UNICHAR($A$13)	s:
+Functions	W174	_xlfn.UNICHAR($A$18)	s:
+Functions	X174	_xlfn.UNICHAR($A$9)	s:d
+Functions	Y174	_xlfn.UNICHAR(0.0000001)	e:Value
+Functions	Z174	_xlfn.UNICHAR($A$19)	e:Div0
+Functions	T175	_xlfn.UNICODE($H$6)	n:196
+Functions	U175	_xlfn.UNICODE($H$7)	n:97
+Functions	V175	_xlfn.UNICODE("1/2/2026")	n:49
+Functions	W175	_xlfn.UNICODE($H$8)	n:120
+Functions	X175	_xlfn.UNICODE("O'Neil mc-donald")	n:79
+Functions	Y175	_xlfn.UNICODE(" two  spaces ")	n:32
+Functions	Z175	_xlfn.UNICODE("ÄÖü ß")	n:196
+Functions	AA175	_xlfn.UNICODE($H$2)	n:72
+Functions	AB175	_xlfn.UNICODE($H$18)	e:Value
+Functions	AC175	_xlfn.UNICODE($H$3)	e:Value
+Functions	T176	UPPER($H$5)	s:12.5
+Functions	U176	UPPER($H$3)	s:
+Functions	V176	UPPER("aaa")	s:AAA
+Functions	W176	UPPER("")	s:
+Functions	X176	UPPER($H$18)	e:Value
+Functions	T177	VALUE("aaa")	e:Value
+Functions	U177	VALUE($H$18)	e:Value
+Functions	V177	VALUE(123.45)	n:123.45
+Functions	W177	VALUE("12.5")	n:12.5
+Functions	X177	VALUE($H$11)	n:123.45
+Functions	Y177	VALUE($H$10)	n:0
+Functions	Z177	VALUE($H$5)	n:12.5
+Functions	T178	VAR($L$1:$L$8,$A$18)	n:13.75
+Functions	U178	VAR($L$4:$L$4,$A$12)	e:Div0
+Functions	V178	VAR($M$4:$M$7)	n:1.6666666666666667
+Functions	W178	VAR($N$1:$N$8,$A$15)	n:5.428571428571429
+Functions	X178	VAR($P$1:$P$8,$A$13)	e:Ref
+Functions	Y178	VAR($L$1:$L$8,$A$21)	n:166665498346.38083
+Functions	Z178	VAR($P$4:$P$6)	n:1
+Functions	AA178	VAR($M$1:$M$8,10000000000)	n:1.1111111101111112E+19
+Functions	AB178	VAR($L$1:$L$8,999999.995)	n:166665498346.38083
+Functions	AC178	VAR($P$1:$P$8,$A$16)	e:Ref
+Functions	AD178	VAR($J$1:$J$8,$A$20)	n:749.9999989999999
+Functions	AE178	VAR($N$4:$N$4)	e:Div0
+Functions	T179	_xlfn.VAR.P($M$2:$M$8)	n:4
+Functions	U179	_xlfn.VAR.P($P$3:$P$5)	n:0.6666666666666666
+Functions	V179	_xlfn.VAR.P($J$3:$J$8)	n:291.6666666666667
+Functions	W179	_xlfn.VAR.P($L$3:$L$5)	n:0
+Functions	X179	_xlfn.VAR.P($N$1:$N$4)	n:1.1875
+Functions	Y179	_xlfn.VAR.P($L$2:$L$7)	n:16.666666666666668
+Functions	Z179	_xlfn.VAR.P($P$4:$P$4)	n:0
+Functions	AA179	_xlfn.VAR.P($M$4:$M$6)	n:0.6666666666666666
+Functions	AB179	_xlfn.VAR.P($P$2:$P$5)	e:Ref
+Functions	AC179	_xlfn.VAR.P($P$2:$P$4)	e:Ref
+Functions	AD179	_xlfn.VAR.P($L$3:$L$4)	e:Div0
+Functions	AE179	_xlfn.VAR.P($L$4:$L$4)	e:Div0
+Functions	T180	_xlfn.VAR.S($N$4:$N$4)	e:Div0
+Functions	U180	_xlfn.VAR.S($P$2:$P$8)	e:Ref
+Functions	V180	_xlfn.VAR.S($L$2:$L$6)	n:25
+Functions	W180	_xlfn.VAR.S($M$1:$M$6)	n:3.5
+Functions	X180	_xlfn.VAR.S($L$2:$L$7)	n:25
+Functions	Y180	_xlfn.VAR.S($N$3:$N$4)	n:0.5
+Functions	Z180	_xlfn.VAR.S($N$1:$N$8)	n:5.428571428571429
+Functions	AA180	_xlfn.VAR.S($L$1:$L$8)	n:13.75
+Functions	AB180	_xlfn.VAR.S($M$3:$M$4)	n:0.5
+Functions	AC180	_xlfn.VAR.S($M$2:$M$4)	n:1
+Functions	AD180	_xlfn.VAR.S($M$4:$M$4)	e:Div0
+Functions	AE180	_xlfn.VAR.S($P$1:$P$4)	e:Ref
+Functions	T181	VARP($P$3:$P$7)	n:2
+Functions	U181	VARP($L$2:$L$4)	n:0
+Functions	V181	VARP($J$4:$J$4)	n:0
+Functions	W181	VARP($M$4:$M$6)	n:0.6666666666666666
+Functions	X181	VARP($M$1:$M$6)	n:2.9166666666666665
+Functions	Y181	VARP($L$4:$L$7)	n:25
+Functions	Z181	VARP($J$4:$J$5)	n:25
+Functions	AA181	VARP($M$4:$M$4)	n:0
+Functions	AB181	VARP($L$3:$L$4)	e:Div0
+Functions	AC181	VARP($P$2:$P$7)	e:Ref
+Functions	AD181	VARP($P$2:$P$5)	e:Ref
+Functions	AE181	VARP($L$4:$L$4)	e:Div0
+Functions	T182	VLOOKUP($A$13,$J$1:$N$8,$B$4)	e:NA
+Functions	U182	VLOOKUP(12345.678,$J$1:$N$8,$B$2,TRUE)	n:80
+Functions	V182	VLOOKUP($A$15,$J$1:$N$8,"3",FALSE)	e:NA
+Functions	W182	VLOOKUP($A$19,$J$1:$N$8,$B$7,TRUE)	e:Div0
+Functions	X182	VLOOKUP($A$7,$J$1:$N$8,$B$15,TRUE)	n:3
+Functions	Y182	VLOOKUP(999999.995,$J$1:$N$8,$B$9,TRUE)	e:Ref
+Functions	Z182	VLOOKUP(999999.995,$J$1:$N$8,$B$8)	e:Ref
+Functions	AA182	VLOOKUP($A$19,$J$1:$N$8,$B$2,FALSE)	e:Div0
+Functions	AB182	VLOOKUP($A$9,$J$1:$N$8,$B$6)	n:9
+Functions	AC182	VLOOKUP($A$21,$J$1:$N$8,$B$14)	e:Value
+Functions	AD182	VLOOKUP($A$9,$J$1:$N$8,-3,TRUE)	e:Value
+Functions	AE182	VLOOKUP($A$21,$J$1:$N$8,$B$5,TRUE)	n:8
+Functions	T183	WEEKDAY($F$4,3)	n:6
+Functions	U183	WEEKDAY(60,1)	n:4
+Functions	V183	WEEKDAY($F$10,1)	n:7
+Functions	W183	WEEKDAY($F$1,1)	n:3
+Functions	X183	WEEKDAY(-1,3)	e:Num
+Functions	Y183	WEEKDAY(46385)	n:3
+Functions	Z183	WEEKDAY($F$8)	n:2
+Functions	AA183	WEEKDAY($F$17,2)	e:Value
+Functions	AB183	WEEKDAY($F$8,1)	n:2
+Functions	AC183	WEEKDAY(45000.75,2)	n:3
+Functions	AD183	WEEKDAY(-1,1)	e:Num
+Functions	AE183	WEEKDAY("x",3)	e:Value
+Functions	T184	WEEKNUM($F$6)	n:9
+Functions	U184	WEEKNUM(2958465,21)	n:52
+Functions	V184	WEEKNUM($F$1,1)	n:53
+Functions	W184	WEEKNUM($F$5,2)	n:10
+Functions	X184	WEEKNUM(45351,2)	n:9
+Functions	Y184	WEEKNUM($F$8,21)	n:9
+Functions	Z184	WEEKNUM($F$6,2)	n:10
+Functions	AA184	WEEKNUM(46081,2)	n:9
+Functions	AB184	WEEKNUM("x")	e:Value
+Functions	AC184	WEEKNUM($F$17,1)	e:Value
+Functions	AD184	WEEKNUM(-1,1)	e:Num
+Functions	AE184	WEEKNUM($F$16,2)	e:Num
+Functions	T185	WORKDAY(45382.5,$B$17)	e:Value
+Functions	U185	WORKDAY(2958465,$B$12)	e:Num
+Functions	V185	WORKDAY(-1,$B$11)	e:Num
+Functions	W185	WORKDAY(1,$B$4)	n:4
+Functions	X185	WORKDAY($F$11,0)	n:0
+Functions	Y185	WORKDAY(0,$B$17)	e:Value
+Functions	Z185	WORKDAY(60,$B$9)	n:76
+Functions	AA185	WORKDAY($F$10,$B$3)	n:46084
+Functions	AB185	WORKDAY(46022,$B$8)	n:46036
+Functions	AC185	WORKDAY($F$10,$B$9)	n:46098
+Functions	AD185	WORKDAY($F$15,$B$5)	n:45386
+Functions	AE185	WORKDAY($F$1,-1)	n:46384
+Functions	T186	_xlfn.XLOOKUP($A$8,$J$1:$J$8,$K$1:$K$8,$I$7,-1,-1)	s:hen
+Functions	U186	_xlfn.XLOOKUP($A$1,$J$1:$J$8,$K$1:$K$8,$I$1,-1)	s:a
+Functions	V186	_xlfn.XLOOKUP($A$4,$J$1:$J$8,$K$1:$K$8,$I$2,1,1)	s:ant
+Functions	W186	_xlfn.XLOOKUP($A$12,$J$1:$J$8,$K$1:$K$8,$I$5,0,1)	s:l
+Functions	X186	_xlfn.XLOOKUP($A$17,$J$1:$J$8,$K$1:$K$8)	e:NA
+Functions	Y186	_xlfn.XLOOKUP($A$10,$J$1:$J$8,$K$1:$K$8,$I$9,2,1)	n:0
+Functions	Z186	_xlfn.XLOOKUP($A$1,$J$1:$J$8,$K$1:$K$8,$I$9,0,-1)	n:0
+Functions	AA186	_xlfn.XLOOKUP($A$16,$J$1:$J$8,$K$1:$K$8)	e:NA
+Functions	AB186	_xlfn.XLOOKUP($A$22,$J$1:$J$8,$K$1:$K$8,$I$10,2)	n:1
+Functions	AC186	_xlfn.XLOOKUP($A$19,$J$1:$J$8,$K$1:$K$8,",",-1,2)	e:Div0
+Functions	AD186	_xlfn.XLOOKUP($A$19,$J$1:$J$8,$K$1:$K$8,$I$8,0,-1)	e:Div0
+Functions	AE186	_xlfn.XLOOKUP($A$6,$J$1:$J$8,$K$1:$K$8,$I$10,-1,-1)	n:1
+Functions	T187	_xlfn.XMATCH(2.5,$J$1:$J$8,-1,-1)	e:NA
+Functions	U187	_xlfn.XMATCH($A$1,$J$1:$J$8,0,-1)	e:NA
+Functions	V187	_xlfn.XMATCH("abc",$J$1:$J$8,-1,1)	n:8
+Functions	W187	_xlfn.XMATCH($A$4,$J$1:$J$8,1)	n:1
+Functions	X187	_xlfn.XMATCH($A$12,$J$1:$J$8,1,-1)	n:1
+Functions	Y187	_xlfn.XMATCH(999999.995,$J$1:$J$8,-1,-1)	n:8
+Functions	Z187	_xlfn.XMATCH($A$19,$J$1:$J$8,0,1)	e:Div0
+Functions	AA187	_xlfn.XMATCH($A$7,$J$1:$J$8,-1,-1)	n:8
+Functions	AB187	_xlfn.XMATCH(-0.004,$J$1:$J$8,1)	n:1
+Functions	AC187	_xlfn.XMATCH($A$19,$J$1:$J$8,0,2)	e:Div0
+Functions	AD187	_xlfn.XMATCH($A$1,$J$1:$J$8,1)	n:1
+Functions	AE187	_xlfn.XMATCH($A$20,$J$1:$J$8,1)	n:1
+Functions	T188	_xlfn.XOR($N$1:$N$8,$A$3)	b:1
+Functions	U188	_xlfn.XOR($N$4:$N$4,$A$7)	b:0
+Functions	V188	_xlfn.XOR($A$3,$A$6)	b:0
+Functions	W188	_xlfn.XOR($A$14,$A$15)	b:1
+Functions	X188	_xlfn.XOR($M$1:$M$8,$A$19)	e:Div0
+Functions	Y188	_xlfn.XOR($A$19,7)	e:Div0
+Functions	Z188	_xlfn.XOR($P$1:$P$8,$A$7)	e:Ref
+Functions	AA188	_xlfn.XOR($P$1:$P$8,$A$3)	e:Ref
+Functions	AB188	_xlfn.XOR($A$15,$A$15)	e:Value
+Functions	AC188	_xlfn.XOR($A$17,"abc")	e:Value
+Functions	T189	YEAR($F$13)	n:2026
+Functions	U189	YEAR($F$16)	e:Num
+Functions	V189	YEAR(46081)	n:2026
+Functions	W189	YEAR($F$12)	n:1901
+Functions	X189	YEAR(1)	n:1900
+Functions	Y189	YEAR($F$4)	n:1900
+Functions	Z189	YEAR($F$6)	n:1900
+Functions	AA189	YEAR(46385)	n:2026
+Functions	AB189	YEAR(45382.5)	n:2024
+Functions	AC189	YEAR(-1)	e:Num
+Functions	AD189	YEAR("x")	e:Value
+Functions	AE189	YEAR($F$17)	e:Value
+Functions	T190	YEARFRAC(45382,45351,0)	n:0.08611111111111111
+Functions	U190	YEARFRAC($F$13,"x",0)	e:Value
+Functions	V190	YEARFRAC(367.5,$F$12)	n:0
+Functions	W190	YEARFRAC($F$14,$F$6,2)	n:125.80555555555556
+Functions	X190	YEARFRAC(44620.9,45382.5,3)	n:2.0876712328767124
+Functions	Y190	YEARFRAC(45382.5,"x",2)	e:Value
+Functions	Z190	YEARFRAC(46000,47000)	n:2.736111111111111
+Functions	AA190	YEARFRAC($F$16,$F$6)	e:Num
+Functions	AB190	YEARFRAC(367.5,$F$8,2)	n:122.925
+Functions	AC190	YEARFRAC(45382,45351,2)	n:0.08611111111111111
+Functions	AD190	YEARFRAC($F$2,$F$1)	n:0.9972222222222222
+Functions	AE190	YEARFRAC(60,$F$16,3)	e:Num
+Nested	Y1	N6	n:7
+Nested	Y2	A$4>IF(ABS(E$3),ISEVEN($B11),$A5)	b:0
+Nested	Y3	C6=O$7	b:0
+Nested	Y4	IF(O2,10,ROW())-"a"	e:Value
+Nested	Y5	$D4+0.5	n:0.5
+Nested	Y6	$H1<J$1="x"=$O$4	b:0
+Nested	Y7	YEAR("x"&$N1)	e:Value
+Nested	Y8	($I8-H13)+COUNTA(--($P3:$P9>M4))+MODE($P$1:$P$8)	e:Value
+Nested	Y9	MODE($J$1:$N$8)	n:3
+Nested	Y10	ROW()+$J$1	n:20
+Nested	Y11	IF(LEFT($I7,0),MAX($O$1:$O$8),($D2-ROW()))	e:Value
+Nested	Y12	3.14	n:3.14
+Nested	Y13	PRODUCT($L$1:$L$8,2)	n:-1584
+Nested	Y14	STDEV($J$1:$J$8)	n:24.49489742783178
+Nested	Y15	L7&$H$10=J$3-$E$2*LOOKUP(H1,$J$1:$J$8,$M$1:$M$8)	e:NA
+Nested	Y16	MOD(F$2,7)	n:4
+Nested	Y17	M2	n:2
+Nested	Y18	EXP(F$15)	e:Num
+Nested	Y19	$D5&A$11=COUNT($P$1:$P$8)	b:0
+Nested	Y20	$D8	n:0.19
+Nested	Y21	ISERROR($A$9)	b:0
+Nested	Y22	SUM($J$1:$N$8)	n:457.5
+Nested	Y23	INDEX($O$1:$O$8,MATCH($M4,$M2:$M13,0))	s:a
+Nested	Y24	10+COUNT($N2:$N7)	n:16
+Nested	Y25	ROUND(0,3)	n:0
+Nested	Y26	$H$16	s:aaa
+Nested	Y27	IF(SUMSQ($N$1:$N$8+0.5),IF($H$17,$C10,TRUE),"a")+AND($M$1:$M$8)&$A$9	e:Value
+Nested	Y28	COUNTBLANK($L$1:$L$8)*$I9-D2	n:-0.1
+Nested	Y29	STDEVP($P$1:$P$8)	e:Ref
+Nested	Y30	N(0)	n:0
+Nested	Y31	$H6*-3<>$A3-"x"	e:Value
+Nested	Y32	"a"	s:a
+Nested	Y33	MOD(H$18,3)	e:Value
+Nested	Y34	3.14	n:3.14
+Nested	Y35	COUNTIF($M$1:$M$8,$A$17)	n:1
+Nested	Y36	$F10&SIGN(H16)	e:Value
+Nested	Y37	$E4	n:0
+Nested	Y38	LEFT($B$7,2)>=$E$1	b:1
+Nested	Y39	N8*MEDIAN($J$1:$N$8,SUM($L$1:$L$8))	n:58.5
+Nested	Y40	"a"	s:a
+Nested	Z1	INDEX($M$1:$M$8,MATCH($N$3,$N$1:$N$8,0))	n:3
+Nested	Z2	F$7&-3*$F15	s:0-136147.5
+Nested	Z3	$H17	s:line\nbreak
+Nested	Z4	IF($E$6&$I$10,WEEKDAY(B$7),COUNTBLANK($J$1:$J$8))	e:Value
+Nested	Z5	SUMPRODUCT($P$1:$P$8,--($O$1:$O$8<$O$6))<=N6=ROW()	e:Ref
+Nested	Z6	CHOOSE(1,LOOKUP($M$6,$J$1:$J$8,$M2:$M14)-"a"-$M$8,$M$1:$M$8,D8)	e:NA
+Nested	Z7	IF($B1,J6,$A9)&AND($M$1:$M$8)	s:100TRUE
+Nested	Z8	IF(L4,LEFT(ROUND(D$1,3),2),$H$1)	e:Value
+Nested	Z9	MAX(($O3:$O18=$O1)*$M$1:$M$8)	e:Value
+Nested	Z10	E$5&SUMIF($O$1:$O$8,O$4,$M$1:$M$8)	s:99.54
+Nested	Z11	100	n:100
+Nested	Z12	A$10	n:3
+Nested	Z13	PROPER($C6&$O2)	s:24B
+Nested	Z14	$A$2	n:1
+Nested	Z15	3.14-B$2	n:2.14
+Nested	Z16	IF($I9-A$17,SUMSQ($J$1:$J$8,$A21),B1)	n:1000000010400
+Nested	Z17	INDEX($J$1:$J$8,1)/SUMPRODUCT($O$1:$O$8+E3,$L$1:$L$8)&STDEVP($L2:$L28)	e:Value
+Nested	Z18	B15	s:3
+Nested	Z19	(C1>=$F$17-$D7>$M$7)	e:Value
+Nested	Z20	STDEVP($O$1:$O$8)	e:Div0
+Nested	Z21	IF(D$7,ROW(),A1)	n:21
+Nested	Z22	MODE($M1:$M6)	e:NA
+Nested	Z23	MOD(TRUE,5)	n:1
+Nested	Z24	INDEX($J$1:$J$8,MATCH(M$7,$M:$M,0))	n:70
+Nested	Z25	ISERROR($E$3)-"x">=A$2	e:Value
+Nested	Z26	COUNTIF($M:$M,D3)	n:0
+Nested	Z27	C1	n:1
+Nested	Z28	ROUND(O$1,0)/STDEV($L1:$L9,2)	e:Value
+Nested	Z29	N("a"*$L$1)	e:Value
+Nested	Z30	O$5&$M8	s:B8
+Nested	Z31	(A19-$A16)	e:Div0
+Nested	Z32	C5	n:12
+Nested	Z33	ISTEXT(IF("",$C10,F10)/1)	b:0
+Nested	Z34	IF(CHOOSE(3,C$8,$L1:$L20,A16),-3<=TRUE,$N$3)	e:Value
+Nested	Z35	SQRT(2)/AVERAGE($P$1:$P$8)	e:Ref
+Nested	Z36	IFERROR($E$4*$L3,AVERAGE($J$1:$J$8))	n:0
+Nested	Z37	($D3-F9)+$L1+H$9	e:Value
+Nested	Z38	B15>C10-ISERROR(0.5)	b:1
+Nested	Z39	SUMSQ($J$1:$J$8)	n:20400
+Nested	Z40	H14	s:1/2/2026
+Nested	AA1	DAY(O5-$B1)	e:Value
+Nested	AA2	COUNT($O1:$O27)	n:0
+Nested	AA3	STDEVP($M$1:$M$8,B1)	n:2.581988897471611
+Nested	AA4	(COUNTIF($O$1:$O$8,$E6)+SUMSQ($J$1:$N$8,(N7+2)))	n:21100.25
+Nested	AA5	STDEVP($J$1:$J$8,$O$6)	n:22.9128784747792
+Nested	AA6	INDEX($M1:$M18,MATCH($M2,$J$1:$N$8,0))	e:NA
+Nested	AA7	INDEX($J$1:$J$8,1)	n:10
+Nested	AA8	COUNT($M$1:$M$8)/B$14=3.14	e:Div0
+Nested	AA9	STDEV($L$1:$L$8,MATCH($L$1,$M$1:$M$8,0))	e:NA
+Nested	AA10	H$7-$O$6>N4-B$16	e:Value
+Nested	AA11	COUNTIF($M$1:$M$8,100)	n:0
+Nested	AA12	$A19	e:Div0
+Nested	AA13	VLOOKUP(TRUE,$J$1:$N$8,5,TRUE)	e:NA
+Nested	AA14	$B13	n:1.9
+Nested	AA15	3.14	n:3.14
+Nested	AA16	T(COUNTIF($P3:$P11,10))	s:
+Nested	AA17	INT("")	e:Value
+Nested	AA18	LOOKUP(N$5,$J$1:$J$8,$M$1:$M$8)	e:NA
+Nested	AA19	H$14	s:1/2/2026
+Nested	AA20	CHOOSE(2,C$7,$M$1:$M$8,A11)	e:Value
+Nested	AA21	"a"&$L$2/$D7	s:a-150
+Nested	AA22	(L$4<$A$7-IFERROR("a",$D$3))	e:Value
+Nested	AA23	IF($H15,0.5,N6)	e:Value
+Nested	AA24	-3	n:-3
+Nested	AA25	(((100-H18)+$N5+ROW())-MATCH($H11,$J$1:$J$8,1))	e:Value
+Nested	AA26	2	n:2
+Nested	AA27	$L$6*MIN(IF($L$1:$L$8>$O3,$M$1:$M$8,-3))+$I$8	e:Value
+Nested	AA28	1*$A14-MID(1,2,4)/$I$1<A19-WEEKDAY($C3)	e:Value
+Nested	AA29	TRUE	b:1
+Nested	AA30	C7	n:360
+Nested	AA31	TRIM(COUNTA($N:$N))	s:8
+Nested	AA32	MONTH(O$8)<SUMPRODUCT($L$1:$L$8*$J$1:$J$8)	e:Value
+Nested	AA33	INT(IF($H$16,$O$1,10))-STDEVP($J$1:$J$8+H$5)	e:Value
+Nested	AA34	$C2*$M$1+ROW()	n:36
+Nested	AA35	VAR($O$1:$O$8)	e:Div0
+Nested	AA36	SUM($L:$L)	n:17.5
+Nested	AA37	IF(M7,I$4,$F2)<=E$2>=0.5	b:1
+Nested	AA38	$F13	n:46081
+Nested	AA39	$A$7	n:12345.678
+Nested	AA40	IFERROR(1,0)	n:1
+Nested	AB1	C$3	n:3
+Nested	AB2	(SUM($N2:$N6)&$N$6-$F10*F11)	s:257
+Nested	AB3	AND(--($O$1:$O$8<$M$1))	b:0
+Nested	AB4	IF(2>=100,100,AND($P2:$P23))	e:Ref
+Nested	AB5	SUM($J$1:$J$8)*INDEX($J$1:$N$8,MATCH($N$7,$N$1:$N$8,0))	e:Ref
+Nested	AB6	H3*D3-TRUE	e:Value
+Nested	AB7	INDEX($J:$J,1)+ISERROR(-3)	n:10
+Nested	AB8	MATCH("a",$M$1:$M$8,1)	e:NA
+Nested	AB9	STDEVP(($O$1:$O$8=$O$4)*$M$1:$M$8)	e:Value
+Nested	AB10	T(WEEKDAY((""-A$9)))	e:Value
+Nested	AB11	STDEVP($P2:$P19,INDEX($M$1:$M$8,9))	e:Ref
+Nested	AB12	A$14	n:0.5
+Nested	AB13	IF(0<$I$5,MAX($L3:$L20*B10,$O$6),INDEX($M$1:$M$8,0))	n:0
+Nested	AB14	$M$6<$B18&A$8&L8	b:1
+Nested	AB15	SUMSQ($O$1:$O$8,TRUE>=H$1)	n:1
+Nested	AB16	MIN($J$1:$J$8)-$J$1	n:0
+Nested	AB17	IF(1,TRUE,$O1)*IFERROR($B$6,O$4)/$I9	e:Div0
+Nested	AB18	($J4+LARGE($J$1:$J$8,4))	n:90
+Nested	AB19	$H$9	s:MIXED case tExt
+Nested	AB20	(2-B$8)+TRUE	n:-7
+Nested	AB21	IF(-3,$B12,ROW()/E$6)	n:25
+Nested	AB22	$H$6	s:ÄÖü ß
+Nested	AB23	IF((0-L4),MODE($P$1:$P$8),VLOOKUP($F1,$J$1:$N$8,5,FALSE))	e:Value
+Nested	AB24	$H$7	s:a,b,c
+Nested	AB25	$B14&0.5>=ABS(B9)-H$6/I7*IF(F$5,$O$6,$H$10)	e:Value
+Nested	AB26	M3	n:3
+Nested	AB27	IF(LARGE($M$1:$M$8,4),2<H16>=ROUND(TRUE,3),H$14)	b:1
+Nested	AB28	("a"+B$19)	e:Value
+Nested	AB29	0.5*$H$4>3.14=$N$4	e:Value
+Nested	AB30	0/2-2+$L$3	n:-2
+Nested	AB31	SUMPRODUCT($L$1:$L$8-"",$L$1:$L$8)	e:Value
+Nested	AB32	$O$1&$N$7	s:a8
+Nested	AB33	""<$I9	b:0
+Nested	AB34	$F$9*H12&-3=$A12	b:0
+Nested	AB35	IF($C11,-3,-3)	n:-3
+Nested	AB36	($A8-$L$3)	n:10000000000
+Nested	AB37	COUNTBLANK($J$1:$N$8)-AVERAGE(--($P$1:$P$8>$C$3))+E$5*C1	e:Value
+Nested	AB38	(IF(I10,$E6,$A10)+ROUND(N$4,1))/IF((E7+$A$20),ABS(C2),$B$1-D$2)	n:-8
+Nested	AB39	VALUE(MAX($J$1:$J$8))	n:80
+Nested	AB40	(0.5&$O3+A$12&TRUE)	e:Value
+Nested	AC1	F8	n:44620.9999
+Nested	AC2	M3&F3	s:345000.75
+Nested	AC3	10<A$8/SUMPRODUCT($M$1:$M$8/$N$1:$N$8,$P$1:$P$8)	e:Ref
+Nested	AC4	$N$2	n:4
+Nested	AC5	NOT($J$2)	b:0
+Nested	AC6	-3	n:-3
+Nested	AC7	INDEX($M3:$M22,MATCH($N8,$N$1:$N$8,0))	n:0
+Nested	AC8	AVERAGE($M$1:$M$8)	n:4.5
+Nested	AC9	$B8<=CHOOSE(1,E$3,$N$1:$N$8,2)	b:1
+Nested	AC10	COUNTA($J$1:$J$8,$A11)	n:9
+Nested	AC11	M4*E4	n:0
+Nested	AC12	SUMSQ(--($P$1:$P$8>0.5),100+A11)	e:Value
+Nested	AC13	0.5+$F$14*MOD($D6,3)	n:45351.5
+Nested	AC14	C$6	n:24
+Nested	AC15	(A21-MODE($O$1:$O$8))	e:NA
+Nested	AC16	COUNTIF($M$1:$M$8,M$2)<>MODE($P$1:$P$8)	e:Ref
+Nested	AC17	TRIM("a"&TRUE)<$N7/$N6*D$5	b:0
+Nested	AC18	O2/$M$2-0.5	e:Value
+Nested	AC19	DAY(E$4/L$5)	n:0
+Nested	AC20	0.5	n:0.5
+Nested	AC21	IF(MOD(H$16,6),SUM($M$1:$M$8),MATCH(E4,$J$1:$J$8,1))-100	e:Value
+Nested	AC22	COUNTIF($J$1:$N$8,O3)	n:0
+Nested	AC23	STDEVP($M$1:$M$8)	n:2.29128784747792
+Nested	AC24	ISERROR(A2-$H$5)=MEDIAN($J$1:$J$8)	b:0
+Nested	AC25	$H$9	s:MIXED case tExt
+Nested	AC26	B$9+""	e:Value
+Nested	AC27	COUNTBLANK($M$1:$M$8)	n:0
+Nested	AC28	0.5*$N8<>3.14*$I7	e:Value
+Nested	AC29	COUNTIF($O$1:$O$8,B6)	n:0
+Nested	AC30	B10	n:-1
+Nested	AC31	0.5+AVERAGEIF($M$1:$M$8,">"&B$1)	n:5
+Nested	AC32	STDEV(--($O$1:$O$8<1))	e:Value
+Nested	AC33	$E1-$H1	e:Value
+Nested	AC34	PRODUCT($O$1:$O$8)&COUNT($J$1:$J$8)	s:08
+Nested	AC35	AVERAGE($O2:$O35,$A$14-0)	n:0.5
+Nested	AC36	LARGE($N$1:$N$8,2)	n:8
+Nested	AC37	IF(TRUE=$I5,H14/-3,ISBLANK(L$2))	b:0
+Nested	AC38	CHOOSE(2,IF($A$2,$A$13,$B$14),$J$1:$J$8,0)	e:Value
+Nested	AC39	B$19-$B11	e:NA
+Nested	AC40	STDEVP($J$1:$J$8,""/$B$15)	e:Value
+Nested	AD1	IF(($B$2-$A4),ROW()/I$10,"x"*$O8)	n:1
+Nested	AD2	A7	n:12345.678
+Nested	AD3	MEDIAN($P2:$P39)	e:Ref
+Nested	AD4	$H$8	s:x
+Nested	AD5	VAR($J$1:$J$8)	n:600
+Nested	AD6	0.5	n:0.5
+Nested	AD7	H$5	s:12.5
+Nested	AD8	OR($L2:$L10)	b:1
+Nested	AD9	TRIM(COUNTBLANK($L:$L))	s:1048569
+Nested	AD10	-3+IF(E$7,$E6,$B$18)	n:-23
+Nested	AD11	STDEVP(--($J$1:$J$8>A$9))	e:Value
+Nested	AD12	SUM($J$1:$J$8)	n:360
+Nested	AD13	IF(($E$5-1),($M4-B3),IF("x",0,10))	n:2
+Nested	AD14	D$8	n:0.19
+Nested	AD15	D4	n:0
+Nested	AD16	$H2	s:Hello World
+Nested	AD17	$H$1	s:abc
+Nested	AD18	H15+$N$5/N$5	e:Value
+Nested	AD19	IF($B11,$L4,D$8)*ROUND(E$7,2)	e:Value
+Nested	AD20	"a"	s:a
+Nested	AD21	0	n:0
+Nested	AD22	$D5*I$4	e:Value
+Nested	AD23	H$12	b:1
+Nested	AD24	NOT(COUNTBLANK($P$1:$P$8))	b:1
+Nested	AD25	H10	n:0
+Nested	AD26	COUNTA($P$1:$P$8,F$10)<N$3+$A2	b:0
+Nested	AD27	(("a"+$E$2)-0<>2)	e:Value
+Nested	AD28	((TRUE-2)+F15+$H8)	e:Value
+Nested	AD29	SUMSQ($L$1:$L$8)*HOUR(M$5>J$6)	n:0
+Nested	AD30	OR($L$1:$L$8,$A$18)*B6<F15>=$F$5	b:1
+Nested	AD31	TRUE	b:1
+Nested	AD32	(ABS($J$5)+LEFT($A3,3))&IF($I$3,B$1,B4)>=SUM($N$1:$N$8)	e:Value
+Nested	AD33	AVERAGEIF($N$1:$N$8,">"&$B$3)	n:6
+Nested	AD34	$O$7/VAR($J$1:$J$8)	n:0
+Nested	AD35	MODE(($O$1:$O$8=O7)*$J$1:$J$8)	n:0
+Nested	AD36	MIN(MONTH($L$1:$L$8))&O5	e:Value
+Nested	AD37	"x"-VALUE(IF($E5,M$5,$A$7))	e:Value
+Nested	AD38	$M1	n:1
+Nested	AD39	SUMPRODUCT($J$1:$J$8-3.14,$M:$M)	e:Value
+Nested	AD40	MOD(F5,3)-STDEV($M$1:$M$8)	n:-2.449489742783178
+Nested	AE1	ROW()*O7&AND(SQRT($J$1:$J$8))<=$A$19	e:Div0
+Nested	AE2	$O2	s:b
+Nested	AE3	ROW()	n:3
+Nested	AE4	IF($H16<=O$3,IF(C10,$N6,A$3),$H13+A11)	e:Value
+Nested	AE5	HOUR($O3)	e:Value
+Nested	AE6	"x"	s:x
+Nested	AE7	A$20	n:1E-07
+Nested	AE8	10	n:10
+Nested	AE9	A8	n:10000000000
+Nested	AE10	A$1<=A$11	b:1
+Nested	AE11	VALUE($I$4)	e:Value
+Nested	AE12	$H$11	n:123.45
+Nested	AE13	STDEVP($O3:$O23)	e:Div0
+Nested	AE14	CHOOSE(1,SQRT(A$17),$P$1:$P$8,F4)	n:2.23606797749979
+Nested	AE15	"a"	s:a
+Nested	AE16	IF(E$7,OR($M$1:$M$8),SUMPRODUCT($M$1:$M$8))*COUNT($L$1:$L$8-$J$1:$J$8)	n:0
+Nested	AE17	D$1	n:0.05
+Nested	AE18	A$13*$D$5<>I$4	b:1
+Nested	AE19	IFERROR(LARGE($J$1:$N$8,2),CHOOSE(3,1,$M$1:$M$8,H1))	n:70
+Nested	AE20	($C9*A8+$A6>=$M$3)	b:1
+Nested	AE21	A1*E$1/($B11+"a")=$N5	e:Value
+Nested	AE22	$I$9	n:0
+Nested	AE23	MATCH(ROW(),$J$1:$J$8,0)*IF($A21,$F10,ROW())	e:NA
+Nested	AE24	MEDIAN(--($M$1:$M$8>$E$5))	e:Value
+Nested	AE25	IF(D$6,MATCH("",$M$1:$M$8,0),"x")<=$C1*2<=IF($J$7,"",3.14)	e:NA
+Nested	AE26	(L$5+$A15)-H3	e:Value
+Nested	AE27	$C$10&LN(ROW())	s:25003.29583686600433
+Nested	AE28	VAR($M2:$M37)	n:4.666666666666667
+Nested	AE29	STDEV($M$1:$M$8)	n:2.449489742783178
+Nested	AE30	MODE($L1:$L37)*ROW()	n:90
+Nested	AE31	$O7*$F$10	n:0
+Nested	AE32	0	n:0
+Nested	AE33	ROW()*N8&N2	s:2974
+Nested	AE34	I$1	s:a
+Nested	AE35	10-IF($H$8,3.14,A$7)	e:Value
+Nested	AE36	INT(I$6)	e:Value
+Nested	AE37	(""-MOD(A21,7))	e:Value
+Nested	AE38	-3*$A$12	n:0.012
+Nested	AE39	STDEV($J$1:$N$8,O1)	n:22.186541209423304
+Nested	AE40	$A$17	s:5
+Nested	AF1	ISEVEN(3.14-$H$1)	e:Value
+Nested	AF2	(10<>$H3+1)	e:Value
+Nested	AF3	C$4	n:10
+Nested	AF4	-3&3.14+MEDIAN($O$1:$O$8)	e:Num
+Nested	AF5	$N$4+A$5=IF(ROW(),A5,0)	b:0
+Nested	AF6	$A$10	n:3
+Nested	AF7	F1	n:46385
+Nested	AF8	IFERROR(A1,$D$1)	n:0
+Nested	AF9	2	n:2
+Nested	AF10	B$8>LEN(TRUE)	b:1
+Nested	AF11	B$3*-3	n:-6
+Nested	AF12	AND(($O$1:$O$8=$O5)*$M$1:$M$8)+3.14+ROW()	e:Value
+Nested	AF13	IF(D$3,$I5,$A19)	s:l
+Nested	AF14	COUNTA($J1:$J4)	n:4
+Nested	AF15	STDEVP($P2:$P13*$M3:$M23)	e:Value
+Nested	AF16	D3<NOT($D6)	b:1
+Nested	AF17	M$5	n:5
+Nested	AF18	SUM($J$1:$N$8)	n:457.5
+Nested	AF19	(D7+$L$1)	n:5.48
+Nested	AF20	100	n:100
+Nested	AF21	B$3	n:2
+Nested	AF22	COUNTBLANK($L$1:$L$8)-N8	n:-8
+Nested	AF23	INDEX($J$1:$N$8,8)	e:Ref
+Nested	AF24	SUMIF($O$1:$O$8,$O$5,$J$1:$J$8)	n:70
+Nested	AF25	COUNT($N1:$N22)	n:8
+Nested	AF26	L1	n:5.5
+Nested	AF27	L2&MID($N7,2,1)/VLOOKUP($D$5,$J$1:$N$8,1,FALSE)	e:Value
+Nested	AF28	$N7/"a"*A$13	e:Value
+Nested	AF29	"x"	s:x
+Nested	AF30	MATCH($D6,$J1:$J34,0)	e:NA
+Nested	AF31	CHOOSE(3,($C$11+3.14),$O$1:$O$8,J8)	n:80
+Nested	AF32	SUMPRODUCT($M2:$M22)	n:35
+Nested	AF33	UPPER(MEDIAN($L$1:$L$8))	s:3
+Nested	AF34	COUNT({1,"a",TRUE},$M$4--3)	n:2
+Nested	AF35	SQRT(100)	n:10
+Nested	AF36	J$5<A$21-ISBLANK($N$4)	b:1
+Nested	AF37	$E$7	n:1000000
+Nested	AF38	3.14	n:3.14
+Nested	AF39	"x"	s:x
+Nested	AF40	MOD(10,7)	n:3
+Nested	AG1	A$11	n:7
+Nested	AG2	($H$13/O7-$L$2+F7)	e:Value
+Nested	AG3	F4*"x"	e:Value
+Nested	AG4	SUMSQ(HOUR($N2:$N19))	n:0
+Nested	AG5	VAR($J$1:$N$8)	n:492.2426108374384
+Nested	AG6	MEDIAN($P$1:$P$8)	e:Ref
+Nested	AG7	INDEX($N$1:$N$8,6)	n:7
+Nested	AG8	$J3=$B$14	b:0
+Nested	AG9	STDEVP((TRUE-MEDIAN($M$1:$M$8)))	n:0
+Nested	AG10	($I10&I$4+$F5)<=INDEX($J$1:$N$8,MATCH($M8,$M$1:$M$8,0))	e:Value
+Nested	AG11	H$9&("a"/$B$15+0.5*$D$7)	e:Value
+Nested	AG12	_xlfn.CONCAT(IF($P$1:$P$8>A13,$J$1:$J$8,$L8))=LEFT($D$7/-3,1)	e:Value
+Nested	AG13	(""-I$10)	e:Value
+Nested	AG14	A8	n:10000000000
+Nested	AG15	1	n:1
+Nested	AG16	"x"+I$3	e:Value
+Nested	AG17	(F$17-$F12)	e:Value
+Nested	AG18	A$15	n:0
+Nested	AG19	COUNTBLANK($L3:$L6)	n:1
+Nested	AG20	"x"+AVERAGEIF($M$1:$M$8,">"&$B$7)	e:Value
+Nested	AG21	($E6-2-10)	n:-32
+Nested	AG22	$A$15+10	n:10
+Nested	AG23	SUMPRODUCT($P$1:$P$8/$M$1:$M$8,--($J$1:$J$8<10))	e:Ref
+Nested	AG24	IF($B3,IF(B$8,-3,I3)-B1,IF(SUMPRODUCT($M$1:$M$8),(I$10+10),$M$7))	n:-3
+Nested	AG25	(C9-1)+MAX($M$1:$M$8)	n:107
+Nested	AG26	COUNT($O$1:$O$8)&MID($A$18,2,2)	s:0RU
+Nested	AG27	3.14/$N6>$M$8/$L7&$B$17	b:0
+Nested	AG28	$E$3	n:250000
+Nested	AG29	$A$22>A15	b:0
+Nested	AG30	B$19	e:NA
+Nested	AG31	$J5	n:50
+Nested	AG32	COUNTBLANK($M1:$M32)	n:24
+Nested	AG33	AVERAGE($O$1:$O$8)	e:Div0
+Nested	AG34	IF(H$16,$D6,$M1)	e:Value
+Nested	AG35	$F5-A11	n:53
+Nested	AG36	B$1&J3	s:030
+Nested	AG37	NOT(3.14)	b:0
+Nested	AG38	N($I$7)	n:0
+Nested	AG39	$O$3&"x"	s:ax
+Nested	AG40	ABS(IF(SQRT(B$6),$D$7&M2,MODE($P$1:$P$8)))	n:0.022
+Nested	AH1	F4	n:1
+Nested	AH2	-3	n:-3
+Nested	AH3	10	n:10
+Nested	AH4	INDEX($P3:$P8,MATCH($N$4,$N$1:$N$8,0))	n:3
+Nested	AH5	F14	n:45351
+Nested	AH6	(N3+F7)	n:5
+Nested	AH7	MONTH(AVERAGEIF($N$1:$N$8,">"&B11))	n:1
+Nested	AH8	MAX($O1:$O9,$B10)	n:-1
+Nested	AH9	IF(IF(H$4,B$4,$A$14),"x">=$B13,H2&$H$8)	e:Value
+Nested	AH10	A$1	n:0
+Nested	AH11	E6	n:-20
+Nested	AH12	SQRT($B$10)	e:Num
+Nested	AH13	$H3<=0.5	b:0
+Nested	AH14	10*F$3-COUNTIF($O:$O,ROW())	n:450007.5
+Nested	AH15	$F3	n:45000.75
+Nested	AH16	NOT(E1)	b:0
+Nested	AH17	"a"=ROW()	b:0
+Nested	AH18	""+-3	e:Value
+Nested	AH19	($J$2+$H16)/MATCH(M5,$J$1:$N$8,0)	e:Value
+Nested	AH20	STDEV($L:$L)	n:3.7080992435478315
+Nested	AH21	TRUE	b:1
+Nested	AH22	$F8	n:44620.9999
+Nested	AH23	IF(B8,$F$3,H$15)	n:45000.75
+Nested	AH24	PRODUCT($M:$M)	n:40320
+Nested	AH25	-3	n:-3
+Nested	AH26	1	n:1
+Nested	AH27	ROUND(DAY(""),1)	e:Value
+Nested	AH28	MODE($O$1:$O$8)*IF(B$15,-3,$H6)	e:NA
+Nested	AH29	WEEKDAY(MOD($M$4,6))	n:4
+Nested	AH30	$D$4&H$1	s:0abc
+Nested	AH31	1	n:1
+Nested	AH32	5	n:5
+Nested	AH33	VAR($M$1:$M$8,MIN($O2:$O17))-$E$6	n:27.5
+Nested	AH34	CHOOSE(2,$D$7,$O2:$O33,N$6)<IF(H6,"a",-3)	e:Value
+Nested	AH35	E1	n:1000
+Nested	AH36	1	n:1
+Nested	AH37	MID(J$2*ROW(),1,2)	s:74
+Nested	AH38	IF(STDEVP($J$1:$J$8),VAR($M$1:$M$8),COUNTA($J$1:$N$8))	n:6
+Nested	AH39	VLOOKUP("a",$J$1:$N$8,1,0)	e:NA
+Nested	AH40	$E$1	n:1000
+Nested	AI1	ROUND(CHOOSE(3,J$1,$P$1:$P$8,B12)-IF($A$12,$B9,TRUE),2)	n:13
+Nested	AI2	MEDIAN($N$1:$N$8)	n:5
+Nested	AI3	10	n:10
+Nested	AI4	COUNTIF($J$1:$J$8,100)	n:0
+Nested	AI5	_xlfn.CONCAT($N$1:$N$8)	s:24545789
+Nested	AI6	AND($O$1:$O$8)	e:Value
+Nested	AI7	IF(10+$B2,LEN(1),$A1+B10)	n:1
+Nested	AI8	IF(TRUE,H12,$N$3)	b:1
+Nested	AI9	$B1	n:0
+Nested	AI10	IF(PRODUCT($N2:$N29/"x"),A$1+F11,"a")	e:Value
+Nested	AI11	E$6<C$5&H$3	b:1
+Nested	AI12	3.14/$O$1	e:Value
+Nested	AI13	OR($O$1:$O$8)	e:Value
+Nested	AI14	$A$17	s:5
+Nested	AI15	ISERROR($A19)	b:1
+Nested	AI16	SUMPRODUCT($P$1:$P$8-$M$1:$M$8)	e:Ref
+Nested	AI17	$A22+ROW()	n:4.654999999999999
+Nested	AI18	A2	n:1
+Nested	AI19	STDEV($N1:$N40)	n:2.32992949004287
+Nested	AI20	IF(ISNUMBER(1),($E$3+B$1),IFERROR($L7,D5))	n:250000
+Nested	AI21	VALUE($D5)	n:0.0833
+Nested	AI22	IF(2,$D4,-3)	n:0
+Nested	AI23	D1-10	n:-9.95
+Nested	AI24	$J$6<3.14&$J8	b:1
+Nested	AI25	("a"-$J7)	e:Value
+Nested	AI26	MAX($N$1:$N$8)	n:9
+Nested	AI27	NOT(AVERAGEIF($M1:$M15,">"&$B$13))	b:0
+Nested	AI28	MIN(VALUE($L$1:$L$8))	e:Value
+Nested	AI29	SUMPRODUCT($N$1:$N$8)	n:44
+Nested	AI30	A$4+D$8*F$7*10	n:2.5
+Nested	AI31	TRUE	b:1
+Nested	AI32	(ISBLANK("x")+$O6)	e:Value
+Nested	AI33	10	n:10
+Nested	AI34	(YEAR(CHOOSE(3,$H8,$P$1:$P$8,D7))+MONTH(100*100))	e:Num
+Nested	AI35	IF(0,$M2,$C2)+"x"-H$7	e:Value
+Nested	AI36	$E7*A$18*$N$7	n:8000000
+Nested	AI37	AVERAGEIF($J$1:$J$8,">"&$B19)	e:Div0
+Nested	AI38	IF(H$9,100+$J$3,SUMIF($O$1:$O$8,O$7,$M$1:$M$8))	e:Value
+Nested	AI39	"a"-I2-INDEX($M$1:$M$8,0)	e:Value
+Nested	AI40	H16*$C5<>$C$7	e:Value
+Nested	AJ1	NOT(D7+L8)	b:0
+Nested	AJ2	IF(H4,(A6-N8),$F$13/M5)	e:Value
+Nested	AJ3	J8+$H16	e:Value
+Nested	AJ4	STDEV($J$1:$N$8)	n:22.186541209423304
+Nested	AJ5	DAY(O8)	e:Value
+Nested	AJ6	VALUE($C$7)	n:360
+Nested	AJ7	VAR($P$1:$P$8)	e:Ref
+Nested	AJ8	$L$2	n:3
+Nested	AJ9	$B$19	e:NA
+Nested	AJ10	COUNTA($J$1:$N$8)	n:39
+Nested	AJ11	MOD(L5,3)	n:2
+Nested	AJ12	J5	n:50
+Nested	AJ13	$N$4+B$8	n:14
+Nested	AJ14	(ISERROR($A$6)-MEDIAN($M$1:$M$8))	n:-4.5
+Nested	AJ15	2*F12	n:735
+Nested	AJ16	INDEX($P1:$P9,MATCH($J$6,$J$1:$J$8,0))&INDEX($L$1:$L$8,MATCH(M$1,$M$1:$M$8,0))	s:55.5
+Nested	AJ17	SIGN(E3)	n:1
+Nested	AJ18	IFERROR($M8,B$5)	n:8
+Nested	AJ19	$F$17	s:x
+Nested	AJ20	IF(H$7,F$5,3.14)	e:Value
+Nested	AJ21	INT(A$10)	n:3
+Nested	AJ22	$M$8	n:8
+Nested	AJ23	IF(A$13,100,A15)>INDEX($M$1:$M$8,6)	b:1
+Nested	AJ24	ISBLANK(YEAR($M$8))	b:0
+Nested	AJ25	LEFT(($H$15+$M$5)/F14-"",3)	e:Value
+Nested	AJ26	2	n:2
+Nested	AJ27	LEFT(COUNTIF($O$1:$O$8,"x"),0)	s:
+Nested	AJ28	MATCH($D$8,$M$1:$M$8,1)/(A8+0.5)	e:NA
+Nested	AJ29	MIN($N$1:$N$8)	n:2
+Nested	AJ30	($E5-"")	e:Value
+Nested	AJ31	LEFT($A$15,1)+_xlfn.CONCAT($M$1:$M$8)	e:Value
+Nested	AJ32	VLOOKUP(100,$J$1:$N$8,3,FALSE)	e:NA
+Nested	AJ33	COUNTIF($M$1:$M$8,0.5)	n:0
+Nested	AJ34	$E7	n:1000000
+Nested	AJ35	(L7+AVERAGEIF($J$1:$N$8,">"&B5)<=$D1)	b:0
+Nested	AJ36	I2	s:b
+Nested	AJ37	$E$5	n:99.5
+Nested	AJ38	STDEVP($O3:$O4,IF(A$18,H12,0))	e:Div0
+Nested	AJ39	$O4	s:c
+Nested	AJ40	COUNTIF($M:$M,2)	n:1
+Nested	AK1	A$12	n:-0.004
+Nested	AK2	A$5	n:-2.5
+Nested	AK3	$D8+E$7/H13	e:Value
+Nested	AK4	COUNTIF($N$1:$N$8,$A$11)	n:1
+Nested	AK5	(B$10+$H$3)	e:Value
+Nested	AK6	SUMIF($O$1:$O$8,$O7,$J$1:$N$8)	n:0
+Nested	AK7	(AND($L$1:$L$8)-B2*$A$3)	n:2
+Nested	AK8	ROUND(LEFT(IF($O$4,"a",$M$3),2),3)	e:Value
+Nested	AK9	3.14&10=STDEVP($J$1:$J$8)	b:0
+Nested	AK10	MODE($N$1:$N$8)	n:4
+Nested	AK11	$D8	n:0.19
+Nested	AK12	F9	n:2958465
+Nested	AK13	A$1-ROW()	n:-13
+Nested	AK14	$B14+J3	n:30
+Nested	AK15	0.5	n:0.5
+Nested	AK16	J6=A$22+-3	b:0
+Nested	AK17	("x"+$E2<>F$14)	e:Value
+Nested	AK18	IF(H8,$C2,L2)+IF(2,D$6,M3)	e:Value
+Nested	AK19	IF("x"<=$N7+$A$22,ISBLANK(H$4<=B6),(0.5-O2)/TRIM(I8))	e:Value
+Nested	AK20	SUM($J$1:$J$8,OR($L$1:$L$8))	n:361
+Nested	AK21	1	n:1
+Nested	AK22	B$15>($H1-M5)	e:Value
+Nested	AK23	MONTH("x")	e:Value
+Nested	AK24	TRUE	b:1
+Nested	AK25	INDEX($M$1:$M$8,MATCH(J5,$J$1:$J$8,0))	n:5
+Nested	AK26	$I$9	n:0
+Nested	AK27	N$1	n:2
+Nested	AK28	EXP(L2/H16-INDEX($L3:$L21,MATCH(N7,$N$1:$N$8,0)))	e:Value
+Nested	AK29	B$5<B4	b:0
+Nested	AK30	$N5	n:5
+Nested	AK31	_xlfn.CONCAT($P$1:$P$8+A13,OR($L$8))>$H$2+AVERAGE(IF($P$1:$P$8>0.5,$O$1:$O$8,O7))	e:Value
+Nested	AK32	IF(MID("",2,2),IF($H2,J1,100),IF($M2,O5,TRUE))	e:Value
+Nested	AK33	MATCH(H6,$M$1:$M$8,1)	e:NA
+Nested	AK34	2/J6	n:0.03333333333333333
+Nested	AK35	B$12&(10+"")	e:Value
+Nested	AK36	IF(2,$O2+$N$4,A15)	e:Value
+Nested	AK37	$O6	s:a
+Nested	AK38	SUM($J$1:$J$8)	n:360
+Nested	AK39	""&E$2	s:-1000
+Nested	AK40	YEAR(VAR($L$1:$L$8))	n:1900
+Nested	AL1	MODE(--($O2:$O24>$A$13))	n:0
+Nested	AL2	AND($M2:$M21)	b:1
+Nested	AL3	(IF(10,A$18,$J4)-IF(B16,H17,H13))	e:Value
+Nested	AL4	TRUE	b:1
+Nested	AL5	SUMSQ(--($J1:$J33<>$B9))	n:1
+Nested	AL6	$N$4*$A$17-ROUND(H4,3)	e:Value
+Nested	AL7	2	n:2
+Nested	AL8	0.5	n:0.5
+Nested	AL9	LEFT(C$6<$I9-$H$4,3)	e:Value
+Nested	AL10	0.5	n:0.5
+Nested	AL11	C8>=I$10	b:0
+Nested	AL12	N3	n:5
+Nested	AL13	ISERROR(A13)	b:0
+Nested	AL14	(C8+N$6)	n:7.5
+Nested	AL15	((TRUE+I$1)-$M7&"")	e:Value
+Nested	AL16	100=1	b:0
+Nested	AL17	STDEV({1,"a",TRUE})	e:Div0
+Nested	AL18	MOD(I$9,7)	n:0
+Nested	AL19	(D$1-$C$11-N5)	n:-4.95
+Nested	AL20	ISTEXT(MID($O7,1,2))	b:1
+Nested	AL21	$M1	n:1
+Nested	AL22	INT(LARGE($J$1:$N$8,1)*MIN($J$1:$J$8,A9))	n:800
+Nested	AL23	INDEX($J$1:$N$8,0)	e:Ref
+Nested	AL24	N2	n:4
+Nested	AL25	O$8	s:ab
+Nested	AL26	N8	n:9
+Nested	AL27	T(L7)	s:
+Nested	AL28	COUNTIF($L3:$L10,H$1)-$A$2	n:-1
+Nested	AL29	_xlfn.CONCAT($O2:$O17)+F$10/A$9	e:Value
+Nested	AL30	IF(IF($H$7,$M5,$L8)+$I6,IF(C6,N8/0.5,HOUR(1)),H14)	e:Value
+Nested	AL31	EXP(1)	n:2.718281828459045
+Nested	AL32	$H$17	s:line\nbreak
+Nested	AL33	IF(ISBLANK(0.5),MEDIAN(--($N$1:$N$8>"a"),$F$17),"a"<>$L7)	b:1
+Nested	AL34	CHOOSE(2,J$5*SUMIF($J$1:$N$8,$O3,$M:$M),$N$1:$N$8,2)	e:Value
+Nested	AL35	INDEX($N$1:$N$8,9)*""	e:Ref
+Nested	AL36	IFERROR(_xlfn.CONCAT(--($L$1:$L$8=J1)),HOUR($F$4))	n:0
+Nested	AL37	D8	n:0.19
+Nested	AL38	(1+1)	n:2
+Nested	AL39	L$5	n:8
+Nested	AL40	$H$7+$B11	e:Value
+Nested	AM1	DAY(J7)+IF(10,D$5,B5)	n:10.0833
+Nested	AM2	ISEVEN(1)	b:0
+Nested	AM3	SUM($J$1:$J$8/"")	e:Value
+Nested	AM4	2	n:2
+Nested	AM5	N4+J7&_xlfn.CONCAT($M1:$M38,$I3)	s:7412345678 
+Nested	AM6	$A$4	n:2.5
+Nested	AM7	($M4+C$6)	n:28
+Nested	AM8	E4+AND(IF($L$1:$L$8>$C$10,$J$1:$N$8,$M5))	n:1
+Nested	AM9	C$8	n:0.5
+Nested	AM10	IF(COUNT($M$1:$M$8),(J$2-$M8)=AND(IF($M$1:$M$8>$H5,$P$1:$P$8,A$8)),ROW())	e:Value
+Nested	AM11	(MIN($N$1:$N$8)+MODE($N$1:$N$8))	n:6
+Nested	AM12	LN(-3)	e:Num
+Nested	AM13	VLOOKUP(0,$J$1:$N$8,1,FALSE)&MOD($C$5,7)	e:NA
+Nested	AM14	LEFT(A18,0)	s:
+Nested	AM15	_xlfn.CONCAT($J$1:$N$8)	s:10ant5.51220bee32430cat3540dogtxt4450elk85560fox-26770gnuTRUE7880hen389
+Nested	AM16	1	n:1
+Nested	AM17	N(MIN(($O$1:$O$8=$O4)*$J$1:$N$8,TRUE))	e:Value
+Nested	AM18	$H15	s:été
+Nested	AM19	INT(AND($N$1:$N$8))	n:1
+Nested	AM20	MAX($O$1:$O$8,"x"<0)	n:0
+Nested	AM21	CHOOSE(2,$L$8,$P$1:$P$8,$H17)	e:Value
+Nested	AM22	$F16<=""	b:1
+Nested	AM23	ISERROR(ROW())	b:0
+Nested	AM24	$C$7&A$8-B7	s:3609999999994
+Nested	AM25	($C$2-O2)<>"a"	e:Value
+Nested	AM26	SUMPRODUCT($J$1:$J$8)	n:360
+Nested	AM27	-3*AVERAGE($N$1:$N$8,H16)	n:-16.5
+Nested	AM28	0-1	n:-1
+Nested	AM29	ROW()&-3>H8	b:0
+Nested	AM30	MONTH(COUNTBLANK($O$1:$O$8)/IF($E$1,A$5,I$9))	e:Num
+Nested	AM31	TRUE+"x"	e:Value
+Nested	AM32	MOD(1,2)	n:1
+Nested	AM33	IF(SUMPRODUCT($L$1:$L$8+-3,$M$1:$M$8/"a"),MID(F$10,3,2),IF(COUNTA(($O$1:$O$8=$O1)*$J$1:$J$8,N2),M$4*"",LEFT("a",1)))	e:Value
+Nested	AM34	LEFT(LEN(C9),0)	s:
+Nested	AM35	0.5-$O6+WEEKDAY(M4)	e:Value
+Nested	AM36	10-J4	n:-30
+Nested	AM37	E$2	n:-1000
+Nested	AM38	IF($M$4+2,IF($C$9,0.5,10),STDEV($J$1:$J$8*$M$1:$M$8))	n:0.5
+Nested	AM39	MATCH(B$5,$J2:$J11,0)	e:NA
+Nested	AM40	(MEDIAN($N$1:$N$8,$E$3)+AVERAGE($P$1:$P$8))	e:Ref
+Nested	AN1	MOD(H$18,6)	e:Value
+Nested	AN2	LARGE($J$1:$J$8,2)	n:70
+Nested	AN3	MEDIAN($J$1:$J$8)&"a"	s:45a
+Nested	AN4	A$9=$H$1=$B14	b:1
+Nested	AN5	($B9-O5)*$L6-1	e:Value
+Nested	AN6	B11	n:-3
+Nested	AN7	VAR($J$1:$N$8*$P$1:$P$8)	e:Value
+Nested	AN8	H5	s:12.5
+Nested	AN9	A14-($A$14-"a")	e:Value
+Nested	AN10	$E$6	n:-20
+Nested	AN11	INT(STDEV($N$1:$N$8))	n:2
+Nested	AN12	ROW()	n:12
+Nested	AN13	INDEX($J$1:$N$8,MATCH(N$3,$N$1:$N$8,0))	e:Ref
+Nested	AN14	MOD($C$2,5)	n:2
+Nested	AN15	$B9/E2	n:-0.012
+Nested	AN16	D7<>SUMIF($O$1:$O$8,O$2,$M$1:$M$8)	b:1
+Nested	AN17	VLOOKUP(M$7,$J$1:$N$8,5,0)	e:NA
+Nested	AN18	MID(MEDIAN($J$1:$N$8+$D3,H2),2,4)	e:Value
+Nested	AN19	LARGE($O2:$O38,4)	e:Num
+Nested	AN20	MODE($M$1:$M$8)	e:NA
+Nested	AN21	COUNTIF($M$1:$M$8,0.5)-ABS("a")	e:Value
+Nested	AN22	$M8	n:8
+Nested	AN23	IF($C7,1,-3/$A$18)	n:1
+Nested	AN24	IFERROR($O$7,INDEX($M1:$M8,0))	n:0
+Nested	AN25	-3	n:-3
+Nested	AN26	SIGN($L$8)	n:1
+Nested	AN27	A$9	n:100
+Nested	AN28	$N1<N$7-$A$13	b:1
+Nested	AN29	$H$14	s:1/2/2026
+Nested	AN30	E1	n:1000
+Nested	AN31	IF(SUMPRODUCT($J$1:$N$8-$J$1:$J$8,$J$1:$N$8),STDEV($L$1:$L$8)>COUNTIF($N$1:$N$8,$O1),IF(M$8,100,A1)>COUNTA($O$1:$O$8))	e:Value
+Nested	AN32	YEAR(I$2)	e:Value
+Nested	AN33	IF(0,$E6,E1)<=MIN($L3:$L37)	b:0
+Nested	AN34	STDEVP($J$1:$N$8,ROW())	n:21.68243656869669
+Nested	AN35	LN(IF($M$4,0,$M$4)<=LOOKUP(1,$J2:$J35,$M3:$M22))	e:NA
+Nested	AN36	INDEX($O$1:$O$8,MATCH(J1,$J$1:$J$8,0))*IF(A$9,TRUE,O$3)	e:Value
+Nested	AN37	IF(IF($N1,0,"x"),0,CHOOSE(2,E$7,$O:$O,10))	n:0
+Nested	AN38	(IF(I$9,F$8,1)-I$5-TRUE)	e:Value
+Nested	AN39	""	s:
+Nested	AN40	3.14	n:3.14
+Nested	AO1	LOOKUP(0.5,$J$1:$J$8,$M$1:$M$8)/I$5	e:NA
+Nested	AO2	VLOOKUP(1,$J$1:$N$8,4,TRUE)	e:NA
+Nested	AO3	STDEV($L$1:$L$8,"")&H4-ROW()	e:Value
+Nested	AO4	IF($E$2,0.5,L$3)	n:0.5
+Nested	AO5	""	s:
+Nested	AO6	10	n:10
+Nested	AO7	LN(F13)	n:10.73815599652319
+Nested	AO8	SUMSQ($M3:$M9)	n:199
+Nested	AO9	SUMIF($O$1:$O$8,$O2,$M$1:$M$8)	n:7
+Nested	AO10	INDEX($J$1:$N$8,MATCH($M5,$M$1:$M$8,0))	e:Ref
+Nested	AO11	$I$4	s:,
+Nested	AO12	MEDIAN($J$1:$J$8-D$1)	e:Value
+Nested	AO13	3.14<$I7+TRUE-J3	e:Value
+Nested	AO14	$H$11	n:123.45
+Nested	AO15	OR($O3:$O6,IF(LN($H17),IF(-3,$F$16,10),($O7-C$5)))	e:Value
+Nested	AO16	$B9-$F9	n:-2958453
+Nested	AO17	10	n:10
+Nested	AO18	ROW()	n:18
+Nested	AO19	$M$1	n:1
+Nested	AO20	"a"	s:a
+Nested	AO21	10	n:10
+Nested	AO22	F10	s:2026-02-28
+Nested	AO23	$O$7	n:0
+Nested	AO24	MOD("a",5)	e:Value
+Nested	AO25	MODE($N$1:$N$8-1)*$F7>F$13	b:0
+Nested	AO26	YEAR(IF($N3,$C$7,E$4))+(VALUE($B6)+A$3>E4)	n:1901
+Nested	AO27	3.14*$A13	n:3.1557
+Nested	AO28	F$5	n:60
+Nested	AO29	O6	s:a
+Nested	AO30	I$3>N2	b:1
+Nested	AO31	A21-$D3	n:999999.991
+Nested	AO32	SUMSQ($O$1:$O$8)	n:0
+Nested	AO33	LOOKUP(N4,$J$1:$J$8,$M$1:$M$8)	e:NA
+Nested	AO34	T(ROUND($C3,1))-MATCH($A21,$N$1:$N$8,0)+ABS(TRUE)	e:Value
+Nested	AO35	$H4*0.5	e:Value
+Nested	AO36	B$9*"x"	e:Value
+Nested	AO37	$F15	n:45382.5
+Nested	AO38	F14	n:45351
+Nested	AO39	IF(TRUE,$E3,A$4)+A18	n:250001
+Nested	AO40	$C2-A$5	n:4.5
+Nested	AP1	$M$4	n:4
+Nested	AP2	IF(1,100+$M$5,DAY(10))	n:105
+Nested	AP3	SUM(--($P2:$P25<>""))*-3*$I$3	e:Value
+Nested	AP4	ROUND(N$2,1)+IFERROR(A$4,MODE($J$1:$N$8))	n:6.5
+Nested	AP5	A19	e:Div0
+Nested	AP6	$J2	n:20
+Nested	AP7	"a"	s:a
+Nested	AP8	AVERAGE($J$1:$J$8)*M8+2	n:362
+Nested	AP9	(D$1-L$2)	n:-2.95
+Nested	AP10	3.14	n:3.14
+Nested	AP11	100+O8	e:Value
+Nested	AP12	J$2	n:20
+Nested	AP13	IF(IF($H6,$O7,10),$L$8,$O1)=$O$5	e:Value
+Nested	AP14	AVERAGEIF($N$1:$N$8,">"&B$19)	e:Div0
+Nested	AP15	PROPER(COUNTA($O$1:$O$8))*SUMIF($O$1:$O$8,$O$3,$M2:$M20)	n:91
+Nested	AP16	$H3	s:
+Nested	AP17	INDEX($N:$N,0)	n:0
+Nested	AP18	COUNTIF($J$1:$N$8,H15)	n:0
+Nested	AP19	"x"*TRUE	e:Value
+Nested	AP20	PROPER(I$7+"")	e:Value
+Nested	AP21	PMT(0.05/12,360,-250000)	n:1342.0540575303476
+Nested	AP22	PMT(0.0475/12,120,18750.5,1000,1)	n:-202.3203508342893
+Nested	AP23	SUM(PMT(0.05/12,12,-1000),1)	n:86.60748178846713
+Nested	AP24	IPMT(0.05/12,1,360,250000)	n:-1041.6666666666667
+Nested	AP25	IPMT(0.05/12,200,360,250000)	n:-654.9285504842255
+Nested	AP26	PPMT(0.05/12,1,360,250000)	n:-300.38739086368093
+Nested	AP27	PPMT(0.05/12,359,360,250000)	n:-1330.9397860530642
+Nested	AP28	CUMIPMT(0.05/12,360,250000,13,24,0)	n:-12227.529098575043
+Nested	AP29	CUMPRINC(0.05/12,360,250000,13,24,0)	n:-3877.119591789128
+Nested	AP30	FV(0.03/12,240,-150)	n:49245.29971898792
+Nested	AP31	PV(0.03/12,240,-150)	n:27046.637161870643
+Nested	AP32	NPER(0.05/12,-1500,250000)	n:285.1420807712029
+Nested	AP33	250000*(1+0.05/12)^360	n:1116936.078501539
+Nested	AP34	(1+0.035)^-7	n:0.7859909606838191
+Nested	AP35	2^0.5	n:1.4142135623730951
+Nested	AP36	(-8)^3	n:-512
+Nested	AP37	SIN(PI())	n:1.22514845490862E-16
+Nested	AP38	COS(PI()/2)	n:6.1257422745431E-17
+Nested	AP39	TAN(PI()/4)	n:0.9999999999999999
+Nested	AP40	STDEV(R1:R8)	n:492.696208196723
+Nested	AQ1	VAR(M1:M8)	n:6
+Nested	AQ2	STDEVP(1000001,1000002,1000004)	n:1.247219128924647
+Nested	AQ3	VARP(L1:L8)	n:11
+Nested	AQ4	1/3*3-1	n:0
+Nested	AQ5	0.1+0.2-0.3	n:0
+Nested	AQ6	(0.1+0.2-0.3)	n:5.551115123125783E-17
+Nested	AQ7	100*1.1	n:110.00000000000001
+Nested	AQ8	1.1*1.1	n:1.2100000000000002
+Nested	AQ9	4.35*100	n:434.99999999999994
+Nested	AQ10	ROUND(2.675,2)	n:2.68
+Nested	AQ11	ROUND(1.005*1000,0)	n:1005
+Nested	AQ12	INT(4.35*100)	n:435
+Nested	AQ13	43.1-43.2+1	n:0.8999999999999986
+Arrays	CM25:CM25	AND(PROPER($N$1:$N$8))	e:Value
+Arrays	BR9:BR11	NOT($M$1:$M$8)	b:0	b:0	b:0
+Arrays	CV25:CV25	""	s:
+Arrays	DK21:DL22	$L:$L	n:5.5	n:5.5	n:3	n:3
+Arrays	AW13:AW13	$F12*ISNUMBER(10)	n:367.5
+Arrays	CP29:CP29	$M$1:$M$8	n:1
+Arrays	BC33:BD33	N$5+$J3&100*$D2	s:3510	s:3510
+Arrays	EC37:ED38	$M1:$M12	n:1	n:1	n:2	n:2
+Arrays	BF33:BF35	INDEX($P$1:$P$8,MATCH(J2,$J$1:$J$8,0))	e:Ref	e:Ref	e:Ref
+Arrays	EF29:EG29	INT(IF(B19,$H$15,F11))	e:NA	e:NA
+Arrays	BU13:BV14	$E6<=LEN($F$16)	b:1	b:1	b:1	b:1
+Arrays	CG33:CH33	CHOOSE(2,STDEVP($J$1:$N$8),$N$1:$N$8,0.5)	n:2	n:2
+Arrays	CY17:CZ18	IF(IF($D3,$N6,100),(B$3-A$18),L$8/H$18)	n:1	n:1	n:1	n:1
+Arrays	DB17:DC18	$A$10	n:3	n:3	n:3	n:3
+Arrays	CY21:CY21	$N$1:$N$8	n:2
+Arrays	DT33:DU33	$J$1:$N$8	n:10	s:ant
+Arrays	AH29:AI30	100	n:100	n:100	n:100	n:100
+Arrays	DQ13:DQ13	IFERROR(1-$I$5,IF(100,$E$7,"a"))	n:1000000
+Arrays	DW29:DW29	$J$1:$J$8/ROW()	n:0.3448275862068966
+Arrays	CS5:CT5	$L$1:$L$8-M$6	n:-0.5	n:-0.5
+Arrays	AB29:AC30	COUNT($O$1:$O$8)	n:0	n:0	n:0	n:0
+Arrays	DT29:DT29	AVERAGEIF($J$1:$J$8,">"&B19)&H2/B15	e:Div0
+Arrays	CG1:CG3	$J$1:$J$8/$L$1:$L$8	n:1.8181818181818181	n:6.666666666666667	e:Div0
+Arrays	CA13:CA15	$J$1:$N$8	n:10	n:20	n:30
+Arrays	AB37:AB37	10	n:10
+Arrays	EF33:EF33	$P$1:$P$8+E$1	n:1001.5
+Arrays	DH25:DH25	IF($N$1:$N$8>H1,$L$1:$L$8,C7)	n:360
+Arrays	DE5:DE5	(M$6+ROW())-$A12	n:11.004
+Arrays	DZ1:DZ1	$M$1:$M$8+ROW()	n:2
+Arrays	DB1:DB1	INT($J$1:$N$8)	n:10
+Arrays	DH21:DI21	IF(($I$8+$B15),-3*N$6,$L$4<>B9)	e:Value	e:Value
+Arrays	BC5:BC5	(J$2-I2)<>TRUE*B$1	e:Value
+Arrays	BU9:BU9	--($J$1:$N$8<0.5)	n:0
+Arrays	AB21:AC21	ISBLANK($P$1:$P$8)	b:0	b:0
+Arrays	CY9:CY11	MID($E$7<>B9,2,2)	s:RU	s:RU	s:RU
+Arrays	DN5:DO6	HOUR(MIN($L1:$L5))	n:0	n:0	n:0	n:0
+Arrays	BI1:BJ2	--($P$1:$P$8<>L$8)	n:1	n:1	e:Ref	e:Ref
+Arrays	CP9:CQ9	$P$1:$P$8*H7	e:Value	e:Value
+Arrays	DB5:DB5	(SUM($P1:$P5)-H3&0)	e:Ref
+Arrays	AK37:AK37	$M$1:$M$8	n:1
+Arrays	CV17:CW17	{1,"a",TRUE}	n:1	s:a
+Arrays	DZ33:DZ35	B10	n:-1	n:-1	n:-1
+Arrays	CG13:CG15	IF($J$1:$N$8>0.5,$N$1:$N$8,$O7)	n:2	n:4	n:5
+Arrays	CD25:CD27	$P$1:$P$8	n:1.5	e:Ref	n:2
+Arrays	DB29:DC30	MAX($P$1:$P$8)	e:Ref	e:Ref	e:Ref	e:Ref
+Arrays	CM13:CN14	$P$1:$P$8	n:1.5	n:1.5	e:Ref	e:Ref
+Arrays	DN17:DN17	$O$1:$O$8/$M$1:$M$8	e:Value
+Arrays	BL1:BL1	$J$1:$N$8	n:10
+Arrays	AQ25:AQ27	$P$1:$P$8*A$22	n:-18.517500000000002	e:Ref	n:-24.69
+Arrays	BL13:BL15	$L$1:$L$8*$N$8	n:49.5	n:27	n:0
+Arrays	CP21:CQ21	$L8	n:3	n:3
+Arrays	DN21:DO21	$N2&_xlfn.CONCAT($O$1:$O$8)	s:4abacBaab	s:4abacBaab
+Arrays	DB9:DB11	0	n:0	n:0	n:0
+Arrays	BF13:BF15	$O1:$O30	s:a	s:b	s:a
+Arrays	BI29:BI31	STDEVP($N2:$N36)	n:1.8516401995451028	n:1.8516401995451028	n:1.8516401995451028
+Arrays	CG5:CG5	--($N$1:$N$8=$B16)	n:0
+Arrays	CD17:CE17	COUNTBLANK($P$1:$P$8)&SUMIF($O$1:$O$8,O2,$N$1:$N$8)	s:09	s:09
+Arrays	AK9:AK9	100	n:100
+Arrays	CV33:CV33	$O$1:$O$8	s:a
+Arrays	DE13:DF13	$M1:$M21	n:1	n:1
+Arrays	DK33:DK35	IF(M$8&10,L$5,$B8&M$7)	e:Value	e:Value	e:Value
+Arrays	DZ9:DZ9	COUNTBLANK($L$1:$L$8)	n:1
+Arrays	AN25:AO26	C9	n:100	n:100	n:100	n:100
+Arrays	Y17:Z18	$P$1:$P$8	n:1.5	n:1.5	e:Ref	e:Ref
+Arrays	AH5:AI5	LN($J$1:$J$8)	n:2.302585092994046	n:2.302585092994046
+Arrays	AN17:AN17	$M$1:$M$8	n:1
+Arrays	AE17:AF17	$E7	n:1000000	n:1000000
+Arrays	AB1:AC1	ISBLANK($L3:$L34)	b:1	b:1
+Arrays	DT25:DU25	--($N3:$N18>A$7)	n:0	n:0
+Arrays	EL21:EL21	$L:$L	n:5.5
+Arrays	BO5:BP5	""	s:	s:
+Arrays	EI9:EI9	3.14+1*_xlfn.CONCAT($M$1:$M$8)	n:12345681.14
+Arrays	AK21:AK21	$O$1:$O$8	s:a
+Arrays	BI37:BI39	{1;2;3}	n:1	n:2	n:3
+Arrays	DT21:DT23	CHOOSE(2,$A10,$M$1:$M$8,100)-O7	n:1	n:2	n:3
+Arrays	DW33:DW33	VLOOKUP(2,$J$1:$N$8,1,FALSE)+$H$2	e:NA
+Arrays	BR1:BR1	LARGE($L$1:$L$8,4)	n:3
+Arrays	BU25:BU25	STDEV($O$1:$O$8)	e:Div0
+Arrays	EC25:EC25	LEN($D6+$M5)	n:1
+Arrays	DB33:DB33	$N1:$N28	n:2
+Arrays	DZ17:DZ19	I2	s:b	s:b	s:b
+Arrays	BX5:BY5	$P$1:$P$8-$O$1:$O$8	e:Value	e:Value
+Arrays	BR13:BR13	$J$1:$J$8	n:10
+Arrays	AH33:AI34	$J$1:$N$8/$D1	n:200	e:Value	n:400	e:Value
+Arrays	BX25:BX25	--($N$1:$N$8>ROW())	n:0
+Arrays	DW9:DW9	$O$1:$O$8/E$1	e:Value
+Arrays	AZ29:AZ29	$J$1:$J$8	n:10
+Arrays	DN1:DO1	$O$1:$O$8	s:a	s:a
+Arrays	AT37:AU37	INDEX($J:$J,MATCH($M1,$J$1:$N$8,0))	e:NA	e:NA
+Arrays	EF37:EF37	$M$1:$M$8+$N$1:$N$8	n:3
+Arrays	AK25:AL26	$L2:$L39-$M$1:$M$8	n:2	n:2	n:-2	n:-2
+Arrays	CP25:CP27	$A$13*PROPER($A17)	n:5.0249999999999995	n:5.0249999999999995	n:5.0249999999999995
+Arrays	CP5:CQ5	(F5<>"x"-$J$2)	e:Value	e:Value
+Arrays	EF1:EF1	IF(100*3.14,-3/$O2,LEFT(B6,3))	e:Value
+Arrays	AB17:AB17	L6/IF(B$10,$I7,O$3)	e:Value
+Arrays	CY29:CY31	H$16	s:aaa	s:aaa	s:aaa
+Arrays	DB21:DC22	1	n:1	n:1	n:1	n:1
+Arrays	DQ21:DQ21	WEEKDAY(IF($H8,1,A$7))	e:Value
+Arrays	EL5:EM6	$M2:$M10	n:2	n:2	n:3	n:3
+Arrays	AQ33:AR34	$M4	n:4	n:4	n:4	n:4
+Arrays	BX9:BX9	INT(IF(0.5,F$14,$E7))	n:45351
+Arrays	AQ21:AQ21	D3-0&10	s:0.00410
+Arrays	CS1:CS1	$N2:$N32	n:4
+Arrays	DB13:DC13	ROUND($A$16,0)	e:Value	e:Value
+Arrays	AE13:AE13	LARGE($N$1:$N$8,3)	n:7
+Arrays	DE25:DF25	$M1:$M27	n:1	n:1
+Arrays	BR33:BR33	$L2:$L32-""	e:Value
+Arrays	CP13:CP13	$C9	n:100
+Arrays	CY37:CY37	MIN($O3:$O4,MAX($L$1:$L$8))	n:8
+Arrays	BU1:BU3	$L$1:$L$8	n:5.5	n:3	n:0
+Arrays	BC1:BC3	IF($J$1:$J$8>$L4,$L$1:$L$8,N2)	n:4	n:4	n:4
+Arrays	AT9:AU9	$O:$O	s:a	s:a
+Arrays	BU33:BU35	$M1:$M8	n:1	n:2	n:3
+Arrays	BF37:BG38	--($J1:$J30=I7)	n:0	n:0	n:0	n:0
+Arrays	EF17:EG17	IF(SUMPRODUCT(($O1:$O6=$O6)*$J$1:$J$8),INDEX($M$1:$M$8,9),VLOOKUP($A5,$J$1:$N$8,5,TRUE))	e:NA	e:NA
+Arrays	CP37:CP37	$M$1:$M$8+$N3:$N18	n:6
+Arrays	DN37:DN39	$P3:$P27+$N$1:$N$8	n:4	n:7	n:9
+Arrays	AK33:AK35	$J$1:$J$8/B$10	n:-10	n:-20	n:-30
+Arrays	CP33:CP33	--($P$1:$P$8>"x")	n:0
+Arrays	BR37:BR37	VAR($N$1:$N$8,$F$13<>M$6)	n:7
+Arrays	CJ25:CJ25	10	n:10
+Arrays	EC33:EC33	--($O3:$O30>ROW())	n:1
+Arrays	DK13:DK13	UPPER(H16=1)	s:FALSE
+Arrays	BO1:BP1	(0.5-$H$16&C$4)	e:Value	e:Value
+Arrays	EI29:EI31	$N$1:$N$8	n:2	n:4	n:5
+Arrays	CA9:CB9	{1;2;3}	n:1	n:1
+Arrays	BI9:BI9	$L1:$L27	n:5.5
+Arrays	BL5:BM6	($O$1:$O$8=$O4)*$J$1:$N$8	n:0	e:Value	n:0	e:Value
+Arrays	BU5:BV5	($O3:$O29=$O$6)*$N$1:$N$8	n:2	n:2
+Arrays	AZ5:BA6	M1	n:1	n:1	n:1	n:1
+Arrays	BX33:BX33	($O$1:$O$8=$O$8)*$N2:$N28	n:0
+Arrays	BO33:BP33	--($J$1:$N$8>B10)	n:1	n:1
+Arrays	AE33:AF34	"x"<>3.14-"a"	e:Value	e:Value	e:Value	e:Value
+Arrays	BL29:BM30	$O$1:$O$8/"x"	e:Value	e:Value	e:Value	e:Value
+Arrays	DH33:DI34	ISBLANK($P3:$P31)	b:0	b:0	b:0	b:0
+Arrays	DT13:DT15	{1,2,3}	n:1	n:1	n:1
+Arrays	AH17:AH17	O$3-LEFT(10,1)	e:Value
+Arrays	CA1:CA1	--($J$1:$J$8<>A$19)	e:Div0
+Arrays	AW17:AW19	$N$1:$N$8	n:2	n:4	n:5
+Arrays	DZ29:EA30	$M$1:$M$8	n:1	n:1	n:2	n:2
+Arrays	CS9:CT9	$L$8*(H9+"")	e:Value	e:Value
+Arrays	BL21:BL21	--($N1:$N18<10)	n:1
+Arrays	AZ13:AZ15	$M$1:$M$8+M$3	n:4	n:5	n:6
+Arrays	BX1:BY1	$M$1:$M$8-$J$1:$N$8	n:-9	e:Value
+Arrays	BC13:BD13	$J$1:$J$8+$N3	n:15	n:15
+Arrays	DQ33:DQ33	$L:$L	n:5.5
+Arrays	EC9:ED9	IF("a",3.14,$L4)&MONTH(1)	e:Value	e:Value
+Arrays	EC29:EC31	$N$1:$N$8	n:2	n:4	n:5
+Arrays	CM29:CM31	{1,"a",TRUE}	n:1	n:1	n:1
+Arrays	BR25:BS26	VALUE($H15)<LARGE($M$1:$M$8,3)	e:Value	e:Value	e:Value	e:Value
+Arrays	CD1:CD3	$O$1:$O$8*L$7	e:Value	e:Value	e:Value
+Arrays	DK17:DL18	MATCH(A$20,$J$1:$J$8,0)	e:NA	e:NA	e:NA	e:NA
+Arrays	DK5:DK5	E5+3.14+B6+2	n:109.64
+Arrays	CM21:CM23	$I$6	s:World	s:World	s:World
+Arrays	AK1:AK3	$M$1:$M$8*$B$1	n:0	n:0	n:0
+Arrays	CS29:CT30	$L$1:$L$8	n:5.5	n:5.5	n:3	n:3
+Arrays	BC21:BD21	$J$1:$J$8	n:10	n:10
+Arrays	AQ37:AQ37	($J$1:$N$8=$O$3)*$J2:$J21	n:0
+Arrays	DE29:DE31	INDEX($M$1:$M$8,1)	n:1	n:1	n:1
+Arrays	DT9:DU10	$M$1:$M$8	n:1	n:1	n:2	n:2
+Arrays	AT17:AU18	--($P2:$P14<>$J8)	e:Ref	e:Ref	n:1	n:1
+Arrays	CA29:CA29	O$7	n:0
+Arrays	CV13:CW14	IF($N$1:$N$8>100,$J$1:$J$8,$H18)	e:Value	e:Value	e:Value	e:Value
+Arrays	EL13:EL13	$O$1:$O$8	s:a
+Arrays	DW25:DX26	$P$1:$P$8/$O$1:$O$8	e:Value	e:Value	e:Ref	e:Ref
+Arrays	CG21:CG23	($O$1:$O$8=$O$2)*$M$1:$M$8	n:0	n:2	n:0
+Arrays	BU17:BU17	LEFT("x",3)	s:x
+Arrays	EI13:EJ14	MAX($O$1:$O$8)	n:0	n:0	n:0	n:0
+Arrays	BF5:BF7	PRODUCT(INT($P1:$P32))	e:Ref	e:Ref	e:Ref
+Arrays	BI33:BJ33	IF($P$1:$P$8>$H17,$M$1:$M$8,$B$14)	n:0	n:0
+Arrays	DZ37:DZ39	$B10	n:-1	n:-1	n:-1
+Arrays	DQ29:DQ29	$O$1:$O$8	s:a
+Arrays	CA37:CA37	AVERAGE(($O$1:$O$8=$O$4)*$J$1:$J$8,0)	n:4.444444444444445
+Arrays	CJ5:CJ7	--($M2:$M4=0)	n:0	n:0	n:0
+Arrays	EI17:EI19	IF(COUNTBLANK($M$1:$M$8),IF(10,M4,I9),A$16)	s:abc	s:abc	s:abc
+Arrays	CS13:CT13	$P$1:$P$8	n:1.5	n:1.5
+Arrays	Y37:Z38	$N$1:$N$8	n:2	n:2	n:4	n:4
+Arrays	CJ33:CJ33	$H$5	s:12.5
+Arrays	AQ13:AQ13	100+E$1-0.5	n:1099.5
+Arrays	AB33:AC34	--($M$1:$M$8>$I5)	n:0	n:0	n:0	n:0
+Arrays	EI37:EI37	$J$1:$N$8-D$3	n:9.996
+Arrays	CY33:CZ34	AVERAGEIF($J$1:$J$8,">"&$B4)/EXP(0.5)	n:27.293879687068504	n:27.293879687068504	n:27.293879687068504	n:27.293879687068504
+Arrays	CM5:CM5	VALUE($L1:$L18)	n:5.5
+Arrays	CS33:CS33	($O$1:$O$8=O3)*$M2:$M17	n:2
+Arrays	DE21:DE21	ROW()	n:21
+Arrays	BF29:BG29	INT(I$6+A$9)	e:Value	e:Value
+Arrays	DK37:DK39	{1,2,3}	n:1	n:1	n:1
+Arrays	DQ17:DR17	IF($A17-E$3,$C8,(""+1))	n:0.5	n:0.5
+Arrays	BX13:BY13	$J6=$H$12+2	b:0	b:0
+Arrays	CY5:CZ6	{0.5,2}	n:0.5	n:2	n:0.5	n:2
+Arrays	AE1:AE3	E$3*IF($H12,$A$1,2)	n:0	n:0	n:0
+Arrays	AH1:AH1	$M$1:$M$8	n:1
+Arrays	EC13:ED13	--($O2:$O31>$I$4)	n:1	n:1
+Arrays	CD21:CE22	$L2&IF("a",$N2,"x")	e:Value	e:Value	e:Value	e:Value
+Arrays	BU21:BU21	PRODUCT($M$1:$M$8)	n:40320
+Arrays	CJ29:CK29	$J$1:$J$8/$M$1:$M$8	n:10	n:10
+Arrays	BL17:BL19	COUNTBLANK($P$1:$P$8)	n:0	n:0	n:0
+Arrays	DN29:DO29	MATCH("",$J$1:$J$8,1)	e:NA	e:NA
+Arrays	AE9:AF10	$M$1:$M$8/0	e:Div0	e:Div0	e:Div0	e:Div0
+Arrays	AW29:AW29	$L$1:$L$8	n:5.5
+Arrays	AZ1:AZ3	--($N$1:$N$8<>0.5)	n:1	n:1	n:1
+Arrays	DW17:DX17	$N$1:$N$8-$O$1:$O$8	e:Value	e:Value
+Arrays	AE37:AE37	($O3:$O22=$O$7)*$N$1:$N$8	n:0
+Arrays	CG25:CG27	$M$1:$M$8-$N2:$N11	n:-3	n:-3	n:-1
+Arrays	Y13:Z14	--($M$1:$M$8<>J8)	n:1	n:1	n:1	n:1
+Arrays	AT13:AU14	$J$1:$J$8	n:10	n:10	n:20	n:20
+Arrays	AQ5:AR5	$M:$M	n:1	n:1
+Arrays	DK9:DK9	IF(IF($E2,$B9,C9),AVERAGEIF($N:$N,">"&B13),COUNT($J1:$J38-ROW()))	n:5.5
+Arrays	CY13:CY15	$N$1:$N$8*$L$1:$L$8	n:11	n:12	n:0
+Arrays	AZ37:AZ39	$L$1:$L$8	n:5.5	n:3	n:0
+Arrays	CD13:CD15	ISBLANK(C9-D$4)	b:0	b:0	b:0
+Arrays	DE9:DE11	A8	n:10000000000	n:10000000000	n:10000000000
+Arrays	DH1:DI2	$P$1:$P$8/$J$1:$N$8	n:0.15	e:Value	e:Ref	e:Ref
+Arrays	BO29:BO31	$N$1:$N$8*$A$15	n:0	n:0	n:0
+Arrays	AT25:AT25	$J$6*$H$9+M$1+100	e:Value
+Arrays	AQ29:AQ29	IF($M$1:$M$8>$M3,$J$1:$N$8,I$7)	s:
+Arrays	CM37:CM37	($O$1:$O$8=O$7)*$M$1:$M$8	n:0
+Arrays	EF5:EF5	$O$1:$O$8-$P3:$P17	e:Value
+Arrays	Y21:Y21	$J$1:$N$8	n:10
+Arrays	CV21:CV21	$D8	n:0.19
+Arrays	CY25:CZ26	$N$1:$N$8*2	n:4	n:4	n:8	n:8
+Arrays	AZ21:AZ23	--($L$1:$L$8<2)	n:0	n:0	n:1
+Arrays	CA25:CA27	COUNT($J:$J)	n:8	n:8	n:8
+Arrays	DQ1:DQ1	$J$1:$J$8	n:10
+Arrays	DT1:DU1	$M$1:$M$8	n:1	n:1
+Arrays	CV37:CW37	$J$1:$N$8	n:10	s:ant
+Arrays	CA17:CB18	$M$1:$M$8/"x"	e:Value	e:Value	e:Value	e:Value
+Arrays	BF21:BG21	$B$18	s:x	s:x
+Arrays	AH13:AI14	$L$1:$L$8	n:5.5	n:5.5	n:3	n:3
+Arrays	DW21:DX22	NOT($N$2)	b:0	b:0	b:0	b:0
+Arrays	DT5:DT7	$P$1:$P$8/2	n:0.75	e:Ref	n:1
+Arrays	AN29:AN29	(IF("",N$6,"a")+"x"&2)	e:Value
+Arrays	BU37:BU37	{1,2,3}	n:1
+Arrays	AT1:AT1	MOD(ROW(),4)	n:1
+Arrays	BX29:BY29	$J$1:$J$8	n:10	n:10
+Arrays	CJ17:CJ19	--($P$1:$P$8<>C9)	n:1	e:Ref	n:1
+Arrays	AW9:AW9	$M$1:$M$8-$F14	n:-45350
+Arrays	AE29:AE29	$P3:$P28/""	e:Value
+Arrays	DK25:DL25	$H$10=AND(VALUE($N$1:$N$8))	b:0	b:0
+Arrays	DZ5:EA5	OR($M$1:$M$8)	b:1	b:1
+Arrays	BC29:BC29	""<IF(L7,$A9,B$9)	b:0
+Arrays	AZ9:BA9	10	n:10	n:10
+Arrays	CM33:CM33	$N$1:$N$8	n:2
+Arrays	CD29:CD31	$J$1:$J$8-$F17	e:Value	e:Value	e:Value
+Arrays	BO37:BO37	"a"	s:a
+Arrays	BL9:BL9	("a"+"")*""&1	e:Value
+Arrays	CA21:CA21	$L$1:$L$8-I$5	e:Value
+Arrays	CS25:CS25	COUNTIF($N$1:$N$8,H3)	n:0
+Arrays	EI33:EJ33	EXP(I$6)<>$H$12*$A$3	e:Value	e:Value
+Arrays	DK1:DK3	($O$1:$O$8=$O5)*$J$1:$J$8	n:0	n:20	n:0
+Arrays	AT21:AT23	--($J$1:$J$8>100)	n:0	n:0	n:0
+Arrays	CJ1:CK2	$L2:$L34	n:3	n:3	n:0	n:0
+Arrays	AN9:AN9	2	n:2
+Arrays	EF25:EG25	0.5	n:0.5	n:0.5
+Arrays	CJ9:CK10	N7	n:8	n:8	n:8	n:8
+Arrays	DH9:DH11	$M1:$M29*D4	n:0	n:0	n:0
+Arrays	BC17:BD18	$P$1:$P$8+B$3	n:3.5	n:3.5	e:Ref	e:Ref
+Arrays	AN13:AO13	SUMPRODUCT($N$1:$N$8,VALUE($P$1:$P$8))	e:Ref	e:Ref
+Arrays	EL37:EM38	1	n:1	n:1	n:1	n:1
+Arrays	DW5:DW5	--($L$1:$L$8<>$A22)	n:1
+Orders	E2	Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]	n:109.83
+Orders	F2	ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)	n:20.87
+Orders	E3	Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]	n:230.39999999999995
+Orders	F3	ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)	n:43.78
+Orders	E4	Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]	n:60.779999999999994
+Orders	F4	ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)	n:11.55
+Orders	E5	Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]	n:188.70000000000002
+Orders	F5	ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)	n:35.85
+Orders	E6	Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]	n:360.71999999999997
+Orders	F6	ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)	n:68.54
+Orders	E7	Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]	n:576.8399999999999
+Orders	F7	ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)	n:109.6
+Orders	E8	Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]	n:179.37
+Orders	F8	ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)	n:34.08
+Orders	E9	Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]	n:402.8399999999999
+Orders	F9	ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)	n:76.54
+Orders	E10	Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]	n:670.41
+Orders	F10	ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)	n:127.38
+Orders	E11	Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]	n:81.83999999999999
+Orders	F11	ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)	n:15.55
+Orders	E12	Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]	n:356.75999999999993
+Orders	F12	ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)	n:67.78
+Orders	E13	Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]	n:675.78
+Orders	F13	ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)	n:128.4
+Orders	E14	Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]	n:1038.8999999999999
+Orders	F14	ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)	n:197.39
+Orders	E15	Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]	n:222.48
+Orders	F15	ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)	n:42.27
+Orders	E16	Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]	n:592.9499999999999
+Orders	F16	ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)	n:112.66
+Orders	E17	Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]	n:1007.5199999999999
+Orders	F17	ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)	n:191.43
+Orders	E18	Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]	n:1466.1899999999998
+Orders	F18	ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)	n:278.58
+Orders	E19	Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]	n:421.9200000000001
+Orders	F19	ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)	n:80.16
+Orders	E20	Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]	n:887.94
+Orders	F20	ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)	n:168.71
+Orders	E21	Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]	n:1398.06
+Orders	F21	ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)	n:265.63
+Orders	E22	SUBTOTAL(109,Orders[Amount])	n:10930.229999999998
+Report	B2	SUMIF(Orders[Item],$A2,Orders[Quantity])	n:22
+Report	C2	SUMIFS(Orders[Amount],Orders[Item],A2,Orders[Quantity],">2")	n:1747.0500000000002
+Report	D2	IFERROR(C2/SUM(C$2:C$6),0)	n:0.16536000976798204
+Report	B3	SUMIF(Orders[Item],$A3,Orders[Quantity])	n:31
+Report	C3	SUMIFS(Orders[Amount],Orders[Item],A3,Orders[Quantity],">2")	n:2551.74
+Report	D3	IFERROR(C3/SUM(C$2:C$6),0)	n:0.24152471384639843
+Report	B4	SUMIF(Orders[Item],$A4,Orders[Quantity])	n:23
+Report	C4	SUMIFS(Orders[Amount],Orders[Item],A4,Orders[Quantity],">2")	n:2351.7299999999996
+Report	D4	IFERROR(C4/SUM(C$2:C$6),0)	n:0.22259356960113122
+Report	B5	SUMIF(Orders[Item],$A5,Orders[Quantity])	n:21
+Report	C5	SUMIFS(Orders[Amount],Orders[Item],A5,Orders[Quantity],">2")	n:1863.6599999999999
+Report	D5	IFERROR(C5/SUM(C$2:C$6),0)	n:0.17639726155759558
+Report	B6	SUMIF(Orders[Item],$A6,Orders[Quantity])	n:30
+Report	C6	SUMIFS(Orders[Amount],Orders[Item],A6,Orders[Quantity],">2")	n:2050.95
+Report	D6	IFERROR(C6/SUM(C$2:C$6),0)	n:0.1941244452268926
+Report	F1	SUM(Orders[Amount])	n:10930.229999999998
+Report	F2	SUM(Orders[])	n:936914.2800000001
+Report	F3	COUNTA(Orders[#Headers])	n:6
+Report	F4	Orders[[#Totals],[Amount]]	n:10930.229999999998
+Report	F5	SUM(Orders[[#All],[Tax]])	n:2076.75
+Report	F6	ROWS(Orders[#All])	n:22
+Report	F7	COLUMNS(Orders[])	n:6
+Report	F8	SUM(Orders[[Quantity]:[Price]])	n:1837.3
+Report	F9	MAX(orders[price])	n:155.34
+Report	F10	INDEX(Orders[Item],MATCH(MAX(Orders[Amount]),Orders[Amount],0))	s:Pens
+Report	F11	VLOOKUP("Desk",Orders[[Item]:[Amount]],4,FALSE)	n:360.71999999999997
+Report	F12	AVERAGEIF(Orders[Item],"P*",Orders[Price])	n:85.515
+Report	F13	SUMPRODUCT((Orders[Item]="Lamp")*Orders[Quantity]*Orders[Price])	n:1924.4399999999998
+Report	F14	COUNTIFS(Orders[Day],">="&DATE(2026,2,1),Orders[Day],"<"&DATE(2026,3,1))	n:4
+Report	F15	TaxRate*100	n:19
+Report	F16	SUM(Prices)	n:1710.3
+Report	F17	SUMPRODUCT(Weights)	n:6
+Report	F18	LeftOf	n:0
+Report	F19	Total	n:10930.229999999998
+Report	F20	Total*(1+TaxRate)	n:13006.973699999997
+Report	F21	Local	n:42
+Report	F22	Gross	n:13006.973699999997
+Report	F23	SUM(Local,Level)	n:44.5
+Report	F24	TenLevels	n:12.5
+Report	F25	Levels	n:125
+Report	F26	SUM(Jan:Mar!A1)	n:7.5
+Report	F27	SUM(Jan:Mar!A1:A8)	n:270
+Report	F28	AVERAGE(Jan:Mar!$A$2:$A$4)	n:7.5
+Report	F29	MAX(Jan:Mar!A8)	n:30
+Report	F30	COUNT(Jan:Feb!A:A)	n:16
+Report	F31	Jan!A1+Feb!A1+Mar!A1	n:7.5
+Report	F32	SUM(Feb!A:A)	n:90
+Report	F33	Orders!E22	n:10930.229999999998
+Report	F34	SUBTOTAL(9,Filtered!J1:J8)	n:270
+Report	F35	SUBTOTAL(109,Filtered!J1:J8)	n:270
+Report	F36	SUBTOTAL(3,Filtered!K1:K8)	n:6
+Report	F37	SUBTOTAL(1,Filtered!M1:M8)	n:4.5
+Report	F38	SUM(Filtered!J1:J8)	n:360
+Report	F39	SUBTOTAL(9,Filtered!P1:R4)	n:0
+Report	F40	_xlfn.AGGREGATE(9,6,Filtered!P1:R4)	n:308.1404761904762
+Report	F41	_xlfn.AGGREGATE(9,4,Filtered!P1:P4)	n:24.5
+Report	F42	nowhere	e:Name
+Report	F43	TEXTJOIN(",",TRUE,Orders[Item])	e:Name
+Report	F44	IFERROR(CONCAT(1,2),0)	n:0
+Report	F45	Report!Local	n:42
+Report	F46	ROWS(Orders)	e:Name
+Report	D20	SUM(B$20:B20)	n:42
+Report	E20	TEXT(A20,"mmmm yyyy")	s:December 2025
+Report	G20	IF(C20="x",B20,-B20)	n:42
+Report	H20	SUMIF($C$20:$C$31,C20,$B$20:$B$31)	n:556.5
+Report	D21	^	n:231
+Report	E21	^	s:January 2026
+Report	G21	^	n:-189
+Report	H21	^	n:714
+Report	D22	^	n:325.5
+Report	E22	^	s:March 2026
+Report	G22	^	n:94.5
+Report	H22	^	n:556.5
+Report	D23	^	n:325.5
+Report	E23	^	s:April 2026
+Report	G23	^	n:0
+Report	H23	^	n:714
+Report	D24	^	n:472.5
+Report	E24	^	s:May 2026
+Report	G24	^	n:147
+Report	H24	^	n:556.5
+Report	D25	^	n:525
+Report	E25	^	s:June 2026
+Report	G25	^	n:-52.5
+Report	H25	^	n:714
+Report	D26	^	n:724.5
+Report	E26	^	s:July 2026
+Report	G26	^	n:199.5
+Report	H26	^	n:556.5
+Report	D27	^	n:829.5
+Report	E27	^	s:August 2026
+Report	G27	^	n:-105
+Report	H27	^	n:714
+Report	D28	^	n:840
+Report	E28	^	s:September 2026
+Report	G28	^	n:10.5
+Report	H28	^	n:556.5
+Report	D29	^	n:997.5
+Report	E29	^	s:October 2026
+Report	G29	^	n:-157.5
+Report	H29	^	n:714
+Report	D30	^	n:1060.5
+Report	E30	^	s:November 2026
+Report	G30	^	n:63
+Report	H30	^	n:556.5
+Report	D31	^	n:1270.5
+Report	E31	^	s:December 2026
+Report	G31	^	n:-210
+Report	H31	^	n:714
+Report	B32	SUM(B20:B31)	n:1270.5
+Report	D32	D31=B32	b:1
+Report	E32	TEXT(B32,"#,##0.00")&" EUR"	s:1,270.50 EUR
+Report	G32	AVERAGE(G20:G31)	n:-13.125
+Report	I20	YEAR(A20)&"-"&TEXT(MONTH(A20),"00")	s:2025-12
+Report	I21	EOMONTH(A21,0)-A21+1	n:1
+Report	I22	NETWORKDAYS(A22,A23)	n:24
+Report	I23	WEEKDAY(A23,2)	n:5
+Report	I24	DATEDIF(A20,A31,"m")	n:11
+Report	B41	1000	n:1000
+Report	B42	INDEX(Plan[Left],ROW()-ROW(Plan[[#Headers],[Left]])-1)-Plan[[#This Row],[Step]]*10	n:980
+Report	B43	INDEX(Plan[Left],ROW()-ROW(Plan[[#Headers],[Left]])-1)-Plan[[#This Row],[Step]]*10	n:950
+Report	B44	INDEX(Plan[Left],ROW()-ROW(Plan[[#Headers],[Left]])-1)-Plan[[#This Row],[Step]]*10	n:910
+Report	B45	INDEX(Plan[Left],ROW()-ROW(Plan[[#Headers],[Left]])-1)-Plan[[#This Row],[Step]]*10	n:860
+Report	B46	INDEX(Plan[Left],ROW()-ROW(Plan[[#Headers],[Left]])-1)-Plan[[#This Row],[Step]]*10	n:800
+Filtered	P1	SUBTOTAL(1,$M$1:$M$8)	n:4.5
+Filtered	R1	_xlfn.AGGREGATE(1,0,$J$1:$M$8)	n:19.69047619047619
+Filtered	Q1	SUBTOTAL(1,$J$1:$L$8,$P$1:$P$3)	n:28.95
+Filtered	P2	SUBTOTAL(2,$M$1:$M$8)	n:6
+Filtered	R2	_xlfn.AGGREGATE(2,1,$J$1:$M$8)	n:16
+Filtered	Q2	SUBTOTAL(2,$J$1:$L$8,$P$1:$P$3)	n:10
+Filtered	P3	SUBTOTAL(3,$M$1:$M$8)	n:6
+Filtered	R3	_xlfn.AGGREGATE(3,2,$J$1:$M$8)	n:31
+Filtered	Q3	SUBTOTAL(3,$J$1:$L$8,$P$1:$P$3)	n:18
+Filtered	P4	SUBTOTAL(4,$M$1:$M$8)	n:8
+Filtered	R4	_xlfn.AGGREGATE(4,3,$J$1:$M$8)	n:80
+Filtered	Q4	SUBTOTAL(4,$J$1:$L$8,$P$1:$P$3)	n:80
+Filtered	P5	SUBTOTAL(5,$M$1:$M$8)	n:1
+Filtered	R5	_xlfn.AGGREGATE(5,4,$J$1:$M$8)	n:-2
+Filtered	Q5	SUBTOTAL(5,$J$1:$L$8,$P$1:$P$3)	n:3
+Filtered	P6	SUBTOTAL(6,$M$1:$M$8)	n:2240
+Filtered	R6	_xlfn.AGGREGATE(6,5,$J$1:$M$8)	n:1986969600000000
+Filtered	Q6	SUBTOTAL(6,$J$1:$L$8,$P$1:$P$3)	n:887040000000
+Filtered	P7	SUBTOTAL(7,$M$1:$M$8)	n:2.7386127875258306
+Filtered	R7	_xlfn.AGGREGATE(7,6,$J$1:$M$8)	n:25.078116052883733
+Filtered	Q7	SUBTOTAL(7,$J$1:$L$8,$P$1:$P$3)	n:29.118960985737264
+Filtered	P8	SUBTOTAL(8,$M$1:$M$8)	n:2.5
+Filtered	R8	_xlfn.AGGREGATE(8,7,$J$1:$M$8)	n:24.88785393394738
+Filtered	Q8	SUBTOTAL(8,$J$1:$L$8,$P$1:$P$3)	n:27.624671943753466
+Filtered	P9	SUBTOTAL(9,$M$1:$M$8)	n:27
+Filtered	R9	_xlfn.AGGREGATE(9,0,$J$1:$M$8)	n:413.5
+Filtered	Q9	SUBTOTAL(9,$J$1:$L$8,$P$1:$P$3)	n:289.5
+Filtered	P10	SUBTOTAL(10,$M$1:$M$8)	n:7.5
+Filtered	R10	_xlfn.AGGREGATE(10,1,$J$1:$M$8)	n:660.6989583333333
+Filtered	Q10	SUBTOTAL(10,$J$1:$L$8,$P$1:$P$3)	n:847.9138888888889
+Filtered	P11	SUBTOTAL(11,$M$1:$M$8)	n:6.25
+Filtered	R11	_xlfn.AGGREGATE(11,2,$J$1:$M$8)	n:598.9637188208617
+Filtered	Q11	SUBTOTAL(11,$J$1:$L$8,$P$1:$P$3)	n:763.1225
+Filtered	P12	SUBTOTAL(101,$M$1:$M$8)	n:4.5
+Filtered	R12	_xlfn.AGGREGATE(1,3,$J$1:$M$8)	n:19.78125
+Filtered	Q12	SUBTOTAL(101,$J$1:$L$8,$P$1:$P$3)	n:28.95
+Filtered	P13	SUBTOTAL(102,$M$1:$M$8)	n:6
+Filtered	R13	_xlfn.AGGREGATE(2,4,$J$1:$M$8)	n:21
+Filtered	Q13	SUBTOTAL(102,$J$1:$L$8,$P$1:$P$3)	n:10
+Filtered	P14	SUBTOTAL(103,$M$1:$M$8)	n:6
+Filtered	R14	_xlfn.AGGREGATE(3,5,$J$1:$M$8)	n:24
+Filtered	Q14	SUBTOTAL(103,$J$1:$L$8,$P$1:$P$3)	n:18
+Filtered	P15	SUBTOTAL(109,$M$1:$M$8)	n:27
+Filtered	R15	_xlfn.AGGREGATE(9,6,$J$1:$M$8)	n:413.5
+Filtered	Q15	SUBTOTAL(109,$J$1:$L$8,$P$1:$P$3)	n:289.5
+Nested	BH1	TEXT($A$1,"0")	s:0
+Nested	BI1	TEXT($A$5,"0")	s:-3
+Nested	BJ1	TEXT($A$7,"0")	s:12346
+Nested	BK1	TEXT($A$8,"0")	s:10000000000
+Nested	BL1	TEXT($F$3,"0")	s:45001
+Nested	BM1	TEXT($F$8,"0")	s:44621
+Nested	BN1	TEXT($F$16,"0")	s:-1
+Nested	BO1	TEXT($G$4,"0")	s:46385
+Nested	BP1	TEXT($H$1,"0")	s:abc
+Nested	BQ1	TEXT($A$18,"0")	s:TRUE
+Nested	BR1	TEXT($R$6,"0")	s:50
+Nested	BH2	TEXT($A$1,"0.00")	s:0.00
+Nested	BI2	TEXT($A$5,"0.00")	s:-2.50
+Nested	BJ2	TEXT($A$7,"0.00")	s:12345.68
+Nested	BK2	TEXT($A$8,"0.00")	s:10000000000.00
+Nested	BL2	TEXT($F$3,"0.00")	s:45000.75
+Nested	BM2	TEXT($F$8,"0.00")	s:44621.00
+Nested	BN2	TEXT($F$16,"0.00")	s:-1.00
+Nested	BO2	TEXT($G$4,"0.00")	s:46385.12
+Nested	BP2	TEXT($H$1,"0.00")	s:abc
+Nested	BQ2	TEXT($A$18,"0.00")	s:TRUE
+Nested	BR2	TEXT($R$6,"0.00")	s:50.00
+Nested	BH3	TEXT($A$1,"#,##0")	s:0
+Nested	BI3	TEXT($A$5,"#,##0")	s:-3
+Nested	BJ3	TEXT($A$7,"#,##0")	s:12,346
+Nested	BK3	TEXT($A$8,"#,##0")	s:10,000,000,000
+Nested	BL3	TEXT($F$3,"#,##0")	s:45,001
+Nested	BM3	TEXT($F$8,"#,##0")	s:44,621
+Nested	BN3	TEXT($F$16,"#,##0")	s:-1
+Nested	BO3	TEXT($G$4,"#,##0")	s:46,385
+Nested	BP3	TEXT($H$1,"#,##0")	s:abc
+Nested	BQ3	TEXT($A$18,"#,##0")	s:TRUE
+Nested	BR3	TEXT($R$6,"#,##0")	s:50
+Nested	BH4	TEXT($A$1,"#,##0.00")	s:0.00
+Nested	BI4	TEXT($A$5,"#,##0.00")	s:-2.50
+Nested	BJ4	TEXT($A$7,"#,##0.00")	s:12,345.68
+Nested	BK4	TEXT($A$8,"#,##0.00")	s:10,000,000,000.00
+Nested	BL4	TEXT($F$3,"#,##0.00")	s:45,000.75
+Nested	BM4	TEXT($F$8,"#,##0.00")	s:44,621.00
+Nested	BN4	TEXT($F$16,"#,##0.00")	s:-1.00
+Nested	BO4	TEXT($G$4,"#,##0.00")	s:46,385.12
+Nested	BP4	TEXT($H$1,"#,##0.00")	s:abc
+Nested	BQ4	TEXT($A$18,"#,##0.00")	s:TRUE
+Nested	BR4	TEXT($R$6,"#,##0.00")	s:50.00
+Nested	BH5	TEXT($A$1,"$#,##0.00")	s:$0.00
+Nested	BI5	TEXT($A$5,"$#,##0.00")	s:-$2.50
+Nested	BJ5	TEXT($A$7,"$#,##0.00")	s:$12,345.68
+Nested	BK5	TEXT($A$8,"$#,##0.00")	s:$10,000,000,000.00
+Nested	BL5	TEXT($F$3,"$#,##0.00")	s:$45,000.75
+Nested	BM5	TEXT($F$8,"$#,##0.00")	s:$44,621.00
+Nested	BN5	TEXT($F$16,"$#,##0.00")	s:-$1.00
+Nested	BO5	TEXT($G$4,"$#,##0.00")	s:$46,385.12
+Nested	BP5	TEXT($H$1,"$#,##0.00")	s:abc
+Nested	BQ5	TEXT($A$18,"$#,##0.00")	s:TRUE
+Nested	BR5	TEXT($R$6,"$#,##0.00")	s:$50.00
+Nested	BH6	TEXT($A$1,"0%")	s:0%
+Nested	BI6	TEXT($A$5,"0%")	s:-250%
+Nested	BJ6	TEXT($A$7,"0%")	s:1234568%
+Nested	BK6	TEXT($A$8,"0%")	s:1000000000000%
+Nested	BL6	TEXT($F$3,"0%")	s:4500075%
+Nested	BM6	TEXT($F$8,"0%")	s:4462100%
+Nested	BN6	TEXT($F$16,"0%")	s:-100%
+Nested	BO6	TEXT($G$4,"0%")	s:4638512%
+Nested	BP6	TEXT($H$1,"0%")	s:abc
+Nested	BQ6	TEXT($A$18,"0%")	s:TRUE
+Nested	BR6	TEXT($R$6,"0%")	s:5000%
+Nested	BH7	TEXT($A$1,"0.0%")	s:0.0%
+Nested	BI7	TEXT($A$5,"0.0%")	s:-250.0%
+Nested	BJ7	TEXT($A$7,"0.0%")	s:1234567.8%
+Nested	BK7	TEXT($A$8,"0.0%")	s:1000000000000.0%
+Nested	BL7	TEXT($F$3,"0.0%")	s:4500075.0%
+Nested	BM7	TEXT($F$8,"0.0%")	s:4462100.0%
+Nested	BN7	TEXT($F$16,"0.0%")	s:-100.0%
+Nested	BO7	TEXT($G$4,"0.0%")	s:4638512.3%
+Nested	BP7	TEXT($H$1,"0.0%")	s:abc
+Nested	BQ7	TEXT($A$18,"0.0%")	s:TRUE
+Nested	BR7	TEXT($R$6,"0.0%")	s:5000.0%
+Nested	BH8	TEXT($A$1,"0.00E+00")	s:0.00E+00
+Nested	BI8	TEXT($A$5,"0.00E+00")	s:-2.50E+00
+Nested	BJ8	TEXT($A$7,"0.00E+00")	s:1.23E+04
+Nested	BK8	TEXT($A$8,"0.00E+00")	s:1.00E+10
+Nested	BL8	TEXT($F$3,"0.00E+00")	s:4.50E+04
+Nested	BM8	TEXT($F$8,"0.00E+00")	s:4.46E+04
+Nested	BN8	TEXT($F$16,"0.00E+00")	s:-1.00E+00
+Nested	BO8	TEXT($G$4,"0.00E+00")	s:4.64E+04
+Nested	BP8	TEXT($H$1,"0.00E+00")	s:abc
+Nested	BQ8	TEXT($A$18,"0.00E+00")	s:TRUE
+Nested	BR8	TEXT($R$6,"0.00E+00")	s:5.00E+01
+Nested	BH9	TEXT($A$1,"#,##0_);(#,##0)")	s:0 
+Nested	BI9	TEXT($A$5,"#,##0_);(#,##0)")	s:(3)
+Nested	BJ9	TEXT($A$7,"#,##0_);(#,##0)")	s:12,346 
+Nested	BK9	TEXT($A$8,"#,##0_);(#,##0)")	s:10,000,000,000 
+Nested	BL9	TEXT($F$3,"#,##0_);(#,##0)")	s:45,001 
+Nested	BM9	TEXT($F$8,"#,##0_);(#,##0)")	s:44,621 
+Nested	BN9	TEXT($F$16,"#,##0_);(#,##0)")	s:(1)
+Nested	BO9	TEXT($G$4,"#,##0_);(#,##0)")	s:46,385 
+Nested	BP9	TEXT($H$1,"#,##0_);(#,##0)")	s:abc
+Nested	BQ9	TEXT($A$18,"#,##0_);(#,##0)")	s:TRUE
+Nested	BR9	TEXT($R$6,"#,##0_);(#,##0)")	s:50 
+Nested	BH10	TEXT($A$1,"_($* #,##0.00_);_($* (#,##0.00);_($* ""-""??_);_(@_)")	s: $-   
+Nested	BI10	TEXT($A$5,"_($* #,##0.00_);_($* (#,##0.00);_($* ""-""??_);_(@_)")	s: $(2.50)
+Nested	BJ10	TEXT($A$7,"_($* #,##0.00_);_($* (#,##0.00);_($* ""-""??_);_(@_)")	s: $12,345.68 
+Nested	BK10	TEXT($A$8,"_($* #,##0.00_);_($* (#,##0.00);_($* ""-""??_);_(@_)")	s: $10,000,000,000.00 
+Nested	BL10	TEXT($F$3,"_($* #,##0.00_);_($* (#,##0.00);_($* ""-""??_);_(@_)")	s: $45,000.75 
+Nested	BM10	TEXT($F$8,"_($* #,##0.00_);_($* (#,##0.00);_($* ""-""??_);_(@_)")	s: $44,621.00 
+Nested	BN10	TEXT($F$16,"_($* #,##0.00_);_($* (#,##0.00);_($* ""-""??_);_(@_)")	s: $(1.00)
+Nested	BO10	TEXT($G$4,"_($* #,##0.00_);_($* (#,##0.00);_($* ""-""??_);_(@_)")	s: $46,385.12 
+Nested	BP10	TEXT($H$1,"_($* #,##0.00_);_($* (#,##0.00);_($* ""-""??_);_(@_)")	s: abc 
+Nested	BQ10	TEXT($A$18,"_($* #,##0.00_);_($* (#,##0.00);_($* ""-""??_);_(@_)")	s: TRUE 
+Nested	BR10	TEXT($R$6,"_($* #,##0.00_);_($* (#,##0.00);_($* ""-""??_);_(@_)")	s: $50.00 
+Nested	BH11	TEXT($A$1,"# ?/?")	s:0    
+Nested	BI11	TEXT($A$5,"# ?/?")	s:-2 1/2
+Nested	BJ11	TEXT($A$7,"# ?/?")	s:12345 2/3
+Nested	BK11	TEXT($A$8,"# ?/?")	s:10000000000    
+Nested	BL11	TEXT($F$3,"# ?/?")	s:45000 3/4
+Nested	BM11	TEXT($F$8,"# ?/?")	s:44621    
+Nested	BN11	TEXT($F$16,"# ?/?")	s:-1    
+Nested	BO11	TEXT($G$4,"# ?/?")	s:46385 1/8
+Nested	BP11	TEXT($H$1,"# ?/?")	s:abc
+Nested	BQ11	TEXT($A$18,"# ?/?")	s:TRUE
+Nested	BR11	TEXT($R$6,"# ?/?")	s:50    
+Nested	BH12	TEXT($A$1,"General")	s:0
+Nested	BI12	TEXT($A$5,"General")	s:-2.5
+Nested	BJ12	TEXT($A$7,"General")	s:12345.678
+Nested	BK12	TEXT($A$8,"General")	s:10000000000
+Nested	BL12	TEXT($F$3,"General")	s:45000.75
+Nested	BM12	TEXT($F$8,"General")	s:44620.9999
+Nested	BN12	TEXT($F$16,"General")	s:-1
+Nested	BO12	TEXT($G$4,"General")	s:46385.12346
+Nested	BP12	TEXT($H$1,"General")	s:abc
+Nested	BQ12	TEXT($A$18,"General")	s:TRUE
+Nested	BR12	TEXT($R$6,"General")	s:50
+Nested	BH13	TEXT($A$1,"@")	s:0
+Nested	BI13	TEXT($A$5,"@")	s:-2.5
+Nested	BJ13	TEXT($A$7,"@")	s:12345.678
+Nested	BK13	TEXT($A$8,"@")	s:10000000000
+Nested	BL13	TEXT($F$3,"@")	s:45000.75
+Nested	BM13	TEXT($F$8,"@")	s:44620.9999
+Nested	BN13	TEXT($F$16,"@")	s:-1
+Nested	BO13	TEXT($G$4,"@")	s:46385.12346
+Nested	BP13	TEXT($H$1,"@")	s:abc
+Nested	BQ13	TEXT($A$18,"@")	s:TRUE
+Nested	BR13	TEXT($R$6,"@")	s:50
+Nested	BH14	TEXT($A$1,"00000")	s:00000
+Nested	BI14	TEXT($A$5,"00000")	s:-00003
+Nested	BJ14	TEXT($A$7,"00000")	s:12346
+Nested	BK14	TEXT($A$8,"00000")	s:10000000000
+Nested	BL14	TEXT($F$3,"00000")	s:45001
+Nested	BM14	TEXT($F$8,"00000")	s:44621
+Nested	BN14	TEXT($F$16,"00000")	s:-00001
+Nested	BO14	TEXT($G$4,"00000")	s:46385
+Nested	BP14	TEXT($H$1,"00000")	s:abc
+Nested	BQ14	TEXT($A$18,"00000")	s:TRUE
+Nested	BR14	TEXT($R$6,"00000")	s:00050
+Nested	BH15	TEXT($A$1,"0 ""units""")	s:0 units
+Nested	BI15	TEXT($A$5,"0 ""units""")	s:-3 units
+Nested	BJ15	TEXT($A$7,"0 ""units""")	s:12346 units
+Nested	BK15	TEXT($A$8,"0 ""units""")	s:10000000000 units
+Nested	BL15	TEXT($F$3,"0 ""units""")	s:45001 units
+Nested	BM15	TEXT($F$8,"0 ""units""")	s:44621 units
+Nested	BN15	TEXT($F$16,"0 ""units""")	s:-1 units
+Nested	BO15	TEXT($G$4,"0 ""units""")	s:46385 units
+Nested	BP15	TEXT($H$1,"0 ""units""")	s:abc
+Nested	BQ15	TEXT($A$18,"0 ""units""")	s:TRUE
+Nested	BR15	TEXT($R$6,"0 ""units""")	s:50 units
+Nested	BH16	TEXT($A$1,"0.0,""K""")	s:0.0K
+Nested	BI16	TEXT($A$5,"0.0,""K""")	s:0.0K
+Nested	BJ16	TEXT($A$7,"0.0,""K""")	s:12.3K
+Nested	BK16	TEXT($A$8,"0.0,""K""")	s:10000000.0K
+Nested	BL16	TEXT($F$3,"0.0,""K""")	s:45.0K
+Nested	BM16	TEXT($F$8,"0.0,""K""")	s:44.6K
+Nested	BN16	TEXT($F$16,"0.0,""K""")	s:0.0K
+Nested	BO16	TEXT($G$4,"0.0,""K""")	s:46.4K
+Nested	BP16	TEXT($H$1,"0.0,""K""")	s:abc
+Nested	BQ16	TEXT($A$18,"0.0,""K""")	s:TRUE
+Nested	BR16	TEXT($R$6,"0.0,""K""")	s:0.1K
+Nested	BH17	TEXT($A$1,"0;(0);""-""")	s:-
+Nested	BI17	TEXT($A$5,"0;(0);""-""")	s:(3)
+Nested	BJ17	TEXT($A$7,"0;(0);""-""")	s:12346
+Nested	BK17	TEXT($A$8,"0;(0);""-""")	s:10000000000
+Nested	BL17	TEXT($F$3,"0;(0);""-""")	s:45001
+Nested	BM17	TEXT($F$8,"0;(0);""-""")	s:44621
+Nested	BN17	TEXT($F$16,"0;(0);""-""")	s:(1)
+Nested	BO17	TEXT($G$4,"0;(0);""-""")	s:46385
+Nested	BP17	TEXT($H$1,"0;(0);""-""")	s:abc
+Nested	BQ17	TEXT($A$18,"0;(0);""-""")	s:TRUE
+Nested	BR17	TEXT($R$6,"0;(0);""-""")	s:50
+Nested	BH18	TEXT($A$1,"d")	s:0
+Nested	BI18	TEXT($A$5,"d")	e:Value
+Nested	BJ18	TEXT($A$7,"d")	s:18
+Nested	BK18	TEXT($A$8,"d")	e:Value
+Nested	BL18	TEXT($F$3,"d")	s:15
+Nested	BM18	TEXT($F$8,"d")	s:28
+Nested	BN18	TEXT($F$16,"d")	e:Value
+Nested	BO18	TEXT($G$4,"d")	s:29
+Nested	BP18	TEXT($H$1,"d")	s:abc
+Nested	BQ18	TEXT($A$18,"d")	s:TRUE
+Nested	BR18	TEXT($R$6,"d")	s:19
+Nested	BH19	TEXT($A$1,"dd")	s:00
+Nested	BI19	TEXT($A$5,"dd")	e:Value
+Nested	BJ19	TEXT($A$7,"dd")	s:18
+Nested	BK19	TEXT($A$8,"dd")	e:Value
+Nested	BL19	TEXT($F$3,"dd")	s:15
+Nested	BM19	TEXT($F$8,"dd")	s:28
+Nested	BN19	TEXT($F$16,"dd")	e:Value
+Nested	BO19	TEXT($G$4,"dd")	s:29
+Nested	BP19	TEXT($H$1,"dd")	s:abc
+Nested	BQ19	TEXT($A$18,"dd")	s:TRUE
+Nested	BR19	TEXT($R$6,"dd")	s:19
+Nested	BH20	TEXT($A$1,"ddd")	s:Sat
+Nested	BI20	TEXT($A$5,"ddd")	e:Value
+Nested	BJ20	TEXT($A$7,"ddd")	s:Wed
+Nested	BK20	TEXT($A$8,"ddd")	e:Value
+Nested	BL20	TEXT($F$3,"ddd")	s:Wed
+Nested	BM20	TEXT($F$8,"ddd")	s:Mon
+Nested	BN20	TEXT($F$16,"ddd")	e:Value
+Nested	BO20	TEXT($G$4,"ddd")	s:Tue
+Nested	BP20	TEXT($H$1,"ddd")	s:abc
+Nested	BQ20	TEXT($A$18,"ddd")	s:TRUE
+Nested	BR20	TEXT($R$6,"ddd")	s:Sun
+Nested	BH21	TEXT($A$1,"dddd")	s:Saturday
+Nested	BI21	TEXT($A$5,"dddd")	e:Value
+Nested	BJ21	TEXT($A$7,"dddd")	s:Wednesday
+Nested	BK21	TEXT($A$8,"dddd")	e:Value
+Nested	BL21	TEXT($F$3,"dddd")	s:Wednesday
+Nested	BM21	TEXT($F$8,"dddd")	s:Monday
+Nested	BN21	TEXT($F$16,"dddd")	e:Value
+Nested	BO21	TEXT($G$4,"dddd")	s:Tuesday
+Nested	BP21	TEXT($H$1,"dddd")	s:abc
+Nested	BQ21	TEXT($A$18,"dddd")	s:TRUE
+Nested	BR21	TEXT($R$6,"dddd")	s:Sunday
+Nested	BH22	TEXT($A$1,"m")	s:1
+Nested	BI22	TEXT($A$5,"m")	e:Value
+Nested	BJ22	TEXT($A$7,"m")	s:10
+Nested	BK22	TEXT($A$8,"m")	e:Value
+Nested	BL22	TEXT($F$3,"m")	s:3
+Nested	BM22	TEXT($F$8,"m")	s:2
+Nested	BN22	TEXT($F$16,"m")	e:Value
+Nested	BO22	TEXT($G$4,"m")	s:12
+Nested	BP22	TEXT($H$1,"m")	s:abc
+Nested	BQ22	TEXT($A$18,"m")	s:TRUE
+Nested	BR22	TEXT($R$6,"m")	s:2
+Nested	BH23	TEXT($A$1,"mm")	s:01
+Nested	BI23	TEXT($A$5,"mm")	e:Value
+Nested	BJ23	TEXT($A$7,"mm")	s:10
+Nested	BK23	TEXT($A$8,"mm")	e:Value
+Nested	BL23	TEXT($F$3,"mm")	s:03
+Nested	BM23	TEXT($F$8,"mm")	s:02
+Nested	BN23	TEXT($F$16,"mm")	e:Value
+Nested	BO23	TEXT($G$4,"mm")	s:12
+Nested	BP23	TEXT($H$1,"mm")	s:abc
+Nested	BQ23	TEXT($A$18,"mm")	s:TRUE
+Nested	BR23	TEXT($R$6,"mm")	s:02
+Nested	BH24	TEXT($A$1,"mmm")	s:Jan
+Nested	BI24	TEXT($A$5,"mmm")	e:Value
+Nested	BJ24	TEXT($A$7,"mmm")	s:Oct
+Nested	BK24	TEXT($A$8,"mmm")	e:Value
+Nested	BL24	TEXT($F$3,"mmm")	s:Mar
+Nested	BM24	TEXT($F$8,"mmm")	s:Feb
+Nested	BN24	TEXT($F$16,"mmm")	e:Value
+Nested	BO24	TEXT($G$4,"mmm")	s:Dec
+Nested	BP24	TEXT($H$1,"mmm")	s:abc
+Nested	BQ24	TEXT($A$18,"mmm")	s:TRUE
+Nested	BR24	TEXT($R$6,"mmm")	s:Feb
+Nested	BH25	TEXT($A$1,"mmmm")	s:January
+Nested	BI25	TEXT($A$5,"mmmm")	e:Value
+Nested	BJ25	TEXT($A$7,"mmmm")	s:October
+Nested	BK25	TEXT($A$8,"mmmm")	e:Value
+Nested	BL25	TEXT($F$3,"mmmm")	s:March
+Nested	BM25	TEXT($F$8,"mmmm")	s:February
+Nested	BN25	TEXT($F$16,"mmmm")	e:Value
+Nested	BO25	TEXT($G$4,"mmmm")	s:December
+Nested	BP25	TEXT($H$1,"mmmm")	s:abc
+Nested	BQ25	TEXT($A$18,"mmmm")	s:TRUE
+Nested	BR25	TEXT($R$6,"mmmm")	s:February
+Nested	BH26	TEXT($A$1,"mmmmm")	s:J
+Nested	BI26	TEXT($A$5,"mmmmm")	e:Value
+Nested	BJ26	TEXT($A$7,"mmmmm")	s:O
+Nested	BK26	TEXT($A$8,"mmmmm")	e:Value
+Nested	BL26	TEXT($F$3,"mmmmm")	s:M
+Nested	BM26	TEXT($F$8,"mmmmm")	s:F
+Nested	BN26	TEXT($F$16,"mmmmm")	e:Value
+Nested	BO26	TEXT($G$4,"mmmmm")	s:D
+Nested	BP26	TEXT($H$1,"mmmmm")	s:abc
+Nested	BQ26	TEXT($A$18,"mmmmm")	s:TRUE
+Nested	BR26	TEXT($R$6,"mmmmm")	s:F
+Nested	BH27	TEXT($A$1,"yy")	s:00
+Nested	BI27	TEXT($A$5,"yy")	e:Value
+Nested	BJ27	TEXT($A$7,"yy")	s:33
+Nested	BK27	TEXT($A$8,"yy")	e:Value
+Nested	BL27	TEXT($F$3,"yy")	s:23
+Nested	BM27	TEXT($F$8,"yy")	s:22
+Nested	BN27	TEXT($F$16,"yy")	e:Value
+Nested	BO27	TEXT($G$4,"yy")	s:26
+Nested	BP27	TEXT($H$1,"yy")	s:abc
+Nested	BQ27	TEXT($A$18,"yy")	s:TRUE
+Nested	BR27	TEXT($R$6,"yy")	s:00
+Nested	BH28	TEXT($A$1,"yyyy")	s:1900
+Nested	BI28	TEXT($A$5,"yyyy")	e:Value
+Nested	BJ28	TEXT($A$7,"yyyy")	s:1933
+Nested	BK28	TEXT($A$8,"yyyy")	e:Value
+Nested	BL28	TEXT($F$3,"yyyy")	s:2023
+Nested	BM28	TEXT($F$8,"yyyy")	s:2022
+Nested	BN28	TEXT($F$16,"yyyy")	e:Value
+Nested	BO28	TEXT($G$4,"yyyy")	s:2026
+Nested	BP28	TEXT($H$1,"yyyy")	s:abc
+Nested	BQ28	TEXT($A$18,"yyyy")	s:TRUE
+Nested	BR28	TEXT($R$6,"yyyy")	s:1900
+Nested	BH29	TEXT($A$1,"yyyy-mm-dd")	s:1900-01-00
+Nested	BI29	TEXT($A$5,"yyyy-mm-dd")	e:Value
+Nested	BJ29	TEXT($A$7,"yyyy-mm-dd")	s:1933-10-18
+Nested	BK29	TEXT($A$8,"yyyy-mm-dd")	e:Value
+Nested	BL29	TEXT($F$3,"yyyy-mm-dd")	s:2023-03-15
+Nested	BM29	TEXT($F$8,"yyyy-mm-dd")	s:2022-02-28
+Nested	BN29	TEXT($F$16,"yyyy-mm-dd")	e:Value
+Nested	BO29	TEXT($G$4,"yyyy-mm-dd")	s:2026-12-29
+Nested	BP29	TEXT($H$1,"yyyy-mm-dd")	s:abc
+Nested	BQ29	TEXT($A$18,"yyyy-mm-dd")	s:TRUE
+Nested	BR29	TEXT($R$6,"yyyy-mm-dd")	s:1900-02-19
+Nested	BH30	TEXT($A$1,"dd.mm.yyyy")	s:00.01.1900
+Nested	BI30	TEXT($A$5,"dd.mm.yyyy")	e:Value
+Nested	BJ30	TEXT($A$7,"dd.mm.yyyy")	s:18.10.1933
+Nested	BK30	TEXT($A$8,"dd.mm.yyyy")	e:Value
+Nested	BL30	TEXT($F$3,"dd.mm.yyyy")	s:15.03.2023
+Nested	BM30	TEXT($F$8,"dd.mm.yyyy")	s:28.02.2022
+Nested	BN30	TEXT($F$16,"dd.mm.yyyy")	e:Value
+Nested	BO30	TEXT($G$4,"dd.mm.yyyy")	s:29.12.2026
+Nested	BP30	TEXT($H$1,"dd.mm.yyyy")	s:abc
+Nested	BQ30	TEXT($A$18,"dd.mm.yyyy")	s:TRUE
+Nested	BR30	TEXT($R$6,"dd.mm.yyyy")	s:19.02.1900
+Nested	BH31	TEXT($A$1,"m/d/yyyy")	s:1/0/1900
+Nested	BI31	TEXT($A$5,"m/d/yyyy")	e:Value
+Nested	BJ31	TEXT($A$7,"m/d/yyyy")	s:10/18/1933
+Nested	BK31	TEXT($A$8,"m/d/yyyy")	e:Value
+Nested	BL31	TEXT($F$3,"m/d/yyyy")	s:3/15/2023
+Nested	BM31	TEXT($F$8,"m/d/yyyy")	s:2/28/2022
+Nested	BN31	TEXT($F$16,"m/d/yyyy")	e:Value
+Nested	BO31	TEXT($G$4,"m/d/yyyy")	s:12/29/2026
+Nested	BP31	TEXT($H$1,"m/d/yyyy")	s:abc
+Nested	BQ31	TEXT($A$18,"m/d/yyyy")	s:TRUE
+Nested	BR31	TEXT($R$6,"m/d/yyyy")	s:2/19/1900
+Nested	BH32	TEXT($A$1,"d mmm yyyy")	s:0 Jan 1900
+Nested	BI32	TEXT($A$5,"d mmm yyyy")	e:Value
+Nested	BJ32	TEXT($A$7,"d mmm yyyy")	s:18 Oct 1933
+Nested	BK32	TEXT($A$8,"d mmm yyyy")	e:Value
+Nested	BL32	TEXT($F$3,"d mmm yyyy")	s:15 Mar 2023
+Nested	BM32	TEXT($F$8,"d mmm yyyy")	s:28 Feb 2022
+Nested	BN32	TEXT($F$16,"d mmm yyyy")	e:Value
+Nested	BO32	TEXT($G$4,"d mmm yyyy")	s:29 Dec 2026
+Nested	BP32	TEXT($H$1,"d mmm yyyy")	s:abc
+Nested	BQ32	TEXT($A$18,"d mmm yyyy")	s:TRUE
+Nested	BR32	TEXT($R$6,"d mmm yyyy")	s:19 Feb 1900
+Nested	BH33	TEXT($A$1,"mmmm d, yyyy")	s:January 0, 1900
+Nested	BI33	TEXT($A$5,"mmmm d, yyyy")	e:Value
+Nested	BJ33	TEXT($A$7,"mmmm d, yyyy")	s:October 18, 1933
+Nested	BK33	TEXT($A$8,"mmmm d, yyyy")	e:Value
+Nested	BL33	TEXT($F$3,"mmmm d, yyyy")	s:March 15, 2023
+Nested	BM33	TEXT($F$8,"mmmm d, yyyy")	s:February 28, 2022
+Nested	BN33	TEXT($F$16,"mmmm d, yyyy")	e:Value
+Nested	BO33	TEXT($G$4,"mmmm d, yyyy")	s:December 29, 2026
+Nested	BP33	TEXT($H$1,"mmmm d, yyyy")	s:abc
+Nested	BQ33	TEXT($A$18,"mmmm d, yyyy")	s:TRUE
+Nested	BR33	TEXT($R$6,"mmmm d, yyyy")	s:February 19, 1900
+Nested	BH34	TEXT($A$1,"dddd, mmmm d, yyyy")	s:Saturday, January 0, 1900
+Nested	BI34	TEXT($A$5,"dddd, mmmm d, yyyy")	e:Value
+Nested	BJ34	TEXT($A$7,"dddd, mmmm d, yyyy")	s:Wednesday, October 18, 1933
+Nested	BK34	TEXT($A$8,"dddd, mmmm d, yyyy")	e:Value
+Nested	BL34	TEXT($F$3,"dddd, mmmm d, yyyy")	s:Wednesday, March 15, 2023
+Nested	BM34	TEXT($F$8,"dddd, mmmm d, yyyy")	s:Monday, February 28, 2022
+Nested	BN34	TEXT($F$16,"dddd, mmmm d, yyyy")	e:Value
+Nested	BO34	TEXT($G$4,"dddd, mmmm d, yyyy")	s:Tuesday, December 29, 2026
+Nested	BP34	TEXT($H$1,"dddd, mmmm d, yyyy")	s:abc
+Nested	BQ34	TEXT($A$18,"dddd, mmmm d, yyyy")	s:TRUE
+Nested	BR34	TEXT($R$6,"dddd, mmmm d, yyyy")	s:Sunday, February 19, 1900
+Nested	BH35	TEXT($A$1,"mmm-yy")	s:Jan-00
+Nested	BI35	TEXT($A$5,"mmm-yy")	e:Value
+Nested	BJ35	TEXT($A$7,"mmm-yy")	s:Oct-33
+Nested	BK35	TEXT($A$8,"mmm-yy")	e:Value
+Nested	BL35	TEXT($F$3,"mmm-yy")	s:Mar-23
+Nested	BM35	TEXT($F$8,"mmm-yy")	s:Feb-22
+Nested	BN35	TEXT($F$16,"mmm-yy")	e:Value
+Nested	BO35	TEXT($G$4,"mmm-yy")	s:Dec-26
+Nested	BP35	TEXT($H$1,"mmm-yy")	s:abc
+Nested	BQ35	TEXT($A$18,"mmm-yy")	s:TRUE
+Nested	BR35	TEXT($R$6,"mmm-yy")	s:Feb-00
+Nested	BH36	TEXT($A$1,"h:mm")	s:0:00
+Nested	BI36	TEXT($A$5,"h:mm")	e:Value
+Nested	BJ36	TEXT($A$7,"h:mm")	s:16:16
+Nested	BK36	TEXT($A$8,"h:mm")	e:Value
+Nested	BL36	TEXT($F$3,"h:mm")	s:18:00
+Nested	BM36	TEXT($F$8,"h:mm")	s:23:59
+Nested	BN36	TEXT($F$16,"h:mm")	e:Value
+Nested	BO36	TEXT($G$4,"h:mm")	s:2:57
+Nested	BP36	TEXT($H$1,"h:mm")	s:abc
+Nested	BQ36	TEXT($A$18,"h:mm")	s:TRUE
+Nested	BR36	TEXT($R$6,"h:mm")	s:0:00
+Nested	BH37	TEXT($A$1,"hh:mm:ss")	s:00:00:00
+Nested	BI37	TEXT($A$5,"hh:mm:ss")	e:Value
+Nested	BJ37	TEXT($A$7,"hh:mm:ss")	s:16:16:19
+Nested	BK37	TEXT($A$8,"hh:mm:ss")	e:Value
+Nested	BL37	TEXT($F$3,"hh:mm:ss")	s:18:00:00
+Nested	BM37	TEXT($F$8,"hh:mm:ss")	s:23:59:51
+Nested	BN37	TEXT($F$16,"hh:mm:ss")	e:Value
+Nested	BO37	TEXT($G$4,"hh:mm:ss")	s:02:57:47
+Nested	BP37	TEXT($H$1,"hh:mm:ss")	s:abc
+Nested	BQ37	TEXT($A$18,"hh:mm:ss")	s:TRUE
+Nested	BR37	TEXT($R$6,"hh:mm:ss")	s:00:00:00
+Nested	BH38	TEXT($A$1,"h:mm AM/PM")	s:12:00 AM
+Nested	BI38	TEXT($A$5,"h:mm AM/PM")	e:Value
+Nested	BJ38	TEXT($A$7,"h:mm AM/PM")	s:4:16 PM
+Nested	BK38	TEXT($A$8,"h:mm AM/PM")	e:Value
+Nested	BL38	TEXT($F$3,"h:mm AM/PM")	s:6:00 PM
+Nested	BM38	TEXT($F$8,"h:mm AM/PM")	s:11:59 PM
+Nested	BN38	TEXT($F$16,"h:mm AM/PM")	e:Value
+Nested	BO38	TEXT($G$4,"h:mm AM/PM")	s:2:57 AM
+Nested	BP38	TEXT($H$1,"h:mm AM/PM")	s:abc
+Nested	BQ38	TEXT($A$18,"h:mm AM/PM")	s:TRUE
+Nested	BR38	TEXT($R$6,"h:mm AM/PM")	s:12:00 AM
+Nested	BH39	TEXT($A$1,"[h]:mm")	s:0:00
+Nested	BI39	TEXT($A$5,"[h]:mm")	e:Value
+Nested	BJ39	TEXT($A$7,"[h]:mm")	s:296296:16
+Nested	BK39	TEXT($A$8,"[h]:mm")	e:Value
+Nested	BL39	TEXT($F$3,"[h]:mm")	s:1080018:00
+Nested	BM39	TEXT($F$8,"[h]:mm")	s:1070903:59
+Nested	BN39	TEXT($F$16,"[h]:mm")	e:Value
+Nested	BO39	TEXT($G$4,"[h]:mm")	s:1113242:57
+Nested	BP39	TEXT($H$1,"[h]:mm")	s:abc
+Nested	BQ39	TEXT($A$18,"[h]:mm")	s:TRUE
+Nested	BR39	TEXT($R$6,"[h]:mm")	s:1200:00
+Nested	BH40	TEXT($A$1,"mm:ss")	s:00:00
+Nested	BI40	TEXT($A$5,"mm:ss")	e:Value
+Nested	BJ40	TEXT($A$7,"mm:ss")	s:16:19
+Nested	BK40	TEXT($A$8,"mm:ss")	e:Value
+Nested	BL40	TEXT($F$3,"mm:ss")	s:00:00
+Nested	BM40	TEXT($F$8,"mm:ss")	s:59:51
+Nested	BN40	TEXT($F$16,"mm:ss")	e:Value
+Nested	BO40	TEXT($G$4,"mm:ss")	s:57:47
+Nested	BP40	TEXT($H$1,"mm:ss")	s:abc
+Nested	BQ40	TEXT($A$18,"mm:ss")	s:TRUE
+Nested	BR40	TEXT($R$6,"mm:ss")	s:00:00
+Nested	BH41	TEXT($A$1,"yyyy-mm-dd hh:mm:ss")	s:1900-01-00 00:00:00
+Nested	BI41	TEXT($A$5,"yyyy-mm-dd hh:mm:ss")	e:Value
+Nested	BJ41	TEXT($A$7,"yyyy-mm-dd hh:mm:ss")	s:1933-10-18 16:16:19
+Nested	BK41	TEXT($A$8,"yyyy-mm-dd hh:mm:ss")	e:Value
+Nested	BL41	TEXT($F$3,"yyyy-mm-dd hh:mm:ss")	s:2023-03-15 18:00:00
+Nested	BM41	TEXT($F$8,"yyyy-mm-dd hh:mm:ss")	s:2022-02-28 23:59:51
+Nested	BN41	TEXT($F$16,"yyyy-mm-dd hh:mm:ss")	e:Value
+Nested	BO41	TEXT($G$4,"yyyy-mm-dd hh:mm:ss")	s:2026-12-29 02:57:47
+Nested	BP41	TEXT($H$1,"yyyy-mm-dd hh:mm:ss")	s:abc
+Nested	BQ41	TEXT($A$18,"yyyy-mm-dd hh:mm:ss")	s:TRUE
+Nested	BR41	TEXT($R$6,"yyyy-mm-dd hh:mm:ss")	s:1900-02-19 00:00:00
+Nested	BH42	TEXT($A$1,"YYYY-MM-DD")	s:1900-01-00
+Nested	BI42	TEXT($A$5,"YYYY-MM-DD")	e:Value
+Nested	BJ42	TEXT($A$7,"YYYY-MM-DD")	s:1933-10-18
+Nested	BK42	TEXT($A$8,"YYYY-MM-DD")	e:Value
+Nested	BL42	TEXT($F$3,"YYYY-MM-DD")	s:2023-03-15
+Nested	BM42	TEXT($F$8,"YYYY-MM-DD")	s:2022-02-28
+Nested	BN42	TEXT($F$16,"YYYY-MM-DD")	e:Value
+Nested	BO42	TEXT($G$4,"YYYY-MM-DD")	s:2026-12-29
+Nested	BP42	TEXT($H$1,"YYYY-MM-DD")	s:abc
+Nested	BQ42	TEXT($A$18,"YYYY-MM-DD")	s:TRUE
+Nested	BR42	TEXT($R$6,"YYYY-MM-DD")	s:1900-02-19
+Nested	BH43	TEXT($A$1,"")	s:
+Nested	BI43	TEXT($A$5,"")	s:-
+Nested	BJ43	TEXT($A$7,"")	s:
+Nested	BK43	TEXT($A$8,"")	s:
+Nested	BL43	TEXT($F$3,"")	s:
+Nested	BM43	TEXT($F$8,"")	s:
+Nested	BN43	TEXT($F$16,"")	s:-
+Nested	BO43	TEXT($G$4,"")	s:
+Nested	BP43	TEXT($H$1,"")	s:abc
+Nested	BQ43	TEXT($A$18,"")	s:TRUE
+Nested	BR43	TEXT($R$6,"")	s:
+Nested	BH44	TEXT($A$1,"aaa")	s:Sat
+Nested	BI44	TEXT($A$5,"aaa")	e:Value
+Nested	BJ44	TEXT($A$7,"aaa")	s:Wed
+Nested	BK44	TEXT($A$8,"aaa")	e:Value
+Nested	BL44	TEXT($F$3,"aaa")	s:Wed
+Nested	BM44	TEXT($F$8,"aaa")	s:Mon
+Nested	BN44	TEXT($F$16,"aaa")	e:Value
+Nested	BO44	TEXT($G$4,"aaa")	s:Tue
+Nested	BP44	TEXT($H$1,"aaa")	s:abc
+Nested	BQ44	TEXT($A$18,"aaa")	s:TRUE
+Nested	BR44	TEXT($R$6,"aaa")	s:Sun

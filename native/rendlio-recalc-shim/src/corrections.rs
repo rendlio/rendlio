@@ -63,6 +63,11 @@ thread_local! {
     static UNANSWERED: RefCell<Option<&'static str>> = const { RefCell::new(None) };
 }
 
+/// Whether there is one.
+pub fn has_unanswered() -> bool {
+    UNANSWERED.with(|u| u.borrow().is_some())
+}
+
 /// The first question these functions could not answer since the last call.
 pub fn take_unanswered() -> Option<&'static str> {
     UNANSWERED.with(|u| u.borrow_mut().take())
@@ -97,7 +102,6 @@ pub fn answer(name: &str, mut given: Vec<Given>, dates: DateSystem) -> Given {
         "RENDLIO.ANY_DAY" => any_day,
         "RENDLIO.ZEROED" => |v, _| zeroed(v),
         "RENDLIO.LARGEST" => |v, _| rank(v, f64::ceil),
-        "RENDLIO.SMALLEST" => |v, _| rank(v, f64::floor),
         "RENDLIO.SERIAL" => serial,
         "RENDLIO.DAY_OF" => day_of,
         "RENDLIO.SCALE" => |v, dates| places(v, dates, true),
@@ -108,6 +112,7 @@ pub fn answer(name: &str, mut given: Vec<Given>, dates: DateSystem) -> Given {
         "RENDLIO.VALUE_OF" => value_of,
         "RENDLIO.UPPER" => |v, _| in_letters(v, true),
         "RENDLIO.LOWER" => |v, _| in_letters(v, false),
+        "RENDLIO.PROPER" => |v, _| in_words(v),
         "RENDLIO.TRIM" => |v, _| trim(v),
         "RENDLIO.UNITS" => |v, _| units(v),
         "RENDLIO.CHARACTERS" => |v, _| characters(v),
@@ -130,6 +135,11 @@ fn of_all(name: &str, mut given: Vec<Given>, dates: DateSystem) -> Given {
         "RENDLIO.LAST_ADDED" => pairwise(&given, last_added),
         "RENDLIO.BASE" => pairwise(&given, base),
         "RENDLIO.DIVIDED" => pairwise(&given, divided),
+        "RENDLIO.SMALLEST" => pairwise(&given, |place, count| match (place, number_of(count)) {
+            // Cut down, and none where fewer numbers are there than were asked for before the cut.
+            (LiteralValue::Number(n), Some(count)) if *n > count => error(ExcelErrorKind::Num),
+            _ => rank(place, f64::floor),
+        }),
         "RENDLIO.SAID" => pairwise(&given, |said, v| shown(said, v, dates)),
         "RENDLIO.PICK" => pick(&given),
         "RENDLIO.NUMBERS" => numbers_of(given.swap_remove(0), dates, false),
@@ -139,6 +149,7 @@ fn of_all(name: &str, mut given: Vec<Given>, dates: DateSystem) -> Given {
         "RENDLIO.EITHER_TRUTH" => either(given.swap_remove(0), true),
         "RENDLIO.AND" => Given::One(all_or_any(&given, true)),
         "RENDLIO.OR" => Given::One(all_or_any(&given, false)),
+        "RENDLIO.XOR" => Given::One(odd_truths(&given)),
         "RENDLIO.DATED" => Given::One(dated(&given, dates)),
         "RENDLIO.DATEPART" => Given::One(date_part(&given, dates)),
         "RENDLIO.MONTHS_ON" => Given::One(months_on(&given, dates)),
@@ -157,7 +168,10 @@ fn for_each(given: &[Given], f: impl Fn(usize, usize) -> LiteralValue) -> Given 
 
 /// Two arguments pair by pair. One value goes with every cell of the other side; where one side is
 /// shorter, the pair is `#N/A`.
-fn pairwise(given: &[Given], f: impl Fn(&LiteralValue, &LiteralValue) -> LiteralValue) -> Given {
+pub fn pairwise(
+    given: &[Given],
+    f: impl Fn(&LiteralValue, &LiteralValue) -> LiteralValue,
+) -> Given {
     for_each(given, |i, j| match (given[0].at(i, j), given[1].at(i, j)) {
         (Some(a), Some(b)) => f(a, b),
         _ => error(ExcelErrorKind::Na),
@@ -322,7 +336,7 @@ pub fn text_order(a: &str, b: &str) -> Option<Ordering> {
 
 /// Excel's order of two values that are not errors, and unless it is asked whether they are equal
 /// only (`ordered`). `None` where only its own tables could say.
-fn order(a: &LiteralValue, b: &LiteralValue, ordered: bool) -> Option<Ordering> {
+pub fn order(a: &LiteralValue, b: &LiteralValue, ordered: bool) -> Option<Ordering> {
     /// A number, a text or a truth value; an empty cell is the lowest of whatever it meets.
     fn kind(v: &LiteralValue) -> u8 {
         match v {
@@ -540,11 +554,36 @@ fn base(left: &LiteralValue, right: &LiteralValue) -> LiteralValue {
     };
     match (number(left), number(right)) {
         (Some(b), Some(e)) if b == 0.0 && e == 0.0 => error(ExcelErrorKind::Num),
+        (Some(b), Some(e)) if b == 0.0 && e < 0.0 => error(ExcelErrorKind::Div),
         (Some(b), Some(e)) if b < 0.0 && e.fract() != 0.0 => {
             unanswered("a root of a negative number")
         }
         _ => left.clone(),
     }
+}
+
+/// Two sides of `^` as cells have it, each a number or what is no number.
+pub fn raised(given: &[Given]) -> Given {
+    pairwise(given, |left, right| {
+        if let Some(error) = error_of(left, right) {
+            return error;
+        }
+        let number = |v: &LiteralValue| match v {
+            LiteralValue::Empty => Some(0.0),
+            LiteralValue::Boolean(b) => Some(f64::from(u8::from(*b))),
+            other => number_of(other),
+        };
+        match (number(&base(left, right)), number(right)) {
+            (Some(left), Some(right)) => match crate::functions::power(left, right) {
+                n if n.is_finite() => LiteralValue::Number(n),
+                _ => error(ExcelErrorKind::Num),
+            },
+            _ => match base(left, right) {
+                e @ LiteralValue::Error(_) => e,
+                _ => error(ExcelErrorKind::Value),
+            },
+        }
+    })
 }
 
 /// The number `MOD` divides. From about 2^40 times the divisor on Excel has no rest for it.
@@ -633,7 +672,7 @@ fn places(v: &LiteralValue, dates: DateSystem, is_scale: bool) -> LiteralValue {
 }
 
 /// How many places `ROUND` is given as a shift.
-const SHIFTED: std::ops::RangeInclusive<f64> = 1.0..=9.0;
+const SHIFTED: std::ops::RangeInclusive<f64> = 1.0..=15.0;
 
 /// Whether a day comes before [`FIRST_COMMON`], where its day of the week is one of Excel's own.
 fn early(v: &LiteralValue, dates: DateSystem) -> LiteralValue {
@@ -659,7 +698,10 @@ fn dated(given: &[Given], dates: DateSystem) -> LiteralValue {
         let is_error = |v: &&LiteralValue| matches!(v, LiteralValue::Error(_));
         return [year, month, day].into_iter().find(is_error).unwrap_or(first).clone();
     };
-    if !(0.0..10_000.0).contains(&year) || month.abs() > MOST {
+    if year < 0.0 {
+        return unanswered("a year below 0");
+    }
+    if year >= 10_000.0 || month.abs() > MOST {
         return error(ExcelErrorKind::Num);
     }
     let least = if dates == DateSystem::Excel1900 { 1.0 } else { 0.0 };
@@ -820,6 +862,22 @@ fn in_letters(v: &LiteralValue, is_upper: bool) -> LiteralValue {
     LiteralValue::Text(said)
 }
 
+/// `PROPER`: a letter after anything but a letter is a capital, and every other one is not.
+fn in_words(v: &LiteralValue) -> LiteralValue {
+    let LiteralValue::Text(text) = v else {
+        return in_letters(v, true);
+    };
+    let (mut said, mut is_inside) = (String::with_capacity(text.len()), false);
+    for c in text.chars() {
+        match in_letters(&LiteralValue::Text(c.to_string()), !is_inside) {
+            LiteralValue::Text(one) => said.push_str(&one),
+            other => return other,
+        }
+        is_inside = c.is_alphabetic();
+    }
+    LiteralValue::Text(said)
+}
+
 /// `TRIM` takes spaces away and no other blank.
 fn trim(v: &LiteralValue) -> LiteralValue {
     match v {
@@ -913,6 +971,32 @@ fn all_or_any(given: &[Given], all: bool) -> LiteralValue {
         || LiteralValue::Error(ExcelError::new(ExcelErrorKind::Value)),
         LiteralValue::Boolean,
     )
+}
+
+/// `XOR`: whether an odd number of its arguments is true. It reads them as `AND` does.
+fn odd_truths(given: &[Given]) -> LiteralValue {
+    let mut found: Option<bool> = None;
+    for one in given {
+        let each: Vec<Given> = match one {
+            Given::List(list) => list.values.iter().map(one_cell).collect(),
+            Given::Cells(cells) => cells.filled().map(|(_, _, v)| one_cell(v)).collect(),
+            other => vec![other.clone()],
+        };
+        for v in each {
+            match all_or_any(&[v], true) {
+                LiteralValue::Boolean(b) => found = Some(found.is_some_and(|so_far| so_far) != b),
+                // Nothing that is true or false.
+                LiteralValue::Error(e) if e.kind == ExcelErrorKind::Value => {}
+                other => return other,
+            }
+        }
+    }
+    found.map_or_else(|| error(ExcelErrorKind::Value), LiteralValue::Boolean)
+}
+
+/// A value that is passed over where it is a text, as one in a cell is.
+fn one_cell(v: &LiteralValue) -> Given {
+    Given::List(List { rows: 1, columns: 1, values: vec![v.clone()] })
 }
 
 /// What `SUM`, `MIN` or `LARGE` reads of computed values. Of several it is the numbers, an empty cell
@@ -1027,7 +1111,7 @@ pub fn correct(tree: &ASTNode, text: &str) -> ASTNode {
     }
 }
 
-fn is_in_parentheses(text: &str) -> bool {
+pub fn is_in_parentheses(text: &str) -> bool {
     let text = text.strip_prefix('=').unwrap_or(text).trim();
     let (mut depth, mut quote) = (0, None);
     for (at, c) in text.char_indices() {
@@ -1150,7 +1234,12 @@ fn corrected_call(name: &str, mut args: Vec<ASTNode>) -> ASTNode {
         ("ROUND" | "ROUNDUP" | "ROUNDDOWN" | "TRUNC", [_, _]) => {
             return call(&format!("{LATER}{name}"), args);
         }
-        ("SUM" | "MIN" | "MAX" | "AVERAGE" | "COUNT" | "MEDIAN", _) => {
+        (
+            "SUM" | "MIN" | "MAX" | "AVERAGE" | "COUNT" | "MEDIAN" | "PRODUCT" | "SUMSQ" | "STDEV"
+            | "STDEV.S" | "STDEVP" | "STDEV.P" | "VAR" | "VAR.S" | "VARP" | "VAR.P" | "AVEDEV"
+            | "DEVSQ" | "GEOMEAN" | "HARMEAN" | "MODE" | "MODE.SNGL",
+            _,
+        ) => {
             let read = if name == "COUNT" { "RENDLIO.COUNTED" } else { "RENDLIO.NUMBERS" };
             return call(
                 name,
@@ -1162,9 +1251,34 @@ fn corrected_call(name: &str, mut args: Vec<ASTNode>) -> ASTNode {
             let given = |arg| numbers("RENDLIO.GIVEN", as_listed(arg, EITHER));
             return call(name, args.into_iter().map(given).collect());
         }
+        ("XOR", _) => return call("RENDLIO.XOR", args),
+        ("FIXED", [value, rest @ ..]) => {
+            let two = || literal(LiteralValue::Number(2.0));
+            let places = rest.first().cloned().unwrap_or_else(two);
+            args[0] = corrected_call("ROUND", vec![value.clone(), places]);
+        }
+        ("POWER", [_, _]) => return corrected(&operator_of("^", args)),
+        ("RANK.EQ", _) => return corrected_call("RANK", args),
+        ("ISOWEEKNUM", [day]) => {
+            let monday = literal(LiteralValue::Number(21.0));
+            return corrected_call("WEEKNUM", vec![day.clone(), monday]);
+        }
+        (
+            "PERCENTILE" | "PERCENTILE.INC" | "PERCENTILE.EXC" | "QUARTILE" | "QUARTILE.INC"
+            | "QUARTILE.EXC",
+            [values, place],
+        ) => {
+            let values = numbers("RENDLIO.NUMBERS", as_listed(values.clone(), EITHER));
+            return call(name, vec![values, call("RENDLIO.VALUE", vec![place.clone()])]);
+        }
         ("LARGE" | "SMALL", [values, place]) => {
-            let which = if name == "LARGE" { "RENDLIO.LARGEST" } else { "RENDLIO.SMALLEST" };
-            let place = call(which, vec![call("RENDLIO.VALUE", vec![place.clone()])]);
+            let place = call("RENDLIO.VALUE", vec![place.clone()]);
+            let place = if name == "LARGE" {
+                call("RENDLIO.LARGEST", vec![place])
+            } else {
+                let count = corrected_call("COUNT", vec![values.clone()]);
+                call("RENDLIO.SMALLEST", vec![place, count])
+            };
             let values = numbers("RENDLIO.NUMBERS", as_listed(values.clone(), EITHER));
             return call(name, vec![values, place]);
         }
@@ -1172,7 +1286,7 @@ fn corrected_call(name: &str, mut args: Vec<ASTNode>) -> ASTNode {
             let day = call("RENDLIO.DAY_OF", vec![day.clone()]);
             args[0] = call("RENDLIO.SERIAL", vec![day]);
         }
-        ("UPPER" | "LOWER", [value]) => {
+        ("UPPER" | "LOWER" | "PROPER", [value]) => {
             return call(&format!("{PREFIX}{name}"), vec![to_texts(value.clone())]);
         }
         ("ISEVEN" | "ISODD", [value]) => args[0] = call("RENDLIO.PARITY", vec![value.clone()]),
@@ -1223,6 +1337,7 @@ fn corrected_call(name: &str, mut args: Vec<ASTNode>) -> ASTNode {
             _ if matches!(arg.node_type, ASTNodeType::Omitted) => arg,
             Asks::Number => number(arg),
             Asks::Near => call("RENDLIO.NEAR", vec![arg]),
+            Asks::NoTruth => no_truths(arg),
             Asks::Value if operand_is_read(&arg) => call("RENDLIO.VALUE", vec![arg]),
             Asks::Text => to_texts(arg),
             _ => arg,
@@ -1351,6 +1466,8 @@ enum Asks {
     Near,
     /// A number as it is.
     Value,
+    /// The same, and a truth value is none.
+    NoTruth,
     Text,
 }
 
@@ -1360,7 +1477,32 @@ fn asks_for(name: &str, at: usize) -> Asks {
         ("ABS" | "RANK", 0) => Asks::Value,
         ("WEEKDAY", 1) => Asks::Near,
         ("EXACT", 0 | 1) | ("SUBSTITUTE", 0..=2) | ("CONCATENATE", _) => Asks::Text,
-        ("SUBSTITUTE", 3) => Asks::Value,
+        ("SUBSTITUTE", 3) => Asks::NoTruth,
+        ("REPLACE", 0 | 3) | ("REPT" | "CODE" | "CLEAN" | "UNICODE", 0) => Asks::Text,
+        ("REPLACE", 1 | 2) | ("REPT", 1) | ("CHAR" | "UNICHAR" | "ROMAN", 0) => Asks::Value,
+        (
+            "SQRT" | "EXP" | "LN" | "LOG" | "LOG10" | "SIGN" | "FACT" | "COMBIN" | "PERMUT"
+            | "CEILING" | "FLOOR" | "EVEN" | "ODD" | "SIN" | "COS" | "TAN" | "ASIN" | "ACOS"
+            | "ATAN" | "ATAN2" | "SINH" | "COSH" | "TANH" | "DEGREES" | "RADIANS" | "TIME" | "HOUR"
+            | "MINUTE" | "SECOND" | "DAYS" | "PMT" | "PV" | "FV" | "NPER" | "RATE" | "IPMT"
+            | "PPMT" | "SLN" | "SYD" | "DB" | "DDB",
+            _,
+        )
+        | ("FIXED", 1)
+        | ("CEILING.MATH" | "FLOOR.MATH", _)
+        | ("XLOOKUP", 4 | 5)
+        | ("XMATCH", 2 | 3)
+        | ("RANK.AVG", 0)
+        | ("DAYS360", 0 | 1)
+        | ("DATEDIF", 0 | 1)
+        | ("NPV", 0)
+        | ("YEARFRAC", 2)
+        | ("IRR", 1) => Asks::Value,
+        (
+            "MROUND" | "QUOTIENT" | "GCD" | "LCM" | "EFFECT" | "NOMINAL" | "CUMIPMT" | "CUMPRINC"
+            | "YEARFRAC",
+            _,
+        ) => Asks::NoTruth,
         _ => Asks::Anything,
     }
 }
@@ -1470,8 +1612,8 @@ fn is_listed(node: &ASTNode) -> Listed {
     let name = name.strip_prefix(LATER).unwrap_or(name);
     match (name.strip_prefix(PREFIX).unwrap_or(name), args.as_slice()) {
         ("ROW" | "COLUMN", _) => Listed::Yes,
-        // A cell stays a cell, whatever picked it.
-        ("INDEX", _) => Listed::No,
+        // A cell stays a cell, whatever picked it, and one of several is one.
+        ("INDEX" | "ONE_OF", _) => Listed::No,
         ("IF" | "CHOOSE" | "IFERROR" | "IFNA", [first, others @ ..]) => match is_listed(first) {
             Listed::Yes => Listed::Yes,
             _ if others.is_empty() => Listed::No,
@@ -1531,6 +1673,11 @@ fn to_texts(arg: ASTNode) -> ASTNode {
         ASTNodeType::Literal(LiteralValue::Text(_)) => arg,
         _ => call("RENDLIO.TEXT", vec![arg]),
     }
+}
+
+fn operator_of(op: &str, mut args: Vec<ASTNode>) -> ASTNode {
+    let right = args.pop().expect("two sides");
+    operator(op, args.pop().expect("two sides"), right)
 }
 
 fn operator(op: &str, left: ASTNode, right: ASTNode) -> ASTNode {

@@ -46,6 +46,42 @@ internal static class ShimWire
     /// <summary><c>MAGIC_ENGINE_INFO</c> — <c>rendlio_recalc_v1_engine_info</c>'s response ("RRI1").</summary>
     internal const uint MagicEngineInfo = 0x3149_5252;
 
+    /// <summary><c>"RRC1"</c>: a workbook with its formulas.</summary>
+    internal const uint MagicFormulas = 0x3143_5252;
+
+    /// <summary><c>"RRG1"</c>: what the formulas are made of.</summary>
+    internal const uint MagicFacts = 0x3147_5252;
+
+    /// <summary><c>"RRR1"</c>: calculated cells.</summary>
+    internal const uint MagicResults = 0x3152_5252;
+
+    /// <summary><c>"RRT1"</c>: the texts <c>TEXT</c> gives.</summary>
+    internal const uint MagicTexts = 0x3154_5252;
+
+    /// <summary>A text is asked of a number.</summary>
+    internal const byte TextOfNumber = 0;
+
+    /// <summary>The text follows.</summary>
+    internal const byte TextWritten = 0;
+
+    /// <summary>It is <c>#VALUE!</c>.</summary>
+    internal const byte TextIsError = 1;
+
+    /// <summary>Excel's text is not known.</summary>
+    internal const byte TextUnknown = 2;
+
+    /// <summary>A formula in one cell.</summary>
+    internal const byte FormulaOrdinary = 0;
+
+    /// <summary>An array formula, with the rows and columns it fills.</summary>
+    internal const byte FormulaArray = 1;
+
+    /// <summary>An array formula that fills as many cells as its result has.</summary>
+    internal const byte FormulaDynamic = 2;
+
+    /// <summary>An earlier formula of the list, moved.</summary>
+    internal const byte FormulaShared = 3;
+
     /// <summary><c>EXPR_TEXT</c> — the expression field is length-prefixed UTF-8 formula text.</summary>
     internal const byte ExpressionText = 0;
 
@@ -256,6 +292,10 @@ internal ref struct WireReader
     /// <param name="count">How many.</param>
     /// <returns>The slice, still borrowed from the shim's allocation.</returns>
     internal ReadOnlySpan<byte> Bytes(int count) => Take(count);
+
+    /// <summary>Everything after what was read: a payload of its own.</summary>
+    /// <returns>The bytes.</returns>
+    internal ReadOnlySpan<byte> Rest() => Take(_buffer.Length - _at);
 
     /// <summary>Reads a length-prefixed UTF-8 string.</summary>
     /// <returns>The characters.</returns>
