@@ -342,7 +342,7 @@ Scale application: pagination runs in unscaled "sheet space" against inflated bu
 | Fills: a cell's own, a pattern, a gradient, a table style's, a rule's, a colour scale's | none | none |
 | Data bars, icons, sparklines | none; a text beside an icon stands where it stands beside one | none, and the same |
 | Check boxes in cells (§8.11), measured on 1 January 2027 | none, and no TRUE or FALSE in their place | none, and the same |
-| Borders, a table style's too, and diagonals | black, each in its own style | none |
+| Borders, a table style's too, and diagonals | black, each in its own style, also what was white; only a line in the system's background colour (§9.1) stays white, measured on 1 January 2027 | none |
 | Gridlines (§7) | as ever, and also where a fill would hide them | none |
 | Headings (§7) | as ever, a filter's blue numbers too | the letters of the columns alone; the numbers and the lines are left out and their room stays |
 | Header and footer (§11) | a section that is one text in one look on one line, without a picture, is black. Every other keeps its colours: a code that changes the look after the first text is enough, one before it or one that states the look there is does nothing. Pictures are grey | as ever |
@@ -352,7 +352,8 @@ Scale application: pagination runs in unscaled "sheet space" against inflated bu
 | Pictures, and SVG ones | grey, as opaque as they were; a photograph stays one (§14.1). What a picture stands on is the grey of its colour and not white, its own line is black, measured on 1 January 2027 | none |
 | Embedded objects (§14.3) | the picture grey, the box white, its line black | none |
 | Charts (FS-05) | FS-05 §7.1 | none |
-| Slicers and timelines (§14.2) | printed in their colours | none |
+| Slicers (§14.2), measured on 1 January 2027 | the lines of the frame and of the heading black, each in its own style, but one in the system's background colour; the fills, the words and the buttons with their lines in their colours | none |
+| Timelines (§14.2) | printed in their colours, the frame too | none |
 | Notes as displayed (§16.2), measured on 1 January 2027 | the words black, with the lines under and through them; the box, its outline, its shadow and the line to the cell in their colours | none; their boxes count for the printed extent all the same |
 | Notes at the end of the sheet (§16.1), measured on 1 January 2027 | black | printed |
 | Form controls (§14.4), measured on 1 January 2027 | printed: what fills one is not white but the grey of its colour, its line and its words are black, and a scroll bar with a thumb is `#F0F0F0` where it is white on any other sheet, its track `#C8C8C8` | none |
@@ -754,13 +755,15 @@ Every interior edge is shared by two cells; each may declare a border for it (af
 
 Of two equal styles the **darker colour** wins, whichever cell states it: the smaller `0.299 R + 0.587 G + 0.114 B` (`Ties`: 19 pairs of colours, each both ways round, among them blue over `202020` and `005500` over red). A side without a colour, and an automatic one, is black.
 
+**A line in the system's background colour**, `<color indexed="65"/>`, which Excel writes between the cells of its older pivot tables, is white, but not as another white one is (measured on 1 January 2027, build 16.0.20625, in colours and in black and white). At a shared edge it gives way to every line in another colour, whatever the two styles are: a `thin` black one is drawn where the other cell has a `thick` one of these. Where it meets another line, that one goes through. And it stays white on a sheet in black and white (§5.5). Between the kinds of edges it counts as any line does: a rule's stands over the neighbour's own black one and hides it, and a table style's gives way to any other. `LAY/black-and-white` holds one alone and one against a red one.
+
 ### 9.2 Stroke geometry
 
 Excel draws a border in whole pixels of the printer, 0.12 pt each (1/600 inch), and counts it in *steps* of eight pixels: a length of `n` steps is `max(1, round(8 × n × s))` pixels at the print scale `s` (`S100`, and `S200` to `S10` for eight other scales). The step is the 1 px of §9.1, so `thin` is **0.96 pt** wide at 100 %, `medium` 1.92 and `thick` 2.88.
 
 | Style | Lines | Dashes and gaps, in steps |
 |---|---|---|
-| `hair` | one of **0.12 pt at every scale, solid, and black** whatever colour is stated; a diagonal has the colour stated | — |
+| `hair` | one of **0.12 pt at every scale, solid, and black** whatever colour is stated, but one in the system's background colour (§9.1) is a white `thin` one; a diagonal has the colour stated | — |
 | `thin`, `medium`, `thick` | one of 1, 2 and 3 steps | — |
 | `double` | two of 1 step; the two and the gap between them are 3 steps | — |
 | `dotted` | 1 step | 1, 1; an edge at 100 % has 0.48 pt and 0.48 pt |
@@ -778,7 +781,7 @@ Excel draws a border in whole pixels of the printer, 0.12 pt each (1/600 inch), 
 2. For each edge, gather the effective borders of the ≤2 cells **of this page** beside it; pick the winner by §9.1; record style+color. So a cell on another page or outside the print area draws nothing here: an edge on a page break is drawn on the page of the cell that states it, on both if both cells do (`Break`, `Area`, `EndRow`, `EndColumn`, `EndArea`, `StartArea`). Only the line that a table's style begins a table with stands at the end of the page before as well, and beside a line of the table's own format on the other page nothing is drawn (FS-01 §6.9). And the cells on the two sides of a hidden row or column meet on one edge, while the hidden cells state nothing (`Seams`, `Hidden`). The last title and the first cell of the page meet on one edge too, and what either of them states is drawn there (`EndTitleRow`, `EndTitleColumn`); where both state a border, see below.
    - **A text at a slant opens the edges of its page** (`Turned…`, `Slant…`): a text or a number at 1 to 89 or 91 to 179 degrees, not in a merged range and not in a hidden column; in a hidden row it counts all the same (`TurnedHiddenRow`). The repeated titles and the page's own cells are parts of the page, and each is asked for itself. A part that shows such a text draws also what the next visible cell of the sheet states, inside the print area or not: at its lower edge in every column, at its right edge from the row of the text down, at its left edge in the row after it. A part to the left or to the right of the text, however far away, does so in the row of the text at the edge towards it. The upper edge stays closed. So the line under a row of slanted headings is there on every page that repeats them, also when the row after them states it.
    - **An upright border that a text runs over is left out** in that row, by the rule of §7 (c) (`TextOver`).
-3. Coalesce collinear consecutive edges with identical style+color into single lines (deduplicated shared edges, FS-08 §5 layer 5 — each edge drawn exactly **once**). A `double` line is parted where another one meets it.
+3. Coalesce collinear consecutive edges with identical style+color into single lines (deduplicated shared edges, FS-08 §5 layer 5 — each edge drawn exactly **once**). A `double` line is parted where another one meets it. The lines in the system's background colour are painted first, under all others.
 4. Close the corners (`Boxes`, `Corners`): a line that ends where another one ends too goes on for half that one's width; one that ends at a line which goes on ends on it, and on the nearer one of a `double`. The two lines of a `double` that meet another `double` make an outer and an inner corner: the outer one goes on to the far side, the inner one stops at the nearer line.
 5. Diagonals (`diagonalUp`/`diagonalDown`) are per-cell, no conflict; drawn in the border layer after edges, across the cell rect corners, or across the union of a merged range (§8.9). A `double` one is a line as wide as `thick` with a white `thin` one on it (`Diagonal`). Where a page break cuts the range, each page shows its part of the one diagonal, as §8.9 has it for the text; Excel does not (below).
 6. Border ops are clipped to the page body rect; Excel's clip is wider (below).

@@ -739,10 +739,10 @@
     },
     {
       "path": "spec/fixtures/LAY/black-and-white/input.xlsx",
-      "sha256": "af100fc4a1cb33eac567fe1c2c90ad9de9a200b7459d3e1eec6fe944b69f9883",
+      "sha256": "3df8e8943c638dee48f62ddd3cf2752292afa57fd5c0007c312ec4e19fa5fe27",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/LAY/black-and-white/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-black-and-white.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from, 2026-12-31.",
+      "evidence": "spec/fixtures/LAY/black-and-white/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-black-and-white.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from, 2027-01-01.",
       "excelBuild": "16.0.20625"
     },
     {

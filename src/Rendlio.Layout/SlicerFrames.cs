@@ -307,7 +307,8 @@ internal sealed class SlicerFrames
             return null;
         }
 
-        return (slicer, SlicerLooks.Of(_styles.SlicerStyles, slicer.Style, _normal), buttons);
+        var looks = SlicerLooks.Of(_styles.SlicerStyles, slicer.Style, _normal);
+        return (slicer, frame.InBlackAndWhite ? looks.InBlackAndWhite() : looks, buttons);
     }
 
     private (Timeline Timeline, TimelineLooks Looks)? Timeline(DrawingFrame frame, ReportLocation where, ReportBuilder report)

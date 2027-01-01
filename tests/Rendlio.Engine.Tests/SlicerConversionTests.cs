@@ -219,7 +219,7 @@ public sealed partial class SlicerConversionTests
     }
 
     /// <summary>
-    /// On a sheet in black and white Excel prints a slicer in its colours, and on one in draft quality none (FS-03 §5.5,
+    /// On a sheet in black and white Excel prints a slicer, its fills in colours, and on one in draft quality none (FS-03 §5.5,
     /// measured). A diagnose says of it what a conversion says.
     /// </summary>
     [Theory]
@@ -247,6 +247,47 @@ public sealed partial class SlicerConversionTests
             entries.ShouldAllBe(static entry => entry.Status == FeatureStatus.Skipped
                 && entry.Detail != null && entry.Detail.Contains("draft quality", StringComparison.Ordinal));
         }
+    }
+
+    /// <summary>
+    /// What black and white changes of the slicers is the lines of their frames and under their headings, which are black,
+    /// each as wide as it was (FS-03 §5.5, measured). The lines of the buttons keep their colours, and so does every fill and
+    /// every text.
+    /// </summary>
+    [Fact]
+    public void The_frame_of_a_slicer_is_black_in_black_and_white_and_its_buttons_are_not()
+    {
+        using var directory = new OutputDirectory();
+        string path = Edited(directory, "LAY/slicers", "xl/worksheets/sheet2.xml", static text =>
+            text.Replace("<pageSetup ", "<pageSetup blackAndWhite=\"1\" ", StringComparison.Ordinal));
+        using ConversionRunResult plain = Convert("LAY/slicers", out DocumentIr colours);
+        using ConversionRunResult run = Convert(path, out DocumentIr ir, fixture: false);
+
+        IrPage before = colours.Pages[1];
+        IrPage after = ir.Pages[1];
+        Look(after).ShouldBe(Look(before));
+        after.Ops.OfType<IrLineOp>().Select(Place).ShouldBe(before.Ops.OfType<IrLineOp>().Select(Place));
+        (uint Before, uint After)[] changed =
+        [
+            .. before.Ops.OfType<IrLineOp>().Zip(after.Ops.OfType<IrLineOp>(), static (one, two) => (one.Rgba, two.Rgba))
+                .Where(static pair => pair.Item1 != pair.Item2),
+        ];
+        changed.ShouldAllBe(static pair => pair.After == 0x0000_00FFu);
+
+        // The style of the workbook's own: a brown frame round buttons with yellow lines.
+        changed.Count(static pair => pair.Before == 0x7F60_00FFu).ShouldBe(8, "four sides of the slicer and four of its heading");
+        after.Ops.OfType<IrLineOp>().ShouldNotContain(static line => line.Rgba == 0x7F60_00FFu);
+        after.Ops.OfType<IrLineOp>().ShouldContain(static line => line.Rgba == 0xBF90_00FFu);
+        ReportOf(run).ShouldBeEmpty("all five are as in Excel");
+
+        static IEnumerable<(object What, uint Rgba)> Look(IrPage page) => page.Ops.Select(static op => op switch
+        {
+            IrTextOp text => ((object)text.Unicode, text.Rgba),
+            IrFillRectOp fill => (fill.Rect, fill.Rgba),
+            _ => (op.GetType(), 0u),
+        });
+
+        static (double, double, double, double, double) Place(IrLineOp line) => (line.X1, line.Y1, line.X2, line.Y2, line.WidthPt);
     }
 
     /// <summary>A workbook whose slicer parts are missing or broken still has its cells, and the report says the rest.</summary>

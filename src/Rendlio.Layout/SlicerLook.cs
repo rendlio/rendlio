@@ -85,6 +85,21 @@ internal sealed record SlicerLooks(
         _ => UnselectedNoData,
     };
 
+    /// <summary>
+    /// The looks on a sheet in black and white (measured, §5.5): the lines of the slicer and of its header are black, each
+    /// in its own style, but one in the system's background; the fills, the texts and the buttons keep their colours.
+    /// </summary>
+    /// <returns>The looks.</returns>
+    internal SlicerLooks InBlackAndWhite() => this with
+    {
+        Whole = Whole with { Lines = Black(Whole.Lines) },
+        Header = Header with { Lines = Black(Header.Lines) },
+    };
+
+    private static SlicerLines Black(SlicerLines lines) => new(Black(lines.Left), Black(lines.Top), Black(lines.Right), Black(lines.Bottom));
+
+    private static BorderEdge? Black(BorderEdge? edge) => edge is { IsBackground: false } ? edge with { Color = Rgba.Black } : edge;
+
     /// <summary>The looks of a slicer.</summary>
     /// <param name="styles">The styles of the workbook, with Excel's own among them.</param>
     /// <param name="name"><see cref="Slicer.Style"/>.</param>

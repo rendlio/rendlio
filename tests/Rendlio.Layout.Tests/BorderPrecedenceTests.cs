@@ -125,6 +125,33 @@ public sealed class BorderPrecedenceTests
         BorderPaint.Of(hair).ShouldBe(new BorderPaint(BorderStyle.Hair, Rgba.Black));
     }
 
+    /// <summary>
+    /// A line in the system's background gives way to every other one, whatever the two styles are: also to another white
+    /// one and to a hair line. Of two such lines the rank decides, and a hair line in that colour is a thin one.
+    /// </summary>
+    [Fact]
+    public void A_line_in_the_systems_background_gives_way_to_every_other_one()
+    {
+        static BorderEdge Background(BorderStyle style) => new(style, Rgba.White) { IsBackground = true };
+
+        BorderStyle[] drawn = [.. BorderPrecedence.Table.Select(static row => row.Style).Where(static style => style != BorderStyle.None)];
+        foreach ((BorderStyle background, BorderStyle other) in drawn.SelectMany(_ => drawn, static (one, two) => (one, two)))
+        {
+            foreach (Rgba colour in (ReadOnlySpan<Rgba>)[Rgba.Black, Rgba.White])
+            {
+                var edge = new BorderEdge(other, colour);
+
+                BorderPrecedence.Winner(Background(background), edge).ShouldBe(BorderPaint.Of(edge));
+                BorderPrecedence.Winner(edge, Background(background)).ShouldBe(BorderPaint.Of(edge));
+            }
+        }
+
+        BorderPrecedence.Winner(Background(BorderStyle.Thin), Background(BorderStyle.Thick))
+            .ShouldBe(new BorderPaint(BorderStyle.Thick, Rgba.White, IsBackground: true));
+        BorderPrecedence.Winner(Background(BorderStyle.Hair), BorderEdge.None)
+            .ShouldBe(new BorderPaint(BorderStyle.Thin, Rgba.White, IsBackground: true));
+    }
+
     [Fact]
     public void A_side_that_states_no_colour_draws_FS01s_black_default()
     {

@@ -22,13 +22,15 @@ internal readonly record struct BorderRankRow(BorderStyle Style, int Rank, int W
 /// </summary>
 /// <param name="Style">The winning style; never <see cref="BorderStyle.None"/>.</param>
 /// <param name="Color">The colour on paper.</param>
-internal readonly record struct BorderPaint(BorderStyle Style, Rgba Color)
+/// <param name="IsBackground">Whether that is the system's background (<see cref="BorderEdge.IsBackground"/>).</param>
+internal readonly record struct BorderPaint(BorderStyle Style, Rgba Color, bool IsBackground = false)
 {
     /// <summary>What a stated side looks like on paper.</summary>
     /// <param name="edge">The side.</param>
     /// <returns>
     /// The style in its colour — black where the side states none (FS-01 §6.7 rule 1), and black for
-    /// <c>hair</c> whatever it states, as Excel prints it — or <see langword="null"/> for a side that draws nothing.
+    /// <c>hair</c> whatever it states, as Excel prints it, but for one in the system's background, which is a
+    /// <c>thin</c> white line — or <see langword="null"/> for a side that draws nothing.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="edge"/> is <see langword="null"/>.</exception>
     internal static BorderPaint? Of(BorderEdge edge)
@@ -37,8 +39,9 @@ internal readonly record struct BorderPaint(BorderStyle Style, Rgba Color)
         return edge.Style switch
         {
             BorderStyle.None => null,
-            BorderStyle.Hair => new BorderPaint(BorderStyle.Hair, Rgba.Black),
-            _ => new BorderPaint(edge.Style, edge.Color ?? Rgba.Black),
+            BorderStyle.Hair when !edge.IsBackground => new BorderPaint(BorderStyle.Hair, Rgba.Black),
+            BorderStyle.Hair => new BorderPaint(BorderStyle.Thin, edge.Color ?? Rgba.White, IsBackground: true),
+            _ => new BorderPaint(edge.Style, edge.Color ?? Rgba.Black, edge.IsBackground),
         };
     }
 }
@@ -123,6 +126,12 @@ internal static class BorderPrecedence
         if (BorderPaint.Of(far) is not { } second)
         {
             return first;
+        }
+
+        // Whatever the two styles are: a thin line is drawn where the other cell has a thick one in the background's colour.
+        if (first.IsBackground != second.IsBackground)
+        {
+            return first.IsBackground ? second : first;
         }
 
         int order = Rank(first.Style).CompareTo(Rank(second.Style));

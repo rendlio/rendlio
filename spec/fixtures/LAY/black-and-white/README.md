@@ -19,11 +19,12 @@ One sheet four times, and one chart sheet, each on a page of A4:
 
 The sheet has whatever the two options treat in a way of its own: text in white, in red, green and blue, underlined, and
 coloured by a number format; a solid, a patterned and a gradient fill, a rule's and a colour scale's; data bars, an icon
-and a sparkline; a thin, a thick and a double border in colour; gridlines and headings; a header of three sections, one
-in one look, one whose second word is bold, and one with two codes before its text; a picture, a shape with text, one
-with a gradient, one with a pattern, a line, a group of a shape and a picture; and four charts: columns without a fill
-beside one that states its own, columns with the style part that Excel 2013 writes, lines with markers, and negative bars
-that change places with their background.
+and a sparkline; a thin, a thick and a double border in colour, a thin one in the system's background colour
+(`indexed="65"`), and a thin red one on an edge where the other cell has a thick one in that colour; gridlines and
+headings; a header of three sections, one in one look, one whose second word is bold, and one with two codes before its
+text; a picture, a shape with text, one with a gradient, one with a pattern, a line, a group of a shape and a picture;
+and four charts: columns without a fill beside one that states its own, columns with the style part that Excel 2013
+writes, lines with markers, and negative bars that change places with their background.
 
 `data`, a hidden sheet, holds what the charts draw: Excel reads the values again from there.
 
@@ -37,7 +38,7 @@ that change places with their background.
 | `places` | a rectangle in points from the top left of the page, and the mean of the colours in it |
 | `lines` | the same with a line in it, and the colour of its darkest dot |
 
-It was read, at 288 dots per inch, off the PDF that Excel 16.0.20625 exported from this very file on 31 December 2026.
+It was read, at 288 dots per inch, off the PDF that Excel 16.0.20625 exported from this very file on 1 January 2027.
 `tools/oracle-probe/fs03-black-and-white.py` writes the workbook (`author`) and the answers (`answers`),
 `fs03-printed-grid.ps1` drives Excel between the two, and `look` marks the places on Excel's pages.
 

@@ -185,6 +185,35 @@ public sealed class BorderLayerTests
             .ShouldBe(["h", "h", "v", "v", "d", "d"]);
     }
 
+    /// <summary>
+    /// A line in the system's background is painted first and cuts into none that it meets. On a sheet in black and white
+    /// (§5.5) it stays white, and every other one is black, a white one too.
+    /// </summary>
+    /// <param name="isBlack">Whether the sheet asks for it.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_line_in_the_systems_background_lies_under_all_others_and_stays_white(bool isBlack)
+    {
+        StyleTable styles = Borders(BorderRecord.None with
+        {
+            Left = Edge(BorderStyle.Thin, 0xFFFFFF),
+            Right = new BorderEdge(BorderStyle.Thick, Rgba.White) { IsBackground = true },
+            Top = Edge(BorderStyle.Thin, Red),
+            Diagonal = new BorderEdge(BorderStyle.Medium, Rgba.White) { IsBackground = true },
+            DiagonalUp = true,
+        });
+
+        PaintAll(Of([PlainRow(1, Blank("A1", 1))]), styles, Slice(1, 1, 1, 1), isBlack: isBlack).Cast<IrLineOp>()
+            .Select(static op => (op.WidthPt, op.Rgba)).ShouldBe(
+            [
+                (2.88, Rgba.White.Value),
+                (0.96, isBlack ? Rgba.Black.Value : Colour(Red)),
+                (0.96, isBlack ? Rgba.Black.Value : Rgba.White.Value),
+                (1.92, Rgba.White.Value),
+            ]);
+    }
+
     [Fact]
     public void Diagonals_cross_the_cell_rect_corners_with_up_before_down()
     {
@@ -765,8 +794,9 @@ public sealed class BorderLayerTests
         SheetGrid? grid = null,
         ICellFacets? facets = null,
         PageBand? titleRows = null,
-        PageBand? titleColumns = null) =>
-        new BorderLayer(sheet, styles, new MergeIndex(sheet.Merges), facets ?? NoCellFacets.Instance).Page(
+        PageBand? titleColumns = null,
+        bool isBlack = false) =>
+        new BorderLayer(sheet, styles, new MergeIndex(sheet.Merges), facets ?? NoCellFacets.Instance, isBlack).Page(
             page,
             PageFrames.Of(sheet, grid ?? Grid(page.Slice.R2, page.Slice.C2), page, titleRows, titleColumns),
             NoEdgeWinners.Instance);

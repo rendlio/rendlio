@@ -275,6 +275,7 @@ internal sealed class BorderLayer
         private readonly Slants[] _slants;
         private readonly double[] _x;
         private readonly double[] _y;
+        private readonly List<IrOp> _background = [];
         private readonly List<IrOp> _horizontal = [];
         private readonly List<IrOp>?[] _vertical;
         private readonly OpenLine?[] _open;
@@ -344,7 +345,7 @@ internal sealed class BorderLayer
 
             Ranges();
 
-            List<IrOp> ops = _horizontal;
+            List<IrOp> ops = [.. _background, .. _horizontal];
             foreach (List<IrOp>? lines in _vertical)
             {
                 ops.AddRange(lines ?? []);
@@ -584,6 +585,7 @@ internal sealed class BorderLayer
             line?.Style == BorderStyle.Double
             && (before?.Style == BorderStyle.Double || after?.Style == BorderStyle.Double);
 
+        /// <summary>One line. One in the system's background lies under all others: it cuts into none that it meets.</summary>
         private void Line(
             List<IrOp> into,
             BorderPaint paint,
@@ -595,13 +597,14 @@ internal sealed class BorderLayer
         {
             BorderStroke stroke = Stroke(paint.Style);
             stroke.Draw(
-                into,
+                paint.IsBackground ? _background : into,
                 track,
                 side => (from - Past(stroke, side, begin), to + Past(stroke, side, end)),
                 Ink(paint));
         }
 
-        private uint Ink(BorderPaint paint) => (_layer._isBlack ? Rgba.Black : paint.Color).Value;
+        /// <summary>§5.5: every line is black on a sheet in black and white, but one in the system's background.</summary>
+        private uint Ink(BorderPaint paint) => (_layer._isBlack && !paint.IsBackground ? Rgba.Black : paint.Color).Value;
 
         /// <summary>
         /// How far a line runs past the point where it meets others, so that the corners of a frame are closed

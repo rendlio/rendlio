@@ -41,7 +41,8 @@ PLACES = {
     "picture, left": (84, 279, 24, 28), "picture, right": (120, 279, 24, 28), "grouped picture": (240, 279, 20, 28),
 }
 LINES = {
-    "thin border": (90, 111, 30, 3), "thick border": (194, 110, 30, 5), "double border": (300, 110, 30, 5), "gridline": (90, 198.5, 30, 2.5),
+    "thin border": (90, 111, 30, 3), "thick border": (194, 110, 30, 5), "double border": (300, 110, 30, 5), "border in the background's colour": (406, 110, 30, 5),
+    "border against one in the background's colour": (458, 110, 30, 5), "gridline": (90, 198.5, 30, 2.5),
     "gridline under a fill": (134.5, 86, 3, 9), "line of the headings": (38, 96, 6, 4), "line of a shape": (90, 202.5, 30, 2), "arrow": (370, 219, 30, 5),
 }
 
@@ -66,7 +67,7 @@ def solid(colour):
 
 def borders(*sides):
     return "<border>%s</border>" % "".join(
-        '<%s style="%s"><color rgb="FF%s"/></%s>' % (side, style, colour, side) if style else "<%s/>" % side
+        '<%s style="%s"><color %s/></%s>' % (side, style, 'indexed="65"' if colour == BACKGROUND else 'rgb="FF%s"' % colour, side) if style else "<%s/>" % side
         for side, (style, colour) in zip(("left", "right", "top", "bottom"), sides))
 
 
@@ -74,11 +75,14 @@ FILLS = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill p
          '<fill><patternFill patternType="darkGrid"><fgColor rgb="FFFF0000"/><bgColor rgb="FFFFFF00"/></patternFill></fill>',
          '<fill><gradientFill degree="90"><stop position="0"><color rgb="FFFF0000"/></stop><stop position="1"><color rgb="FF0000FF"/></stop></gradientFill></fill>']
 NONE = ("", "")
-BORDERS = ["<border/>"] + [borders(NONE, NONE, side, NONE) for side in (("thin", "FF0000"), ("thick", "0070C0"), ("double", "00B050"))]
+# The system's background, which is not any other white: Excel writes it between the cells of its older pivot tables.
+BACKGROUND = "background"
+BORDERS = ["<border/>"] + [borders(NONE, NONE, side, NONE) for side in (("thin", "FF0000"), ("thick", "0070C0"), ("double", "00B050"), ("thin", BACKGROUND))]
+BORDERS.append(borders(NONE, NONE, NONE, ("thick", BACKGROUND)))
 
 # font, fill, border, number format
 STYLES = {"plain": (0, 0, 0, 0), "white": (1, 2, 0, 0), "red": (2, 0, 0, 0), "link": (3, 0, 0, 0), "green": (4, 0, 0, 0), "negative": (0, 0, 0, 164),
-          "pattern": (0, 3, 0, 0), "gradient": (0, 4, 0, 0), "thin": (0, 0, 1, 0), "thick": (0, 0, 2, 0), "double": (0, 0, 3, 0)}
+          "pattern": (0, 3, 0, 0), "gradient": (0, 4, 0, 0), "thin": (0, 0, 1, 0), "thick": (0, 0, 2, 0), "double": (0, 0, 3, 0), "background": (0, 0, 4, 0), "background below": (0, 0, 5, 0)}
 
 
 def styles():
@@ -101,7 +105,8 @@ def cell(ref, style, text=None, value=None):
 
 ROWS = {
     2: [cell("B2", "white", "white"), cell("C2", "white"), cell("D2", "red", "red"), cell("F2", "link", "link"), cell("H2", "negative", value=-12), cell("I2", "green", "green")],
-    4: [cell("B4", "thin"), cell("D4", "thick"), cell("F4", "double")],
+    3: [cell("I3", "background below")],
+    4: [cell("B4", "thin"), cell("D4", "thick"), cell("F4", "double"), cell("H4", "background"), cell("I4", "thin")],
     6: [cell("B6", "plain", value=1), cell("C6", "plain", value=2), cell("E6", "plain", value=8), cell("F6", "plain", value=9), cell("G6", "plain", value=7), cell("I6", "plain", value=5)],
     8: [cell("B8", "pattern"), cell("D8", "gradient")],
 }

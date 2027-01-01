@@ -192,6 +192,28 @@ public sealed class SlicerFramesTests
     }
 
     /// <summary>
+    /// §5.5: on a sheet in black and white the lines of the slicer and of its header are black, each in its own style, but
+    /// one in the system's background; the fills, the texts and the buttons are as ever.
+    /// </summary>
+    [Fact]
+    public void The_lines_of_a_slicer_and_of_its_header_are_black_in_black_and_white()
+    {
+        var red = new BorderEdge(BorderStyle.Dashed, Rgba.FromRgb(255, 0, 0));
+        var white = new BorderEdge(BorderStyle.Medium, Rgba.White);
+        BorderEdge background = white with { IsBackground = true };
+        DxfRecord Lined(uint rgb, BorderEdge? edge) => Look(rgb, DxfBorder.None with { Left = red, Top = background, Right = red, Bottom = edge });
+        SlicerStyles styles = Styles(("Mine", Plain with { Whole = Lined(5u, white), Header = Lined(6u, null), Selected = Lined(7u, white) }));
+
+        var looks = SlicerLooks.Of(styles, "Mine", Normal);
+        SlicerLooks asked = looks.InBlackAndWhite();
+
+        BorderEdge blackRed = red with { Color = Rgba.Black };
+        BorderEdge blackWhite = white with { Color = Rgba.Black };
+        var lines = new SlicerLines(blackRed, background, blackRed, blackWhite);
+        asked.ShouldBe(looks with { Whole = looks.Whole with { Lines = lines }, Header = looks.Header with { Lines = lines } });
+    }
+
+    /// <summary>
     /// No name is the workbook's default. A name that is no style gets the frame of Excel's first, whatever that default
     /// is, and plain buttons.
     /// </summary>

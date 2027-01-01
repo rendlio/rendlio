@@ -94,6 +94,15 @@ public static class ColorReader
     };
 
     /// <summary>
+    /// Whether a colour is the system's background, index 65 of the palette, which Excel prints otherwise than any other
+    /// white when a line has it (FS-03 §9.1).
+    /// </summary>
+    /// <param name="attributes">The <c>color</c> element's attributes.</param>
+    /// <returns><see langword="true"/> where FS-01 §6.7's rule 4 decides and the index is 65.</returns>
+    internal static bool IsSystemBackground(ColorAttributes attributes) =>
+        attributes is { Auto: not ("1" or "true"), Rgb: null, Theme: null, Indexed: "65" };
+
+    /// <summary>
     /// Resolves a colour element and records every substitution it took (FS-01 §6.7).
     /// </summary>
     /// <param name="attributes">

@@ -744,7 +744,10 @@ public static partial class StyleTableReader
 
         private BorderEdge Edge(EdgeDraft draft, string record, string side, IndexedPalette palette) => new(
             draft.Style,
-            Color(draft.Color, ColorContext.TextOrBorder, BorderColorPath(record, side), palette));
+            Color(draft.Color, ColorContext.TextOrBorder, BorderColorPath(record, side), palette))
+        {
+            IsBackground = draft.Color is { } color && ColorReader.IsSystemBackground(color),
+        };
 
         /// <summary>
         /// The schema path a font's or a border side's <c>color</c> is reported under (FS-09 §5:

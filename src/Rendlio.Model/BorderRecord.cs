@@ -91,6 +91,13 @@ public sealed record BorderEdge(BorderStyle Style, Rgba? Color)
 
     /// <summary>Whether the edge draws anything at all (<c>@style</c> is not <c>none</c>).</summary>
     public bool IsDrawn => Style != BorderStyle.None;
+
+    /// <summary>
+    /// Whether <see cref="Color"/> is the system's background, <c>@indexed="65"</c>, as Excel writes it between the cells
+    /// of its older pivot tables. The line is white as another white one is, but it gives way to every other line
+    /// (FS-03 §9.1) and stays white on a sheet in black and white (FS-03 §5.5).
+    /// </summary>
+    public bool IsBackground { get; init; }
 }
 
 /// <summary>

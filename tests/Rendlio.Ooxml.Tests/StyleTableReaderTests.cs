@@ -1308,6 +1308,36 @@ public sealed class StyleTableReaderTests
         border.Left.Style.ShouldBe(BorderStyle.Thick);
     }
 
+    /// <summary>
+    /// A side keeps that its colour is the system's background, which Excel prints otherwise than another white: only where
+    /// <c>@indexed</c> decides (FS-01 §6.7), and in a differential format too.
+    /// </summary>
+    /// <param name="color">The attributes of the side's colour.</param>
+    /// <param name="isBackground">Whether it is the background.</param>
+    [Theory]
+    [InlineData("indexed=\"65\"", true)]
+    [InlineData("auto=\"0\" indexed=\"65\"", true)]
+    [InlineData("indexed=\"9\"", false)]
+    [InlineData("indexed=\"64\"", false)]
+    [InlineData("rgb=\"FFFFFFFF\"", false)]
+    [InlineData("rgb=\"FFFFFFFF\" indexed=\"65\"", false)]
+    [InlineData("theme=\"0\" indexed=\"65\"", false)]
+    [InlineData("auto=\"1\" indexed=\"65\"", false)]
+    public void A_border_side_keeps_whether_its_colour_is_the_systems_background(string color, bool isBackground)
+    {
+        string border = $"""<border><left/><right/><top/><bottom style="thin"><color {color}/></bottom></border>""";
+        StyleTable table = StyleRun.Build(StylePackage.With(
+            """<fonts count="1"><font/></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills>"""
+            + $"""<borders count="1">{border}</borders>"""
+            + StylePackage.CellFormats(1)
+            + $"""<dxfs count="1"><dxf>{border}</dxf></dxfs>""")).Table;
+
+        foreach (BorderEdge? edge in (ReadOnlySpan<BorderEdge?>)[table.ResolveBorder(0).Bottom, table.DifferentialFormats[0].Border?.Bottom])
+        {
+            edge.ShouldNotBeNull().IsBackground.ShouldBe(isBackground);
+        }
+    }
+
     [Fact]
     public void A_font_or_border_outside_its_own_table_is_not_a_record()
     {
