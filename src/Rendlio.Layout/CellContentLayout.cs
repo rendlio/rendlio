@@ -58,6 +58,9 @@ namespace Rendlio.Layout;
 /// For a text that is repeated or centred across columns, on a page behind the one its cell stands on: what this page shows of it
 /// (§8.2). <see langword="null"/> on the page of the cell.
 /// </param>
+/// <param name="AsksForRoom">
+/// Whether only <see cref="CellContent.FitsItsRow"/> is asked of a turned cell, for a row that fits itself (§3.2).
+/// </param>
 internal sealed record CellSite(
     Sheet Sheet,
     Row Row,
@@ -77,7 +80,8 @@ internal sealed record CellSite(
     double Scale = 1.0,
     CfTextLook? Look = null,
     bool Leans = false,
-    LaterPart? Later = null);
+    LaterPart? Later = null,
+    bool AsksForRoom = false);
 
 /// <summary>What a later page shows of a text that is repeated or centred across columns (§8.2).</summary>
 /// <param name="LastColumn">The last column of its run.</param>
@@ -185,7 +189,7 @@ internal sealed record CellContent(
 
     /// <summary>
     /// For a turned cell that is measured to fit its row: whether what it holds has room in the height of the row, a number
-    /// without becoming hashes and a text without being divided in Excel.
+    /// without becoming shorter or hashes and a text without being divided.
     /// </summary>
     internal bool FitsItsRow { get; init; }
 }
@@ -624,6 +628,19 @@ internal sealed partial class CellContentLayout
     /// <returns>Whether its angle is 90 or -90 degrees.</returns>
     internal static bool IsQuarterTurn(CellAlignment alignment) =>
         Math.Abs(AngledRotation(alignment) ?? 0) == DegreeTrig.QuarterTurnDegrees;
+
+    /// <summary>
+    /// Whether a row that fits itself lays a turned cell out in the height it stores first (§3.2): whatever wraps at a slant,
+    /// and a text at a right angle or in a stack (measured).
+    /// </summary>
+    /// <param name="alignment">The cell's alignment.</param>
+    /// <param name="value">What it holds.</param>
+    /// <returns>Whether it does.</returns>
+    internal static bool TurnsIntoLines(CellAlignment alignment, ModelValue value) =>
+        alignment.TextRotation != 0
+        && WrapApplies(alignment)
+        && value is not ModelValue.Blank
+        && (value is ModelValue.Text || IsSlanted(alignment));
 
     /// <summary>Lays out one cell's content, or answers that the cell draws nothing.</summary>
     /// <param name="site">The cell and what the rules read.</param>
@@ -1107,6 +1124,14 @@ internal sealed partial class CellContentLayout
         if (site.DisplayFill is not null)
         {
             return new CellContent([], Clip: null, pieces.LineCount) { Lines = pieces.Lines() };
+        }
+
+        if (frameOfTurned is not null && site.AsksForRoom)
+        {
+            return new CellContent([], Clip: null, pieces.LineCount)
+            {
+                FitsItsRow = !shortened && !pieces.SoftBreakTaken && division.WidthPt(pieces.Lines()[0].Runs) <= fillPt + LayoutConstants.Eps,
+            };
         }
 
         // §8.7 steps 1–4. The size is settled before anything is shaped for the page, because every

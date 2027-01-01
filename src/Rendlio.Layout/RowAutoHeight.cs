@@ -43,12 +43,9 @@ internal interface IAutoHeightCells
 
     /// <summary>The text of one cell that may need more than one line of its font, or turns it.</summary>
     /// <param name="site">
-    /// The cell with the row's format and the column's width, and for one that is turned and wraps the height the row has for it.
+    /// The cell with the row's format and the column's width, and for one that is turned and wraps the height it is laid out in.
     /// </param>
-    /// <returns>
-    /// What it asks for, or <see langword="null"/> when one line of its font is all, and for a value at a slant that wraps
-    /// and has no room in that height.
-    /// </returns>
+    /// <returns>What it asks for, or <see langword="null"/> when one line of its font is all.</returns>
     public AutoHeightCell? Of(CellSite site);
 }
 
@@ -79,7 +76,7 @@ internal sealed class NoAutoHeightCells : IAutoHeightCells
 /// <b>A stored height is only kept where <c>@customHeight</c> says so.</b> Excel fits every other row anew
 /// on open, larger or smaller, whatever <c>row/@ht</c> says and whichever program wrote the file. So the
 /// stored number is not a minimum here either. Only what is turned and wraps is laid out in it first: what has no
-/// room there is divided, or becomes hashes and leaves the row as high as it is stored.
+/// room there is divided, or becomes hashes.
 /// </para>
 /// <para>
 /// <b>Every column takes part, not only those with text.</b> A row is as high as the tallest font any of its
@@ -330,17 +327,17 @@ internal sealed class RowAutoHeight
         // disagree about how tall one `row` element is.
         if (!_rows.TryGetValue(entry.Index1, out FittedRow fitted))
         {
-            fitted = Fit(entry, grid);
-            _rows.Add(entry.Index1, fitted);
+            heightPt = Fit(entry, grid);
+            _heights.Add(entry.Index1, heightPt);
         }
 
         return fitted;
     }
 
-    private int RowPx(Row entry, SheetGrid grid)
+    private double Fit(Row entry, SheetGrid grid)
     {
         Tallest row = default;
-        List<(Cell Cell, CellFormat Format)>? inLines = null;
+        List<(Cell Cell, int Style)>? inLines = null;
         foreach (Cell one in entry.Cells)
         {
             Cell cell = one.SavedValue is { } saved ? one with { Value = saved } : one;
@@ -359,6 +356,13 @@ internal sealed class RowAutoHeight
             bool turned = IsTurned(style);
             IReadOnlyList<RichRun>? runs = RunsOf(cell);
             bool divided = runs is not null || (cell.Value is CellValue.Text && CellContentLayout.WrapApplies(format.Alignment));
+            if (merge is null && CellContentLayout.TurnsIntoLines(format.Alignment, cell.Value) && !(format.CheckBox && cell.Value is CellValue.Boolean))
+            {
+                // That is laid out in the height the row stores.
+                (inLines ??= []).Add((cell, style));
+                continue;
+            }
+
             AutoHeightCell? asked = (turned || divided) && cell.Value is not CellValue.Blank && merge is null
                 ? Measured(entry, cell, format, grid)
                 : null;
@@ -369,7 +373,7 @@ internal sealed class RowAutoHeight
 
             // A text whose every part states its own font is as high as those, also in a cell of a larger one (measured).
             if (turned
-                ? merge is null && cell.Value is not CellValue.Blank && asked != AutoHeightCell.Nothing
+                ? merge is null && cell.Value is not CellValue.Blank
                 : asked is null || runs is null || runs.Any(static run => run.Props is null))
             {
                 row.Add(LineOf(style));
@@ -377,51 +381,41 @@ internal sealed class RowAutoHeight
         }
 
         AddRest(ref row, entry);
-        return inLines is null ? new FittedRow(HeightPt(row, entry), Room: null) : FitTurned(entry, grid, row, inLines);
+        return inLines is null ? HeightPt(row, entry) : FitTurned(entry, grid, row, inLines);
     }
 
-    /// <summary>Adds what is turned and wraps: laid out in the height the row stores, or the rest of it asks for (measured).</summary>
+    /// <summary>Adds what is turned or stacked and wraps, which is laid out in the height the row stores first (measured).</summary>
     /// <param name="entry">The row.</param>
     /// <param name="grid">The area's grid at 100 %.</param>
     /// <param name="row">What the rest of the row asks for.</param>
     /// <param name="cells">The turned cells.</param>
-    private FittedRow FitTurned(Row entry, SheetGrid grid, Tallest row, List<(Cell Cell, CellFormat Format)> cells)
+    private double FitTurned(Row entry, SheetGrid grid, Tallest row, List<(Cell Cell, int Style)> cells)
     {
         double storedPt = entry.HeightPt is double stored ? _printed.RowHeightPt(GridMath.ClampStoredHeight(stored)) : 0.0;
-        double roomPt = Math.Max(HeightPt(row, entry), storedPt);
-        Tallest whole = row;
 
-        // A text at a right angle has all the height it asks for where its own row states none and any other does, an empty
-        // one too.
-        double uprightPt = !StatesAnotherHeight(entry) && _aRowStatesAnotherHeight.Value ? _printed.FittedRowHeightPt(MaxRowPx) : roomPt;
-        foreach ((Cell cell, CellFormat format) in cells.Where(static cell => !CellContentLayout.WrapsAtASlant(cell.Format.Alignment)))
+        // A text at a right angle or in a stack has all the height it asks for where its own row states none and any other
+        // does, an empty one too.
+        double uprightPt = !StatesAnotherHeight(entry) && _aRowStatesAnotherHeight.Value ? _printed.FittedRowHeightPt(MaxRowPx) : storedPt;
+        bool keeps = false;
+        foreach ((Cell cell, int style) in cells)
         {
-            if (Measured(entry, cell, format, grid, uprightPt) is AutoHeightCell text)
+            bool slanted = IsSlanted(style);
+            if (Measured(entry, cell, _styles.Resolve(style), grid, slanted ? storedPt : uprightPt) is AutoHeightCell text && text != AutoHeightCell.Nothing)
             {
-                whole.Add(text);
-                if (!text.Divided)
+                row.Add(text);
+                if (slanted)
                 {
-                    row.Add(text);
+                    row.Add(LineOf(style));
                 }
             }
-        }
-
-        var room = new TurnedRoom(Math.Max(roomPt, HeightPt(row, entry)), Math.Max(roomPt, HeightPt(whole, entry)));
-        bool keeps = false;
-        foreach ((Cell cell, CellFormat format) in cells.Where(static cell => CellContentLayout.WrapsAtASlant(cell.Format.Alignment)))
-        {
-            // A number that has room only beside a divided text at a right angle asks for no more height than that text.
-            if (Measured(entry, cell, format, grid, room.TextPt) is AutoHeightCell text)
+            else if (slanted)
             {
-                whole.Add(text);
-            }
-            else
-            {
+                // What has no room at a slant asks for nothing, and the row stays as high as it is stored.
                 keeps = true;
             }
         }
 
-        return new FittedRow(Math.Max(HeightPt(whole, entry), keeps ? storedPt : 0.0), room);
+        return Math.Max(HeightPt(row, entry), keeps ? storedPt : 0.0);
     }
 
     private double HeightPt(Tallest row, Row entry) =>
@@ -558,6 +552,8 @@ internal sealed class RowAutoHeight
 
     /// <summary>Whether a format turns its text: to an angle, or into a stack.</summary>
     private bool IsTurned(int style) => _styles.Resolve(style).Alignment.TextRotation != 0;
+
+    private bool IsSlanted(int style) => CellContentLayout.IsSlanted(_styles.Resolve(style).Alignment);
 
     /// <summary>A row nothing asks a height for keeps the one of the default format.</summary>
     private Tallest AtLeastDefault(Tallest row)

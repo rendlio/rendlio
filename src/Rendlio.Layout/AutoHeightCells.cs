@@ -125,10 +125,17 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         {
             ExcelLine highest = runs.Select(run => LineOf(run, location)).Append(LineOf(font, location)).MaxBy(static line => line.HeightPx);
 
-            // A value is not divided at a right angle, and its hashes are at a slant: it asks for as little there as a text.
-            return wraps && (site.Cell.Value is CellValue.Text || !(alignment.IsStacked || CellContentLayout.IsQuarterTurn(alignment)))
-                ? Divided(site, font, runs, highest)
-                : alignment.IsStacked ? Stacked(Letters(runs), highest) : Turned(site, font, text);
+            if (!CellContentLayout.TurnsIntoLines(alignment, site.Cell.Value))
+            {
+                return alignment.IsStacked ? Stacked(Letters(runs), highest) : Turned(site, font, text);
+            }
+
+            // At a slant what has no room in the height that the row stores asks for nothing: a text is divided and a value
+            // becomes hashes there, whatever the text and however large its letters are; and so do blanks (measured).
+            return !CellContentLayout.IsSlanted(alignment) ? Divided(site, font, runs, highest)
+                : runs.Any(static run => run.Text.Any(static character => character != ' '))
+                    && _cells.Layout(site with { AsksForRoom = true }) is { FitsItsRow: true } ? Turned(site, font, text)
+                : AutoHeightCell.Nothing;
         }
 
         // A column with no width divides nothing: only the text's own line feeds count there.
@@ -156,21 +163,25 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         return new AutoHeightCell(height, last.DescentPx, OnBaseline: alignment.Vertical == VerticalAlignment.Bottom);
     }
 
-    private CellDisplay Display(CellSite site) => _display.Display(
-        site.Cell.Value,
-        site.Format,
-        site.Errors,
-        ReportLocation.ForCell(site.Sheet.Name, site.Cell.Ref.ToA1()),
-        site.Sheet.ShowZeros);
-
-    /// <summary>The characters by which Excel measures a turned cell for the height of its row: a skip is a blank, a fill nothing.</summary>
-    private static string Turned(CellDisplay display) =>
-        string.Concat(CellContentLayout.Turned(display.Segments).Select(static segment => segment switch
+    /// <summary>
+    /// The characters a number, a date, a boolean or an error shows when it is turned. The room a format leaves for a sign is
+    /// a blank there (measured).
+    /// </summary>
+    private string Shown(CellSite site)
+    {
+        CellDisplay display = _display.Display(
+            site.Cell.Value,
+            site.Format,
+            site.Errors,
+            ReportLocation.ForCell(site.Sheet.Name, site.Cell.Ref.ToA1()),
+            site.Sheet.ShowZeros);
+        return string.Concat(display.Segments.Select(static segment => segment switch
         {
-            OutText { Text: string text } => text,
-            OutSkip { Ch: char blank } => blank.ToString(),
+            OutText { Text: string part } => part,
+            OutSkip => " ",
             _ => string.Empty,
         }));
+    }
 
     /// <summary>The cell with the fill Excel divides its text by when it fits the row.</summary>
     private CellSite Fitting(CellSite site)
@@ -186,13 +197,13 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
     }
 
     /// <summary>
-    /// What a turned or a stacked text asks for that wraps (§3.2): the lowest row in which its lines have room side by side
-    /// in the column.
+    /// What a text at a right angle or in a stack asks for that wraps (§3.2): as much as the longest of its lines, divided in
+    /// the height the row stores; where the column has no room for so many, the lowest row in which they have room.
     /// </summary>
     /// <remarks>
-    /// At a slant it asks for nothing, whatever the text and however large its letters are; and so it does at a right angle
-    /// where the line feeds alone make more lines than the column holds, while a stacked one asks for one letter then
-    /// (measured at six angles in four widths, and at five sizes in three fonts).
+    /// Where the line feeds alone make more lines than the column holds it asks for nothing, and a stacked one for one letter
+    /// (measured in four widths, and at five sizes in three fonts). A column too narrow for one line sets no such bound, and
+    /// without a stored height it asks for as little there.
     /// </remarks>
     private AutoHeightCell Divided(CellSite site, CellFont font, List<StyledRun> runs, ExcelLine line)
     {
@@ -200,22 +211,33 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         bool stacked = site.Format.Alignment.IsStacked;
         ExcelFont excel = FontOf(font.Key, location);
         int free = _printed.ColumnPx(site.WidthPt) - TurnedPaddingPx(excel, font.SizePt) + (stacked ? 0 : LineEndPx);
-        int most = free / Math.Max(1, line.HeightPx);
-        if (!(stacked || CellContentLayout.IsQuarterTurn(site.Format.Alignment))
-            || CellLines.HardLines(runs).Count > most)
+        int most = Math.Max(0, free / Math.Max(1, line.HeightPx));
+        if (most > 0 && CellLines.HardLines(runs).Count > most)
         {
-            return stacked ? Stacked(1, line) : AutoHeightCell.Nothing;
+            return WithoutRoom();
         }
 
         Func<IReadOnlyList<StyledRun>, double> length = stacked
             ? static part => Letters(part)
             : part => part.Sum(run => _widths.DisplayPx(run, location));
+        int height = _printed.RowPx(site.HeightPt);
+        int room = stacked ? (height - StackedPaddingPx) / Math.Max(1, line.HeightPx) : height - TurnedPaddingPx(excel, font.SizePt);
+        if (room > 0 && LinesIn(room) is { } lines && (most == 0 || lines.Count <= most))
+        {
+            return Asked(lines.Max(own => length(WithoutBlanksAtItsEnd(own))));
+        }
+
+        if (most == 0)
+        {
+            return WithoutRoom();
+        }
+
         int low = 1;
         int high = (int)Math.Clamp(length(runs), 1.0, RowAutoHeight.MaxRowPx * 2.0);
         while (low < high)
         {
             int middle = low + ((high - low) / 2);
-            if (CellLines.Lines(runs, new LineFill(middle, length, Cell: true), LineShare.None).Count <= most)
+            if (LinesIn(middle).Count <= most)
             {
                 high = middle;
             }
@@ -225,7 +247,32 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
             }
         }
 
-        return stacked ? Stacked(low, line) : new AutoHeightCell(low + TurnedPaddingPx(excel, font.SizePt), 0, OnBaseline: false);
+        return Asked(low);
+
+        AutoHeightCell WithoutRoom() => stacked ? Stacked(1, line) : AutoHeightCell.Nothing;
+
+        List<List<StyledRun>> LinesIn(int lengthPx) =>
+            CellLines.Lines(runs, new LineFill(lengthPx, length, Cell: true), LineShare.None);
+
+        AutoHeightCell Asked(double longest) => stacked
+            ? Stacked((int)longest, line)
+            : new AutoHeightCell((int)Math.Ceiling(longest) + TurnedPaddingPx(excel, font.SizePt), 0, OnBaseline: false);
+    }
+
+    private static List<StyledRun> WithoutBlanksAtItsEnd(List<StyledRun> line)
+    {
+        List<StyledRun> kept = [.. line];
+        while (kept.Count > 0 && kept[^1].Text.EndsWith(' '))
+        {
+            StyledRun last = kept[^1] with { Text = kept[^1].Text.TrimEnd(' ') };
+            kept.RemoveAt(kept.Count - 1);
+            if (last.Text.Length > 0)
+            {
+                kept.Add(last);
+            }
+        }
+
+        return kept;
     }
 
     /// <summary>

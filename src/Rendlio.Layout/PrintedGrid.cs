@@ -111,6 +111,12 @@ internal sealed record PrintedGrid(int DisplayDigitPx, int PrintedDigitPx, int D
     internal int ColumnPx(double columnWidthPt) =>
         (int)Math.Floor((columnWidthPt / PrinterPixelPt * DisplayDigitPx / PrintedDigitPx) + 0.5);
 
+    /// <summary>The height of a printed row on the display, in its pixels.</summary>
+    /// <param name="rowHeightPt">The printed height of the row.</param>
+    /// <returns>The height.</returns>
+    internal int RowPx(double rowHeightPt) =>
+        (int)Math.Floor((rowHeightPt / PrinterPixelPt * DisplayLinePx / PrintedLinePx) + 0.5);
+
     /// <summary>§8.3: how high above the foot of its row a text of one line stands that is aligned with the bottom.</summary>
     /// <param name="descentPx">The deepest line of the row, below its baseline, in display pixels.</param>
     /// <returns>The height in points.</returns>
