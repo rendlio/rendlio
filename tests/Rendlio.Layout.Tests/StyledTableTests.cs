@@ -176,7 +176,7 @@ public sealed class StyledTableTests
         Sheet sheet = Sheet([TestSheets.PlainRow(2, TestSheets.Text("B2", "Heading"))]);
         var model = new WorkbookModel(DateSystem.Date1900, [sheet], [], DocProps: null, WorkbookDetections.None);
 
-        TableTexts.TryDress(model, styles, out _, out StyleTable? extended).ShouldBeTrue();
+        TableTexts.TryDress(model, styles, out _, out StyleTable? extended, out _).ShouldBeTrue();
 
         extended!.HasFontOfNewWorkbook.ShouldBeTrue();
     }
