@@ -213,14 +213,161 @@ public sealed partial class ChartRendererTests
             lower.ShouldBe(foot + Line10, 0.5, "no line is kept for the names");
         }
 
-        // A cache of no points at all is of one cell: the axis has a mark at each end.
-        IReadOnlyList<IrOp> bare = Paint(Chart(ColumnPlot() with { Series = [Sparse(1, "bare", []) with { Categories = Texts() }] }, Axes()));
-        IrRect area = PlotRect(bare);
-        bare.OfType<IrLineOp>().Where(op => op.X1 == op.X2 && Math.Max(op.Y1, op.Y2) > area.Y + area.H + 1.0).Select(static op => Math.Round(op.X1, 3)).Order()
-            .ShouldBe([Math.Round(area.X, 3), Math.Round(area.X + area.W, 3)]);
+        // Names without a point, or without a cache, are of one cell at least: the axis has a mark at each end.
+        foreach (DataRef cell in new[] { Texts(), Texts() with { HasCache = false } })
+        {
+            using var one = new ChartRendererTests();
+            IReadOnlyList<IrOp> bare = one.Paint(Chart(ColumnPlot() with { Series = [Sparse(1, "bare", []) with { Categories = cell }] }, Axes()));
+            IrRect area = PlotRect(bare);
+            bare.OfType<IrLineOp>().Where(op => op.X1 == op.X2 && Math.Max(op.Y1, op.Y2) > area.Y + area.H + 1.0).Select(static op => Math.Round(op.X1, 3)).Order()
+                .ShouldBe([Math.Round(area.X, 3), Math.Round(area.X + area.W, 3)]);
+        }
 
         ChartSeries pie = PieSeries(0, "share", [3.0, 5.0, 4.0]) with { Categories = some with { Points = [some.Points[0]] } };
         IReadOnlyList<IrOp> round = Paint(Chart(PiePlot(pie)) with { Legend = RightLegend() });
         round.OfType<IrTextOp>().Select(static op => op.Unicode).ShouldBe(["North"]);
+    }
+
+    /// <summary>
+    /// §2: a cell with a space in it has a name, which cannot be seen and keeps its line under the axis. Cells whose formulas
+    /// all give <c>""</c> have none, and Excel writes no cache for them. The first series whose names have a cache speaks for
+    /// the axis, and the categories are counted only where no series names a cell.
+    /// </summary>
+    /// <param name="series">What each series names: cells with texts, with a space, empty ones, a reference without a cache, or nothing.</param>
+    /// <param name="printed">What stands under the axis.</param>
+    /// <param name="keepsLine">Whether a line is kept for it.</param>
+    [Theory]
+    [InlineData("space", "", true)]
+    [InlineData("strRef", "", false)]
+    [InlineData("numRef", "", false)]
+    [InlineData("multiLvlStrRef", "", false)]
+    [InlineData("nothing|strRef", "", false)]
+    [InlineData("strRef|texts", "North South East", true)]
+    [InlineData("texts|strRef", "North South East", true)]
+    [InlineData("empty|texts", "", false)]
+    [InlineData("nothing|nothing", "1 2 3", true)]
+    [InlineData("strRef, no values|nothing", "1 2 3", true)]
+    public void The_first_series_with_a_cache_of_names_speaks_for_the_axis(string series, string printed, bool keepsLine)
+    {
+        (string Names, double Foot) Axis(string of)
+        {
+            using var one = new ChartRendererTests();
+            IReadOnlyList<IrOp> ops = one.Paint(NamedChart("bar", "minMax", string.Empty, 3, [.. of.Split('|').Select(static name => name switch
+            {
+                "texts" => NamesOf("North", "South", "East"),
+                "space" => NamesOf(" ", " ", " "),
+                "empty" => NamesOf(null, null, null),
+                "nothing" => string.Empty,
+                _ => $"<c:cat><c:{name.Split(',')[0]}><c:f>S!$A$2:$A$4</c:f></c:{name.Split(',')[0]}></c:cat>",
+            })], uncached: of.Contains("no values", StringComparison.Ordinal)));
+            IrRect plot = PlotRect(ops);
+            return (string.Join(' ', ops.OfType<IrTextOp>().Where(op => op.YBaselinePt > plot.Y + plot.H && op.XPt > plot.X).Select(static op => op.Unicode)).Trim(), plot.Y + plot.H);
+        }
+
+        (string drawn, double foot) = Axis(series);
+        drawn.ShouldBe(printed);
+        foot.ShouldBe(Axis("texts").Foot + (keepsLine ? 0.0 : Line10), 0.01);
+    }
+
+    /// <summary>
+    /// §5: the plot keeps the room of the first and of the last name that are there, whatever cells are empty beside them:
+    /// level or wrapped under points on the marks, slanted, and where only every fifth name is written.
+    /// </summary>
+    [Theory]
+    [InlineData("area", 3, "Eastern region", "")]
+    [InlineData("line", 3, "Eastern region", "")]
+    [InlineData("area", 3, "Eastern region and more", "")]
+    [InlineData("bar", 14, "Department", "")]
+    [InlineData("bar", 30, "Department", "<c:tickLblSkip val=\"5\"/>")]
+    public void The_ends_of_the_axis_keep_the_room_of_the_first_and_the_last_name_there_is(string family, int count, string name, string skip)
+    {
+        foreach (string orientation in new[] { "minMax", "maxMin" })
+        {
+            IrRect Plot(string? first, string? last)
+            {
+                using var one = new ChartRendererTests();
+                return PlotRect(one.Paint(NamedChart(family, orientation, skip, count, [NamesOf([first, .. Enumerable.Repeat(name, count - 2), last])])));
+            }
+
+            IrRect all = Plot(name, name);
+            foreach (IrRect plot in new[] { Plot(null, name), Plot(name, null), Plot(null, null), Plot(string.Empty, string.Empty) })
+            {
+                (plot.X, plot.W).ShouldBe((all.X, all.W), orientation);
+            }
+
+            Plot("x", "x").W.ShouldBeGreaterThan(all.W + 3.0, "short names at both ends leave the plot more room");
+        }
+    }
+
+    /// <summary>§5: on an axis turned round the first name has its room at the right, and the plot is the mirror of the one it was.</summary>
+    [Fact]
+    public void A_reversed_axis_keeps_the_room_of_its_names_at_the_other_ends()
+    {
+        IrRect Plot(string orientation)
+        {
+            using var one = new ChartRendererTests();
+            return PlotRect(one.Paint(NamedChart("area", orientation, string.Empty, 4, [NamesOf(null, "Eastern region", "x", null)])));
+        }
+
+        (IrRect plot, IrRect mirror) = (Plot("minMax"), Plot("maxMin"));
+        mirror.X.ShouldBe(380.0 - plot.X - plot.W, 0.001);
+        mirror.W.ShouldBe(plot.W, 0.001);
+        plot.X.ShouldBeGreaterThan(mirror.X + 3.0, "the long name needs more than the short one");
+    }
+
+    /// <summary>§5: the numbers that stand in for names have their room too, and the axis of 40 more than that of 9.</summary>
+    [Fact]
+    public void A_counted_category_keeps_its_room_at_the_end_of_the_axis()
+    {
+        double Right(int declared)
+        {
+            using var one = new ChartRendererTests();
+            IrRect plot = PlotRect(one.Paint(NamedChart("area", "minMax", string.Empty, 1, [string.Empty], declared: declared)));
+            return plot.X + plot.W;
+        }
+
+        Right(40).ShouldBeLessThan(Right(9) - 2.0);
+    }
+
+    /// <summary>
+    /// §2: <c>#N/A</c> among numbers is written on the axis, in the axis's own format too, and it keeps the line; in a pie's
+    /// legend and in a label it is no name.
+    /// </summary>
+    [Theory]
+    [InlineData("""<c:numFmt formatCode="0" sourceLinked="1"/>""", "2023 #N/A 2025")]
+    [InlineData("""<c:numFmt formatCode="0.0" sourceLinked="0"/>""", "2023.0 #N/A 2025.0")]
+    public void An_NA_among_numbers_is_a_name_on_an_axis_alone(string format, string printed)
+    {
+        const string years = """<c:cat><c:numRef><c:f>S!$A$2:$A$4</c:f><c:numCache><c:ptCount val="3"/><c:pt idx="0"><c:v>2023</c:v></c:pt><c:pt idx="1"><c:v>#N/A</c:v></c:pt><c:pt idx="2"><c:v>2025</c:v></c:pt></c:numCache></c:numRef></c:cat>""";
+        ChartSpace chart = NamedChart("bar", "minMax", string.Empty, 3, [years], format);
+        IReadOnlyList<IrOp> ops = Paint(chart);
+        IrRect area = PlotRect(ops);
+        string.Join(' ', ops.OfType<IrTextOp>().Where(op => op.YBaselinePt > area.Y + area.H && op.XPt > area.X).Select(static op => op.Unicode)).ShouldBe(printed);
+
+        ChartSeries series = chart.PlotArea.Plots.ShouldHaveSingleItem().Series.ShouldHaveSingleItem();
+        IReadOnlyList<IrOp> round = Paint(Chart(PiePlot(series)) with { Legend = RightLegend() });
+        round.OfType<IrTextOp>().Select(static op => op.Unicode).ShouldBe(["2023", "2025"]);
+    }
+
+    /// <summary>The names of a series' categories, one a cell, and nothing in the cache for a cell that is empty.</summary>
+    private static string NamesOf(params string?[] names) =>
+        $"""<c:cat><c:strRef><c:f>S!$A$2</c:f><c:strCache><c:ptCount val="{names.Length}"/>{string.Concat(names.Select(static (name, i) => name is null ? null : $"""<c:pt idx="{i}"><c:v>{name}</c:v></c:pt>"""))}</c:strCache></c:strRef></c:cat>""";
+
+    /// <summary>A chart as a file has it, each series with its own <c>c:cat</c> and with one value more than the one before.</summary>
+    private static ChartSpace NamedChart(
+        string family, string orientation, string skip, int count, string[] categories, string format = "", bool uncached = false, int? declared = null)
+    {
+        string series = string.Concat(categories.Select((names, i) => $"""
+            <c:ser><c:idx val="{i}"/><c:order val="{i}"/>{names}<c:val><c:numRef><c:f>S!$B$2</c:f>{(uncached && i == 0 ? null : $"""
+            <c:numCache><c:ptCount val="{declared ?? count}"/>{string.Concat(Enumerable.Range(0, count).Select(static k => $"""<c:pt idx="{k}"><c:v>{k + 1}</c:v></c:pt>"""))}</c:numCache>
+            """)}</c:numRef></c:val></c:ser>
+            """));
+        return ChartRun.Model($"""
+            <c:chartSpace xmlns:c="{ChartParts.ChartNamespace}"><c:chart><c:autoTitleDeleted val="1"/><c:plotArea>
+            <c:{family}Chart><c:grouping val="{(family == "bar" ? "clustered" : "standard")}"/><c:varyColors val="0"/>{series}<c:axId val="1"/><c:axId val="2"/></c:{family}Chart>
+            <c:catAx><c:axId val="1"/><c:scaling><c:orientation val="{orientation}"/></c:scaling><c:delete val="0"/><c:axPos val="b"/>{format}<c:crossAx val="2"/>{skip}</c:catAx>
+            <c:valAx><c:axId val="2"/><c:delete val="0"/><c:axPos val="l"/><c:crossAx val="1"/><c:crossBetween val="{(family == "area" || family == "line" ? "midCat" : "between")}"/></c:valAx>
+            </c:plotArea></c:chart></c:chartSpace>
+            """).ShouldNotBeNull();
     }
 }

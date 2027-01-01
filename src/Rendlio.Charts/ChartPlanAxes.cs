@@ -226,10 +226,11 @@ internal sealed partial class ChartPlanBuilder
                 plan.Fit = fit;
                 StandAlong(plan, names.AllBlank && slots.Dates is null ? 0.0 : fit.HeightPt);
 
-                // The first and the last label are kept inside the chart area: where one reaches past the plot
-                // by more than the plot's own distance from the edge, the plot gives way.
+                // The first and the last label that are there, in whatever slots, are kept inside the chart area as if they
+                // stood in the outermost ones (measured): where one reaches past the plot by more than the plot's own
+                // distance from the edge, the plot gives way.
                 bool level = fit.TurnDeg == 0.0;
-                string first = slots.Dates is null ? names[slots.Reversed ? names.Count - 1 : 0] : fit.Marks[0].Label ?? string.Empty;
+                string first = slots.Dates is null ? names.Outermost(last: slots.Reversed) : fit.Marks[0].Label ?? string.Empty;
                 double leftmost = level
                     ? _text.Measure(first, text.Font, text.SizePt)
                     : SideLines(first, text, new SideFit(1, 1, fit.RoomPt))[0].WidthPt;
@@ -253,7 +254,7 @@ internal sealed partial class ChartPlanBuilder
                 }
                 else if (level && (slots.OnTicks || fit.Lines == 1))
                 {
-                    string last = names[slots.Reversed ? 0 : names.Count - 1];
+                    string last = names.Outermost(last: !slots.Reversed);
                     toLeft = (Widest(first) / 2.0) - half;
                     toRight = (Widest(last) / 2.0) - (slots.OnTicks ? slots.Tail * slot : half);
 

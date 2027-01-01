@@ -389,8 +389,7 @@ public sealed class ChartReaderTests
     [Fact]
     public void A_cached_value_that_is_not_a_finite_number_is_a_blank_point()
     {
-        // §6: "error cached values are treated as blank points". Excel writes #N/A and #DIV/0!
-        // into a numeric cache, and neither is a number; nor is an overflowing literal.
+        // §6: Excel writes #N/A into a numeric cache, and it is no number; nor is an overflowing literal.
         ChartSpace? model = ChartRun.Model(Wrap("""
             <c:plotArea><c:lineChart><c:ser><c:val><c:numRef><c:numCache>
             <c:ptCount val="4"/>

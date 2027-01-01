@@ -147,6 +147,9 @@ internal sealed class PassedPoints(IEnumerable<int> at)
 /// </remarks>
 internal sealed class CategoryLabels
 {
+    /// <summary>The one error a cache of numbers keeps, as an axis writes it.</summary>
+    private const string NotAvailable = "#N/A";
+
     private readonly Dictionary<int, string> _stated;
     private readonly int _named;
 
@@ -179,6 +182,19 @@ internal sealed class CategoryLabels
     internal string this[int slot] =>
         _stated.TryGetValue(slot, out string? stated) ? stated : slot < _named ? Ordinal(slot) : string.Empty;
 
+    /// <summary>The first or the last label with a text, or an empty one where no category has a name.</summary>
+    /// <param name="last">Whether the last is asked for.</param>
+    internal string Outermost(bool last)
+    {
+        if (_named > 0)
+        {
+            return this[last ? Count - 1 : 0];
+        }
+
+        IEnumerable<KeyValuePair<int, string>> there = _stated.Where(static label => label.Value.Length > 0).DefaultIfEmpty(new(0, string.Empty));
+        return (last ? there.MaxBy(static label => label.Key) : there.MinBy(static label => label.Key)).Value;
+    }
+
     /// <summary>The same labels on an axis that goes on past the last category, for a scatter's points: nothing is written there (measured).</summary>
     /// <param name="count">How many slots the axis has to have.</param>
     internal CategoryLabels Extended(int count) => count <= Count ? this : new CategoryLabels(_stated, count, _named, HasOuterLevels) { AllBlank = AllBlank };
@@ -186,35 +202,29 @@ internal sealed class CategoryLabels
     /// <summary>
     /// §2's category labels: strings from a <c>strCache</c>, numbers formatted per their
     /// <c>formatCode</c>, nothing for a slot that cache does not name (measured), and <c>"1".."n"</c>
-    /// where there is no cache of categories at all.
+    /// where the chart names no cells for them.
     /// </summary>
     /// <param name="series">The plot's series, in document order.</param>
     /// <param name="count">§2's <c>n</c>.</param>
     /// <param name="format">
     /// How a numeric cached category is turned into text — FS-02's engine, as the caller composed it.
     /// </param>
+    /// <param name="onAxis">
+    /// Whether they stand on an axis, where <c>#N/A</c> among numbers is written out: beside a point, and in a pie's legend,
+    /// it is no name (measured).
+    /// </param>
     /// <returns>The labels.</returns>
     /// <remarks>
-    /// The <em>first</em> series that states a <c>c:cat</c> is the one read. §2 gives the category
-    /// axis one set of labels and does not say which series' cache wins when two disagree; document
-    /// order is the reading, recorded in FS-05 <c>OPEN-32</c>, and it matches what §2's <c>n</c>
-    /// already does by taking a maximum over all of them rather than trusting one.
+    /// The <em>first</em> series with a cache of categories is the one read, be all its cells empty; one whose names have
+    /// no cache is passed over for a later one that has names (§2, measured).
     /// </remarks>
     internal static CategoryLabels Of(
         IReadOnlyList<ChartSeries> series,
         int count,
-        Func<double, string?, string> format)
+        Func<double, string?, string> format,
+        bool onAxis = false)
     {
-        DataRef? categories = null;
-        foreach (ChartSeries one in series)
-        {
-            if (one.Categories is { HasCache: true } stated)
-            {
-                categories = stated;
-                break;
-            }
-        }
-
+        DataRef? categories = series.Select(static one => one.Categories).FirstOrDefault(static one => one is { HasCache: true });
         var labels = new Dictionary<int, string>();
         if (categories is not null)
         {
@@ -233,12 +243,17 @@ internal sealed class CategoryLabels
                 {
                     labels[index] = format(number, point.FormatCode ?? categories.FormatCode);
                 }
+                else if (onAxis && point.NotAvailable)
+                {
+                    labels[index] = NotAvailable;
+                }
             }
         }
 
-        return new CategoryLabels(labels, count, categories is null ? count : 0, categories?.MultiLevel == true)
+        bool named = series.Any(PlottedData.NamesCells);
+        return new CategoryLabels(labels, count, named ? 0 : count, categories?.MultiLevel == true)
         {
-            AllBlank = categories is not null && labels.Values.All(static label => label.Length == 0),
+            AllBlank = named && labels.Values.All(static label => label.Length == 0),
         };
     }
 
@@ -585,6 +600,14 @@ internal static class PlottedData
         string.Create(CultureInfo.InvariantCulture, $"Series{index + 1}");
 
     /// <summary>
+    /// Whether a series takes the names of its categories from cells, be they all empty. Excel writes no cache for names
+    /// that are formulas which all give <c>""</c>: beside values that have one, a reference without one is that, and not
+    /// a chart that was saved without what it shows (§2, measured).
+    /// </summary>
+    /// <param name="series">The series.</param>
+    internal static bool NamesCells(ChartSeries series) => series is { Categories.HasCache: true } or { Categories: not null, Values.HasCache: true };
+
+    /// <summary>
     /// §2's category count: <c>n = max over series of ptCount(cat/val)</c>, clamped to what a
     /// <c>c:numRef</c> range can address.
     /// </summary>
@@ -603,8 +626,8 @@ internal static class PlottedData
         long count = 0;
         foreach (ChartSeries one in series)
         {
-            // A cache of names is of one cell at least, so an axis over an empty one has a slot, and its two marks (measured).
-            count = Math.Max(count, one.Categories is { HasCache: true } ? Math.Max(1, Length(one.Categories)) : 0);
+            // Names are of one cell at least, so an axis over an empty one has a slot, and its two marks (measured).
+            count = Math.Max(count, NamesCells(one) ? Math.Max(1, Length(one.Categories)) : 0);
             count = Math.Max(count, Length(one.Values));
         }
 
@@ -634,8 +657,8 @@ internal static class PlottedData
     /// slot. The <c>HasCache</c> test in the guard below is the whole of that rule: what carries it
     /// is <see cref="SeriesValues.None"/>, whose <see cref="SeriesValues.BlanksAreZero"/> is
     /// <see langword="false"/>, and not a second parameter saying the same thing.</para>
-    /// <para><b><c>span</c> is a line/scatter rule.</b> §6 states it for those two families and says
-    /// the others treat it as <c>gap</c>, which is what a bar plot does here.</para>
+    /// <para><b><c>span</c> is a line/scatter rule.</b> §6 states it for those two families and makes it a
+    /// <c>gap</c> for a bar plot, which is what it is here, and a <c>zero</c> for an area, which asks for that.</para>
     /// </remarks>
     internal static SeriesValues Values(
         DataRef? values,

@@ -1533,7 +1533,8 @@ public static class ChartReader
                     return false;
                 }
 
-                text = ChartXml.Text(reader);
+                // A cell with a space in it has a name, and one without a text has none (§2).
+                text = ChartXml.Text(reader, blanks: true);
                 return true;
             });
 

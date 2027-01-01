@@ -312,10 +312,15 @@ internal sealed partial class ChartPlanBuilder
         }
 
         categories = CategoryLabels.Of(standing, count, FormatNumber);
-        foreach (AxisGroup group in groups.Where(static group => group.Axes.Category is { NumberFormat: { SourceLinked: false, FormatCode.Length: > 0 } }))
+        bool errors = standing.Any(static one => one.Categories is { } names && names.Points.Any(static point => point.NotAvailable));
+        foreach (AxisGroup group in groups)
         {
             // An axis that states a format of its own writes its categories in that (measured on two of a chart).
-            group.Names = CategoryLabels.Of(standing, count, (value, _) => FormatNumber(value, group.Axes.Category!.NumberFormat!.FormatCode));
+            string? own = group.Axes.Category is { NumberFormat: { SourceLinked: false, FormatCode: { Length: > 0 } code } } ? code : null;
+            if (own is not null || errors)
+            {
+                group.Names = CategoryLabels.Of(standing, count, (value, format) => FormatNumber(value, own ?? format), onAxis: true);
+            }
         }
 
         if (dates is null)

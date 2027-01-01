@@ -47,10 +47,8 @@ internal sealed partial class ChartPlanBuilder
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>§6's <c>span</c> is a gap here.</b> §6 states <c>span</c> for the line and scatter families
-    /// and says the others treat it as <c>gap</c>; <see cref="PlottedData.Values"/> reads only
-    /// <c>zero</c> out of the rule, and <see cref="AreaRuns"/> splits at every blank otherwise, so
-    /// nothing here has to say it twice.
+    /// <b>§6's <c>span</c> is a zero here</b> (measured), and <see cref="PlottedData.Values"/> is asked for one;
+    /// <see cref="AreaRuns"/> splits at every blank otherwise.
     /// </para>
     /// <para>
     /// <b>One series in one colour</b>, whatever the plot's <c>c:varyColors</c> says: Excel varies nothing in
@@ -257,8 +255,8 @@ internal sealed partial class ChartPlanBuilder
     /// </summary>
     /// <param name="values">The series' values.</param>
     /// <returns>
-    /// One list per run. Under <c>gap</c> — and <c>span</c>, which §6 makes a gap for this family —
-    /// a blank slot ends a run; under <c>zero</c> every slot holds a value and the series is one run.
+    /// One list per run. Under <c>gap</c> a blank slot ends a run; under <c>zero</c> — and <c>span</c>, which
+    /// §6 makes a zero for this family — every slot holds a value and the series is one run.
     /// </returns>
     /// <remarks>
     /// <b>Under <c>zero</c>, a stretch of blanks contributes its two ends.</b> The vertices between
