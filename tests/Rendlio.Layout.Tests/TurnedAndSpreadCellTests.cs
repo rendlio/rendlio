@@ -56,6 +56,27 @@ public sealed class TurnedAndSpreadCellTests
     public void The_scripts_whose_words_are_not_moved_apart_are_known(string text, bool complex) => ComplexScript.IsIn(text).ShouldBe(complex);
 
     [Theory]
+    [InlineData("東京", true)]
+    [InlineData("No. 番", true)]
+    [InlineData("\u3000", true)]
+    [InlineData("ひらがな", true)]
+    [InlineData("ｶﾅ", true)]
+    [InlineData("ＡＢ", true)]
+    [InlineData("서울", true)]
+    [InlineData("\u9FFF", true)]
+    [InlineData("\uD7FF", true)]
+    [InlineData("㎡", true)]
+    [InlineData("Zürich Αθήνα Київ", false)]
+    [InlineData("○ ① → ★ “a” …", false)]
+    [InlineData("￥", false)]
+    [InlineData("\u3400", false)]
+    [InlineData("\u2F00", false)]
+    [InlineData("\uA000", false)]
+    [InlineData("\uD840\uDC00", false)]
+    [InlineData("\u309F\u30FF\u312D\u318F\u31F0\u32FF\u33FF\uFE49\uFF5F\u115A", false)]
+    public void The_letters_that_turn_the_columns_of_a_stack_round_are_known(string text, bool turns) => EastAsian.IsIn(text).ShouldBe(turns);
+
+    [Theory]
     [InlineData(90)]
     [InlineData(45)]
     public void Turned_lines_in_fonts_of_different_heights_are_reported(int rotation)
@@ -306,7 +327,7 @@ public sealed class TurnedAndSpreadCellTests
 
     /// <summary>
     /// At a right angle Excel sets a text that does not wrap as though it ended before its first line feed, and what follows
-    /// goes on over the edge of the row (FS-03 §8.6). At a slant all of it counts.
+    /// goes on over the edge of the row, which cuts it (FS-03 §8.6). At a slant all of it counts.
     /// </summary>
     /// <param name="rotation">The cell's <c>@textRotation</c>.</param>
     /// <param name="vertical">Its vertical alignment.</param>
@@ -330,9 +351,9 @@ public sealed class TurnedAndSpreadCellTests
         (Math.Abs(moved) < 1.0).ShouldBe(same);
         if (same)
         {
-            // None of its letters is cut, and none is left out.
-            text.Content.Clip.ShouldBeNull();
-            Ink(text).H.ShouldBe(Ink(Lay([TestSheets.Text("A1", "oneand many letters after it")], format, heightPt: 400.0)).H, tolerance: 1.5, "but for the pair of letters at the line feed");
+            // What follows is drawn behind it, and the row cuts what stands outside.
+            Ink(text).H.ShouldBeGreaterThan(Ink(word).H + 20.0);
+            text.Content.Clip.ShouldNotBeNull().H.ShouldBe(HeightPt, tolerance: 0.01);
         }
     }
 
@@ -343,7 +364,7 @@ public sealed class TurnedAndSpreadCellTests
         Laid whole = Lay([TestSheets.Text("A1", "one\nand more")], Turned(180));
 
         Ink(parts).Y.ShouldBe(Ink(whole).Y, tolerance: 0.01);
-        parts.Content.Clip.ShouldBeNull();
+        parts.Content.Clip.ShouldBe(whole.Content.Clip);
     }
 
     [Theory]
@@ -419,6 +440,282 @@ public sealed class TurnedAndSpreadCellTests
         static string Letters(Laid laid) => string.Join(' ', laid.Ops.SelectMany(static op => op.Glyphs).Select(static glyph => Math.Round(glyph.AdvPt, 4)));
     }
 
+    /// <summary>Distributed along the letters such a text is not centred: it stands where it begins, and so it does when it is stacked.</summary>
+    /// <param name="rotation">How the text stands.</param>
+    /// <param name="text">The text.</param>
+    /// <param name="like">The alignment that sets it at the same place.</param>
+    [Theory]
+    [InlineData(90, "שלום", VerticalAlignment.Bottom)]
+    [InlineData(180, "שלום", VerticalAlignment.Top)]
+    [InlineData(CellAlignment.StackedRotation, "שלום", VerticalAlignment.Top)]
+    [InlineData(90, "Name", VerticalAlignment.Center)]
+    [InlineData(180, "Name", VerticalAlignment.Center)]
+    [InlineData(CellAlignment.StackedRotation, "Name", VerticalAlignment.Center)]
+    public void One_word_distributed_along_the_letters_stands_in_the_middle_or_where_it_begins(int rotation, string text, VerticalAlignment like)
+    {
+        Top(VerticalAlignment.Distributed).ShouldBe(Top(like), tolerance: 1e-6);
+
+        double Top(VerticalAlignment vertical)
+        {
+            CellFormat format = Turned(rotation, HorizontalAlignment.Left, wrap: true);
+            Laid laid = Lay([TestSheets.Text("A1", text)], format with { Alignment = format.Alignment with { Vertical = vertical } }, heightPt: 120.0);
+            return rotation == CellAlignment.StackedRotation ? laid.Ops.Min(static op => op.YBaselinePt) : Ink(laid).Y;
+        }
+    }
+
+    /// <summary>The room that a format leaves for a sign is as wide as the sign on one level line, and a blank everywhere else (FS-03 §8.1).</summary>
+    /// <param name="rotation">How the value stands.</param>
+    /// <param name="horizontal">Its alignment.</param>
+    /// <param name="vertical">Its vertical alignment.</param>
+    /// <param name="wrap">Whether the cell wraps.</param>
+    /// <param name="blank">Whether it is a blank there.</param>
+    [Theory]
+    [InlineData(0, HorizontalAlignment.Left, VerticalAlignment.Bottom, false, false)]
+    [InlineData(0, HorizontalAlignment.Right, VerticalAlignment.Bottom, false, false)]
+    [InlineData(0, HorizontalAlignment.Left, VerticalAlignment.Bottom, true, true)]
+    [InlineData(0, HorizontalAlignment.Justify, VerticalAlignment.Bottom, false, true)]
+    [InlineData(0, HorizontalAlignment.Left, VerticalAlignment.Distributed, false, true)]
+    [InlineData(0, HorizontalAlignment.Fill, VerticalAlignment.Bottom, false, true)]
+    [InlineData(45, HorizontalAlignment.Left, VerticalAlignment.Bottom, false, true)]
+    [InlineData(90, HorizontalAlignment.Left, VerticalAlignment.Bottom, false, true)]
+    [InlineData(CellAlignment.StackedRotation, HorizontalAlignment.Left, VerticalAlignment.Bottom, false, true)]
+    public void The_room_for_a_sign_is_a_blank_but_on_one_level_line(
+        int rotation, HorizontalAlignment horizontal, VerticalAlignment vertical, bool wrap, bool blank)
+    {
+        CellFormat format = Turned(rotation, horizontal, wrap) with { NumberFormatId = 200 };
+        format = format with { Alignment = format.Alignment with { Vertical = vertical } };
+
+        string skipped = Drawn("\"i\"_W\"l\"");
+
+        (skipped == Drawn("\"i l\"")).ShouldBe(blank);
+        (skipped == Drawn("\"il\"")).ShouldBeFalse();
+
+        string Drawn(string code) => string.Join(' ', Lay([Number("A1", 7)], format, heightPt: 120.0, code: code).Content.Ops.SelectMany(Places));
+
+        static IEnumerable<string> Places(IrOp op) => op switch
+        {
+            IrTextOp text => text.Glyphs
+                .Select((glyph, at) => (glyph.Gid, X: text.XPt + text.Glyphs.Take(at).Sum(static before => before.AdvPt), Blank: text.Unicode[at] == ' '))
+                .Where(static letter => !letter.Blank)
+                .Select(letter => FormattableString.Invariant($"{letter.Gid}@{letter.X:0.000},{text.YBaselinePt:0.000}")),
+            IrFillPathOp path => path.Path.Where(static segment => segment.Args.Length > 0)
+                .Select(static segment => FormattableString.Invariant($"{segment.Args[0]:0.000},{segment.Args[1]:0.000}")),
+            _ => [],
+        };
+    }
+
+    /// <summary>In a cell that wraps the copies of a <c>*</c> are letters of the text, and what they leave over stands behind it (FS-03 §8.5).</summary>
+    /// <param name="horizontal">The alignment of the cell.</param>
+    /// <param name="code">Its number format.</param>
+    /// <param name="text">What the line is, a run of hyphens as one.</param>
+    /// <param name="left">Whether it begins at the left edge.</param>
+    [Theory]
+    [InlineData(HorizontalAlignment.General, "0*-", "7-", true)]
+    [InlineData(HorizontalAlignment.Left, "0*-", "7-", true)]
+    [InlineData(HorizontalAlignment.Right, "0*-", "7-", false)]
+    [InlineData(HorizontalAlignment.Right, "*-0", "-7", false)]
+    [InlineData(HorizontalAlignment.Center, "0*-", "7-", false)]
+    public void In_a_cell_that_wraps_the_copies_of_a_character_are_letters_of_the_text(
+        HorizontalAlignment horizontal, string code, string text, bool left)
+    {
+        CellFormat format = Upright(horizontal, wrap: true) with { NumberFormatId = 200 };
+        Laid laid = Lay([Number("A1", 7)], format, [63.0], code: code);
+        IrTextOp line = laid.Ops.ShouldHaveSingleItem();
+        double hyphen = Lay([TestSheets.Text("A1", "-")], Upright(HorizontalAlignment.Left)).Ops.ShouldHaveSingleItem().Glyphs.ShouldHaveSingleItem().AdvPt;
+        double edge = Lay([TestSheets.Text("A1", "7")], Upright(HorizontalAlignment.Left, wrap: true), [63.0]).Ops.ShouldHaveSingleItem().XPt;
+
+        System.Text.RegularExpressions.Regex.Replace(line.Unicode, "-+", "-").ShouldBe(text);
+        double end = line.XPt + line.Glyphs.Sum(static glyph => glyph.AdvPt);
+        (63.0 - edge - end).ShouldBeLessThan(hyphen + 1.0, "as many as there is room for");
+        (Math.Abs(line.XPt - edge) < 1e-6).ShouldBe(left);
+        Details(laid, Features.F_NUM_FillSkip).ShouldBeEmpty();
+    }
+
+    /// <summary>The room for the copies is less by the indent, once under justify and twice under distributed (FS-03 §8.1).</summary>
+    [Fact]
+    public void Under_justify_an_indent_takes_half_the_copies_that_it_takes_under_distributed()
+    {
+        int whole = Hyphens(HorizontalAlignment.Justify, 0);
+
+        Hyphens(HorizontalAlignment.Distributed, 0).ShouldBe(whole);
+        int justified = whole - Hyphens(HorizontalAlignment.Justify, 3);
+        int distributed = whole - Hyphens(HorizontalAlignment.Distributed, 3);
+        justified.ShouldBeGreaterThan(4);
+        distributed.ShouldBeInRange((2 * justified) - 1, (2 * justified) + 1);
+
+        static int Hyphens(HorizontalAlignment horizontal, int indent)
+        {
+            CellFormat format = Upright(horizontal) with { NumberFormatId = 200 };
+            format = format with { Alignment = format.Alignment with { Indent = indent } };
+            return Lay([Number("A1", 7)], format, [120.0], code: "0*-").Ops.Sum(static op => op.Unicode.Count(static letter => letter == '-'));
+        }
+    }
+
+    /// <summary>Whether a number has room is asked with the skip as wide as it is drawn (FS-03 §8.1).</summary>
+    /// <param name="horizontal">The alignment of the cell.</param>
+    /// <param name="hashes">Whether hashes stand in it.</param>
+    [Theory]
+    [InlineData(HorizontalAlignment.Left, true)]
+    [InlineData(HorizontalAlignment.Distributed, false)]
+    [InlineData(HorizontalAlignment.Fill, false)]
+    public void A_number_has_room_where_its_skip_is_only_a_blank(HorizontalAlignment horizontal, bool hashes)
+    {
+        Laid laid = Lay([Number("A1", 7)], Upright(horizontal) with { NumberFormatId = 200 }, [22.0], code: "\"il\"_W0");
+
+        laid.Ops.Any(static op => op.Unicode.Contains('#', StringComparison.Ordinal)).ShouldBe(hashes);
+    }
+
+    /// <summary>The <c>#</c> that is left out for a leading skip is left out on one level line only (FS-03 §8.1).</summary>
+    /// <param name="horizontal">The alignment of the cell.</param>
+    /// <param name="wrap">Whether the cell wraps.</param>
+    /// <param name="left">Whether one is left out.</param>
+    [Theory]
+    [InlineData(HorizontalAlignment.Left, false, true)]
+    [InlineData(HorizontalAlignment.Left, true, false)]
+    [InlineData(HorizontalAlignment.Distributed, false, false)]
+    [InlineData(HorizontalAlignment.Fill, false, false)]
+    public void The_hash_for_a_leading_skip_is_left_out_on_one_level_line(HorizontalAlignment horizontal, bool wrap, bool left)
+    {
+        Hashes("_(0").ShouldBe(Hashes("0") - (left ? 1 : 0));
+
+        int Hashes(string code) =>
+            Lay([Number("A1", 12345678)], Upright(horizontal, wrap) with { NumberFormatId = 200 }, [40.0], code: code)
+                .Ops.Sum(static op => op.Unicode.Count(static letter => letter == '#'));
+    }
+
+    [Fact]
+    public void Blanks_side_by_side_are_one_gap_of_a_column_that_is_spread_over_the_height()
+    {
+        double[] top = Places(VerticalAlignment.Top);
+        double[] spread = Places(VerticalAlignment.Distributed);
+
+        // "ab  c d" is two gaps, and both are wider by the same.
+        double[] moved = [.. spread.Zip(top, static (after, before) => after - before)];
+        moved[1].ShouldBe(moved[0], 0.01);
+        moved[2].ShouldBeGreaterThan(moved[1] + 10.0);
+        (moved[3] - moved[2]).ShouldBe(moved[2] - moved[1], 0.01);
+
+        static double[] Places(VerticalAlignment vertical)
+        {
+            CellFormat format = Turned(CellAlignment.StackedRotation, HorizontalAlignment.Left, wrap: true);
+            return
+            [
+                .. Lay([TestSheets.Text("A1", "ab  c d")], format with { Alignment = format.Alignment with { Vertical = vertical } }, heightPt: 200.0).Ops
+                    .Where(static op => op.Unicode != " ")
+                    .Select(static op => op.YBaselinePt),
+            ];
+        }
+    }
+
+    /// <summary>An indent takes room from the letters of a stack, twice where the text stands at neither edge (FS-03 §8.4).</summary>
+    /// <param name="vertical">The vertical alignment of the cell.</param>
+    /// <param name="times">How often the indent counts.</param>
+    [Theory]
+    [InlineData(VerticalAlignment.Top, 1)]
+    [InlineData(VerticalAlignment.Bottom, 1)]
+    [InlineData(VerticalAlignment.Center, 2)]
+    [InlineData(VerticalAlignment.Justify, 2)]
+    [InlineData(VerticalAlignment.Distributed, 2)]
+    public void An_indent_takes_room_from_the_letters_of_a_stack_that_wraps(VerticalAlignment vertical, int times)
+    {
+        const double IndentPt = 7.56;
+        double[] heights = [.. Enumerable.Range(0, 30).Select(static step => 60.0 + (2.0 * step))];
+
+        int[] indented = [.. heights.Select(height => Letters(height, 1))];
+
+        indented.ShouldBe([.. heights.Select(height => Letters(height - (times * IndentPt), 0))]);
+        indented.ShouldNotBe([.. heights.Select(height => Letters(height - ((3 - times) * IndentPt), 0))]);
+
+        int Letters(double heightPt, int indent)
+        {
+            CellFormat format = Turned(CellAlignment.StackedRotation, HorizontalAlignment.Left, wrap: true);
+            format = format with { Alignment = format.Alignment with { Vertical = vertical, Indent = indent } };
+            return Lay([TestSheets.Text("A1", "abcdefghijklmn")], format, heightPt: heightPt).Content.LineCount;
+        }
+    }
+
+    [Fact]
+    public void In_a_cell_that_wraps_and_shrinks_its_text_no_character_is_repeated()
+    {
+        CellFormat format = Upright(HorizontalAlignment.General, wrap: true) with { NumberFormatId = 200 };
+        format = format with { Alignment = format.Alignment with { ShrinkToFit = true } };
+
+        Lay([Number("A1", 7)], format, code: "0*-").Ops.ShouldHaveSingleItem().Unicode.ShouldBe("7");
+    }
+
+    [Fact]
+    public void A_line_feed_in_a_repeated_text_costs_room_and_moves_no_copy()
+    {
+        CellFormat fill = Upright(HorizontalAlignment.Fill);
+        double[] widths = [200.0];
+        double[] plain = Starts("onetwo");
+        double[] feeds = Starts("one\ntwo");
+
+        feeds.Length.ShouldBeLessThan(plain.Length);
+        feeds.ShouldBe(plain[..feeds.Length], tolerance: 0.25, "but for the pair of letters at the line feed");
+
+        double[] Starts(string text) =>
+            [.. Lay([TestSheets.Text("A1", text)], fill, widths).Ops.Where(static op => op.Unicode[0] == 'o').Select(static op => op.XPt)];
+    }
+
+    /// <summary>A repeated text has one line, and an alignment that spreads lines over the height sets it at the foot (FS-03 §8.3).</summary>
+    /// <param name="rotation">How it stands.</param>
+    /// <param name="vertical">Its vertical alignment.</param>
+    [Theory]
+    [InlineData(0, VerticalAlignment.Justify)]
+    [InlineData(0, VerticalAlignment.Distributed)]
+    [InlineData(90, VerticalAlignment.Distributed)]
+    [InlineData(CellAlignment.StackedRotation, VerticalAlignment.Distributed)]
+    public void A_repeated_text_stands_at_the_foot_of_a_cell_that_spreads_its_lines(int rotation, VerticalAlignment vertical)
+    {
+        Foot(vertical).ShouldBe(Foot(VerticalAlignment.Bottom), tolerance: 1e-6);
+        Foot(VerticalAlignment.Center).ShouldBeLessThan(Foot(VerticalAlignment.Bottom) - 5.0);
+
+        double Foot(VerticalAlignment own)
+        {
+            CellFormat format = Turned(rotation, HorizontalAlignment.Fill);
+            Laid laid = Lay([TestSheets.Text("A1", "ab")], format with { Alignment = format.Alignment with { Vertical = own } }, heightPt: 120.0);
+            return rotation == 90 ? Ink(laid).Y + Ink(laid).H : laid.Ops.Max(static op => op.YBaselinePt);
+        }
+    }
+
+    /// <summary>East Asian text in a stack is read from the right, column by column, and the cell cuts what stands outside it (FS-03 §8.6).</summary>
+    /// <param name="text">A text of two columns, line by line.</param>
+    /// <param name="horizontal">The alignment of the cell.</param>
+    /// <param name="columns">The columns on the page, from the left.</param>
+    /// <param name="outside">Whether one of them stands at the left of the cell.</param>
+    [Theory]
+    [InlineData("ab\ncd", HorizontalAlignment.Left, "ab|cd", false)]
+    [InlineData("東a\ncd", HorizontalAlignment.Left, "cd|東a", false)]
+    [InlineData("東a\ncd", HorizontalAlignment.Justify, "cd|東a", false)]
+    [InlineData("東a\ncd", HorizontalAlignment.Distributed, "cd|東a", true)]
+    public void East_Asian_columns_stand_from_right_to_left(string text, HorizontalAlignment horizontal, string columns, bool outside)
+    {
+        Laid laid = Lay([TestSheets.Text("A1", text)], Turned(CellAlignment.StackedRotation, horizontal, wrap: true), heightPt: 120.0);
+
+        Columns(laid).ShouldBe(columns);
+        (laid.Ops.Min(static op => op.XPt) < 0.0).ShouldBe(outside);
+        if (outside)
+        {
+            IrRect clip = laid.Content.Clip.ShouldNotBeNull();
+            clip.X.ShouldBe(0.0);
+            clip.W.ShouldBe(60.0);
+        }
+    }
+
+    [Theory]
+    [InlineData("0*-", true)]
+    [InlineData("_(* #,##0.00_)", true)]
+    [InlineData("#,##0.00_)", false)]
+    public void A_character_that_fills_a_stack_is_reported(string code, bool reported)
+    {
+        CellFormat format = Turned(CellAlignment.StackedRotation) with { NumberFormatId = 200 };
+        Laid laid = Lay([Number("A1", 12)], format, heightPt: 120.0, code: code);
+
+        Details(laid, Features.F_NUM_FillSkip).ShouldBe(reported ? [CellContentLayout.StackedFillDetail] : []);
+        laid.Ops.Count.ShouldBeLessThan(12, "it goes along the letters, not across the column");
+    }
+
     [Theory]
     [InlineData(HorizontalAlignment.Justify)]
     [InlineData(HorizontalAlignment.Distributed)]
@@ -489,6 +786,22 @@ public sealed class TurnedAndSpreadCellTests
 
         Lay(cells, fill, widths).Ops.Max(static op => op.XPt).ShouldBeGreaterThan(1500.0);
         Lay(cells, fill, widths, paintLimit: new IrRect(0.0, 0.0, 80.0, HeightPt)).Ops.Max(static op => op.XPt).ShouldBeLessThan(80.0);
+    }
+
+    [Fact]
+    public void A_page_in_the_middle_of_a_merged_range_sets_only_the_copies_it_shows()
+    {
+        // One hyphen over thousands of columns stands on hundreds of pages: each has to begin with its own first copy.
+        double[] widths = [.. Enumerable.Repeat(40.0, 40)];
+        CellRange[] merged = [Range("A1", "AN1")];
+        CellFormat fill = Upright(HorizontalAlignment.Fill);
+        Cell[] cells = [TestSheets.Text("A1", "ab")];
+        double[] all = [.. Lay(cells, fill, widths, merges: merged).Ops.Select(static op => op.XPt)];
+
+        double[] shown = [.. Lay(cells, fill, widths, merges: merged, paintLimit: new IrRect(800.0, 0.0, 80.0, HeightPt)).Ops.Select(static op => op.XPt)];
+
+        double step = all[1] - all[0];
+        shown.ShouldBe(all.Where(x => x + step > 800.0 && x < 880.0), tolerance: 1e-6);
     }
 
     [Fact]
@@ -594,6 +907,7 @@ public sealed class TurnedAndSpreadCellTests
     /// <param name="merges">The merged ranges. The cell has the width of its own.</param>
     /// <param name="font">The font of the cells.</param>
     /// <param name="paintLimit">What the page shows, from the corner of the cell.</param>
+    /// <param name="code">The number format 200, for a format that names it.</param>
     /// <returns>What the pass made of it, and its report.</returns>
     private static Laid Lay(
         Cell[] cells,
@@ -602,12 +916,16 @@ public sealed class TurnedAndSpreadCellTests
         double heightPt = HeightPt,
         CellRange[]? merges = null,
         FontRecord? font = null,
-        IrRect? paintLimit = null)
+        IrRect? paintLimit = null,
+        string? code = null)
     {
         widthsPt ??= [60.0, 60.0];
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create(report);
-        StyleTable styles = Styles([format], fonts: font is null ? null : [font]);
+        StyleTable styles = Styles(
+            [format],
+            fonts: font is null ? null : [font],
+            numberFormats: code is null ? null : new Dictionary<int, string> { [200] = code });
         var fonts = new CellFonts(styles, text.Fonts, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt);
         var pass = new CellContentLayout(
             text.Shaper, fonts, new CellDisplayFormatter(styles, CultureSpec.EnUs, DateSystem.Date1900, report), styles, report);

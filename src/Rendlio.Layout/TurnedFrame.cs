@@ -137,7 +137,7 @@ internal sealed class TurnedFrame
     /// <summary>Where the lines begin.</summary>
     /// <param name="linesPt">How long each is, in points.</param>
     /// <param name="edge">The edge of the column the block is set against.</param>
-    /// <param name="vertical">Its vertical alignment: top, centre or bottom.</param>
+    /// <param name="vertical">Its vertical alignment.</param>
     /// <param name="along">How the lines are set against each other along the text.</param>
     /// <param name="spread">Whether the lines are spread over the width of the column, at a right angle.</param>
     /// <param name="leftPt">What the left edge is moved in by, in points.</param>
@@ -160,13 +160,15 @@ internal sealed class TurnedFrame
             : ((_side * _sin) + (_below * _cos) - 4.4 - (3.6 * _reduced), _side + 3.8 + (_above * _cos) + (2.0 * _reduced));
         double highest = _height - top - (longest * _sin);
 
-        // The lower end of the longest line, above the foot of the cell. Slanted lines that are justified or distributed stand
-        // where they begin: at the foot where they rise and at the top where they fall.
+        // The lower end of the longest line, above the foot of the cell. Lines that are justified stand where they begin: at the
+        // foot where they rise and at the top where they fall. Distributed ones do so at a slant; at a right angle they stand
+        // in the middle (measured).
         double low = vertical switch
         {
             VerticalAlignment.Top => highest,
             VerticalAlignment.Center => (foot + highest) / 2.0,
-            VerticalAlignment.Justify or VerticalAlignment.Distributed when !_quarter && !_upwards => highest,
+            VerticalAlignment.Distributed when _quarter => (foot + highest) / 2.0,
+            VerticalAlignment.Justify or VerticalAlignment.Distributed when !_upwards => highest,
             _ => foot,
         };
 

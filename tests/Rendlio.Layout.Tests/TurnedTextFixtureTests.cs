@@ -40,12 +40,18 @@ public sealed class TurnedTextFixtureTests
     [InlineData(Turned, "Wrapped", Tolerance)]
     [InlineData(Turned, "Stacked", Tolerance)]
     [InlineData(Turned, "Leaning", LongTolerance)]
+    [InlineData(Turned, "Heads", Tolerance)]
+    [InlineData(Turned, "Columns", Tolerance)]
     [InlineData(Spread, "Justified", Tolerance)]
     [InlineData(Spread, "Filled", Tolerance)]
+    [InlineData(Spread, "Gaps", Tolerance)]
+    [InlineData(Spread, "Pages", Tolerance)]
+    [InlineData(Spread, "Pages 2", Tolerance)]
+    [InlineData(Spread, "Pages 3", Tolerance)]
     public void Every_word_stands_where_Excel_prints_it(string fixture, string sheet, double tolerance)
     {
         (double X, double Y)[] excel = [.. Excel(fixture, sheet).GetProperty("letters").EnumerateArray().Select(Point)];
-        List<(double X, double Y)> ours = Letters(Page(fixture, sheet), stacked: sheet == "Stacked");
+        List<(double X, double Y)> ours = Letters(Page(fixture, sheet), stacked: sheet is "Stacked" or "Columns");
 
         // Each of Excel's takes the nearest of ours, once.
         List<string> far = [];
@@ -113,8 +119,11 @@ public sealed class TurnedTextFixtureTests
     [InlineData(Spread)]
     public void Nothing_is_reported_of_what_stands_where_Excel_prints_it(string fixture)
     {
+        // The East Asian letters of "Columns" are in no font of the package: another one draws them, and the report says so.
         LayoutEngineRun.Layout(fixture).Report.Features
-            .ShouldNotContain(static feature => feature.Status == FeatureStatus.Approximated || feature.Status == FeatureStatus.Unsupported);
+            .Where(static feature => feature.Status is FeatureStatus.Approximated or FeatureStatus.Unsupported)
+            .Select(static feature => feature.Id)
+            .ShouldBe(fixture == Turned ? [Features.F_TXT_Cjk, Features.F_TXT_Shaping] : []);
     }
 
     private static JsonElement Excel(string fixture, string sheet)
@@ -126,7 +135,9 @@ public sealed class TurnedTextFixtureTests
     private static (double X, double Y) Point(JsonElement pair) => (pair[0].GetDouble(), pair[1].GetDouble());
 
     private static IrPage Page(string fixture, string sheet) =>
-        LayoutEngineRun.Layout(fixture).Result.Ir.Pages[Array.IndexOf(fixture == Turned ? ["Wrapped", "Stacked", "Leaning"] : ["Justified", "Filled"], sheet)];
+        LayoutEngineRun.Layout(fixture).Result.Ir.Pages[Array.IndexOf(fixture == Turned
+            ? ["Wrapped", "Stacked", "Leaning", "Heads", "Columns"]
+            : ["Justified", "Filled", "Gaps", "Pages", "Pages 2", "Pages 3"], sheet)];
 
     private static uint Rgba(uint rgb) => (rgb << 8) | 0xFF;
 
@@ -161,7 +172,6 @@ public sealed class TurnedTextFixtureTests
                 clips.Pop();
                 clips.Push(own.Rect);
             }
-
             else if (op is IrTextOp { Unicode: not " " } text)
             {
                 double x = text.XPt;
@@ -184,8 +194,9 @@ public sealed class TurnedTextFixtureTests
         return places;
     }
 
-    /// <summary>Excel does not write a letter that is cut off whole, above its cell, below it or beside it.</summary>
-    private static bool Written(IrRect clip, double x, double y) => y > clip.Y + 1.0 && y < clip.Y + clip.H + 7.0 && x < clip.X + clip.W;
+    /// <summary>Excel does not write a letter that is cut off whole, above its cell or the page, below it or beside it.</summary>
+    private static bool Written(IrRect clip, double x, double y) =>
+        y > clip.Y + 1.0 && y < clip.Y + clip.H + 7.0 && x > clip.X - 1.0 && x < clip.X + clip.W;
 
     /// <summary>Where each <c>l</c> of a turned text begins: it is the one letter whose outline is a rectangle.</summary>
     private static IEnumerable<(double X, double Y)> Stems(IrFillPathOp op)

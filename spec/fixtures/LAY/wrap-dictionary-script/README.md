@@ -113,8 +113,8 @@ it and §8.2's two M4 rows reaching it are `wrap-greedy`'s and `wrap-hard-lf`'s.
 control and not as a second copy of them.
 
 **A display of more than one piece.** Every cell here is an `inlineStr` under `numFmtId 0`, so the
-fill is asked about one string per cell. FS-03 OPEN-41's several-piece question is
-`CellContentLayoutTests`'.
+fill is asked about one string per cell. How a display of several pieces is divided (FS-03 §8.1) is
+`spread-text`'s and `CellContentLayoutTests`'.
 
 **Everything the other layers draw.** No borders, no fills, no gridlines, no header/footer and no
 theme part (`spec/fixtures/README.md` §3) — the golden here is of §12's layer 6 and its clip alone,

@@ -420,46 +420,26 @@ public sealed class ShapedLine
         }
     }
 
-    /// <summary>How many spaces the line holds.</summary>
-    /// <param name="atTheEnd">Whether those that end the line count.</param>
-    /// <returns>The number of spaces.</returns>
-    public int SpaceCount(bool atTheEnd)
-    {
-        int spaces = 0;
-        int inside = 0;
-        foreach (ShapedRun run in Runs)
-        {
-            for (int cluster = 0; cluster < run.Clusters.Count; cluster++)
-            {
-                if (IsSpace(run, cluster))
-                {
-                    spaces++;
-                }
-                else
-                {
-                    inside = spaces;
-                }
-            }
-        }
+    /// <summary>How many gaps the line has: spaces side by side are one.</summary>
+    /// <param name="atTheEnd">Whether the one that ends the line counts.</param>
+    /// <returns>The number of gaps, the one in front of the first word among them.</returns>
+    public int GapCount(bool atTheEnd) => Gaps(atTheEnd).Count;
 
-        return atTheEnd ? spaces : inside;
-    }
-
-    /// <summary>The same line with its spaces wider, each by the same.</summary>
-    /// <param name="eachPt">What each space gains, in points.</param>
-    /// <param name="atTheEnd">Whether those that end the line are widened too.</param>
+    /// <summary>The same line with its gaps wider, each by the same whatever the number of its spaces.</summary>
+    /// <param name="eachPt">What each gap gains, in points.</param>
+    /// <param name="atTheEnd">Whether the one that ends the line is widened too.</param>
     /// <returns>The line; this one where nothing changes.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="eachPt"/> is negative or no finite number.</exception>
-    /// <remarks>So Excel stretches a justified line: over every space of it, the first ones too (FS-03 §8.2).</remarks>
-    public ShapedLine WithWiderSpaces(double eachPt, bool atTheEnd)
+    /// <remarks>So Excel stretches a justified line: over every gap of it, the one in front of its first word too (FS-03 §8.2).</remarks>
+    public ShapedLine WithWiderGaps(double eachPt, bool atTheEnd)
     {
         if (!double.IsFinite(eachPt) || eachPt < 0.0)
         {
-            throw new ArgumentOutOfRangeException(nameof(eachPt), eachPt, "A space gains a finite length that is not negative.");
+            throw new ArgumentOutOfRangeException(nameof(eachPt), eachPt, "A gap gains a finite length that is not negative.");
         }
 
-        int left = SpaceCount(atTheEnd);
-        if (left == 0 || eachPt == 0.0)
+        List<(int Run, int Cluster)> gaps = Gaps(atTheEnd);
+        if (gaps.Count == 0 || eachPt == 0.0)
         {
             return this;
         }
@@ -467,29 +447,58 @@ public sealed class ShapedLine
         var ops = new List<IrTextOp>(Runs.Count);
         var runs = new List<ShapedRun>(Runs.Count);
         double[] advances = [.. RunAdvancesPt];
-        double gained = 0.0;
-        foreach (ShapedRun run in Runs)
+        int widened = 0;
+        for (int index = 0; index < Runs.Count; index++)
         {
+            ShapedRun run = Runs[index];
             IrGlyph[] glyphs = [.. run.Op.Glyphs];
-            double before = gained;
-            for (int cluster = 0; cluster < run.Clusters.Count && left > 0; cluster++)
+            int before = widened;
+            for (; widened < gaps.Count && gaps[widened].Run == index; widened++)
             {
-                if (IsSpace(run, cluster))
-                {
-                    int glyph = run.Clusters[cluster].FirstGlyph + run.Clusters[cluster].GlyphCount - 1;
-                    glyphs[glyph] = glyphs[glyph] with { AdvPt = glyphs[glyph].AdvPt + eachPt };
-                    gained += eachPt;
-                    left--;
-                }
+                ShapedCluster space = run.Clusters[gaps[widened].Cluster];
+                int glyph = space.FirstGlyph + space.GlyphCount - 1;
+                glyphs[glyph] = glyphs[glyph] with { AdvPt = glyphs[glyph].AdvPt + eachPt };
             }
 
-            IrTextOp op = run.Op with { XPt = run.Op.XPt + before, Glyphs = glyphs };
-            advances[run.StyledRunIndex] += gained - before;
+            IrTextOp op = run.Op with { XPt = run.Op.XPt + (before * eachPt), Glyphs = glyphs };
+            advances[run.StyledRunIndex] += (widened - before) * eachPt;
             ops.Add(op);
             runs.Add(new ShapedRun(run.StyledRunIndex, run.Font, op, run.Clusters, run.PairsPt));
         }
 
-        return new ShapedLine(ops, advances, RunPlacements, AdvancePt + gained, MissingGlyphCount, ContainsRightToLeft, runs);
+        return new ShapedLine(ops, advances, RunPlacements, AdvancePt + (widened * eachPt), MissingGlyphCount, ContainsRightToLeft, runs);
+    }
+
+    // The last space of each gap. One that goes on from a run of the text into the next is counted once and widened in both,
+    // so that as many at the end of the line are not (measured in Excel).
+    private List<(int Run, int Cluster)> Gaps(bool atTheEnd)
+    {
+        List<(int Run, int Cluster)> places = [];
+        int gaps = 0;
+        bool open = false;
+        for (int run = 0; run < Runs.Count; run++)
+        {
+            bool seam = run > 0 && Runs[run].StyledRunIndex != Runs[run - 1].StyledRunIndex;
+            for (int cluster = 0; cluster < Runs[run].Clusters.Count; cluster++)
+            {
+                if (!IsSpace(Runs[run], cluster))
+                {
+                    open = false;
+                }
+                else if (open && !(seam && cluster == 0))
+                {
+                    places[^1] = (run, cluster);
+                }
+                else
+                {
+                    places.Add((run, cluster));
+                    gaps += open ? 0 : 1;
+                    open = true;
+                }
+            }
+        }
+
+        return places[..(open && !atTheEnd ? gaps - 1 : gaps)];
     }
 
     /// <summary>The words of the line without the spaces round them, each where it stands in this line.</summary>

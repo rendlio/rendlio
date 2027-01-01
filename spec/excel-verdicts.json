@@ -1475,7 +1475,7 @@
     },
     {
       "path": "spec/fixtures/LAY/spread-text/input.xlsx",
-      "sha256": "c1fe3c221914f6bb02609d9d5f9dbe2797b8e2c1d31b911d90595474ae489566",
+      "sha256": "f80f99ce961d43e3d4db609d9897b6442e0a08f904ccc1843f0a94f67cb2976e",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/spread-text/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-turned-text.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
@@ -1539,7 +1539,7 @@
     },
     {
       "path": "spec/fixtures/LAY/turned-lines/input.xlsx",
-      "sha256": "4d85fc4ca1ec174b9401c492b44bada90beeef1220b3a73767447156f9eb0621",
+      "sha256": "52ed719e7b9c8e891e7cf01880d320a0a4d3c7d66588d6e834af3d17a9ef7f28",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/turned-lines/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-turned-text.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",

@@ -7,7 +7,8 @@ spread over their column, and text that is repeated.
 
 The workbooks are those of spec/fixtures/LAY/turned-lines and spec/fixtures/LAY/spread-text, written part by part. A grey
 first row and a grey first column say where the cells are on the page. Every word begins with the only "l" it has, so the
-places of that letter are the places of the words, in every direction; of stacked text every letter is taken.
+places of that letter are the places of the words, in every direction; of stacked text every letter is taken. The pages of
+"Pages" have answers of their own: "Pages", "Pages 2" and "Pages 3".
 
 Requires PyMuPDF for `answers`. Dev-time tooling: no gate depends on it.
 """
@@ -39,8 +40,13 @@ def cell(text=None, border="", fill=None, font=0, **alignment):
     return text, border, fill, font, alignment
 
 
+# What a number shows in these formats are words too: a blank between them, and room for signs.
+BLANK, ROOM = '"lamp" 0" lake"', '"lamp"_-_-"lake"_)'
+
+
 def turned_lines():
-    """Wrapped: six angles by eight alignments. Stacked: three texts by the same. Leaning: rows of heads side by side."""
+    """Wrapped: six angles by eight alignments. Stacked: three texts by the same. Leaning: rows of heads side by side.
+    Heads: words, blanks and indents at a right angle. Columns: blanks, indents and East Asian letters in stacks."""
     wrapped = {(row, column): cell(SIX, rot=angle, **WRAP, **alignment)
                for row, alignment in enumerate(ALIGNMENTS, 2) for column, angle in enumerate((90, 60, 30, -30, -60, -90), 2)}
     stacked = {(row, column): cell(text, rot=None, **wrap, **alignment)
@@ -62,11 +68,29 @@ def turned_lines():
         10: [head(15, None, border=""), cell(None, "right"), cell(None, "right"), cell(None, "right")],
     }
     leaning = {(row, column): one for row, cells in rows.items() for column, one in enumerate(cells, 2) if one}
-    return [("Wrapped", 14, 62, 9, wrapped), ("Stacked", 14, 62, 9, stacked), ("Leaning", 11, 40, 11, leaning)]
+
+    quarter = [(angle, alignment) for angle in (90, -90) for alignment in (
+        {"vertical": "justify"}, {"vertical": "distributed"}, {"horizontal": "distributed", "indent": 1},
+        {"horizontal": "fill", "vertical": "distributed"})]
+    heads = {(row, column): cell(text, rot=angle, **alignment)
+             for row, text in enumerate(("lamp", "lamp\nlake lens", "lamp  lake lens", "lane lake ", (12, BLANK), (12, ROOM)), 2)
+             for column, (angle, alignment) in enumerate(quarter, 2)}
+
+    down = [{"vertical": "justify", **WRAP}, {"vertical": "distributed", **WRAP}, {"vertical": "distributed"}, {"indent": 1, **WRAP},
+            {"vertical": "distributed", "indent": 1, **WRAP}, {"vertical": "distributed", "horizontal": "fill"}]
+    columns = {(row, column): cell(text, rot=None, **alignment)
+               for row, text in enumerate(("a b", "a b\nc d", "abcdefgh", "ab  c d", (12, '0" "0'), (12, "_-0_-_-0_-")), 2)
+               for column, alignment in enumerate(down, 2)}
+    across = [{}, {"horizontal": "left"}, {"horizontal": "right"}, {"horizontal": "justify"}, {"horizontal": "distributed"}, {"vertical": "distributed"}]
+    columns |= {(row, column): cell(text, rot=None, **WRAP, **alignment)
+                for row, text in enumerate(("\u30e1\u30e2\nlane", "No.\n\u756a\u53f7"), 8) for column, alignment in enumerate(across, 2)}
+    return [("Wrapped", 14, 62, 9, wrapped), ("Stacked", 14, 62, 9, stacked), ("Leaning", 11, 40, 11, leaning),
+            ("Heads", 9, 74, 7, heads), ("Columns", 12, 74, 9, columns)]
 
 
 def spread_text():
-    """Justified: one text by what spreads its words and its lines, in two fonts. Filled: runs of cells under `fill`."""
+    """Justified: one text by what spreads its words and its lines, in two fonts. Filled: runs of cells under `fill`.
+    Gaps: blanks side by side, at the ends of a line and in the format of a number. Pages: repeated and centred text over three."""
     spread = [
         (LONG, {"horizontal": "justify"}), (SIX + "\n" + LONG, {"horizontal": "justify"}), (LONG, {"horizontal": "distributed"}),
         ("lamp", {"horizontal": "distributed"}), (LONG, {"horizontal": "distributed", "indent": 2}),
@@ -83,8 +107,23 @@ def spread_text():
         [repeated("lamp lake lens lane"), cell("lute")], [repeated("lamp lake lens lane"), None],
         [repeated("lamp lake lens lane"), empty, empty], [repeated("lamp"), repeated("lake"), empty],
         [repeated("lamp", rot=45), empty, empty, None], [repeated("lamp", rot=90), empty], [repeated("lamp lake\nlens"), empty, empty]]
+    rows.append([repeated("lamp", vertical="justify"), empty, repeated("lamp lake lens lane", vertical="distributed")])
     filled = {(row, column): one for row, cells in enumerate(rows, 2) for column, one in enumerate(cells, 2) if one}
-    return [("Justified", 36, 62, 11, justified), ("Filled", 14, 40, 10, filled)]
+
+    texts = ["lamp  lake lens", "lamp ", "lane lake ", "  lamp lake", "lamp lake.  lens  lane loft lard lobe lute",
+             (12, BLANK), (12, ROOM), (12, '_-"lamp"'), (1234.5, '_(* "l"#,##0.00_)')]
+    gaps = {(row, column): cell(text, **alignment) for row, text in enumerate(texts, 2)
+            for column, alignment in enumerate(({"horizontal": "distributed"}, {"horizontal": "justify"}, {"horizontal": "distributed", "indent": 1}), 2)}
+
+    def run(row, first, last, text, kind):
+        return {(row, column): cell(text if column == first else None, horizontal=kind) for column in range(first, last + 1)}
+
+    # Six columns on a page. The first value on the second page stands in column J: a run ends with that column, one before
+    # it, and a text that is longer than its run reaches it all the same. The third page has no value.
+    pages = (run(2, 2, 18, "lamp lake ", "fill") | run(3, 2, 10, "lamp", "fill") | run(4, 2, 9, "lamp", "fill") | run(5, 6, 9, LONG, "fill")
+             | run(6, 4, 12, "lamp lake lens", "centerContinuous") | run(7, 6, 9, "lamp lake lens lane loft lard", "centerContinuous")
+             | run(8, 2, 18, (12, '"lamp "0'), "fill") | {(9, 10): cell("lute"), (10, 3): cell("lute")})
+    return [("Justified", 36, 62, 11, justified), ("Filled", 14, 40, 11, filled), ("Gaps", 24, 40, 10, gaps), ("Pages", 14, 20, 10, pages)]
 
 
 WORKBOOKS = {"turned-lines": turned_lines, "spread-text": spread_text}
@@ -98,6 +137,7 @@ def author(folder, name, sheets):
     fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>']
     borders = ["<border><left/><right/><top/><bottom/><diagonal/></border>"]
     formats = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>']
+    codes = []
 
     def index(known, xml):
         if xml not in known:
@@ -115,10 +155,15 @@ def author(folder, name, sheets):
         numbers = (font, 0 if fill is None else index(fills, f'<fill><patternFill patternType="solid"><fgColor rgb="FF{fill}"/></patternFill></fill>'),
                    index(borders, f"<border>{sides}<diagonal/></border>"))
         attributes = "".join(f' {key}="{stated[key]}"' for key in sorted(stated))
-        xf = index(formats, '<xf numFmtId="0" fontId="{}" fillId="{}" borderId="{}" xfId="0" applyFont="1" applyFill="1" applyBorder="1"'.format(*numbers)
+        value, code = text if isinstance(text, tuple) else (text, None)
+        number = 0 if code is None else 164 + index(codes, escape(code, {'"': "&quot;"}))
+        xf = index(formats, f'<xf numFmtId="{number}"' + ' fontId="{}" fillId="{}" borderId="{}" xfId="0" applyFont="1" applyFill="1" applyBorder="1"'.format(*numbers)
+                   + (' applyNumberFormat="1"' if code else "")
                    + (f' applyAlignment="1"><alignment{attributes}/></xf>' if stated else "/>"))
         start = f'<c r="{letter(column)}{row}" s="{xf}"'
-        return f"{start}/>" if text is None else f'{start} t="inlineStr"><is><t xml:space="preserve">{escape(text)}</t></is></c>'
+        if not isinstance(value, str):
+            return f"{start}/>" if value is None else f"{start}><v>{value}</v></c>"
+        return f'{start} t="inlineStr"><is><t xml:space="preserve">{escape(value)}</t></is></c>'
 
     parts = {}
     for number, (_, width, height, count, cells) in enumerate(sheets, 1):
@@ -137,6 +182,7 @@ def author(folder, name, sheets):
 
     count = len(sheets)
     each = range(1, count + 1)
+    numbers = "".join(f'<numFmt numFmtId="{164 + i}" formatCode="{code}"/>' for i, code in enumerate(codes))
     faces = "".join(f'<font><sz val="{size}"/><name val="{face}"/><family val="2"/></font>' for face, size in FONTS)
     parts |= {
         "[Content_Types].xml": f'{HEAD}<Types xmlns="{PKG}/content-types">'
@@ -151,7 +197,7 @@ def author(folder, name, sheets):
         "xl/_rels/workbook.xml.rels": f'{HEAD}<Relationships xmlns="{PKG}/relationships">'
             + "".join(f'<Relationship Id="rId{i}" Type="{REL}/worksheet" Target="worksheets/sheet{i}.xml"/>' for i in each)
             + f'<Relationship Id="rId{count + 1}" Type="{REL}/styles" Target="styles.xml"/></Relationships>',
-        "xl/styles.xml": f'{HEAD}<styleSheet xmlns="{MAIN}"><fonts count="{len(FONTS)}">{faces}</fonts>'
+        "xl/styles.xml": f'{HEAD}<styleSheet xmlns="{MAIN}"><numFmts count="{len(codes)}">{numbers}</numFmts><fonts count="{len(FONTS)}">{faces}</fonts>'
             f'<fills count="{len(fills)}">{"".join(fills)}</fills><borders count="{len(borders)}">{"".join(borders)}</borders>'
             '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
             f'<cellXfs count="{len(formats)}">{"".join(formats)}</cellXfs>'
@@ -167,7 +213,8 @@ def answers(folder, name, sheets):
     import fitz
 
     result = {"excel": "16.0.20625", "sheets": {}}
-    for page, (title, _, _, _, _) in zip(fitz.open(os.path.join(folder, name + ".pdf")), sheets):
+    titles = [sheet[0] for sheet in sheets]
+    for page, title in zip(fitz.open(os.path.join(folder, name + ".pdf")), titles + [f"{titles[-1]} {number}" for number in (2, 3)]):
         drawings = page.get_drawings()
 
         # A fill reaches a pixel of the printer over the cell behind it, so a cell begins where its own grey does.
@@ -176,9 +223,9 @@ def answers(folder, name, sheets):
         letters = []
         for block in page.get_text("rawdict")["blocks"]:
             for one in (char for line in block.get("lines", ()) for span in line["spans"] for char in span["chars"]):
-                if title == "Stacked" and one["c"].strip():
+                if title in ("Stacked", "Columns") and one["c"].strip():
                     letters.append([(one["bbox"][0] + one["bbox"][2]) / 2 - left, one["origin"][1] - top])
-                elif title != "Stacked" and one["c"] == "l":
+                elif title not in ("Stacked", "Columns") and one["c"] == "l":
                     letters.append([one["origin"][0] - left, one["origin"][1] - top])
         sheet = {"letters": sorted([round(x, 2), round(y, 2)] for x, y in letters)}
         if title == "Leaning":

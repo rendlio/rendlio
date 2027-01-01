@@ -98,15 +98,17 @@ internal sealed class TextReach : ITextReach
         ArgumentNullException.ThrowIfNull(cell);
 
         int own = cell.Ref.Col1;
-        if (cell.Value is not CellValue.Text { Value: RichText stored })
-        {
-            return own;
-        }
-
         CellFormat format = _styles.Resolve(StyleTable.StyleIndexFor(cell, row, sheet.Columns));
         CellAlignment alignment = format.Alignment;
         int angle = CellContentLayout.AngledRotation(alignment) ?? 0;
         bool filled = angle == 0 && alignment.Horizontal == HorizontalAlignment.Fill;
+        bool words = cell.Value is CellValue.Text;
+        if (!words && !filled)
+        {
+            return own;
+        }
+
+        RichText stored = cell.Value is CellValue.Text { Value: RichText typed } ? typed : RichText.Plain(string.Empty);
         if (angle == 0 && (CellContentLayout.WrapApplies(alignment) || alignment.TextRotation != 0 || (alignment.ShrinkToFit && !filled)))
         {
             return own;
@@ -121,7 +123,7 @@ internal sealed class TextReach : ITextReach
         var location = ReportLocation.ForCell(sheet.Name, cell.Ref.ToA1());
         CellFont font = _fonts.Of(format.FontId);
         CellDisplay display = _display.Display(cell.Value, format, ErrorDisplay.Displayed, location);
-        if (display.HashesIn(alignment))
+        if (display.HashesIn(alignment) && words)
         {
             // Hashes where it is too long for the column, and they end with it (FS-02 §17 rule 1).
             return own;
@@ -142,6 +144,12 @@ internal sealed class TextReach : ITextReach
         int text = TextPx(runs, location);
         ExcelFont excel = _fonts.ExcelOf(_fonts.Resolve(font.Key, location));
         int pad = (excel.PrintedDigitPx(PrintedPt(font.SizePt)) + 3) / 4;
+        if (!words && text > WidthPx(own) - pad)
+        {
+            // What is no text is shortened to its cell before it is repeated, and hashes stand there once (measured).
+            return display.General is null ? own : LastTouched(row, own, FilledPx(sheet, row, cell, WidthPx(own) - pad, hidden: 0, pad));
+        }
+
         if (angle != 0)
         {
             bool wraps = CellContentLayout.WrapApplies(alignment);
@@ -168,7 +176,7 @@ internal sealed class TextReach : ITextReach
                 pad + ContentGeometry.Indent(alignment.Indent, _spacePx) + text,
             HorizontalAlignment.Center => (width + text + pad - 1) / 2.0,
             HorizontalAlignment.CenterContinuous => (RunPx(row, cell, CenterContinuousRuns.LastColumn(sheet, _styles, row, cell, row.Cells[^1].Ref.Col1, _merges)) + text + pad - 1) / 2.0,
-            HorizontalAlignment.Fill when filled => FilledPx(sheet, row, cell, text, pad),
+            HorizontalAlignment.Fill when filled => FilledPx(sheet, row, cell, text, HiddenPx(runs, location), pad),
             _ => width,
         };
 
@@ -197,11 +205,17 @@ internal sealed class TextReach : ITextReach
     }
 
     /// <summary>How far a repeated text reaches (§8.2's <c>fill</c> row), in printer pixels.</summary>
-    private double FilledPx(Sheet sheet, Row row, Cell cell, int text, int pad)
+    /// <param name="sheet">The sheet.</param>
+    /// <param name="row">The cell's row.</param>
+    /// <param name="cell">The cell.</param>
+    /// <param name="text">How long one copy is.</param>
+    /// <param name="hidden">What its line feeds and tabs take of that: fewer copies fit, and none of them moves the next one.</param>
+    /// <param name="pad">What is left free beside the edge of the cell.</param>
+    private double FilledPx(Sheet sheet, Row row, Cell cell, int text, int hidden, int pad)
     {
         int run = RunPx(row, cell, CenterContinuousRuns.LastFilledColumn(sheet, _styles, row, cell, _merges, column => WidthPx(column) <= 0));
         int copies = Math.Max(1, (run - pad - CellContentLayout.FillFreePx) / Math.Max(1, text));
-        return Math.Min(run, pad + ((double)copies * text));
+        return Math.Min(run, pad + ((double)copies * (text - hidden)));
     }
 
     /// <summary>
@@ -282,6 +296,11 @@ internal sealed class TextReach : ITextReach
 
     private int TextPx(IReadOnlyList<StyledRun> runs, ReportLocation location) =>
         runs.Sum(run => _widths.PrintedPx(run with { SizePt = PrintedPt(run.SizePt) }, location));
+
+    /// <summary>What the line feeds and the tabs of a text take of its length.</summary>
+    private int HiddenPx(List<StyledRun> runs, ReportLocation location) => TextPx(
+        [.. runs.Select(static run => run with { Text = string.Concat(run.Text.Where(static letter => letter is CellLines.Tab or CellLines.HardBreak)) })],
+        location);
 
     /// <summary>A size as it stands on the paper.</summary>
     private double PrintedPt(double sizePt) => sizePt * _scalePercent / 100.0;

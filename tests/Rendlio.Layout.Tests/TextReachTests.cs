@@ -177,20 +177,42 @@ public sealed class TextReachTests
     }
 
     [Fact]
-    public void A_repeated_text_reaches_as_far_as_its_copies_and_no_line_feed_and_no_smaller_letters_change_that()
+    public void A_repeated_text_reaches_as_far_as_its_copies_and_no_smaller_letters_and_no_lines_change_that()
     {
-        // Two copies fill the five columns; half of the text, or a smaller one, would go in more often and end elsewhere.
+        // Two copies fill the five columns; a smaller text would go in more often and end elsewhere.
         CellAlignment repeated = CellAlignment.Default with { Horizontal = HorizontalAlignment.Fill };
         const string Fifteen = "012345678901234";
 
         int column = LastColumn(Run(Fifteen), repeated);
 
         column.ShouldBe(5);
-        LastColumn(Run(Fifteen[..7] + "\n" + Fifteen[7..]), repeated).ShouldBe(column);
         LastColumn(Run(Fifteen), repeated with { ShrinkToFit = true }).ShouldBe(column);
         LastColumn(Run(Fifteen), repeated with { WrapText = true }).ShouldBe(column);
 
+        // A line feed takes the room of a letter and does not move the next copy. So the same copies end in the same place
+        // with one, and where they only just fit, one copy less is there.
+        string[] texts = ["0123456789012", "0123456\n789012", "0123456789012345678901", "01234567890\n12345678901"];
+        texts.Select(text => LastColumn(Run(text), repeated)).ShouldBe([5, 5, 5, 3]);
+
+        // The copies of so short a text end far before the run does, because the line feed is more than half of what counts.
+        LastColumn(Run("i\ni"), repeated).ShouldBe(3);
+
         static Sheet Run(string text) => Of([PlainRow(1, TestSheets.Text("A1", text), Blank("B1", 0), Blank("C1", 0), Blank("D1", 0), Blank("E1", 0))]);
+    }
+
+    /// <summary>Numbers are repeated too, and Excel prints the columns they are repeated over.</summary>
+    /// <param name="value">What stands in A1.</param>
+    /// <param name="code">Its format.</param>
+    /// <param name="last">The last column of the run that Excel prints.</param>
+    [Theory]
+    [InlineData(12.5, null, 5)]
+    [InlineData(-123456789012.0, null, 5)] // Shortened to its column first.
+    [InlineData(123456789012.0, "0.00", 1)] // Hashes, and these stand there once.
+    public void A_repeated_number_reaches_as_far_as_its_copies(double value, string? code, int last)
+    {
+        Sheet sheet = Of([PlainRow(1, Number("A1", value), Blank("B1", 0), Blank("C1", 0), Blank("D1", 0), Blank("E1", 0))]);
+
+        LastColumn(sheet, CellAlignment.Default with { Horizontal = HorizontalAlignment.Fill }, code: code).ShouldBe(last);
     }
 
     [Theory]

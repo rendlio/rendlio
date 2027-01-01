@@ -86,11 +86,16 @@ internal sealed partial class CellContentLayout
         ReportLocation location)
     {
         bool quarter = Math.Abs(frame.Angle) == DegreeTrig.QuarterTurnDegrees;
-        ContentEdge along = quarter ? EdgeAlongTheRow(alignment.Vertical, frame.Angle) : horizontal.Edge;
+        if (quarter && SpreadOf(alignment.Vertical) != Spread.None && ComplexScript.IsIn(site.Cell.Value))
+        {
+            // Nothing is spread of such a text and nothing centred: it stands where it begins (measured).
+            alignment = alignment with { Vertical = VerticalAlignment.Justify };
+        }
 
         // Words are spread along the text by the alignment that runs along it: at a right angle the vertical one.
         // At a slant nothing is spread (measured).
-        Spread words = quarter && wraps && !ComplexScript.IsIn(site.Cell.Value) ? SpreadOf(alignment.Vertical) : Spread.None;
+        Spread words = quarter && !ComplexScript.IsIn(site.Cell.Value) ? SpreadOf(alignment.Vertical) : Spread.None;
+        ContentEdge along = quarter ? EdgeAlongTheRow(alignment.Vertical, frame.Angle) : horizontal.Edge;
         double[] lengths = new double[Math.Min(pieces.LineCount, frame.LinesWithRoom)];
         for (int line = 0; line < lengths.Length; line++)
         {
@@ -98,7 +103,7 @@ internal sealed partial class CellContentLayout
         }
 
         HashSet<int> stretched = [];
-        if (words != Spread.None)
+        if (wraps ? words != Spread.None : words == Spread.Distributed)
         {
             shaped = pieces.Stretch(shaped, words, frame.StretchedPt, _afterRightToLeft, lengths, stretched);
         }
@@ -107,14 +112,16 @@ internal sealed partial class CellContentLayout
         double[] counted = wraps
             ? lengths
             : [.. lengths.Select((length, line) => Math.Min(beforeFeedPt, length <= frame.UndividedPt ? length : pieces.LengthWithin(shaped, line, sizePt, frame.UndividedPt)))];
+        // Lines that are spread over the row keep an indent free on both sides, as upright ones do (measured).
+        bool spread = quarter && horizontal.Spread != Spread.None;
         (double XPt, double YPt)[] places = frame.Place(
             counted,
             horizontal.Edge,
             alignment.Vertical,
             along,
-            spread: quarter && wraps && horizontal.Spread != Spread.None,
-            iconPt + (horizontal.Edge == ContentEdge.Left ? indentPt : 0.0),
-            horizontal.Edge == ContentEdge.Right ? indentPt : 0.0);
+            spread: spread && wraps,
+            iconPt + (spread || horizontal.Edge == ContentEdge.Left ? indentPt : 0.0),
+            spread || horizontal.Edge == ContentEdge.Right ? indentPt : 0.0);
 
         List<SegmentPlacement> placements = [];
         List<int> lineOf = [];
@@ -157,8 +164,8 @@ internal sealed partial class CellContentLayout
         int runs = 0;
 
         // At a right angle Excel cuts only a line that is longer than its row: the last letter of one that just fits stands a
-        // little over the edge, whole, and so does all that follows a line feed (measured).
-        bool whole = quarter && lengths.Length == 1 && Math.Min(beforeFeedPt, lengths[0]) <= site.HeightPt + LayoutConstants.Eps;
+        // little over the edge, whole, and so does what follows a line feed (measured).
+        bool whole = quarter && lengths.Length == 1 && lengths[0] <= site.HeightPt + LayoutConstants.Eps;
         IrRect? shown = site.PaintLimit is IrRect page && !whole ? OnPage(site, new IrRect(page.X, 0.0, page.W, site.HeightPt)) : site.PaintLimit;
         for (int index = 0; index < painted.Count; index++)
         {
@@ -177,7 +184,7 @@ internal sealed partial class CellContentLayout
 
         IrRect allowed = TurnedRect(
             site,
-            repeated || (quarter && pieces.LineCount > 1),
+            quarter ? pieces.LineCount > 1 : repeated,
             whole,
             ink ?? default,
             repeated ? Math.Max(frame.CellWidthPt, RunWidth(site.Grid, site.Cell.Ref.Col1, LastSlantedCopy(site))) : frame.CellWidthPt);
@@ -221,8 +228,8 @@ internal sealed partial class CellContentLayout
     /// <remarks>
     /// At a slant the text goes on over the cells beside it, whatever they hold, and so does a single line at a right angle.
     /// Its row cuts it, the page and a merged range to the right of its cell; one to the left does not. What the row does not
-    /// cut ends with the rows of the page. Several lines at a right angle, a text that is repeated (<c>fill</c>) and one in a
-    /// merged range end with their cell (all measured).
+    /// cut ends with the rows of the page. Several lines at a right angle, a slanted text that is repeated (<c>fill</c>) and one
+    /// in a merged range end with their cell (all measured).
     /// </remarks>
     private static IrRect TurnedRect(CellSite site, bool ownCell, bool whole, IrRect ink, double widthPt)
     {
@@ -313,8 +320,15 @@ internal sealed partial class CellContentLayout
         CellRecord record)
     {
         bool wraps = WrapApplies(alignment);
-        (List<StackedPart> parts, List<RunDecoration> decorations, int columnCount, double emptyPx, bool broken) =
-            StackedColumns(site, segments, display, font, wraps, location);
+
+        // §8.4: an indent moves a stack along its letters, away from the edge §8.3 puts it at, and not to the side. What is
+        // divided has its room without it, and without two of them where it stands at neither edge or is spread (measured).
+        double pixelPt = PrintedGrid.PrinterPixelPt / site.Scale;
+        double heightPx = site.HeightPt / pixelPt;
+        double indentPx = indentPt / pixelPt;
+        bool atAnEdge = alignment.Vertical is VerticalAlignment.Bottom or VerticalAlignment.Top;
+        (List<StackedPart> parts, List<RunDecoration> decorations, List<bool> fed, double emptyPx, bool broken) =
+            StackedColumns(site, segments, display, font, wraps, heightPx - ((atAnEdge ? 1 : 2) * indentPx), location);
 
         // §8.2–§8.4's entries and §8.6's own, before anything is placed: they are decisions this section made about this
         // cell, whether or not a glyph survived.
@@ -335,9 +349,7 @@ internal sealed partial class CellContentLayout
             location,
             record.Occasion);
 
-        double pixelPt = PrintedGrid.PrinterPixelPt / site.Scale;
-        double heightPx = site.HeightPt / pixelPt;
-        var columns = new StackedColumn[Math.Max(1, columnCount)];
+        var columns = new StackedColumn[Math.Max(1, fed.Count)];
         Array.Fill(columns, new StackedColumn(emptyPx));
 
         // Of a text that does not wrap Excel counts the letters before its first line feed. The rest goes on below them, an
@@ -375,16 +387,37 @@ internal sealed partial class CellContentLayout
 
         ExcelFont excel = _fonts.ExcelOf(_fonts.Resolve(font.Key, location));
         double widthPt = acrossPt ?? site.WidthPt;
-        double[] axes = Axes(columns, horizontal, wraps, widthPt / pixelPt, CellMargins.SidePx(excel, font.SizePt * site.Scale));
+        bool fromTheRight = EastAsian.IsIn(text);
+        double[] axes = Axes(
+            columns, horizontal, wraps, fromTheRight, widthPt / pixelPt, CellMargins.SidePx(excel, font.SizePt * site.Scale));
 
-        // §8.4: an indent moves a stack along its letters, away from the edge §8.3 puts it at, and not to the side.
-        double indentPx = indentPt / pixelPt;
+        // §8.3 and §8.2 along the letters: what is justified or distributed is spread between the head of the cell and its foot,
+        // each gap by the same. A column without one stands at the head under the one and in the middle under the other, and one
+        // in letters that nothing is spread of at the head (all measured).
+        VerticalAlignment vertical = SpreadOf(alignment.Vertical) != Spread.None && ComplexScript.IsIn(text)
+            ? VerticalAlignment.Top
+            : alignment.Vertical;
+        HashSet<int> ends = [];
+        double[] wider = new double[columns.Length];
+        if (wraps && SpreadOf(vertical) is not Spread.None and var spread)
+        {
+            int[] gaps = GapsOf(stack, parts, columns.Length, ends);
+            for (int column = 0; column < columns.Length; column++)
+            {
+                bool last = column == columns.Length - 1 || fed[column];
+                wider[column] = gaps[column] == 0 || (spread == Spread.Justify && last)
+                    ? 0.0
+                    : Math.Max(0.0, heightPx - columns[column].HeightPx - (2.0 * indentPx)) / gaps[column];
+            }
+        }
+
         double[] next =
         [
-            .. columns.Select(column => alignment.Vertical switch
+            .. columns.Select((column, index) => vertical switch
             {
                 VerticalAlignment.Bottom => heightPx - column.HeightPx - indentPx,
-                VerticalAlignment.Center or VerticalAlignment.Distributed => (heightPx - column.HeightPx) / 2.0,
+                VerticalAlignment.Center => (heightPx - column.HeightPx) / 2.0,
+                VerticalAlignment.Distributed when wider[index] == 0.0 => (heightPx - column.HeightPx) / 2.0,
                 _ => indentPx,
             }),
         ];
@@ -393,7 +426,7 @@ internal sealed partial class CellContentLayout
         {
             StackedPart part = parts[stack.Clusters[index].Run];
             double topPx = next[part.Column];
-            next[part.Column] += part.PitchPx;
+            next[part.Column] += part.PitchPx + (ends.Contains(index) ? wider[part.Column] : 0.0);
             return new VerticalClusterPlace(axes[part.Column] * pixelPt, (topPx + part.AscentPx + StackedPaddingPx) * pixelPt);
         });
 
@@ -411,6 +444,29 @@ internal sealed partial class CellContentLayout
             stack.Clusters.Max(cluster => cluster.YBaselinePt + (parts[cluster.Run].DescentPx * pixelPt)),
             allowed);
         return new CellContent(ops, fits ? null : allowed, Math.Max(1, columns.Max(static column => column.Letters)), Reach: null, acrossTo);
+    }
+
+    // How many gaps each column has, and behind which letters' places they end. Blanks side by side are one.
+    private static int[] GapsOf(ShapedVerticalText stack, List<StackedPart> parts, int columns, HashSet<int> ends)
+    {
+        int[] gaps = new int[columns];
+        for (int index = 0; index + 1 < stack.Clusters.Count; index++)
+        {
+            int column = parts[stack.Clusters[index].Run].Column;
+            if (Blank(index) && !Blank(index + 1) && parts[stack.Clusters[index + 1].Run].Column == column)
+            {
+                gaps[column]++;
+                ends.Add(index);
+            }
+        }
+
+        return gaps;
+
+        bool Blank(int index)
+        {
+            StackedCluster cluster = stack.Clusters[index];
+            return parts[cluster.Run].Run.Text[cluster.TextStart] == ' ';
+        }
     }
 
     // The first characters of a text, in as many runs as it takes.
@@ -479,13 +535,14 @@ internal sealed partial class CellContentLayout
     }
 
     // The text of a stack as runs that each stand in one column: divided by the height of the cell where it wraps, else in
-    // one column, in which a line feed takes the place of a letter (measured).
-    private (List<StackedPart> Parts, List<RunDecoration> Decorations, int Columns, double EmptyPx, bool Broken) StackedColumns(
+    // one column, in which a line feed takes the place of a letter (measured). Fed is a column that a line feed ends.
+    private (List<StackedPart> Parts, List<RunDecoration> Decorations, List<bool> Fed, double EmptyPx, bool Broken) StackedColumns(
         CellSite site,
         IReadOnlyList<OutSegment> segments,
         CellDisplay display,
         CellFont font,
         bool wraps,
+        double roomPx,
         ReportLocation location)
     {
         RichText? rich = RichRuns(segments, site.Cell.Value, display);
@@ -503,11 +560,12 @@ internal sealed partial class CellContentLayout
         var fonts = new Dictionary<(FontKey Font, double SizePt), StackedPart>();
         LineFill? fill = wraps
             ? new LineFill(
-                site.HeightPt * site.Scale / PrintedGrid.PrinterPixelPt,
+                roomPx,
                 part => part.Sum(run => LettersOf(run.Text) * (double)Measured(run).PitchPx),
                 Cell: true)
             : null;
-        List<List<StyledRun>> lines = CellLines.Lines(runs, fill, LineShare.None, out bool broken, out List<List<int>> sources, out _);
+        List<List<StyledRun>> lines =
+            CellLines.Lines(runs, fill, LineShare.None, out bool broken, out List<List<int>> sources, out List<StyledRun?> feeds);
 
         List<StackedPart> parts = [];
         List<RunDecoration> decorations = [];
@@ -527,7 +585,7 @@ internal sealed partial class CellContentLayout
 
         // A column without a letter, between two line feeds, is as wide as one in the font of the cell (measured).
         double emptyPx = Measured(CellFonts.Run(string.Empty, font, display.ColorOverride, props: null)).WidthPx;
-        return (parts, decorations, lines.Count, emptyPx, broken);
+        return (parts, decorations, [.. feeds.Select(static feed => feed is not null)], emptyPx, broken);
 
         StackedPart Measured(StyledRun run)
         {
@@ -564,8 +622,11 @@ internal sealed partial class CellContentLayout
     }
 
     // The line in the middle of each column. They stand beside each other from the left, the first line first, and where the
-    // alignment is justified or distributed from one edge to the other.
-    private static double[] Axes(StackedColumn[] columns, HorizontalRule horizontal, bool wraps, double widthPx, int sidePx)
+    // alignment is justified or distributed from one edge to the other. East Asian text is read from the right: its first
+    // column stands where the last one would. Distributed, that is beside the left edge, and the others go from there to the
+    // left, as far apart as they would be in the cell, which cuts them (all measured).
+    private static double[] Axes(
+        StackedColumn[] columns, HorizontalRule horizontal, bool wraps, bool fromTheRight, double widthPx, int sidePx)
     {
         double[] widths = [.. columns.Select(static column => column.WidthPx)];
         double block = widths.Sum();
@@ -584,11 +645,13 @@ internal sealed partial class CellContentLayout
             gap = Math.Max(0.0, (furthest - nearest) / (columns.Length - 1));
         }
 
+        double right = (horizontal.Spread == Spread.Justify ? furthest : left) + block;
         double[] axes = new double[columns.Length];
         for (int column = 0; column < columns.Length; column++)
         {
-            axes[column] = left + (widths[column] / 2.0);
+            axes[column] = fromTheRight ? right - (widths[column] / 2.0) : left + (widths[column] / 2.0);
             left += widths[column] + gap;
+            right -= widths[column] + gap;
         }
 
         return axes;

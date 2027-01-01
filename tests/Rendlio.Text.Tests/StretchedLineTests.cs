@@ -4,7 +4,7 @@ using Rendlio.Model;
 namespace Rendlio.Text.Tests;
 
 /// <summary>
-/// What FS-03 §8.2 and §8.6 do to text that is shaped: a justified line gets wider spaces, its words are underlined one by one,
+/// What FS-03 §8.2 and §8.6 do to text that is shaped: a justified line gets wider gaps, its words are underlined one by one,
 /// and the letters of a stack are of several runs and move into columns.
 /// </summary>
 public sealed class StretchedLineTests
@@ -12,32 +12,33 @@ public sealed class StretchedLineTests
     private const double Exact = 1e-9;
 
     [Theory]
-    [InlineData("  one two  ", 5, 3)]
+    [InlineData("  one two  ", 3, 2)]
+    [InlineData("one  two   three", 2, 2)]
     [InlineData("one", 0, 0)]
-    [InlineData("   ", 3, 0)]
-    [InlineData("one\u00A0two three", 1, 1)] // A blank that keeps its words together is none of them.
-    public void The_spaces_of_a_line_are_counted_with_and_without_those_at_its_end(string text, int all, int inside)
+    [InlineData("   ", 1, 0)]
+    [InlineData("one\u00A0two three", 1, 1)] // A blank that keeps its words together is no gap.
+    public void The_gaps_of_a_line_are_counted_with_and_without_the_one_at_its_end(string text, int all, int inside)
     {
         using var run = new ShaperRun(TestOptions.Default);
 
         ShapedLine line = run.ShapeText(text);
 
-        line.SpaceCount(atTheEnd: true).ShouldBe(all);
-        line.SpaceCount(atTheEnd: false).ShouldBe(inside);
+        line.GapCount(atTheEnd: true).ShouldBe(all);
+        line.GapCount(atTheEnd: false).ShouldBe(inside);
     }
 
     [Theory]
     [InlineData(false, 3)]
-    [InlineData(true, 5)]
-    public void Wider_spaces_move_what_follows_and_leave_the_letters_as_they_are(bool atTheEnd, int widened)
+    [InlineData(true, 4)]
+    public void Wider_gaps_move_what_follows_and_leave_the_letters_as_they_are(bool atTheEnd, int widened)
     {
         using var run = new ShaperRun(TestOptions.Default);
-        ShapedLine line = run.Shape(ShapedRuns.Of(" one tw"), ShapedRuns.Of("o three  ", bold: true));
+        ShapedLine line = run.Shape(ShapedRuns.Of("  one tw"), ShapedRuns.Of("o three  ", bold: true));
 
-        ShapedLine wide = line.WithWiderSpaces(2.5, atTheEnd);
+        ShapedLine wide = line.WithWiderGaps(2.5, atTheEnd);
 
         wide.AdvancePt.ShouldBe(line.AdvancePt + (2.5 * widened), Exact);
-        wide.RunAdvancesPt[0].ShouldBe(line.RunAdvancesPt[0] + 5.0, Exact, "two spaces stand in the first run");
+        wide.RunAdvancesPt[0].ShouldBe(line.RunAdvancesPt[0] + 5.0, Exact, "two gaps stand in the first run");
         wide.RunAdvancesPt.Sum().ShouldBe(wide.AdvancePt, Exact);
         wide.Ops[0].XPt.ShouldBe(line.Ops[0].XPt, Exact);
         wide.Ops[1].XPt.ShouldBe(line.Ops[1].XPt + 5.0, Exact, "the second run begins behind them");
@@ -52,17 +53,53 @@ public sealed class StretchedLineTests
         wide.Ops.Select(static op => op.Unicode).ShouldBe(line.Ops.Select(static op => op.Unicode));
     }
 
+    [Theory]
+    [InlineData("a ", " b c", 2, 0)] // Excel: a, then all the room, then "b c" as close as ever.
+    [InlineData("a b ", " c d", 2, 0)]
+    [InlineData("a", "  b c", 1, 1)]
+    [InlineData("a  ", "b c", 1, 1)]
+    public void A_gap_over_the_seam_of_two_runs_takes_the_share_of_the_last_one_too(string one, string two, int atTheSeam, int last)
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+        ShapedLine line = run.Shape(ShapedRuns.Of(one), ShapedRuns.Of(two, bold: true));
+
+        ShapedLine wide = line.WithWiderGaps(4.0, atTheEnd: false);
+
+        // The place of the letter behind the seam, and of the last one, against the letter before each.
+        wide.AdvancePt.ShouldBe(line.AdvancePt + (4.0 * line.GapCount(atTheEnd: false)), Exact);
+        double[] moved = [.. Letters(wide).Zip(Letters(line), static (after, before) => after - before)];
+        (moved[^2] - moved[^3]).ShouldBe(4.0 * atTheSeam, Exact);
+        (moved[^1] - moved[^2]).ShouldBe(4.0 * last, Exact);
+
+        static IEnumerable<double> Letters(ShapedLine of)
+        {
+            foreach (IrTextOp op in of.Ops)
+            {
+                double x = op.XPt;
+                for (int at = 0; at < op.Unicode.Length; at++)
+                {
+                    if (op.Unicode[at] != ' ')
+                    {
+                        yield return x;
+                    }
+
+                    x += op.Glyphs[at].AdvPt;
+                }
+            }
+        }
+    }
+
     [Fact]
     public void A_line_that_has_nothing_to_stretch_stays_the_same()
     {
         using var run = new ShaperRun(TestOptions.Default);
         ShapedLine word = run.ShapeText("word  ");
 
-        word.WithWiderSpaces(3.0, atTheEnd: false).ShouldBeSameAs(word);
-        word.WithWiderSpaces(0.0, atTheEnd: true).ShouldBeSameAs(word);
+        word.WithWiderGaps(3.0, atTheEnd: false).ShouldBeSameAs(word);
+        word.WithWiderGaps(0.0, atTheEnd: true).ShouldBeSameAs(word);
         foreach (double refused in (double[])[-0.1, double.NaN, double.PositiveInfinity])
         {
-            Should.Throw<ArgumentOutOfRangeException>(() => word.WithWiderSpaces(refused, atTheEnd: true)).ParamName.ShouldBe("eachPt");
+            Should.Throw<ArgumentOutOfRangeException>(() => word.WithWiderGaps(refused, atTheEnd: true)).ParamName.ShouldBe("eachPt");
         }
     }
 
@@ -72,7 +109,7 @@ public sealed class StretchedLineTests
         using var run = new ShaperRun(TestOptions.Default);
 
         // The second word is of two runs.
-        ShapedLine line = run.Shape(ShapedRuns.Of(" one tw"), ShapedRuns.Of("o  three ", bold: true)).WithWiderSpaces(4.0, atTheEnd: false);
+        ShapedLine line = run.Shape(ShapedRuns.Of(" one tw"), ShapedRuns.Of("o  three ", bold: true)).WithWiderGaps(4.0, atTheEnd: false);
 
         IReadOnlyList<ShapedLine> words = line.Words();
 

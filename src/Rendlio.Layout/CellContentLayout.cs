@@ -54,6 +54,10 @@ namespace Rendlio.Layout;
 /// rule claims anything of.
 /// </param>
 /// <param name="Leans">Whether the borders of the cell lean with its text (<see cref="LeaningCells"/>), which stands otherwise then (§8.6).</param>
+/// <param name="Later">
+/// For a text that is repeated or centred across columns, on a page behind the one its cell stands on: what this page shows of it
+/// (§8.2). <see langword="null"/> on the page of the cell.
+/// </param>
 internal sealed record CellSite(
     Sheet Sheet,
     Row Row,
@@ -72,7 +76,14 @@ internal sealed record CellSite(
     LineFill? DisplayFill = null,
     double Scale = 1.0,
     CfTextLook? Look = null,
-    bool Leans = false);
+    bool Leans = false,
+    LaterPart? Later = null);
+
+/// <summary>What a later page shows of a text that is repeated or centred across columns (§8.2).</summary>
+/// <param name="LastColumn">The last column of its run.</param>
+/// <param name="WidthPt">How wide the run is, from the cell on.</param>
+/// <param name="FromPt">From where on copies are drawn, cell-local: the first one is the one that reaches over it.</param>
+internal sealed record LaterPart(int LastColumn, double WidthPt, double FromPt);
 
 /// <summary>What a cell's conditional formatting does to its text (FS-04 §6 step 3, §5.9, §5.10).</summary>
 /// <param name="Format">The cell's format after the claimed facets were put over its own.</param>
@@ -364,6 +375,11 @@ internal sealed partial class CellContentLayout
     internal const string TurnedFillDetail =
         "This value is turned, and its number format repeats a character to fill the cell. Excel repeats it as far as the "
         + "height of its row or merged range reaches; this release for no more than 409.5 points (FS-03 §8.6).";
+
+    /// <summary>The same for a stacked cell.</summary>
+    internal const string StackedFillDetail =
+        "This value is stacked, and its number format repeats a character to fill the cell. Excel repeats it as often as the "
+        + "height of its row has places for it, or once more or less; this release goes by the height alone (FS-03 §8.6).";
 
     /// <summary>
     /// The dictionary scripts Excel ends a line of between two words, by their UCD <c>Script</c> values (measured, FS-06
@@ -710,6 +726,12 @@ internal sealed partial class CellContentLayout
                 .Count(column => ColumnWidth(site.Grid, column) > 0.0);
             (ModelValue plain, display) = Repeated(cell.Value, display, copies);
             cell = cell with { Value = plain };
+            if (SpreadOf(alignment.Vertical) != Spread.None && (AngledRotation(alignment) is null || IsQuarterTurn(alignment)))
+            {
+                // What is repeated has one line, and an alignment that spreads lines over the height sets it at the foot
+                // (measured).
+                alignment = alignment with { Vertical = VerticalAlignment.Bottom };
+            }
         }
 
         CellFont font = _fonts.Of(site.Format.FontId);
@@ -815,8 +837,8 @@ internal sealed partial class CellContentLayout
         {
             // Over the whole run, also where the page or the range ends in the middle of it (measured).
             int end = Math.Max(site.LastColumn, site.Row.Cells[^1].Ref.Col1);
-            int lastColumn = CenterContinuousRuns.LastColumn(site.Sheet, _styles, site.Row, cell, end, site.Merges);
-            acrossPt = RunWidth(site.Grid, cell.Ref.Col1, lastColumn);
+            int lastColumn = site.Later?.LastColumn ?? CenterContinuousRuns.LastColumn(site.Sheet, _styles, site.Row, cell, end, site.Merges);
+            acrossPt = site.Later?.WidthPt ?? RunWidth(site.Grid, cell.Ref.Col1, lastColumn);
             acrossTo = lastColumn > cell.Ref.Col1 ? lastColumn : null;
         }
 
@@ -824,9 +846,11 @@ internal sealed partial class CellContentLayout
         double? filledPt = null;
         if (horizontal.Kind == HorizontalKind.Fill && upright && site.Merge is null)
         {
-            int lastFilled = CenterContinuousRuns.LastFilledColumn(
-                site.Sheet, _styles, site.Row, cell, site.Merges, column => ColumnWidth(site.Grid, column) <= 0.0);
-            filledPt = RunWidth(site.Grid, cell.Ref.Col1, lastFilled);
+            filledPt = site.Later?.WidthPt ?? RunWidth(
+                site.Grid,
+                cell.Ref.Col1,
+                CenterContinuousRuns.LastFilledColumn(
+                    site.Sheet, _styles, site.Row, cell, site.Merges, column => ColumnWidth(site.Grid, column) <= 0.0));
         }
 
         // The room a format leaves for a sign is as wide as the sign in a level value of one line. In one that is turned or
@@ -953,7 +977,13 @@ internal sealed partial class CellContentLayout
                 && printed.WidthPt([CellFonts.Run(signs, font, display.ColorOverride, props: null)]) > frameOfTurned.DividedPt;
         }
 
-        if (frameOfTurned is not null && filled)
+        if (alignment.IsStacked && filled)
+        {
+            // As many as the height has places for. Excel has one more or less now and then, by a rule that is not known.
+            alongPt = Math.Ceiling(site.HeightPt * site.Scale / (PrintedGrid.PrinterPixelPt * excel.PrintedLinePx(font.SizePt * site.Scale)));
+            record.Arm(CellRecordArm.TurnedFill).Add(Features.F_NUM_FillSkip, FeatureStatus.Approximated, StackedFillDetail);
+        }
+        else if (frameOfTurned is not null && filled)
         {
             // As far as the height of the row lets a line go; at a slant the value then stands outside its cell (measured).
             alongPt = Math.Min(LayoutConstants.MaxRowHeightPt, frameOfTurned.FilledPt);
@@ -980,7 +1010,7 @@ internal sealed partial class CellContentLayout
             segments,
             Math.Max(0.0, upright ? innerWidth + (acrossPt - site.WidthPt ?? 0.0) - besidePt - asidePt : alongPt),
             (upright && (shrinks || (inOnePiece && alignment.ShrinkToFit))) || site.DisplayFill is not null ? 0 : repeats,
-            advances.Of);
+            alignment.IsStacked ? static _ => 1.0 : advances.Of);
 
         double behindFillPt = 0.0;
         double fillShiftPt = 0.0;
@@ -1163,6 +1193,7 @@ internal sealed partial class CellContentLayout
 
         // The space a wrapped line ends in hangs over the edge the line is set against: Excel puts the visible text there, on
         // the right and in the middle too. Then the lines that are stretched, all at once.
+        bool spreads = horizontal is { KeepsSpaces: false } && horizontal.Spread != Spread.None;
         double[] widths = new double[drawnLines];
         double[] hyphens = new double[drawnLines];
         for (int line = 0; line < drawnLines; line++)
@@ -1178,7 +1209,7 @@ internal sealed partial class CellContentLayout
         }
 
         HashSet<int> stretched = [];
-        if (wraps && horizontal is { KeepsSpaces: false } and not { Spread: Spread.None })
+        if (spreads)
         {
             shaped = pieces.Stretch(shaped, horizontal.Spread, fillPt, _afterRightToLeft, widths, stretched);
         }
@@ -1214,10 +1245,11 @@ internal sealed partial class CellContentLayout
 
                 case HorizontalKind.Fill:
                     // Whole copies one behind the other over the whole run, and one in any case, which the run then cuts
-                    // (measured: OPEN-8). Behind the edge of the page none is drawn, and Excel draws none on the next.
+                    // (measured: OPEN-8). None is drawn that ends before the page or begins behind it, and on a later page the
+                    // first one is the one that arrives at the first column with a value (measured).
                     double runPt = (filledPt ?? site.WidthPt) - margins.LeftPt - (FillEndPx * pixelPt) - takenPt;
                     int copies = lineWidth > 0.0 ? Math.Max(1, (int)Math.Floor((runPt / lineWidth) + LayoutConstants.Eps)) : 1;
-                    // A tab takes room from the run and does not move the next copy (measured).
+                    // A line feed or a tab takes room from the run and does not move the next copy (measured).
                     double copyPt = lineWidth - pieces.SkipsWidth(line, sizePt);
 
                     // Excel ends them all together after 1,024 characters, in the middle of a copy too (measured).
@@ -1228,10 +1260,17 @@ internal sealed partial class CellContentLayout
                         repeatedToPt = innerLeft + ((copies - 1) * copyPt) + pieces.WidthOf(line, OneLineText.MaxCharacters % length, sizePt, printed.WidthPt);
                     }
 
+                    double fromPt = site.Later?.FromPt ?? site.PaintLimit?.X ?? 0.0;
                     double shownPt = site.PaintLimit is IrRect shown ? shown.X + shown.W : double.PositiveInfinity;
-                    left = innerLeft;
+                    int first = copyPt > 0.0 ? Math.Max(0, (int)Math.Ceiling(((fromPt - innerLeft) / copyPt) - LayoutConstants.Eps) - 1) : 0;
+                    if (site.Later is not null && first >= copies)
+                    {
+                        return null;
+                    }
+
+                    left = innerLeft + (first * copyPt);
                     right = Math.Min(innerLeft + (copies * copyPt), repeatedToPt);
-                    for (int copy = 0; copy < copies && (copy == 0 || innerLeft + (copy * copyPt) < shownPt); copy++)
+                    for (int copy = first; copy < copies && (copy == first || innerLeft + (copy * copyPt) < shownPt); copy++)
                     {
                         pieces.Place(shaped, line, innerLeft + (copy * copyPt), baseline, sizePt, placements);
                     }
@@ -1250,6 +1289,12 @@ internal sealed partial class CellContentLayout
 
             contentLeft = Math.Min(contentLeft, left);
             contentRight = Math.Max(contentRight, right + hyphens[line]);
+        }
+
+        // Of a text that stands on the pages before or behind this one, nothing is left to draw.
+        if (site.Later is not null && site.PaintLimit is IrRect seen && (contentRight <= seen.X || contentLeft >= seen.X + seen.W))
+        {
+            return null;
         }
 
         // A cell whose every line was empty (text of nothing but hard breaks) placed nothing and has
@@ -1272,7 +1317,7 @@ internal sealed partial class CellContentLayout
         double near = ClipPx * pixelPt;
         if (filledPt is double whole && contentRight > site.WidthPt - near)
         {
-            reach = new CellReach(0.0, Math.Min(contentRight + near, whole));
+            reach = new CellReach(site.Later is null ? 0.0 : contentLeft - near, Math.Min(contentRight + near, whole));
         }
 
         SpillExtent spill = SpillExtent.None;
@@ -1965,20 +2010,16 @@ internal sealed partial class CellContentLayout
     private static bool HasRuns(IReadOnlyList<OutSegment> segments, ModelValue value, CellDisplay display) =>
         RichRuns(segments, value, display) is { Runs: not ([] or [{ Props: null }]) };
 
-    /// <summary>What a cell repeats (§8.2's <c>fill</c>): its characters in the cell's own font, without the line feeds (measured).</summary>
+    /// <summary>What a cell repeats (§8.2's <c>fill</c>): its characters in the cell's own font (measured).</summary>
     /// <param name="value">The cell's value.</param>
     /// <param name="display">What it shows.</param>
     /// <param name="copies">How often a text at a slant is drawn; everything else is repeated where it is placed.</param>
-    /// <returns>The same two, on one line and in one format.</returns>
+    /// <returns>The same two, in one format.</returns>
     internal static (ModelValue Value, CellDisplay Display) Repeated(ModelValue value, CellDisplay display, int copies = 1)
     {
-        string Flat(string text)
-        {
-            string line = text.Replace(CellLines.HardBreakText, string.Empty, StringComparison.Ordinal);
-            return copies <= 1 || line.Length == 0
-                ? line
-                : string.Concat(Enumerable.Repeat(line, Math.Clamp(OneLineText.MaxCharacters / line.Length, 1, copies)));
-        }
+        string Flat(string text) => copies <= 1 || text.Length == 0
+            ? text
+            : string.Concat(Enumerable.Repeat(text, Math.Clamp(OneLineText.MaxCharacters / text.Length, 1, copies)));
 
         return (
             value is ModelValue.Text { Value: RichText text } ? new ModelValue.Text(RichText.Plain(Flat(CfCellText.Flatten(text)))) : value,
@@ -2851,7 +2892,7 @@ internal sealed partial class CellContentLayout
             return 0.0;
         }
 
-        /// <summary>Widens the spaces of the lines that are justified or distributed (§8.2), all at once.</summary>
+        /// <summary>Widens the gaps between the words of the lines that are justified or distributed (§8.2), all at once.</summary>
         /// <param name="shaped">The cell as FS-06 shaped it.</param>
         /// <param name="spread">Which lines are: every one, or all but the last of a paragraph and the last that is drawn.</param>
         /// <param name="roomPt">How long they are to be.</param>
@@ -2870,20 +2911,19 @@ internal sealed partial class CellContentLayout
                     continue;
                 }
 
-                // The spaces a line was divided at hang over its end and are not widened.
-                bool hangs = line < _lines.Count - 1;
+                // Each gap by the same, however many spaces stand in it, and none at the end of a line: those hang over it.
                 int[] segments = [.. _lines[line].Where(static piece => piece.Segment >= 0).Select(static piece => piece.Segment)];
-                bool AtTheEnd(int segment) => segment != segments[^1] || !hangs;
-                int spaces = segments.Sum(segment => shaped.Lines[segment].SpaceCount(AtTheEnd(segment)));
+                bool AtTheEnd(int segment) => segment != segments[^1];
+                int gaps = segments.Sum(segment => shaped.Lines[segment].GapCount(AtTheEnd(segment)));
                 double freePt = roomPt - widths[line];
-                if (spaces == 0 || !(freePt > 0.0))
+                if (gaps == 0 || !(freePt > 0.0))
                 {
                     continue;
                 }
 
                 double eachPt = countsTheEnd
-                    ? Math.Max(0.0, freePt - HangingSpaces(shaped, line)) / segments.Sum(segment => shaped.Lines[segment].SpaceCount(atTheEnd: true))
-                    : freePt / spaces;
+                    ? Math.Max(0.0, freePt - HangingSpaces(shaped, line)) / segments.Sum(segment => shaped.Lines[segment].GapCount(atTheEnd: true))
+                    : freePt / gaps;
                 widths[line] = roomPt;
                 foreach (int segment in segments)
                 {
@@ -2894,7 +2934,7 @@ internal sealed partial class CellContentLayout
 
             return wider.Count == 0
                 ? shaped
-                : shaped.WithLines((segment, line) => wider.TryGetValue(segment, out (double EachPt, bool AtTheEnd) by) ? line.WithWiderSpaces(by.EachPt, by.AtTheEnd) : line);
+                : shaped.WithLines((segment, line) => wider.TryGetValue(segment, out (double EachPt, bool AtTheEnd) by) ? line.WithWiderGaps(by.EachPt, by.AtTheEnd) : line);
         }
 
         /// <summary>The length of as many of a line's first letters as have room, in points.</summary>
