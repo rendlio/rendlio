@@ -3,6 +3,9 @@
 **Status:** proposed. No ruling yet, and **nothing in this document has been applied** — not in the
 engine, not in the ops repo, not in the stub.
 
+Since 1 January 2027 W1010 is `info` (FS-01 §2.2), so a workbook with macros whose pages are right ends with exit 0.
+Its entry stays `skipped`. Where this document says "exit 1", it gives the state of 8 October 2026.
+
 **Filed by:** the apps lane (`apps/`), work item RE-236, 2026-10-08.
 
 **Decision owner:** the M1 team, in the person of the **FS-09 owner**. FS-00 §14 makes the

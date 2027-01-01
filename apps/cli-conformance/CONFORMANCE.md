@@ -42,9 +42,9 @@ Every run has `RENDLIO_SANDBOX=1` (FS-12 §16).
 | T4 | `notazip.xlsx` | C1 | 3 | `invalid-input` |
 | T5 | `encrypted.xlsx` | C1 | 3 | `invalid-input` |
 | T6 | `renamed.xlsx`, a text document | C1 | 3 | `invalid-input` |
-| T7 | `vba.xlsm` | C1 | 1 | the document is written; the macros are reported as `skipped`, with `W1010` |
+| T7 | `vba.xlsm` | C1 | 0 | the document is written; the macros are reported as `skipped`, with `W1010` (`info`): no page depends on them |
 | T11 | `valid.xlsx` | C4 | 0 | `pages.count` 0; no document anywhere; no text of a cell in the report or on stderr |
-| T12 | `vba.xlsm` | C4 | 1 | as T7, and no document |
+| T12 | `vba.xlsm` | C4 | 0 | as T7, and no document |
 | T13 | an unknown command; no `sheets`; no `-o`; `--recalculate strict-v1` | | 3 | a message on stderr and no report, because the input was never opened |
 | T14 | `valid.xlsx` | C1 | 0 | the sandbox does not fail the run |
 | T15 | `valid.xlsx` | C1 + `--sheets NoSuchSheet` | 3 | a report is written: the name was looked for in the workbook that was read |

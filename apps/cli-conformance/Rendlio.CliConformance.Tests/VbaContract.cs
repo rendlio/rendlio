@@ -2,15 +2,15 @@ namespace Rendlio.CliConformance.Tests;
 
 /// <summary>
 /// What rows T7 and T12 expect of a workbook carrying <c>xl/vbaProject.bin</c>: macros are never run, the
-/// report says so (FS-09 §3), and the document is written.
+/// report says so (FS-09 §3), and the document is written. The page is the one Excel prints, so the run ends with 0.
 /// </summary>
 internal static class VbaContract
 {
     /// <summary>The exit code of a convert and of a diagnose.</summary>
-    internal const int ExitCode = 1;
+    internal const int ExitCode = 0;
 
     /// <summary><c>result.status</c>: the FS-09 §4 ladder's value for <see cref="ExitCode"/>.</summary>
-    internal const string Status = "warnings";
+    internal const string Status = "success";
 
     /// <summary>The <c>features[].status</c> of the VBA entry.</summary>
     internal const string FeatureStatus = "skipped";

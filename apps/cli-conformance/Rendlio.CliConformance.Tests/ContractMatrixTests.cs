@@ -213,7 +213,7 @@ public sealed class ContractMatrixTests
         AssertInvalidInput("T6", Fixtures.Renamed);
     }
 
-    // ---- T7: xlsm with VBA -> exit 1, output written -----------------------------------------
+    // ---- T7: xlsm with VBA -> exit 0, output written -----------------------------------------
 
     [Fact]
     [Trait("Row", "T7")]
@@ -271,7 +271,7 @@ public sealed class ContractMatrixTests
         run.StdErr.ShouldNotContain(Fixtures.CellSentinel, Case.Sensitive);
     }
 
-    // ---- T12: diagnose, VBA file -> exit 1 --------------------------------------------------
+    // ---- T12: diagnose, VBA file -> exit 0 --------------------------------------------------
 
     [Fact]
     [Trait("Row", "T12")]
@@ -534,7 +534,7 @@ public sealed class ContractMatrixTests
 
         JsonElement[] matching = report.FeaturesWithStatus(VbaContract.FeatureStatus);
         matching.ShouldNotBeEmpty(
-            $"result.status is '{VbaContract.Status}', so features[] must say why.");
+            "The macros are not run, and features[] must say so.");
 
         JsonElement vba = matching.ShouldHaveSingleItem();
         vba.GetProperty("id").GetString().ShouldBe(
