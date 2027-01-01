@@ -359,11 +359,6 @@ public static class PngRasteriser
         {
             for (int at = 0; at < ops.Count; at++)
             {
-                if (at % CheckpointInterval == 0)
-                {
-                    images?.Checkpoint?.Invoke();
-                }
-
                 if (ops[at] is IrClipRectOp window && CutsOnlyAPicture(ops, at))
                 {
                     canvas.ClipRect(RectOf(window.Rect), SKClipOperation.Intersect, antialias: false);
@@ -371,6 +366,13 @@ public static class PngRasteriser
                 else
                 {
                     PlayOp(canvas, ops[at], PngGeometry.ScaleFor(dpi), fill, stroke, embolden, text, pictures);
+                }
+
+                // Not before the first op: the page's own bitmap is there by now, and a run near its memory limit would
+                // end before it has written a page that it has the room for.
+                if ((at + 1) % CheckpointInterval == 0)
+                {
+                    images?.Checkpoint?.Invoke();
                 }
             }
         }

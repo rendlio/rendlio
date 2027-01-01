@@ -185,9 +185,9 @@ public sealed class Fs07RasteriserSurfaceTests
     }
 
     [Theory]
+    [InlineData(999, 0)]
     [InlineData(1_000, 1)]
-    [InlineData(1_001, 2)]
-    [InlineData(2_500, 3)]
+    [InlineData(2_500, 2)]
     public void A_page_asks_for_the_limits_of_the_run_once_for_every_thousand_ops(int ops, int asked)
     {
         // FS-12 §6 item 4: one page can hold the text of a thousand shapes.
