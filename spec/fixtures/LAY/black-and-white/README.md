@@ -56,3 +56,10 @@ It was read, at 288 dots per inch, off the PDF that Excel 16.0.20625 exported fr
 - the report warns of neither option, and names data bars, sparklines and drawings that Excel leaves out as skipped.
 
 **No golden `expected.ir.json`:** the answers are Excel's, and a second file of ours would only repeat them.
+
+## Both verbs
+
+`rendlio sheets convert` answers **exit 1**: it draws the charts and the shapes, and names what it approximates of them.
+`rendlio sheets diagnose` answers **exit 2**. It lays out no page, so it offers the charts to no renderer and says **W4021**
+and their `F-CHT-*` ids `unsupported`, as it does for every chart (FS-05 OPEN-32 (l)).
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` has this workbook as a stated row and asserts that the two differ.

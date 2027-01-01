@@ -175,6 +175,9 @@ public sealed class CorpusBatchTests
         ["PUB-0354"] =
             "RE-1923 made the links of cells clickable, which took F-PARSE-hyperlinks, this entry's only tag, "
             + "from M4 to M1. Its workbook is an external and an internal hyperlink and nothing else.",
+        ["PUB-0356"] =
+            "RE-1950 printed black and white and drafts as Excel does, which took F-LAY-bw-draft, this entry's only "
+            + "tag, from M5 to M1. Its workbook is one sheet that asks for both and nothing else.",
         ["PUB-0358"] =
             "RE-1244 took six of its nine tags to M1 with FS-05 §3.1's bar families, RE-1163 two more, "
             + "F-CHT-line and F-CHT-markers, with §3.2's line family and §8's markers, and RE-1253 the "
