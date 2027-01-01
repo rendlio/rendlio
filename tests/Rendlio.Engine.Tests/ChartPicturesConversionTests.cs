@@ -41,8 +41,29 @@ public sealed class ChartPicturesConversionTests
         codes.Count(static code => code == "W4015").ShouldBe(1);
     }
 
+    /// <summary>
+    /// The chart repeats a picture at its own size, and its plot the same one out of another part at 24 %, where a dot
+    /// of it is one and a half of the printer's: Excel draws that too large, for it takes the two for one.
+    /// </summary>
+    [Fact]
+    public void Two_parts_with_one_picture_are_one()
+    {
+        (DocumentIr ir, _) = Convert("CHT/column-clustered-basic", Png(40, 20), plot: "24000");
+
+        double[] widths = [.. ir.Pages.SelectMany(static page => page.Ops).OfType<IrImageOp>().Select(static op => op.Rect.W).Distinct().Order()];
+        widths.Length.ShouldBe(2);
+        widths[0].ShouldBe(7.2 * 40.0 / 19.0, 0.01);
+        widths[1].ShouldBe(30.0, 0.01);
+    }
+
     /// <summary>Converts a workbook whose first chart is filled with the picture.</summary>
-    private static (DocumentIr Ir, string[] Codes) Convert(string fixture, byte[] picture)
+    /// <param name="fixture">The workbook.</param>
+    /// <param name="picture">The picture.</param>
+    /// <param name="plot">
+    /// How large it is repeated in the plot, out of a second part, while the chart repeats it at its own size; or
+    /// <see langword="null"/> for one that is stretched over the chart.
+    /// </param>
+    private static (DocumentIr Ir, string[] Codes) Convert(string fixture, byte[] picture, string? plot = null)
     {
         using var directory = new OutputDirectory();
         string path = directory.PathTo("input.xlsx");
@@ -62,7 +83,7 @@ public sealed class ChartPicturesConversionTests
                 var part = XDocument.Load(reading);
                 if (entry.FullName == "xl/charts/chart1.xml")
                 {
-                    Fill(part.Root!);
+                    Fill(part.Root!, plot);
                 }
                 else
                 {
@@ -73,14 +94,15 @@ public sealed class ChartPicturesConversionTests
                 part.Save(writing);
             }
 
-            using (Stream writing = target.CreateEntry("xl/media/picture1.png").Open())
+            foreach (string name in (string[])["picture1", "picture2"])
             {
+                using Stream writing = target.CreateEntry($"xl/media/{name}.png").Open();
                 writing.Write(picture);
             }
 
             using var relationships = new StreamWriter(target.CreateEntry("xl/charts/_rels/chart1.xml.rels").Open());
             relationships.Write(
-                $"""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{Relationships}/image" Target="../media/picture1.png"/></Relationships>""");
+                $"""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{Relationships}/image" Target="../media/picture1.png"/><Relationship Id="rId2" Type="{Relationships}/image" Target="../media/picture2.png"/></Relationships>""");
         }
 
         using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: path);
@@ -90,7 +112,7 @@ public sealed class ChartPicturesConversionTests
     }
 
     /// <summary>Gives the chart square corners and the picture, where the schema has the two elements.</summary>
-    private static void Fill(XElement chart)
+    private static void Fill(XElement chart, string? plot)
     {
         XNamespace c = Charts;
         XNamespace a = DrawingMl;
@@ -98,19 +120,27 @@ public sealed class ChartPicturesConversionTests
         chart.Elements(c + "roundedCorners").Remove();
         chart.Elements(c + "spPr").Remove();
         chart.AddFirst(new XElement(c + "roundedCorners", new XAttribute("val", "0")));
-        chart.Element(c + "chart")!.AddAfterSelf(
+        chart.Element(c + "chart")!.AddAfterSelf(Look("rId1", plot is null ? null : "100000"));
+        if (plot is not null)
+        {
+            chart.Element(c + "chart")!.Element(c + "plotArea")!.Elements(c + "spPr").Remove();
+            chart.Element(c + "chart")!.Element(c + "plotArea")!.Add(Look("rId2", plot));
+        }
+
+        XElement Look(string id, string? scale) => new(
+            c + "spPr",
             new XElement(
-                c + "spPr",
-                new XElement(
-                    a + "blipFill",
-                    new XElement(a + "blip", new XAttribute(r + "embed", "rId1")),
-                    new XElement(a + "stretch", new XElement(a + "fillRect")))));
+                a + "blipFill",
+                new XElement(a + "blip", new XAttribute(r + "embed", id)),
+                scale is null
+                    ? new XElement(a + "stretch", new XElement(a + "fillRect"))
+                    : new XElement(a + "tile", new XAttribute("sx", scale), new XAttribute("sy", scale), new XAttribute("algn", "tl"))));
     }
 
-    /// <summary>A picture of four by two pixels.</summary>
-    private static byte[] Png()
+    /// <summary>A picture of one colour.</summary>
+    private static byte[] Png(int width = 4, int height = 2)
     {
-        using var bitmap = new SKBitmap(4, 2);
+        using var bitmap = new SKBitmap(width, height);
         bitmap.Erase(SKColors.Teal);
         using SKData data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
         return data.ToArray();

@@ -227,3 +227,35 @@ page	x	y	colour	what
 3	372.250	371.320	E6C828	a crop in tiles, 0.9 across, 0.17 down
 3	336.250	409.720	1EA01E	a crop in tiles, 0.42 across, 0.57 down
 3	319.750	439.480	E6C828	a crop in tiles, 0.2 across, 0.88 down
+3	82.000	520.616	C74C00	there and back, the middle at 68 %, 0.1 across, 0.13 down
+3	130.000	523.944	CD6500	there and back, the middle at 68 %, 0.9 across, 0.17 down
+3	101.200	557.224	EEBB00	there and back, the middle at 68 %, 0.42 across, 0.57 down
+3	88.000	583.016	C85000	there and back, the middle at 68 %, 0.2 across, 0.88 down
+3	172.000	520.616	CD6700	there and back in rectangles, the middle at 30 %, 0.1 across, 0.13 down
+3	220.000	523.944	D17300	there and back in rectangles, the middle at 30 %, 0.9 across, 0.17 down
+3	191.200	557.224	DC9300	there and back in rectangles, the middle at 30 %, 0.42 across, 0.57 down
+3	178.000	583.016	D37900	there and back in rectangles, the middle at 30 %, 0.2 across, 0.88 down
+3	262.000	520.616	D04100	there and back in circles, the middle at 30 %, 0.1 across, 0.13 down
+3	310.000	523.944	D34F00	there and back in circles, the middle at 30 %, 0.9 across, 0.17 down
+3	281.200	557.224	D75C00	there and back in circles, the middle at 30 %, 0.42 across, 0.57 down
+3	268.000	583.016	D45000	there and back in circles, the middle at 30 %, 0.2 across, 0.88 down
+3	352.000	520.616	C82200	nearly back, the middle at 68 %, 0.1 across, 0.13 down
+3	400.000	523.944	CB2F00	nearly back, the middle at 68 %, 0.9 across, 0.17 down
+3	371.200	557.224	E8A000	nearly back, the middle at 68 %, 0.42 across, 0.57 down
+3	358.000	583.016	D34B00	nearly back, the middle at 68 %, 0.2 across, 0.88 down
+3	442.000	520.616	EEBC00	back alone, 0.1 across, 0.13 down
+3	490.000	523.944	EDBA00	back alone, 0.9 across, 0.17 down
+3	461.200	557.224	D47D00	back alone, 0.42 across, 0.57 down
+3	448.000	583.016	C32F00	back alone, 0.2 across, 0.88 down
+3	61.112	660.616	1E3CDC	tile at 30 % from tl, 0.1 across, 0.13 down
+3	91.615	663.944	1EA01E	tile at 30 % from tl, 0.93 across, 0.17 down
+3	68.463	684.744	E6C828	tile at 30 % from tl, 0.3 across, 0.42 down
+3	116.237	660.616	E6C828	tile at 30 % from br, 0.1 across, 0.13 down
+3	130.938	666.440	1EA01E	tile at 30 % from br, 0.5 across, 0.2 down
+3	123.588	684.744	1E3CDC	tile at 30 % from br, 0.3 across, 0.42 down
+3	171.363	660.616	C81E1E	tile at 36 % from tl, 0.1 across, 0.13 down
+3	201.865	663.944	E6C828	tile at 36 % from tl, 0.93 across, 0.17 down
+3	312.897	676.424	1E3CDC	pile in a narrow bar, 0.8 across, 0.32 down
+3	308.762	691.400	1E3CDC	pile in a narrow bar, 0.35 across, 0.5 down
+3	519.616	676.424	1E3CDC	pile in the last narrow bar, 0.8 across, 0.32 down
+3	515.481	691.400	1E3CDC	pile in the last narrow bar, 0.35 across, 0.5 down

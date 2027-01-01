@@ -100,6 +100,11 @@ internal sealed class ChartFramePainter : IChartFramePainter
             ? null
             : picture => picture.ImagePartName is { } part && pictures(part, picture.Crop, picture.Alpha) is { } image
                 ? new ChartImage(image.Width, image.Height, image.Paint)
+                {
+                    DotsAcross = image.DotsAcross,
+                    DotsDown = image.DotsDown,
+                    Digest = image.Digest,
+                }
                 : null;
 
     /// <summary>

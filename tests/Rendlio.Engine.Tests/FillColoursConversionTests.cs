@@ -26,7 +26,7 @@ public sealed class FillColoursConversionTests
 
     [Theory]
     [InlineData("STY/gradient-fills", 121)]
-    [InlineData("CHT/rich-fills", 228)]
+    [InlineData("CHT/rich-fills", 260)]
     public void Every_place_has_the_colour_Excel_printed(string fixture, int count)
     {
         using ConversionRunResult run = ConversionRun.Run(

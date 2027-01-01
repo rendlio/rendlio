@@ -108,12 +108,13 @@ internal sealed partial class ChartPlanBuilder
             return known;
         }
 
-        return _gradients[(gradient, inverted)] = gradient.Stops.Count == 0
+        GradientStop[] told = [.. Told(gradient.Stops)];
+        return _gradients[(gradient, inverted)] = told.Length == 0
             ? null
             : new GradientDrawing(
                 new BandedGradient(
                     [
-                        .. Told(gradient.Stops).Select(stop => inverted
+                        .. told.Select(stop => inverted
                             ? new GradientBandStop(1.0 - stop.Position, stop.Color)
                             : new GradientBandStop(stop.Position, stop.Color)),
                     ],
@@ -124,7 +125,8 @@ internal sealed partial class ChartPlanBuilder
                         GradientShading.Path path => new GradientBandLayout.Concentric(Focus(path)),
                         _ => new GradientBandLayout.Linear(0.0, Scaled: false),
                     },
-                    Straight: gradient.Stops.Count != 2),
+                    // One that is left out still makes the rest straight, but not on the way there and back (measured).
+                    Straight: told.Length != gradient.Stops.Count && !ThereAndBack(gradient.Stops)),
                 gradient is { TileRect: { } tile, Shading: not GradientShading.Path or GradientShading.Path { Kind: "circle" } }
                     ? Insets(tile)
                     : null,
@@ -145,6 +147,10 @@ internal sealed partial class ChartPlanBuilder
                 >= 1.0 when place.Count() > 1 => place.SkipLast(1).Last(),
                 _ => place.First(),
             });
+
+    /// <summary>Whether these are three stops, the first and the last of one colour.</summary>
+    private static bool ThereAndBack(IReadOnlyList<GradientStop> stops) =>
+        stops.OrderBy(static stop => stop.Position).ToArray() is [var first, _, var last] && first.Color == last.Color;
 
     /// <summary>
     /// The one point a rectangle that is no circle begins at (measured), as insets: where the two sides of an
@@ -221,7 +227,7 @@ internal sealed partial class ChartPlanBuilder
 
         return layout is StretchedLayout { Insets: var insets } && insets.Of(box) is not { W: > 0.0, H: > 0.0 }
             ? null
-            : new PictureDrawing(image, layout);
+            : new PictureDrawing(image, layout, _context.Fills.Repeated.Of(picture, image));
 
         static bool Side(double length) => length > 0.0 && double.IsFinite(length);
     }
@@ -269,7 +275,7 @@ internal sealed partial class ChartPlanBuilder
                     break;
 
                 case PictureDrawing picture when shape is IrFillRectOp { Rect: var box }:
-                    (_, int columns, int rows) = picture.Layout.In(box, 1.0);
+                    (_, int columns, int rows) = picture.Layout.In(box, 1.0, PictureLayout.AsStated);
                     long count = (long)columns * rows;
                     if (count > repeats)
                     {
@@ -303,7 +309,19 @@ internal readonly record struct BarStand(bool Up, bool FootFirst, double PointsP
 /// <param name="Width">How wide it is at its own size, in points.</param>
 /// <param name="Height">How high.</param>
 /// <param name="Paint">Its ops for one rectangle of a page.</param>
-public sealed record ChartImage(double Width, double Height, Func<IrRect, IReadOnlyList<IrOp>> Paint);
+public sealed record ChartImage(double Width, double Height, Func<IrRect, IReadOnlyList<IrOp>> Paint)
+{
+    /// <summary>How many dots a crop leaves of it across, or 0 where that is not known: it is drawn at the size stated then.</summary>
+    public int DotsAcross { get; init; }
+
+    /// <summary>How many it leaves down.</summary>
+    public int DotsDown { get; init; }
+
+    /// <summary>
+    /// What two parts share that hold the same picture, or <see langword="null"/>: each part has a picture of its own then.
+    /// </summary>
+    public string? Digest { get; init; }
+}
 
 /// <summary>What the charts of one document share for fills that are more than one op each.</summary>
 /// <remarks>
@@ -329,6 +347,9 @@ internal sealed class ChartFillBudget
 
     /// <summary>What is left of the pictures.</summary>
     internal Rest Pictures { get; } = new(10 * ChartPictures);
+
+    /// <summary>How large each picture has been that the charts repeat, which later ones follow.</summary>
+    internal RepeatedPictures Repeated { get; } = new();
 
     /// <summary>A number that is used up.</summary>
     internal sealed class Rest(int left)

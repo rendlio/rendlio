@@ -9,9 +9,10 @@ public sealed class FramePicture
 {
     private readonly Func<IrRect, IReadOnlyList<IrOp>> _paint;
 
-    internal FramePicture(double width, double height, Func<IrRect, IReadOnlyList<IrOp>> paint)
+    internal FramePicture(
+        double width, double height, int dotsAcross, int dotsDown, string digest, Func<IrRect, IReadOnlyList<IrOp>> paint)
     {
-        (Width, Height, _paint) = (width, height, paint);
+        (Width, Height, DotsAcross, DotsDown, Digest, _paint) = (width, height, dotsAcross, dotsDown, digest, paint);
     }
 
     /// <summary>How wide it is at its own size, in points, which a crop does not change (measured).</summary>
@@ -19,6 +20,15 @@ public sealed class FramePicture
 
     /// <summary>How high.</summary>
     public double Height { get; }
+
+    /// <summary>How many of its dots a crop leaves across.</summary>
+    public int DotsAcross { get; }
+
+    /// <summary>How many it leaves down.</summary>
+    public int DotsDown { get; }
+
+    /// <summary>The SHA-256 of the whole picture's bytes, by which two parts that hold the same one are known.</summary>
+    public string Digest { get; }
 
     /// <summary>Its ops for one rectangle, in page points. An image is in the document from the first of them on.</summary>
     /// <param name="place">The rectangle.</param>
@@ -68,10 +78,14 @@ internal sealed class ChartPictures(PictureSources sources, ReportBuilder report
         }
 
         IrRect share = plan.SheetRect;
+        PixelWindow left = PictureWindow.Of(whole, cut, image).Window;
         (double across, double down) = image.DotsPerInch ?? (DefaultDotsPerInch, DefaultDotsPerInch);
         return new FramePicture(
             image.Width / across * PointsPerInch,
             image.Height / down * PointsPerInch,
+            left.Width,
+            left.Height,
+            sources.Images.DigestOf(image),
             place => plan.PaintIn(new IrRect(
                 place.X + (share.X * place.W),
                 place.Y + (share.Y * place.H),

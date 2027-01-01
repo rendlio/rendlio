@@ -149,7 +149,9 @@ internal sealed record HatchDrawing(ulong Dots, Rgba Between) : FillDrawing
 /// <summary>A picture, stretched over a rectangle or repeated in it.</summary>
 /// <param name="Image">The picture.</param>
 /// <param name="Layout">Where it lies.</param>
-internal sealed record PictureDrawing(ChartImage Image, PictureLayout Layout) : FillDrawing
+/// <param name="Drawn">How large it is drawn where it is repeated; see <see cref="RepeatedPictures.Of"/>.</param>
+internal sealed record PictureDrawing(ChartImage Image, PictureLayout Layout, Func<double, double, (double Width, double Height)> Drawn)
+    : FillDrawing
 {
     /// <inheritdoc/>
     internal override void Paint(IrOp shape, ChartFrameTransform transform, IrRect clip, List<IrOp> ops)
@@ -159,7 +161,7 @@ internal sealed record PictureDrawing(ChartImage Image, PictureLayout Layout) : 
             return;
         }
 
-        (IrRect first, int columns, int rows) = Layout.In(box, transform.Scale);
+        (IrRect first, int columns, int rows) = Layout.In(box, transform.Scale, Drawn);
         if (columns == 0 || rows == 0)
         {
             return;
@@ -198,11 +200,40 @@ internal abstract record PictureLayout
     /// <summary>Lays the pictures into the rectangle.</summary>
     /// <param name="box">The rectangle, on the page.</param>
     /// <param name="scale">The page's scale.</param>
-    internal abstract (IrRect First, int Columns, int Rows) In(IrRect box, double scale);
+    /// <param name="drawn">How large a picture of a width and a height is drawn where it is repeated.</param>
+    internal abstract (IrRect First, int Columns, int Rows) In(
+        IrRect box, double scale, Func<double, double, (double Width, double Height)> drawn);
+
+    /// <summary>A picture that is drawn as large as the file states it.</summary>
+    internal static (double Width, double Height) AsStated(double width, double height) => (width, height);
+
+    /// <summary>Repeats a picture to all sides until it covers the rectangle.</summary>
+    /// <param name="box">The rectangle.</param>
+    /// <param name="one">One of the pictures as the file places it. One that is drawn larger begins at the same corner.</param>
+    /// <param name="drawn">How large it is drawn.</param>
+    private protected static (IrRect First, int Columns, int Rows) Repeated(
+        IrRect box, IrRect one, Func<double, double, (double Width, double Height)> drawn)
+    {
+        (double width, double height) = drawn(one.W, one.H);
+        (double x, int columns) = Along(box.X, box.W, one.X, width);
+        (double y, int rows) = Along(box.Y, box.H, one.Y, height);
+        return (new IrRect(x, y, width, height), columns, rows);
+    }
+
+    /// <summary>The first picture's place along one side, not after the side's beginning, and how many follow to its end.</summary>
+    private static (double At, int Count) Along(double from, double length, double one, double size)
+    {
+        double before = (one - from) % size;
+        before = before > size * Unseen ? before - size : before;
+        return (from + before, Covering(length - before, size));
+    }
 
     /// <summary>How many of a size it takes to cover a length, or more than any chart needs.</summary>
-    private protected static int Covering(double length, double size) =>
-        !(size > 0.0) || length / size >= Most ? Most : Math.Max(1, (int)Math.Ceiling((length / size) - 1e-6));
+    private static int Covering(double length, double size) =>
+        !(size > 0.0) || length / size >= Most ? Most : Math.Max(1, (int)Math.Ceiling((length / size) - Unseen));
+
+    /// <summary>The part of a picture for which none is added.</summary>
+    private const double Unseen = 1e-6;
 
     /// <summary>A number of pictures that no page shows apart.</summary>
     internal const int Most = 100_000;
@@ -216,7 +247,8 @@ internal abstract record PictureLayout
 internal sealed record StretchedLayout(GradientInsets Insets) : PictureLayout
 {
     /// <inheritdoc/>
-    internal override (IrRect First, int Columns, int Rows) In(IrRect box, double scale) =>
+    internal override (IrRect First, int Columns, int Rows) In(
+        IrRect box, double scale, Func<double, double, (double Width, double Height)> drawn) =>
         (Insets == default ? box : Insets.Of(box) ?? box, 1, 1);
 }
 
@@ -228,23 +260,24 @@ internal sealed record StretchedLayout(GradientInsets Insets) : PictureLayout
 internal sealed record StackedLayout(bool Up, bool FootFirst, double Aspect, double? LengthPt) : PictureLayout
 {
     /// <inheritdoc/>
-    internal override (IrRect First, int Columns, int Rows) In(IrRect box, double scale)
+    internal override (IrRect First, int Columns, int Rows) In(
+        IrRect box, double scale, Func<double, double, (double Width, double Height)> drawn)
     {
         if (LengthPt is <= 0.0)
         {
             return (box, 0, 0);
         }
 
-        if (Up)
-        {
-            double height = LengthPt * scale ?? box.W * Aspect;
-            int rows = Covering(box.H, height);
-            return (new IrRect(box.X, FootFirst ? box.Y : box.Y + box.H - (rows * height), box.W, height), 1, rows);
-        }
-
-        double width = LengthPt * scale ?? box.H / Aspect;
-        int columns = Covering(box.W, width);
-        return (new IrRect(FootFirst ? box.X : box.X + box.W - (columns * width), box.Y, width, box.H), columns, 1);
+        double width = Up ? box.W : LengthPt * scale ?? box.H / Aspect;
+        double height = Up ? LengthPt * scale ?? box.W * Aspect : box.H;
+        return Repeated(
+            box,
+            new IrRect(
+                Up || FootFirst ? box.X : box.X + box.W - width,
+                !Up || FootFirst ? box.Y : box.Y + box.H - height,
+                width,
+                height),
+            drawn);
     }
 }
 
@@ -255,7 +288,8 @@ internal sealed record StackedLayout(bool Up, bool FootFirst, double Aspect, dou
 internal sealed record TiledLayout(ChartPictureTile Tile, double WidthPt, double HeightPt) : PictureLayout
 {
     /// <inheritdoc/>
-    internal override (IrRect First, int Columns, int Rows) In(IrRect box, double scale)
+    internal override (IrRect First, int Columns, int Rows) In(
+        IrRect box, double scale, Func<double, double, (double Width, double Height)> drawn)
     {
         (double across, double down) = Tile.Alignment switch
         {
@@ -271,16 +305,13 @@ internal sealed record TiledLayout(ChartPictureTile Tile, double WidthPt, double
         };
 
         (double width, double height) = (WidthPt * scale, HeightPt * scale);
-        (double x, int columns) = Along(box.X, box.W, width, across, Tile.OffsetXPt * scale);
-        (double y, int rows) = Along(box.Y, box.H, height, down, Tile.OffsetYPt * scale);
-        return (new IrRect(x, y, width, height), columns, rows);
-    }
-
-    /// <summary>The first picture's place along one side, not after the side's beginning, and how many follow to its end.</summary>
-    private static (double At, int Count) Along(double from, double length, double size, double share, double offset)
-    {
-        double before = ((share * (length - size)) + offset) % size;
-        before = before > 0.0 ? before - size : before;
-        return (from + before, Covering(length - before, size));
+        return Repeated(
+            box,
+            new IrRect(
+                box.X + (across * (box.W - width)) + (Tile.OffsetXPt * scale),
+                box.Y + (down * (box.H - height)) + (Tile.OffsetYPt * scale),
+                width,
+                height),
+            drawn);
     }
 }

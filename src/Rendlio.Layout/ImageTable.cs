@@ -47,6 +47,7 @@ namespace Rendlio.Layout;
 internal sealed class ImageTable
 {
     private readonly Dictionary<string, int> _ids = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _digests = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<IrImage> _images = [];
 
     /// <summary>Starts an empty table over a workbook's admitted media.</summary>
@@ -104,14 +105,22 @@ internal sealed class ImageTable
         }
 
         id = _images.Count;
-        byte[] bytes = Whole(image.Bytes);
-        _images.Add(new IrImage(
-            id,
-            image.Codec,
-            Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
-            bytes));
+        _images.Add(new IrImage(id, image.Codec, DigestOf(image), Whole(image.Bytes)));
         _ids.Add(image.PartName, id);
         return id;
+    }
+
+    /// <summary>The SHA-256 of a payload, in lowercase hex: what two parts share that hold one picture.</summary>
+    /// <param name="image">The payload, as <see cref="Media"/> holds it.</param>
+    /// <returns>The digest, worked out once for a part.</returns>
+    internal string DigestOf(MediaImage image)
+    {
+        if (!_digests.TryGetValue(image.PartName, out string? digest))
+        {
+            _digests[image.PartName] = digest = Convert.ToHexString(SHA256.HashData(image.Bytes.Span)).ToLowerInvariant();
+        }
+
+        return digest;
     }
 
     /// <summary>

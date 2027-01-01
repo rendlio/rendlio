@@ -604,13 +604,21 @@ else stays vector.
 **One place is not right yet.** Over the lid of a `can` Excel runs a gradient along the shape too, and here the lid has the last
 colour alone; that frame is `approximated`.
 
-**A gradient of two colours is a bell, one of three is straight lines.** Excel writes the colours of a
+**A gradient of two colours is a bell, and so is one there and back; any other is straight lines.** Excel writes the colours of a
 gradient into its PDF as a table, so they are read and not sampled off a picture (2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`).
-Three stops give straight lines between them in sRGB, FS-01 §6.5's rule. Two stops at 0 % and 100 % give
+Three stops give straight lines between them in sRGB, FS-01 §6.5's rule, but for the case below. Two stops at 0 % and 100 % give
 another curve: the second colour's share at `t` is `½ + erf(4(t − ½)/√2) / (2 erf √2)`, a normal
 distribution's sum with a deviation of a quarter of the band, and the colours are mixed as light,
 `c = ((1 − share)·a^2.2 + share·b^2.2)^(1/2.2)`. Of the 256 colours of red to blue, and of white to
 `4472C4`, none is off by a whole level.
+
+**There and back: three opaque stops at 0 %, *m* and 100 %, the last in the colour of the first.** Along an
+`a:lin` the colour of the middle stop stands at 50 % whatever *m* says, and either half is the bell above. In
+an `a:path` of `rect` or `shape` it stands at *m*, the share runs straight up to it and down again, and the
+colours are mixed as light. In a `circle` all is straight lines, in sRGB. With the middle stop at 0 % or at
+100 % it is one bell, from the colour of that stop to the other, also in rectangles and circles. However the file writes a colour, it is the colour
+that counts. A last colour one level off, a stop that is partly clear, a fourth stop, or stops at 10, 50 and 90 %:
+straight lines. Measured in shapes and in charts, 31 December 2026, Excel 16.0.20625.
 
 **The flattening tolerance is 0.05 pt** — `BezierFlattening.TolerancePt`, which is **OPEN-7**'s
 "tolerance stated with the helper": one fifteenth of a 96-dpi device pixel, so a band's clipped edge

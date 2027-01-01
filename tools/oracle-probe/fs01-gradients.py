@@ -10,6 +10,7 @@ does not open says so in the export, which is a finding as well.
 
 The test workbooks are `spec/fixtures/STY/gradient-fills` and `spec/fixtures/CHT/rich-fills`. A place of theirs is a square of
 0.96 pt, a tile of a cell's pattern; one that says "dot" is the middle of a dot of a chart's pattern, a square of 0.24 pt.
+A picture that a chart repeats is a tiling pattern in Excel's PDF: it is as large as the pattern's step times its matrix.
 
 One Excel serves everybody on a computer: take a turn for `export`. Needs PyMuPDF to read. Dev-time tooling: no gate
 depends on it.
@@ -296,7 +297,7 @@ def read(directory):
             open(os.path.join(directory, "rich-fills.tsv"), "w", encoding="utf-8", newline="\n") as out:
         out.write("page\tx\ty\tcolour\twhat\n")
         for page, what, x, y in test_charts()[1]:
-            if what.startswith(("tile", "a crop")) and len({colour(book[page - 1], x + a, y + b, False) for a in (-0.72, 0.72) for b in (-0.72, 0.72)}) > 1:
+            if what.startswith(("tile", "a crop", "pile")) and len({colour(book[page - 1], x + a, y + b, False) for a in (-0.72, 0.72) for b in (-0.72, 0.72)}) > 1:
                 continue  # where two colours of the picture meet, a printed dot decides
             out.write("%d\t%.3f\t%.3f\t%s\t%s\n" % (page, x, y, colour(book[page - 1], x, y, False, 1 if what.startswith("dot") else 4), what))
 
@@ -523,6 +524,14 @@ CROPPED = [
     ("a crop stretched", blip(CUT + STRETCH), ""), ("a crop piled up", blip(CUT + STRETCH), options("stack")),
     ("a crop in tiles", blip(CUT + TILE % (0, 0, 100000, 100000, "none", "tl")), ""),
     ("a crop in small tiles", blip(CUT + TILE % (0, 0, 60000, 60000, "none", "ctr")), "")]
+BACK = [
+    ("there and back, the middle at 68 %", grad(((0, RED), (.68, GOLD), (1, RED)))),
+    ("there and back in rectangles, the middle at 30 %", grad(((0, RED), (.3, GOLD), (1, RED)), focus())),
+    ("there and back in circles, the middle at 30 %", grad(((0, RED), (.3, GOLD), (1, RED)), focus("circle"))),
+    ("nearly back, the middle at 68 %", grad(((0, RED), (.68, GOLD), (1, "FFC10000")))),
+    ("back alone", grad(((0, RED), (0, GOLD), (1, RED))))]
+SMALL = [("tile at %d %% from %s" % (size, algn), blip(TILE % (0, 0, size * 1000, size * 1000, "none", algn)))
+         for size, algn in ((30, "tl"), (30, "br"), (36, "tl"), (15, "tl"))]
 WIDE = '<a:ln w="38100">%s</a:ln>'
 
 
@@ -618,6 +627,16 @@ def test_charts():
         under(*box, [name], 4, ((.5, .3), (.5, 1), (0, .6)))
     third.append(((0, 280, 500, 150), bare(chart("col", [(None, [4] * 4, [(fill, more) for _, fill, more in CROPPED], "")], plot=GREY))))
     bars(3, 36, 1, third[-1][0], CROPPED, 4, four)
+
+    # Three stops, the first and the last of one colour; and a picture that is repeated smaller than it has been before.
+    third.append(((0, 440, 500, 130), bare(chart("col", [(None, [4] * len(BACK), [(fill, "") for _, fill in BACK], "")], plot=GREY))))
+    bars(3, 36, 1, third[-1][0], BACK, 4, four)
+    third.append(((0, 580, 245, 130), bare(chart("col", [(None, [4] * len(SMALL), [(fill, "") for _, fill in SMALL], "")], plot=GREY))))
+    bars(3, 36, 1, third[-1][0], SMALL, 4, ((.1, .13), (.5, .2), (.93, .17), (.3, .42), (.72, .57), (.2, .88)))
+    third.append(((255, 580, 245, 130), bare(chart("col", [(blip(), [4] * 16, [], options("stack"))], plot=GREY))))
+    bars(3, 36, 1, third[-1][0], [("pile in a narrow bar", "")] + [("", "")] * 14 + [("pile in the last narrow bar", "")], 4,
+         ((.2, .1), (.8, .32), (.35, .5), (.9, .93)))
+    places[:] = [place for place in places if not place[1].startswith(",")]
     return [("Fills", 100, 0.5, 0, one), ("Half", 50, 0.83, 0, half), ("Turned", 100, 0.5, 0, third)], places
 
 
@@ -666,7 +685,54 @@ def open_charts():
         author("open-" + what.replace(" ", "-"), [("Odd", 100, 0.5, 0, [(box, bare(chart("col", [(fill, (4, 4), [], "")], plot=GREY)))])]) for what, fill in asked]
 
 
-def author_charts(name, sheets, more={}, titles=""):
+# ------------------------------------------------------------- three stops there and back, and a picture repeated smaller than before
+
+def there_and_back():
+    """The forms in charts and in shapes: three stops, the last in the first one's colour, and what lies beside that."""
+    sand, down = "FFF0E040", lin(90)
+    aba = lambda m: ((0, RED), (m, sand), (1, RED))
+    spelt = lambda *stops: "<a:gradFill><a:gsLst>%s</a:gsLst>%s</a:gradFill>" % ("".join('<a:gs pos="%d">%s</a:gs>' % stop for stop in stops), down)
+    red, white, accent = rgb(RED), rgb("FFFFFFFF"), '<a:schemeClr val="accent1">%s</a:schemeClr>'
+    forms = [
+        spelt((0, '<a:schemeClr val="lt1"></a:schemeClr>'), (30000, red), (100000, white)),
+        spelt((0, '<a:sysClr val="window" lastClr="FFFFFF"/>'), (30000, red), (100000, white)),
+        spelt((0, accent % '<a:lumMod val="100000"/>'), (30000, white), (100000, accent % "")),
+        grad(((0, "80" + RED[2:]), (.3, "80" + sand[2:]), (1, "80" + RED[2:])), down),
+        grad(aba(.3), lin(0) + '<a:tileRect r="-100000"/>'), grad(aba(.3), lin(90) + '<a:tileRect b="50000"/>'),
+        grad(aba(.3), lin(30)), grad(aba(.3), lin(45, 1)), grad(aba(.3), lin(270)), grad(aba(.3), ""),
+        grad(aba(.3), focus()), grad(aba(.3), focus("rect", 0, 0, 100000, 100000)), grad(aba(.68), focus("rect", 20000, 70000, 80000, 30000)),
+        grad(aba(.3), focus("shape")), grad(((0, RED), (1, sand)), focus()), grad(aba(.3), focus("circle")),
+        grad(((0, RED), (0, sand), (1, RED)), down), grad(((0, RED), (1, sand), (1, RED)), down), grad(aba(.001), down),
+        grad(((0, "FFFFFFFF"), (.68, "FFD9D9D9"), (1, "FFFFFFFF")), down),
+        *(grad(((0, "FF000000"), (.5, "FFFFFFFF"), (1, "FF000000")), shade) for shade in (focus(), down))]
+    ends = [grad(((0, RED), (at, sand), (1, RED)), shade) for shade in (down, focus(), focus("circle")) for at in (0, 1)] + [
+        grad(stops, down) for stops in (
+            ((0, RED), (0, RED), (1, sand)), ((0, RED), (1, sand), (1, sand)), ((0, RED), (0, sand), (0, sand), (1, RED)),
+            ((0, RED), (0, RED), (.3, sand), (1, RED)), ((0, RED), (.3, sand), (1, RED), (1, RED)), ((0, RED), (.3, sand), (.3, sand), (1, RED)))]
+    turned = bare(chart("col", [(None, (-4, -4), [(grad(aba(.3), down), ""), (grad(aba(.3), focus()), "")], "")])).replace(
+        'invertIfNegative val="0"', 'invertIfNegative val="1"')
+    row = lambda at, fills: ((0, 175 * at, 520, 165), bare(chart("col", [(None, (4,) * len(fills), [(fill, "") for fill in fills], "")])))
+    rows = lambda fills: [row(at // 6, fills[at:at + 6]) for at in range(0, len(fills), 6)]
+    page = shapes.Page("Shapes", shapes.ONE)
+    for at, fill in enumerate(forms + ends):
+        page.put("Form %d" % (at + 1), (10 + 75 * (at % 6), 10 + 110 * (at // 6), 60, 90), fill=fill)
+    return [("Charts", 100, .5, 0, rows(forms)), ("Turned", 100, .5, 0, [((0, 0, 520, 165), turned)]), ("Ends", 100, .5, 0, rows(ends))], [page]
+
+
+def repeated():
+    """(name, the dots of the picture, pages): the picture large, and then small, at both borders in steps of a hundredth of a dot."""
+    tiles = lambda y, sizes, h=95: ((0, y, 520, h), bare(chart("col", [(None, (4,) * len(sizes), [
+        (blip(TILE % (0, 0, round(1e5 * across), round(1e5 * down), "none", "tl")), "") for across, down in sizes], "")])))
+    piles = lambda y, count: ((0, y, 520, 150), bare(chart("col", [(None, (4,) * count, [(blip(), options("stack"))] * count, "")])))
+    steps = [[(size, size) for size in (round(low + .01 * i, 2) * .16 for i in range(17))] for low in (.93, 2.08)]
+    first = ("First", 100, .5, 0, [tiles(0, [(1, 1)] * 2, 150)])
+    sides = (.5, .9, 1.0, 1.1, 1.5, 2.1, 2.3)  # dots of the printer for one of the picture: 0.12 of the 0.75 pt it has by itself
+    return [("repeated-%d" % dots, dots, [first, ("Borders", 100, .5, 0, [tiles(100 * at, sizes) for at, sizes in enumerate(steps)])]) for dots in (64, 100, 250)] + [
+        ("repeated-sides", 100, [first, ("Sides", 100, .5, 0, [tiles(100 * at, [(across * .16, down * .16) for across in sides]) for at, down in enumerate(sides)])]),
+        ("repeated-piles", 256, [("Piles", 100, .5, 0, [piles(160 * at, count) for at, count in enumerate((8, 7, 9, 8))])])]
+
+
+def author_charts(name, sheets, more={}, titles="", dots=None):
     pages, parts, number = [], [], 0
     image = HEAD + '<Relationships xmlns="%s">%s</Relationships>' % (shapes.PACKAGE, "".join(
         '<Relationship Id="rId%d" Type="%s/image" Target="../media/image%d.png"/>' % (at, REL, at) for at in ((1, 2) if titles else (1,))))
@@ -678,7 +744,8 @@ def author_charts(name, sheets, more={}, titles=""):
             parts += [("xl/charts/chart%d.xml" % number, shapes.CHART_KIND, markup), ("xl/charts/_rels/chart%d.xml.rels" % number, None, image)]
             page.absolute(box, page.chart("Chart %d" % number, box, "chart%d.xml" % number))
         pages.append(page)
-    picture = png(48, 32, lambda x, y: shapes.QUARTERS[(x >= 24) + 2 * (y >= 16)])
+    wide, high = (dots, dots) if dots else (48, 32)
+    picture = png(wide, high, lambda x, y: shapes.QUARTERS[(x >= wide // 2) + 2 * (y >= high // 2)])
     parts.append(("xl/media/image1.png", None, picture))
     names = ""
     if titles:  # rows on every page, and the same picture at twice the dots to the inch
@@ -719,6 +786,11 @@ def author(directory):
     author_charts(os.path.join(directory, "in", "rich-fills.xlsx"), test_charts()[0])
     for name, pages, more in open_charts():
         author_charts(os.path.join(directory, "in", name + ".xlsx"), pages, **more)
+    charts, pages = there_and_back()
+    author_charts(os.path.join(directory, "in", "back-charts.xlsx"), charts)
+    shapes.write(os.path.join(directory, "in", "back-shapes.xlsx"), pages)
+    for name, dots, pages in repeated():
+        author_charts(os.path.join(directory, "in", name + ".xlsx"), pages, dots=dots)
     styles = Styles()
     write_cells(os.path.join(directory, "in", "gradient-fills.xlsx"), test_sheets(styles)[0], styles)
 

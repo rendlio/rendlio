@@ -7,7 +7,7 @@ every colour where Excel has it.
 
 ## Intent
 
-`input.xlsx` holds the rules on three sheets, `excel.pdf` is Excel's own print of them, and `colours.tsv` names 228
+`input.xlsx` holds the rules on three sheets, `excel.pdf` is Excel's own print of them, and `colours.tsv` names 260
 places of the three pages with the colour that Excel printed there. The gradients are red, gold and blue, or red and
 blue; the picture is two by two fields of red, green, blue and yellow.
 
@@ -18,6 +18,8 @@ blue; the picture is two by two fields of red, green, blue and yellow.
 | 1, below | bars over and under nought whose series states `c:invertIfNegative`; bars on their side; the slices of a pie; an area over a plot with a picture and a chart with a gradient |
 | 2 | two gradients, two patterns and two tiled pictures at 50 %, on a sheet whose margins are no whole number of tiles |
 | 3 | bars under nought: what a `c:dPt` says of being turned against its series, what outline a turned bar keeps, and one without a fill; the picture cut and stretched, piled up and in tiles |
+| 3, fourth chart | gradients of three stops, the last in the first one's colour: down with the middle at 68 %, as rectangles and as circles with the middle at 30 %, and with the middle at 0 %; and one whose last colour is one level off |
+| 3, last two | the picture as tiles at 30, 36 and 15 % of its size and piled up in bars of 9 pt, after larger ones on the pages before: at 30 % and in the piles it is drawn larger than stated |
 
 ## Expected outcome
 

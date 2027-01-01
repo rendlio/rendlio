@@ -58,6 +58,34 @@ public sealed partial class ChartRendererTests
         At(ops, bar, 0.5, 0.25).ShouldBeNear(quarter, 4);
     }
 
+    /// <summary>
+    /// Three stops of which the last has the first one's colour: from side to side the other colour lies in the
+    /// middle, whatever its stop says, and a bell runs to it from either side (FS-19 §4). With its stop at an end it is
+    /// one bell, although a stop of another colour is left out there, which makes the rest straight otherwise.
+    /// </summary>
+    [Fact]
+    public void There_and_back_again_has_its_other_colour_in_the_middle()
+    {
+        (IReadOnlyList<IrOp> ops, IrRect bar) = Bar(Banded(Down, (0.0, FillRed), (0.8, FillBlue), (1.0, FillRed)));
+
+        At(ops, bar, 0.5, 0.5).ShouldBeNear(FillBlue, 12);
+        foreach (double at in (double[])[0.125, 0.25, 0.375])
+        {
+            Rgba bell = DrawingMlColorTransforms.Bell(FillRed, FillBlue, 2.0 * at);
+            At(ops, bar, 0.5, at).ShouldBeNear(bell, 6);
+            At(ops, bar, 0.5, 1.0 - at).ShouldBeNear(bell, 6);
+        }
+
+        (ops, bar) = Bar(Banded(new GradientShading.Path("rect", null), (0.0, FillRed), (0.8, FillBlue), (1.0, FillRed)));
+        At(ops, bar, 0.5, 0.9).ShouldBeNear(FillBlue, 14);
+        At(ops, bar, 0.5, 0.7).ShouldBeNear(DrawingMlColorTransforms.MixedAsLight(FillRed, FillBlue, 0.5), 8);
+
+        (ops, bar) = Bar(Banded(Down, (0.0, FillBlue), (0.0, FillRed), (1.0, FillBlue)));
+        At(ops, bar, 0.5, 0.25).ShouldBeNear(DrawingMlColorTransforms.Bell(FillRed, FillBlue, 0.25), 4);
+        (ops, bar) = Bar(Banded(Down, (0.0, FillBlue), (0.0, FillRed), (1.0, FillGold)));
+        At(ops, bar, 0.5, 0.5).ShouldBeNear(Between(FillRed, FillGold), 4);
+    }
+
     /// <summary>Without an angle, and without an <c>a:lin</c> at all, it runs to the right.</summary>
     [Fact]
     public void A_gradient_that_says_not_how_it_runs_runs_to_the_right()
@@ -388,6 +416,56 @@ public sealed partial class ChartRendererTests
             placed.Max(static one => one.X + one.W).ShouldBeGreaterThanOrEqualTo(bar.X + bar.W - 1e-6);
             placed.Max(static one => one.Y + one.H).ShouldBeGreaterThanOrEqualTo(bar.Y + bar.H - 1e-6);
         }
+    }
+
+    /// <summary>
+    /// A picture that has been repeated larger before is drawn about twice as large as stated, where a dot of it is one
+    /// and a half of the printer's (<see cref="RepeatedPictures"/>). One of them begins at the corner of the one that
+    /// the file places, in a pile the one at the bar's foot; the others follow it to all sides, and the bar cuts them.
+    /// </summary>
+    [Theory]
+    [InlineData("tl", 10.0, BarDirection.Column)]
+    [InlineData("ctr", 10.0, BarDirection.Column)]
+    [InlineData("br", 10.0, BarDirection.Column)]
+    [InlineData("stack", 10.0, BarDirection.Column)]
+    [InlineData("stack", -10.0, BarDirection.Column)]
+    [InlineData("stack", 10.0, BarDirection.Bar)]
+    [InlineData("stack", -10.0, BarDirection.Bar)]
+    public void One_that_has_been_larger_grows_from_its_own_corner(string laid, double value, BarDirection direction)
+    {
+        FillStyle fill = Pictured(picture => laid == "stack"
+            ? picture with { Format = "stack" }
+            : picture with { Tile = new ChartPictureTile(0.0, 0.0, 1.0, 1.0, laid) });
+        (IReadOnlyList<IrOp> ops, IrRect bar) = Bar(fill, value, direction: direction);
+        IrRect stated = (laid, value, direction) switch
+        {
+            ("tl", _, _) or ("stack", < 0.0, BarDirection.Column) or ("stack", > 0.0, BarDirection.Bar) => Placed(ops).MinBy(static one => one.X + one.Y)!,
+            ("ctr", _, _) => new IrRect(bar.X + ((bar.W - 24.0) / 2.0), bar.Y + ((bar.H - 12.0) / 2.0), 24.0, 12.0),
+            ("br", _, _) => new IrRect(bar.X + bar.W - 24.0, bar.Y + bar.H - 12.0, 24.0, 12.0),
+            _ => Placed(ops).MaxBy(static one => one.X + one.Y)!,
+        };
+
+        var image = new ChartImage(24.0, 12.0, static place => [new IrImageOp(1, place)])
+        {
+            DotsAcross = (int)(stated.W / RepeatedPictures.PrinterDotPt / 1.5),
+            DotsDown = (int)(stated.H / RepeatedPictures.PrinterDotPt / 1.5),
+        };
+        ChartRenderContext context = Context() with { Pictures = _ => image };
+        context.Fills.Repeated.Of(fill.Picture!, image)(10.0 * stated.W, 10.0 * stated.H);
+        ops = ChartRenderer
+            .Plan(OneBar(fill, value, invert: false, direction), new IrRect(10.0, 20.0, 360.0, 240.0), context, ReportLocation.ForObject("Sheet1", "Chart 1"))
+            .ShouldNotBeNull()
+            .Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0.0, 0.0, 400.0, 300.0));
+
+        List<IrRect> grown = Placed(ops);
+        grown.ShouldAllBe(one => Math.Abs((one.W / stated.W) - 2.0) < 0.1 && Math.Abs((one.H / stated.H) - 2.0) < 0.1);
+        grown.ShouldContain(one => Math.Abs(one.X - stated.X) < 1e-6 && Math.Abs(one.Y - stated.Y) < 1e-6);
+        ops.OfType<IrClipRectOp>().ShouldContain(clip => clip.Rect == bar);
+        grown.Min(static one => one.X).ShouldBeLessThanOrEqualTo(bar.X + 1e-6);
+        grown.Min(static one => one.Y).ShouldBeLessThanOrEqualTo(bar.Y + 1e-6);
+        grown.Max(static one => one.X + one.W).ShouldBeGreaterThanOrEqualTo(bar.X + bar.W - 1e-6);
+        grown.Max(static one => one.Y + one.H).ShouldBeGreaterThanOrEqualTo(bar.Y + bar.H - 1e-6);
+        Report().Warnings.ShouldNotContain(static warning => warning.Code == ChartWarnings.FillApproximatedAsSolid);
     }
 
     /// <summary>What is left out of a picture, or a picture that cannot be had, is said; the bar has the colour of its series then.</summary>

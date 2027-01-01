@@ -27,7 +27,8 @@ public sealed class ChartPicturesTests : IDisposable
             static picture => picture.Height.ShouldBe(1.5, 1e-9));
         Picture(density: (192.0, 72.0)).ShouldNotBeNull().ShouldSatisfyAllConditions(
             static picture => picture.Width.ShouldBe(0.75, 1e-9),
-            static picture => picture.Height.ShouldBe(2.0, 1e-9));
+            static picture => picture.Height.ShouldBe(2.0, 1e-9),
+            static picture => (picture.DotsAcross, picture.DotsDown).ShouldBe((2, 2)));
     }
 
     [Fact]
@@ -47,6 +48,7 @@ public sealed class ChartPicturesTests : IDisposable
 
         picture.Width.ShouldBe(1.5, 1e-9);
         picture.Height.ShouldBe(1.5, 1e-9);
+        (picture.DotsAcross, picture.DotsDown).ShouldBe((1, 2));
         Bounds(picture).ShouldBe(Place);
     }
 
@@ -73,6 +75,25 @@ public sealed class ChartPicturesTests : IDisposable
         int faint = pictures.Picture(Part, crop: null, alpha: 40_000)!.Paint(Place).OfType<IrImageOp>().ShouldHaveSingleItem().ImageId;
 
         faint.ShouldNotBe(opaque);
+    }
+
+    /// <summary>Two parts with the same bytes are known as one picture.</summary>
+    [Fact]
+    public void A_picture_is_known_by_its_bytes()
+    {
+        MediaImage one = PictureFramePainterTests.Media(Part).Values.Single();
+        byte[] other = [.. one.Bytes.Span, 0];
+        var media = new Dictionary<string, MediaImage>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["a"] = one with { PartName = "a" },
+            ["b"] = one with { PartName = "b", Bytes = one.Bytes.ToArray() },
+            ["c"] = one with { PartName = "c", Bytes = other },
+        };
+        var pictures = new ChartPictures(TestPictures.None with { Images = new ImageTable(media), Governor = _governor }, LayoutReport.Builder());
+
+        string digest = pictures.Picture("a", null, null).ShouldNotBeNull().Digest;
+        pictures.Picture("b", new PictureCrop(50_000, 0, 0, 0), null).ShouldNotBeNull().Digest.ShouldBe(digest);
+        pictures.Picture("c", null, null).ShouldNotBeNull().Digest.ShouldNotBe(digest);
     }
 
     /// <summary>A part the workbook has no picture for, and a crop that leaves nothing of it.</summary>

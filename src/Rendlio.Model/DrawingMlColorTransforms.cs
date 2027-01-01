@@ -115,8 +115,17 @@ public static class DrawingMlColorTransforms
     /// </remarks>
     public static Rgba Bell(Rgba first, Rgba last, double position)
     {
+        return MixedAsLight(first, last, 0.5 + (Erf((position - 0.5) * 4.0 / Math.Sqrt(2.0)) / (2.0 * Erf(Math.Sqrt(2.0)))));
+    }
+
+    /// <summary>Two colours mixed as light, with an exponent of 2.2 and not by the sRGB curve (FS-19 §4).</summary>
+    /// <param name="first">The one colour.</param>
+    /// <param name="last">The other.</param>
+    /// <param name="share">How much of the other there is, 0 to 1.</param>
+    /// <returns>The colour, its alpha mixed by the same share.</returns>
+    public static Rgba MixedAsLight(Rgba first, Rgba last, double share)
+    {
         const double exponent = 2.2;
-        double share = 0.5 + (Erf((position - 0.5) * 4.0 / Math.Sqrt(2.0)) / (2.0 * Erf(Math.Sqrt(2.0))));
 
         byte Mixed(byte from, byte to) => ColorTransforms.Channel(Math.Pow(
             (Math.Pow(from / 255.0, exponent) * (1.0 - share)) + (Math.Pow(to / 255.0, exponent) * share),

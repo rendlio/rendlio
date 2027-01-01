@@ -90,6 +90,83 @@ public sealed class GradientBandsTests
             .ShouldBe(new Rgba(0x8000_80FFu).ToString());
     }
 
+    /// <summary>
+    /// FS-19 §4: three opaque stops of which the last has the first one's colour. From side to side the other colour
+    /// stands in the middle wherever its stop is, with a bell on either side; in rectangles it stands where its stop
+    /// is, and the two are mixed as light; in circles all is straight.
+    /// </summary>
+    [Theory]
+    [InlineData(0.1)]
+    [InlineData(0.5)]
+    [InlineData(0.68)]
+    public void There_and_back_again_is_a_gradient_of_its_own(double middle)
+    {
+        var red = Rgba.FromRgb(0xC0_0000u);
+        var gold = Rgba.FromRgb(0xF0_E040u);
+        GradientBandStop[] stops = [new(0.0, red), new(middle, gold), new(1.0, red)];
+
+        Colours(new GradientBandLayout.Linear(0.0, Scaled: false), stops).ShouldBe(
+            Enumerable.Range(0, 64).Select(static band => (band + 0.5) / 64.0).Select(at =>
+                DrawingMlColorTransforms.Bell(red, gold, at < 0.5 ? 2.0 * at : 2.0 - (2.0 * at))));
+
+        // The point itself is the first band.
+        Colours(new GradientBandLayout.Concentric(new GradientInsets(0.5, 0.5, 0.5, 0.5)), stops).ShouldBe(
+            Enumerable.Range(0, 64).Select(static band => Math.Max(0.0, (band - 0.5) / 63.0)).Select(at =>
+                DrawingMlColorTransforms.MixedAsLight(red, gold, at < middle ? at / middle : (1.0 - at) / (1.0 - middle))));
+
+        Rgba[] straight = Colours(new GradientBandLayout.Linear(0.0, Scaled: false), stops, straight: true);
+        Colours(new GradientBandLayout.Circular(), stops).ShouldBe(straight);
+        straight.ShouldNotBe(Colours(new GradientBandLayout.Linear(0.0, Scaled: false), stops));
+    }
+
+    /// <summary>With the middle stop at an end nothing is left of the way there, or of the way back: one bell, also in circles.</summary>
+    [Fact]
+    public void Back_alone_is_a_bell()
+    {
+        var red = Rgba.FromRgb(0xC0_0000u);
+        var gold = Rgba.FromRgb(0xF0_E040u);
+
+        foreach (GradientBandLayout layout in (GradientBandLayout[])
+            [
+                new GradientBandLayout.Linear(0.0, Scaled: false), new GradientBandLayout.Circular(),
+                new GradientBandLayout.Concentric(new GradientInsets(0.5, 0.5, 0.5, 0.5)),
+            ])
+        {
+            Colours(layout, [new(0.0, red), new(0.0, gold), new(1.0, red)]).ShouldBe(Colours(layout, [new(0.0, gold), new(1.0, red)]));
+            Colours(layout, [new(0.0, red), new(1.0, gold), new(1.0, red)]).ShouldBe(Colours(layout, [new(0.0, red), new(1.0, gold)]));
+        }
+    }
+
+    /// <summary>What lies beside those three stops is straight lines, in Excel as here.</summary>
+    /// <param name="stops">Position and colour, one after the other.</param>
+    [Theory]
+    [InlineData("0 C00000FF 0.5 F0E040FF 1 C10000FF")] // the last colour is one level off
+    [InlineData("0 C0000080 0.5 F0E040FF 1 C0000080")] // something shows through
+    [InlineData("0 C00000FF 0.5 F0E04080 1 C00000FF")]
+    [InlineData("0 C00000FF 0.4 F0E040FF 0.6 F0E040FF 1 C00000FF")]
+    [InlineData("0 C00000FF 0.25 F0E040FF 0.5 0020C0FF 0.75 F0E040FF 1 C00000FF")]
+    [InlineData("0.1 C00000FF 0.5 F0E040FF 0.9 C00000FF")]
+    [InlineData("0 C00000FF 0 F0E040FF 0 F0E040FF 1 C00000FF")]
+    [InlineData("0 C00000FF 0 C00000FF 1 F0E040FF")]
+    public void Other_stops_are_straight_lines(string stops)
+    {
+        GradientBandStop[] held =
+        [
+            .. stops.Split(' ').Chunk(2).Select(static stop => new GradientBandStop(
+                double.Parse(stop[0], CultureInfo.InvariantCulture),
+                new Rgba(uint.Parse(stop[1], NumberStyles.HexNumber, CultureInfo.InvariantCulture)))),
+        ];
+
+        foreach (GradientBandLayout layout in (GradientBandLayout[])
+            [new GradientBandLayout.Linear(0.0, Scaled: false), new GradientBandLayout.Concentric(new GradientInsets(0.5, 0.5, 0.5, 0.5))])
+        {
+            Colours(layout, held).ShouldBe(Colours(layout, held, straight: true));
+        }
+    }
+
+    private static Rgba[] Colours(GradientBandLayout layout, GradientBandStop[] stops, bool straight = false) =>
+        [.. GradientBands.Band(new BandedGradient([.. stops], layout, straight), Box, Outline("rect"), 64).Select(static band => band.Color)];
+
     [Theory]
     [InlineData(0)]
     [InlineData(5400000)]

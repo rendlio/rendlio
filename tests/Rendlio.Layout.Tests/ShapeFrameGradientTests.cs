@@ -236,6 +236,37 @@ public sealed class ShapeFrameGradientTests
             .ShouldNotBeNull();
     }
 
+    /// <summary>
+    /// FS-19 §4: of three stops the last of which has the first one's colour, rectangles are mixed as light, and
+    /// circles are straight lines, although their bands are laid as the rectangles' are; but one bell when the middle
+    /// stop is at an end.
+    /// </summary>
+    [Theory]
+    [InlineData("rect", false)]
+    [InlineData("shape", false)]
+    [InlineData("circle", true)]
+    public void There_and_back_again_is_straight_lines_in_circles_alone(string path, bool straight)
+    {
+        var red = ShapeColor.Of(Rgba.FromRgb(0xC0_0000u));
+        var gold = ShapeColor.Of(Rgba.FromRgb(0xF0_E040u));
+
+        // The colour of the sixteenth ring round the point, about a quarter of the way.
+        const double at = 15.5 / 63.0;
+        Rgba Ring(int middle) => new(Painted(Plan(
+                ShapeFrame(new ModelShapeFill.Gradient(
+                    [new(0, red), new(middle, gold), new(100000, red)],
+                    new GradientShading.Path(path, new GradientRectangle(50000, 50000, 50000, 50000)),
+                    true,
+                    null)),
+                new ReportBuilder(LayoutStageMessages.Messages)))
+            .OfType<IrFillPathOp>().ElementAt(15).Rgba);
+
+        Ring(0).ShouldBe(DrawingMlColorTransforms.Bell(Rgba.FromRgb(0xF0_E040u), Rgba.FromRgb(0xC0_0000u), at));
+        Ring(50000).ShouldBe(straight
+            ? GradientFills.Interpolate(Rgba.FromRgb(0xC0_0000u), Rgba.FromRgb(0xF0_E040u), 2.0 * at)
+            : DrawingMlColorTransforms.MixedAsLight(Rgba.FromRgb(0xC0_0000u), Rgba.FromRgb(0xF0_E040u), 2.0 * at));
+    }
+
     [Fact]
     public void A_tile_smaller_than_the_box_is_laid_again_beside_itself()
     {

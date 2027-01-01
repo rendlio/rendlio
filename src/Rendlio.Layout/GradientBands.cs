@@ -120,8 +120,10 @@ internal abstract record GradientBandLayout
 /// </param>
 /// <remarks>
 /// <b>Two opaque stops, at the two ends of the band, are a gradient of their own</b> in a shape and in a
-/// chart (FS-19 §4): Excel writes the colours between them as a bell in linear light, and those of every
-/// other gradient as straight lines from stop to stop.
+/// chart (FS-19 §4): Excel writes the colours between them as a bell in linear light. <b>So are three, the last
+/// of which has the colour of the first</b>: a line from side to side has the other colour in its middle, wherever
+/// its stop is, and a bell on either side; rectangles have it where its stop is, and mix as light; and with its
+/// stop at an end it is one bell. Those of every other gradient are straight lines from stop to stop.
 /// </remarks>
 internal sealed record BandedGradient(ImmutableArray<GradientBandStop> Stops, GradientBandLayout Layout, bool Straight = false)
 {
@@ -626,9 +628,34 @@ internal static class GradientBands
     {
         GradientBandStop[] stops = gradient.Ordered;
         if (!gradient.Straight
-            && stops is [{ Position: 0.0, Color.IsOpaque: true } first, { Position: 1.0, Color.IsOpaque: true } last])
+            && stops is [{ Position: 0.0, Color.IsOpaque: true } first, .., { Position: 1.0, Color.IsOpaque: true } last])
         {
-            return DrawingMlColorTransforms.Bell(first.Color, last.Color, position);
+            switch (stops.Length, gradient.Layout)
+            {
+                case (2, _):
+                    return DrawingMlColorTransforms.Bell(first.Color, last.Color, position);
+
+                // One way alone.
+                case (3, _) when stops[1].Position is 0.0 && There(stops[1]):
+                    return DrawingMlColorTransforms.Bell(stops[1].Color, last.Color, position);
+
+                case (3, _) when stops[1].Position is 1.0 && There(stops[1]):
+                    return DrawingMlColorTransforms.Bell(first.Color, stops[1].Color, position);
+
+                case (3, GradientBandLayout.Linear) when There(stops[1]):
+                    return position <= 0.5
+                        ? DrawingMlColorTransforms.Bell(first.Color, stops[1].Color, position * 2.0)
+                        : DrawingMlColorTransforms.Bell(stops[1].Color, last.Color, (position * 2.0) - 1.0);
+
+                case (3, GradientBandLayout.Concentric) when There(stops[1]):
+                    double at = stops[1].Position;
+                    return DrawingMlColorTransforms.MixedAsLight(
+                        first.Color, stops[1].Color, position <= at ? position / at : (1.0 - position) / (1.0 - at));
+            }
+
+            // There and back again.
+            bool There(GradientBandStop middle) =>
+                first.Color == last.Color && middle.Color.IsOpaque;
         }
 
         if (position <= stops[0].Position)
