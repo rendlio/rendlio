@@ -845,9 +845,10 @@ public sealed class CellContentLayoutTests
             Horizontal = HorizontalAlignment.Center,
             Vertical = VerticalAlignment.Center,
         };
-        Sheet sheet = Of(
+        Sheet cells = Of(
             [RowOfHeight(1, 60.0, TestSheets.Text("A1", text)), .. Enumerable.Range(2, 23).Select(static row => RowOfHeight(row, 60.0))],
-            columns: [TestSheets.ColumnsOfWidth(1, 20, 8)]) with { Merges = [Range(from, to)] };
+            columns: [TestSheets.ColumnsOfWidth(1, 20, 8)]);
+        Sheet sheet = cells with { Merges = [Range(from, to)] };
 
         CompatibilityReport report = Report(sheet, Table(Xf() with { Alignment = alignment }, numberFormats: null));
 
@@ -860,9 +861,10 @@ public sealed class CellContentLayoutTests
     public void Of_several_lines_a_narrow_merged_range_shows_the_first_ones_in_Excel_too()
     {
         CellFormat format = Xf() with { Alignment = CellAlignment.Default with { TextRotation = 90, WrapText = true } };
-        Sheet sheet = Of(
+        Sheet cells = Of(
             [RowOfHeight(1, 60.0, TestSheets.Text("A1", "one\ntwo\nthree")), RowOfHeight(2, 60.0)],
-            columns: [TestSheets.ColumnsOfWidth(1, 1, 2)]) with { Merges = [Range("A1", "A2")] };
+            columns: [TestSheets.ColumnsOfWidth(1, 1, 2)]);
+        Sheet sheet = cells with { Merges = [Range("A1", "A2")] };
 
         Report(sheet, Table(format, numberFormats: null)).Feature(Features.F_LAY_Wrap, FeatureStatus.Approximated).ShouldNotBeNull();
     }
@@ -1015,6 +1017,40 @@ public sealed class CellContentLayoutTests
 
         static IrRect Drawn(IReadOnlyList<IrOp> ops) => CellOps.Bounds([.. ops.OfType<IrFillPathOp>()]);
         static double[] Baselines(IReadOnlyList<IrOp> ops) => [.. ops.OfType<IrTextOp>().Select(static op => op.YBaselinePt)];
+    }
+
+    /// <summary>
+    /// FS-03 §8.2: the side a turned word, number or date without an alignment stands at is that of its angle also in a cell that
+    /// wraps or is justified from head to foot.
+    /// </summary>
+    [Theory]
+    [InlineData(90, HorizontalAlignment.Right)]
+    [InlineData(45, HorizontalAlignment.Left)]
+    [InlineData(135, HorizontalAlignment.Right)]
+    [InlineData(180, HorizontalAlignment.Left)]
+    public void What_states_no_alignment_stands_at_the_side_of_its_angle_also_where_it_asks_for_lines(int rotation, HorizontalAlignment side)
+    {
+        // As Excel prints them in rows whose height is fixed, stored or not stated (2027-01-01, build 16.0.20625: 384 cells).
+        CellAlignment turned = CellAlignment.Default with { TextRotation = rotation };
+        CellAlignment[] asking =
+        [
+            turned with { WrapText = true },
+            turned with { Vertical = VerticalAlignment.Justify },
+            turned with { Vertical = VerticalAlignment.Distributed },
+        ];
+        (Cell Cell, int Format)[] values = [(TestSheets.Text("A1", "Tally"), 0), (Number("A1", 2019), 0), (Number("A1", 45000), 17)];
+
+        foreach (CellAlignment alignment in asking)
+        {
+            foreach ((Cell cell, int format) in values)
+            {
+                Drawn(alignment).ShouldBe(Drawn(alignment with { Horizontal = side }), $"{cell.Value}, {alignment}");
+
+                IrRect Drawn(CellAlignment stated) => CellOps.Bounds([Ops(
+                    Of([RowOfHeight(1, 65.0, cell)], columns: [TestSheets.ColumnsOfWidth(1, 1, 20)]),
+                    Table(Xf() with { Alignment = stated, NumberFormatId = format }, numberFormats: null)).OfType<IrFillPathOp>().ShouldHaveSingleItem()]);
+            }
+        }
     }
 
     /// <summary>FS-03 §8.1: from which height of its row on Excel prints 1234.5 in Calibri 11 whole, in steps of 0.75 points.</summary>
