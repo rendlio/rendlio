@@ -465,19 +465,26 @@ public sealed class CfBlocksFixtureTests
     }
 
     [Fact]
-    public void A_faithful_CF_parse_reports_nothing()
+    public void A_faithful_CF_parse_reports_only_the_two_rules_that_say_nothing_of_themselves()
     {
         // "Faithful model building is not a deviation": every rule in this fixture is
-        // representable, so the read owes the report no warning and no CF-shaped occurrence at
-        // all. The F-CF-* statuses are set by FS-04's evaluation front, and no W25xx code belongs
-        // to this reader — an entry here would be the first sign one had leaked in.
+        // representable, so the read owes the report no warning. Of the eighteen bare types two ask
+        // for something that only their missing element could say: a data bar and an icon set
+        // (FS-04 §5.9, §5.10).
         WorksheetRunResult run = Run();
 
         run.Warnings.ShouldBeEmpty();
-        run.ExitCode.ShouldBe(0);
         run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Skipped).ShouldBeFalse();
         run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Unsupported).ShouldBeFalse();
-        run.Features.ShouldAllBe(static entry => !entry.Id.StartsWith("F-CF-", StringComparison.Ordinal));
+        run.Features
+            .Where(static entry => entry.Id.StartsWith("F-CF-", StringComparison.Ordinal))
+            .Select(static entry => (entry.Id, entry.Status, entry.Count))
+            .ShouldBe(
+                [
+                    (Features.F_CF_DataBar, FeatureStatus.Unsupported, 1),
+                    (Features.F_CF_IconSet, FeatureStatus.Unsupported, 1),
+                ],
+                ignoreOrder: true);
     }
 
     [Fact]

@@ -26,7 +26,7 @@ namespace Rendlio.Ooxml.Tests;
 /// <para><b>Whose ids.</b> The table classifies by who <em>records</em>, not by who owns the id:
 /// §7's policy binds every <c>ReportBuilder.Add</c> the front makes. So FS-02's
 /// <c>F-NUM-builtin</c> carries a row — FS-01 §6.3's id → code step records it, in
-/// <c>StyleTableReader</c>, which is what the scan below sees — while FS-11's <c>F-REC-*</c> ids
+/// <c>StyleTableReader</c>, which is what the scan below sees — while FS-11's other <c>F-REC-*</c> ids
 /// reach the same reports from <c>Rendlio.Recalc</c>'s own call sites and are FS-11 §2's to
 /// classify.</para>
 /// </remarks>
@@ -48,6 +48,8 @@ public sealed partial class Fs01StatusPolicyTests
         (Features.F_LAY_CommentsPrint, [FeatureStatus.Skipped], "§2.2: not printed at cellComments=none"),
         (Features.F_PARSE_Hyperlinks, [FeatureStatus.Skipped], "§4.8: one that names no cells is no link; every other one is the layout's to report (FS-03 §15)"),
         (Features.F_PARSE_McCompat, [FeatureStatus.Skipped], "§2.3 + OPEN-15: an AlternateContent with no understood Choice and no Fallback"),
+        (Features.F_REC_Volatile, [FeatureStatus.Skipped], "FS-11 §2.4: the value Excel saved is the one that prints"),
+        (Features.F_REC_ExternalRef, [FeatureStatus.Skipped], "FS-11 §2.4: the same, of a formula that refers to another workbook"),
 
         // ---- §7 band 2: would change printed output, not rendered → unsupported ----
         (Features.F_PARSE_EmbeddedObjects, [FeatureStatus.Unsupported], "§7 names embedded objects"),
@@ -59,8 +61,9 @@ public sealed partial class Fs01StatusPolicyTests
         (Features.F_STY_FillsGradient, [FeatureStatus.Approximated], "§7 names the gradient midpoint"),
         (Features.F_NUM_Builtin, [FeatureStatus.Approximated], "§6.3's ladder substitutes FS-02 §16's fallback code and the cell still renders, which is §7's third band; §16 grades that path `approximated` itself, and StyleTableReader refuses `rendered` because this stage performs no rendering"),
         (Features.F_CF_ColorScale, [FeatureStatus.Approximated], "FS-04 §1's Open 45: a value object that stated its threshold in BOTH carriers renders from the one its own element carries, so the scale is drawn from a threshold the file also contradicted — §7's third band, and the row states that status word itself. The id is FS-04's; §7 binds it here because this front is what records it"),
-        (Features.F_CF_DataBar, [FeatureStatus.Approximated], "the same row on a dataBar, and on the classic <dataBar> child alone: §1 scopes the occurrence to the value object the rule renders from, and it keeps an x14:cfvo pair out of the bar entirely while Open 13 stands, so the x14 direction's entry is the twin merge's to raise with Open 13's answer rather than this front's"),
-        (Features.F_CF_IconSet, [FeatureStatus.Approximated], "the same row on an iconSet"),
+        (Features.F_CF_DataBar, [FeatureStatus.Approximated, FeatureStatus.Unsupported], "a rule without its element is not drawn (FS-04 §5.9); "
+            + "the same row on a dataBar, and on the classic <dataBar> child alone: §1 scopes the occurrence to the value object the rule renders from, and it keeps an x14:cfvo pair out of the bar entirely while Open 13 stands, so the x14 direction's entry is the twin merge's to raise with Open 13's answer rather than this front's"),
+        (Features.F_CF_IconSet, [FeatureStatus.Approximated, FeatureStatus.Unsupported], "the same two on an iconSet (FS-04 §5.10)"),
 
         // ---- ids that carry more than one band, because the file decides which ----
         (Features.F_PARSE_Tables, [FeatureStatus.Rendered, FeatureStatus.Unsupported], "§4.11: a table prints with its style; one whose part cannot be read prints without"),

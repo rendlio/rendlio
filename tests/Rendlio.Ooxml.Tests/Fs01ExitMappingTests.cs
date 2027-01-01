@@ -314,18 +314,15 @@ public sealed partial class Fs01ExitMappingTests
     [Fact]
     public void A_faithful_parse_that_reports_nothing_is_exit_zero()
     {
-        // Two fixtures whose FS rows claim exit 0 in so many words — "a faithful parse reports
-        // nothing (exit 0)" and "no warning and no occurrence for the ignored six; exit 0". The
-        // clean arm needs a real drive as much as the others do: it is the one a stage can break by
-        // reporting something extra, and then every other assertion still passes.
-        foreach (string fixture in new[] { ParseFixtures.ConditionalFormattingBlocks, ParseFixtures.PrintSettings })
-        {
-            WorksheetRunResult run = WorksheetRun.BuildFile(RepoPaths.FixtureInput(fixture));
+        // A fixture whose FS row claims exit 0 in so many words: "no warning and no occurrence for
+        // the ignored six; exit 0". The clean arm needs a real drive as much as the others do: it is
+        // the one a stage can break by reporting something extra, and then every other assertion
+        // still passes.
+        WorksheetRunResult run = WorksheetRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.PrintSettings));
 
-            run.Warnings.ShouldBeEmpty(fixture);
-            run.Status.ShouldBe(ReportStatus.Success, fixture);
-            run.ExitCode.ShouldBe(0, fixture);
-        }
+        run.Warnings.ShouldBeEmpty();
+        run.Status.ShouldBe(ReportStatus.Success);
+        run.ExitCode.ShouldBe(0);
     }
 
     [Fact]

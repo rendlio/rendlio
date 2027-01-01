@@ -167,6 +167,10 @@ public sealed class WorkbookConversionTests
         refusal.Message.ShouldContain("1 page");
 
         run.Output.FileNames().ShouldBeEmpty("FS-10 §4's exit-3 row writes no output.");
+
+        // FS-09 §2: a run that ended early says nothing of its sheets, and nothing of the time it took.
+        run.Outcome.Report.Sheets.ShouldBeEmpty();
+        run.Outcome.Report.Timings.ShouldBe(Timings.Zero);
     }
 
     [Fact]

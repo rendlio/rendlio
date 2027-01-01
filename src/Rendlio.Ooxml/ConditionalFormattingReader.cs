@@ -104,6 +104,22 @@ internal sealed class ConditionalFormattingReader
         + "the two Excel takes is not known. @val is taken on a cfvo, xm:f on an x14:cfvo, and the other is "
         + "discarded. The rule is read from the one that was taken; what it sets is not drawn.";
 
+    /// <summary>
+    /// The detail of a <c>dataBar</c> rule without a <c>dataBar</c> element. Measured in Excel 16.0.20625 on
+    /// 1 January 2027: its cells print without a bar and without their values.
+    /// </summary>
+    internal const string MissingDataBarDetail =
+        "A conditional format asks for data bars and does not say which. Excel prints neither a bar nor the value in "
+        + "its cells. The PDF shows the values and no bar.";
+
+    /// <summary>
+    /// The detail of an <c>iconSet</c> rule without an <c>iconSet</c> element. Measured the same day: every number has
+    /// the upward arrow of Excel's first set.
+    /// </summary>
+    internal const string MissingIconSetDetail =
+        "A conditional format asks for icons and does not say which. Excel prints an upward arrow in each of its cells "
+        + "that holds a number. The PDF shows no icon.";
+
     private const string SpreadsheetMl = OoxmlNamespaces.SpreadsheetMl;
 
     private const string ConditionalFormattingElement = "conditionalFormatting";
@@ -695,8 +711,19 @@ internal sealed class ConditionalFormattingReader
         // took the winner's threshold, and there is no occurrence to record for it. `approximated`
         // is FS-09 §3's "rendered, but a documented deviation applies", and the deviation has to be
         // in what the feature rendered.
+        //
+        // Before them, the rule that asks for bars or icons and has no element that says which (§5.9,
+        // §5.10). One that asks for a colour scale is §5.8's: a scale of no colours, reported there.
         switch (kind)
         {
+            case CfRuleType.DataBar when dataBar is null:
+                _report.Add(Features.F_CF_DataBar, FeatureStatus.Unsupported, At(ranges, location), MissingDataBarDetail);
+                break;
+
+            case CfRuleType.IconSet when iconSet is null:
+                _report.Add(Features.F_CF_IconSet, FeatureStatus.Unsupported, At(ranges, location), MissingIconSetDetail);
+                break;
+
             case CfRuleType.ColorScale when scaleDiscarded:
                 _report.Add(Features.F_CF_ColorScale, FeatureStatus.Approximated, location, TwoCarrierCfvoDetail);
                 break;
@@ -1554,6 +1581,11 @@ internal sealed class ConditionalFormattingReader
         _report.Warn(ParseWarnings.UnknownEnumValue, WarningSeverity.Warn, [value, attribute], location);
         return fallback;
     }
+
+    /// <summary>The first range of a rule, or the sheet for a rule that has none.</summary>
+    private ReportLocation At(IReadOnlyList<CellRange> ranges, ReportLocation sheet) => ranges.Count == 0
+        ? sheet
+        : ReportLocation.ForCell(_sheetName, ranges[0].From.ToA1() + ":" + ranges[0].To.ToA1());
 
     private void Dropped(ReportLocation location) =>
         _report.Add(Features.F_PARSE_Worksheet, FeatureStatus.Unsupported, location, RuleDroppedDetail);

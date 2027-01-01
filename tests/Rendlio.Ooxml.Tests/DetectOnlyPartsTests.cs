@@ -301,8 +301,8 @@ public sealed class DetectOnlyPartsTests
         run.Feature(Features.F_PARSE_ExternalLinksDetect, FeatureStatus.Skipped).Count.ShouldBe(2);
         run.Feature(Features.F_PARSE_ExternalLinksRefresh, FeatureStatus.Skipped).Count.ShouldBe(1);
 
-        // FS-11 §2.4's F-REC-external-ref is a different claim — what a formula referencing
-        // another workbook evaluates to — and belongs to the recalculation module.
+        // FS-11 §2.4's F-REC-external-ref is a different claim, of a cell whose formula refers to
+        // another workbook, and this workbook has no such cell.
         run.HasFeature(Features.F_REC_ExternalRef, FeatureStatus.Skipped).ShouldBeFalse();
     }
 

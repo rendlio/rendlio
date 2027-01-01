@@ -354,6 +354,9 @@ public static class WorksheetReader
         // The HYPERLINK formulas that were filled into other cells, by the @si those cells have (§4.8).
         private readonly Dictionary<string, LinkFormula> _sharedLinkFormulas = new(StringComparer.Ordinal);
 
+        // The same for the formulas whose saved value FS-11 §2.4 has something to say of.
+        private readonly Dictionary<string, SavedFormulaTraits> _sharedTraits = new(StringComparer.Ordinal);
+
         private SheetFormat _format = SheetFormat.Unspecified;
         private bool _rightToLeft;
         private bool _showZeros = true;
@@ -597,6 +600,31 @@ public static class WorksheetReader
                 && _sharedLinkFormulas.TryGetValue(shared, out LinkFormula? first))
             {
                 _linkFormulas.Add(first with { Cell = cell });
+            }
+        }
+
+        /// <summary>
+        /// Says what the saved value of a formula depends on (FS-11 §2.4). Only of a value that is there: a cell
+        /// without one prints empty, and has an entry of its own (§2.2).
+        /// </summary>
+        private void ReportSavedValue(CellContent content, ReportLocation cell)
+        {
+            SavedFormulaTraits traits = content.Traits;
+            if (content.SharedIndex is { } shared)
+            {
+                if (traits != SavedFormulaTraits.None)
+                {
+                    _sharedTraits[shared] = traits;
+                }
+                else
+                {
+                    traits = _sharedTraits.GetValueOrDefault(shared);
+                }
+            }
+
+            if (traits != SavedFormulaTraits.None && content.Formula is { HasCachedValue: true })
+            {
+                SavedFormula.Report(traits, cell, report);
             }
         }
 
@@ -1254,6 +1282,7 @@ public static class WorksheetReader
             CellContent content = valueReader.Read(reader, cellLocation);
             var cell = new Cell(cellRef, content.Value, xf, content.Formula);
             RecordLinkFormula(cellRef, content);
+            ReportSavedValue(content, cellLocation);
 
             if (column == lastColumn && draft.Cells.Count > 0)
             {

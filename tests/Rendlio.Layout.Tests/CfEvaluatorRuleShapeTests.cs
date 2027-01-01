@@ -294,14 +294,10 @@ public sealed class CfEvaluatorRuleShapeTests
         RefusedScale(scale: null, "an absent element states no cfvo either");
 
     [Fact]
-    public void A_visual_rule_with_no_element_is_reported_by_no_code_of_FS_04s_table()
+    public void A_visual_rule_with_no_element_is_not_reported_a_second_time_where_it_is_matched()
     {
-        // Pinned because it is a decision rather than an oversight, and FS-04 states no rule for
-        // the shape: §1 and §2 describe the dataBar child's attributes and their defaults, and
-        // nothing in the module's table (W2501–W2514) covers its absence. Inventing a code here
-        // would be this module extending FS-04's range on its own, which FS-00 §8 forbids — so the
-        // answer today is silence, and a child of the front that decides the file has lost
-        // formatting worth reporting changes this line on purpose rather than by drift.
+        // The reader has named it, at the rule's range (FS-04 §5.9 and §5.10): it is a fact of the
+        // file, and this pass asks each cell.
         CfRunResult run = Run();
         var report = new ReportBuilder(CfWarnings.Messages);
         CfRule bar = Bars(run)[0];

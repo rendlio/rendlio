@@ -294,7 +294,11 @@ Every number of this section is read from Excel's export; it draws on a grid of 
 
 A scale whose two ends are further apart than a double can hold has no length to compute. The bar is not drawn, and the rule counts one `unsupported` occurrence that says so.
 
+**A rule without its element.** A `dataBar` rule with no `dataBar` child says nothing of its bars. Excel 16.0.20625 (2027-01-01) opens the workbook and prints the rule's cells empty: no bar, and not their values either. The values are printed here, and `F-CF-data-bar` is `unsupported` at the rule's range. An element that is there and incomplete is a file Excel refuses, and the rule is dropped (§1).
+
 ### 5.10 iconSet
+
+**A rule without its element** has the first set, `3Arrows`, for Excel, and no thresholds: every number of its cells gets the upward arrow (2027-01-01). None is drawn here, and `F-CF-icon-set` is `unsupported` at the rule's range.
 
 Built-in sets and glyph order (lowest → highest). Glyph geometry is normative in the bundled asset `spec/icons/cf-icons.json` (per icon id: 1×1 viewBox, list of {fillRgba, path} rendered as IR FillPath ops). That asset also carries this table in machine form — its `sets` array is the two columns below — and `spec/icons/README.md` documents its shape, its palette and where both come from: the outlines are drawn for this project and the colours are measured on Excel's export (Open 15, resolved). Two rows below name their ids by reference — `4ArrowsGray` and `5ArrowsGray` are "same shapes, gray", meaning the `-red`/`-yellow`/`-green` suffix replaced by `-gray` exactly as `3ArrowsGray` spells out against `3Arrows`, over the identical geometry:
 

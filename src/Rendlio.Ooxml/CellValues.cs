@@ -17,11 +17,13 @@ namespace Rendlio.Ooxml;
 /// </remarks>
 /// <param name="LinkText">The formula's text if it calls <c>HYPERLINK</c> (FS-01 §4.8), else <see langword="null"/>.</param>
 /// <param name="SharedIndex">The <c>f/@si</c> of a shared formula: the cells it was filled into have it and no text.</param>
+/// <param name="Traits">What the formula's text says about its saved value (FS-11 §2.4).</param>
 internal readonly record struct CellContent(
     CellValue Value,
     CellFormula? Formula,
     string? LinkText = null,
-    string? SharedIndex = null);
+    string? SharedIndex = null,
+    SavedFormulaTraits Traits = SavedFormulaTraits.None);
 
 /// <summary>
 /// The seam between the streamed worksheet pass (FS-01 §3) and the typed cell values of
@@ -170,6 +172,7 @@ internal sealed class TypedCellValueReader : ICellValueReader
         FormulaKind? formula = null;
         string? linkText = null;
         string? sharedIndex = null;
+        SavedFormulaTraits traits = SavedFormulaTraits.None;
 
         if (!reader.IsEmptyElement)
         {
@@ -199,12 +202,15 @@ internal sealed class TypedCellValueReader : ICellValueReader
                         break;
 
                     case FormulaElement:
-                        // §4.5 rule 1: the kind is the whole record. The text is let go unless it
-                        // makes a link of the cell (§4.8), and the @si is what a cell has in place
-                        // of the text when the formula was filled into it from another one.
+                        // §4.5 rule 1: the kind is the whole record. The text is read once for what
+                        // the saved value depends on (FS-11 §2.4) and then let go unless it makes a
+                        // link of the cell (§4.8), and the @si is what a cell has in place of the
+                        // text when the formula was filled into it from another one.
                         formula = KindOf(reader.GetAttribute("t"));
                         sharedIndex = formula is FormulaKind.Shared ? reader.GetAttribute("si") : null;
-                        linkText = LinkTextOf(XmlText.Read(reader));
+                        string text = XmlText.Read(reader);
+                        linkText = LinkTextOf(text);
+                        traits = SavedFormula.Read(text);
                         break;
 
                     // §4.3: "`is` element, same structure as `si` (§5)". Read only for the type
@@ -237,7 +243,7 @@ internal sealed class TypedCellValueReader : ICellValueReader
         {
             // §4.3: Excel shows the error of the rich value, whatever the cell itself was saved with.
             CellFormula? calculated = formula is FormulaKind kind ? new CellFormula(kind, true, null) : null;
-            return new CellContent(error, calculated, linkText, sharedIndex);
+            return new CellContent(error, calculated, linkText, sharedIndex, traits);
         }
 
         if (rich)
@@ -249,7 +255,8 @@ internal sealed class TypedCellValueReader : ICellValueReader
             ValueOf(type, raw, inline, location),
             FormulaOf(formula, raw, inline),
             linkText,
-            sharedIndex);
+            sharedIndex,
+            traits);
     }
 
     // Excel's own limit for a formula. A longer one is no formula Excel would have saved.

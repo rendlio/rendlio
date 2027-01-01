@@ -229,6 +229,26 @@ public sealed class ConditionalFormattingReaderTests
         Blocks(run).ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData("dataBar", "", Features.F_CF_DataBar, ConditionalFormattingReader.MissingDataBarDetail)]
+    [InlineData("dataBar", "<iconSet><cfvo type=\"percent\" val=\"0\"/></iconSet>", Features.F_CF_DataBar, ConditionalFormattingReader.MissingDataBarDetail)]
+    [InlineData("iconSet", "", Features.F_CF_IconSet, ConditionalFormattingReader.MissingIconSetDetail)]
+    public void A_rule_that_asks_for_bars_or_icons_and_names_none_is_reported(
+        string type,
+        string children,
+        string feature,
+        string detail)
+    {
+        // Excel prints something else than the plain cells (measured), so the silence would be a lost format.
+        WorksheetRunResult run = Run(
+            $"""<conditionalFormatting sqref="B2:B6"><cfRule type="{type}" priority="1">{children}</cfRule></conditionalFormatting>""");
+
+        Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem();
+        FeatureEntry entry = run.Feature(feature, FeatureStatus.Unsupported);
+        entry.Detail.ShouldBe(detail);
+        entry.Locations.Single().Ref.ShouldBe("B2:B6");
+    }
+
     [Fact]
     public void A_block_whose_sqref_addresses_nothing_is_dropped()
     {

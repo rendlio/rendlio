@@ -206,8 +206,8 @@ public static class DetectOnlyParts
                     // than left for an audit to discover. One occurrence per workbook, not per
                     // part: refreshing is a workbook-wide capability Rendlio does not have, and a
                     // file with four link parts does not lack it four times over. FS-11 §2.4's
-                    // F-REC-external-ref is a different claim — what a *formula* referencing
-                    // another workbook evaluates to — and stays with the recalculation module.
+                    // F-REC-external-ref is a different claim, and names the cells whose formulas
+                    // refer to another workbook.
                     report.Add(
                         Features.F_PARSE_ExternalLinksRefresh,
                         FeatureStatus.Skipped,

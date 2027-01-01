@@ -18,9 +18,11 @@ front — they carry the statuses for matching, statistics, dxf composition and 
 which this fixture reaches. Registering the fixture under one of them would attach a coverage
 claim to a module that has not landed.
 
-Parsing itself is therefore **report-invisible**: no `F-CF-*` occurrence, no W25xx code (that
-range is FS-04's), and — because every rule in this fixture is representable — no occurrence at
-all. That is asserted, not assumed: `A_faithful_CF_parse_reports_nothing`.
+Parsing itself is therefore nearly **report-invisible**: no W25xx code (that range is FS-04's), and — because
+every rule in this fixture is representable — two occurrences and no more. Of the eighteen rules that state a type
+and nothing else, a data bar and an icon set ask for what only their missing element could say, and Excel prints
+something else than the plain cells there (FS-04 §5.9, §5.10). That is asserted, not assumed:
+`A_faithful_CF_parse_reports_only_the_two_rules_that_say_nothing_of_themselves`.
 
 ## Intent
 
@@ -140,8 +142,8 @@ and this fixture already held every shape either reading needed:
   x14 half's `@id` case-insensitively on the same ranges. A second rule carrying the GUID would be
   §1's W2514, which is FS-04's to raise and not this reader's, so the assertion is over every rule
   rather than over that one.
-- `A_faithful_CF_parse_reports_nothing` — no warning, exit 0, no `F-PARSE-worksheet`
-  `skipped`/`unsupported`, no `F-CF-*` entry at all.
+- `A_faithful_CF_parse_reports_only_the_two_rules_that_say_nothing_of_themselves` — no warning, no
+  `F-PARSE-worksheet` `skipped`/`unsupported`, and of the `F-CF-*` ids the data bar and the icon set, once each.
 - `Reading_the_fixture_twice_yields_deep_equal_models_and_identical_reports` and
   `Reading_the_fixture_under_any_current_culture_changes_nothing` (de-DE, tr-TR, ar-SA) — FS-01
   §7. This fixture leans on the culture rule harder than most: `-2.5` and `1E3` are operands and
@@ -152,7 +154,7 @@ The shapes this fixture deliberately does **not** hold — a rule with no `@type
 `@priority`, a `dataBar` that cannot fill `DataBarSpec`, an `sqref` token that names no cell, an
 attribute value outside its declared set — are in
 `tests/Rendlio.Ooxml.Tests/ConditionalFormattingReaderTests.cs`. Keeping them out is what lets
-this fixture assert that a faithful parse reports nothing; a fixture carrying both could not.
+this fixture assert that a faithful parse reports nothing else; a fixture carrying both could not.
 
 The whole-band `sqref` forms (`A:C`, `1:3`) are there too rather than here, and for a different
 reason: they are faithful — expanded to the extent **FS-01 §4.6 states**, which is also what
