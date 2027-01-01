@@ -1248,16 +1248,8 @@ internal sealed partial class ShapeFramePainter
     }
 
     /// <summary>One form control standing in the group (FS-03 §14.4), at its place and never turned.</summary>
-    private IChartFramePlan? Control(DrawingFrame control, IrRect rect, ReportLocation where)
-    {
-        if (_text is not null)
-        {
-            return FormControlPainter.Plan(control, rect, where, _controls, _text, _report);
-        }
-
-        FormControlPainter.Grade(control, where, _controls, _report);
-        return null;
-    }
+    private FormControlPlan? Control(DrawingFrame control, IrRect rect, ReportLocation where) =>
+        _text is null ? null : FormControlPainter.Plan(control, rect, where, _controls, _text, _report);
 
     /// <summary>
     /// One chart standing in the group (§9.3): laid out in the box §9.1 maps it to, and moved to where the

@@ -52,9 +52,6 @@ public sealed class CellFrontRecordPageWalkTests
     /// <summary>The <c>cellXfs</c> index of a date's format.</summary>
     private const int DateXf = 2;
 
-    /// <summary>The <c>cellXfs</c> index of a format whose truth values are check boxes.</summary>
-    private const int CheckBoxXf = 3;
-
     /// <summary>Two Hebrew letters — strong right-to-left, which is all §6.3's M1 detection reads.</summary>
     private const string Hebrew = "\u05D0\u05D1";
 
@@ -148,27 +145,6 @@ public sealed class CellFrontRecordPageWalkTests
 
         run.Pages.ShouldBe(2);
         run.WarningsOf(NumberFormatWarnings.NegativeDateUnder1900).Count.ShouldBe(1);
-    }
-
-    [Theory]
-    [InlineData(true, 1)]
-    [InlineData(false, 1)]
-    [InlineData(null, 0)]
-    public void A_check_box_in_a_cell_is_named_once_where_a_truth_value_stands(bool? ticked, int reported)
-    {
-        // Excel prints the box for TRUE and for FALSE. A number in a cell of the same format prints as ever.
-        Run run = Lay(Titles(new Cell(
-            TestSheets.Ref("A1"),
-            ticked is bool value ? new ModelValue.Boolean(value) : new ModelValue.Number(1.0),
-            XfIndex: CheckBoxXf,
-            Formula: null)));
-
-        run.Pages.ShouldBe(2);
-        run.Count(Features.F_PARSE_RichValues, FeatureStatus.Unsupported).ShouldBe(reported);
-        if (reported > 0)
-        {
-            run.Locations(Features.F_PARSE_RichValues, FeatureStatus.Unsupported).ShouldBe(["Sheet1!A1"]);
-        }
     }
 
     [Fact]
@@ -487,7 +463,6 @@ public sealed class CellFrontRecordPageWalkTests
                     TestSheets.Xf(),
                     Vertical(),
                     CellFormat.Default with { NumberFormatId = 14 },
-                    CellFormat.Default with { IsCheckBox = true },
                 ],
                 fonts: [FontRecord.Default, Ruled()]),
             LayoutEngineRun.NormalFace,

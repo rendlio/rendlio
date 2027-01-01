@@ -238,24 +238,6 @@ public sealed class DifferentialFormatTests
                 ignoreOrder: true);
     }
 
-    [Theory]
-    [InlineData("""<extLst><ext uri="{C7286773-470A-42A8-94C5-96B5CB345126}" xmlns:b="http://schemas.microsoft.com/office/spreadsheetml/2022/featurepropertybag"><b:xfComplement i="0"/></ext></extLst>""", true)]
-    [InlineData("""<alignment horizontal="left"/><extLst><ext uri="{C7286773-470A-42A8-94C5-96B5CB345126}" xmlns:b="http://schemas.microsoft.com/office/spreadsheetml/2022/featurepropertybag"><b:xfComplement i="7"/></ext></extLst>""", true)]
-    [InlineData("""<extLst><ext uri="{C7286773-470A-42A8-94C5-96B5CB345126}" xmlns:b="urn:another"><b:xfComplement i="0"/></ext></extLst>""", false)]
-    [InlineData("<extLst/>", false)]
-    [InlineData("", false)]
-    public void A_cell_format_says_whether_its_cells_are_check_boxes(string children, bool checkBox)
-    {
-        // The markup Excel 16.0.20625 writes, and the format after it, which must be read as if nothing had been there.
-        StyleTable table = Read(MinimalTables + StylePackage.CellFormats(
-            """<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0">""" + children + "</xf>",
-            """<xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0"/>"""));
-
-        table.Resolve(0).IsCheckBox.ShouldBe(checkBox);
-        table.Resolve(1).IsCheckBox.ShouldBeFalse();
-        table.Resolve(1).NumberFormatId.ShouldBe(14);
-    }
-
     [Fact]
     public void A_malformed_border_colour_in_a_dxf_names_the_dxf_and_not_the_borders_table()
     {

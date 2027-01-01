@@ -155,14 +155,6 @@ internal sealed class CellDisplayFormatter
         + "Gregorian date is printed, and a system date or time is an en-US machine's unless a regional profile "
         + "brings its own.";
 
-    /// <summary>
-    /// The detail of a cell whose TRUE or FALSE Excel shows as a check box. Measured in Excel 16.0.20625 on 1 January
-    /// 2027: an empty cell of the same format shows nothing, and a number, a text or an error prints as ever.
-    /// </summary>
-    internal const string CheckBoxDetail =
-        "The cell holds a check box. Excel prints the box, ticked or empty. The PDF shows the value behind it, TRUE "
-        + "or FALSE.";
-
     private readonly INumberFormatEngine _engine;
     private readonly StyleTable _styles;
     private readonly CultureSpec _culture;
@@ -294,10 +286,6 @@ internal sealed class CellDisplayFormatter
         if (first)
         {
             Publish(result.Diagnostics, location);
-            if (value is ModelValue.Boolean && format.IsCheckBox)
-            {
-                _report.Add(Features.F_PARSE_RichValues, FeatureStatus.Unsupported, location, CheckBoxDetail);
-            }
         }
 
         IReadOnlyList<OutSegment> segments = value is ModelValue.Error

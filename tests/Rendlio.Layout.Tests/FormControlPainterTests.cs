@@ -518,7 +518,7 @@ public sealed class FormControlPainterTests
         static double[] Feet(IReadOnlyList<IrOp> ops) => [.. ops.OfType<IrTextOp>().Select(static op => op.YBaselinePt).Distinct().Order()];
     }
 
-    /// <summary>What is not drawn has its entry in the report, and a diagnose, which has no page, says the same.</summary>
+    /// <summary>What is not drawn has its entry in the report.</summary>
     [Fact]
     public void The_report_says_what_became_of_a_control()
     {
@@ -538,12 +538,7 @@ public sealed class FormControlPainterTests
             using var stage = ShapeTextStage.Create(report);
             FormControlSheet sheet = Sheet(stage);
             (FormControlPainter.Plan(frame, new IrRect(0.0, 0.0, 200.0, 72.0), Where, sheet, stage.Layout, report) is not null).ShouldBe(isDrawn, name);
-            FeatureEntry planned = Entry(report);
-            planned.Status.ShouldBe(status, name);
-
-            var asked = new ReportBuilder(LayoutEngineRun.Messages);
-            FormControlPainter.Grade(frame, Where, sheet, asked);
-            (Entry(asked).Status, Entry(asked).Detail).ShouldBe((planned.Status, planned.Detail), name);
+            Entry(report).Status.ShouldBe(status, name);
         }
     }
 

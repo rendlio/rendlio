@@ -454,7 +454,6 @@ ignored" says FS-01 has never seen this construct, about constructs FS-01 has a 
 | `xl/theme/themeOverride*.xml` | `themeOverride` | chart | FS-05 |
 | `xl/drawings/drawing*.xml` of a chart (the shapes drawn inside it) | `chartUserShapes` | chart | FS-05 |
 | `xl/richData/richValueRel.xml` (pictures in cells) | `…microsoft.com/office/2022/10/relationships/richValueRel` | `xl/workbook.xml` | §4.3: the cell |
-| `xl/featurePropertyBag/*` (check boxes in cells) | `…microsoft.com/office/2022/11/relationships/FeaturePropertyBag` | `xl/workbook.xml` | §4.3: the cell |
 | `xl/dialogsheets/*`, `xl/macrosheets/*` | `dialogsheet`, `…microsoft.com/office/2006/relationships/xlMacrosheet` | `xl/workbook.xml` | §4.9: W1024 |
 
 **W1009 is therefore reserved for a relationship type nobody has seen.** Every URI above was
@@ -466,9 +465,9 @@ matches and a row for one would claim coverage it does not have. The "declared b
 bearing for the same reason: §2.2's parts are never followed, the table (§4.11) and the legacy drawing
 (§2.1) aside, so a type only the others declare — `customXmlProps`, `pivotCacheRecords`,
 `externalLinkPath` — is unreachable and is deliberately absent here rather than listed for completeness.
-The seven rows of 2027-01-01 were read off the public test workbooks (`customProperty` in five,
+The six rows of 2027-01-01 were read off the public test workbooks (`customProperty` in five,
 `revisionHeaders` and `usernames` in one, Google's in one, `xlMacrosheet` in two) and off workbooks that Excel
-16.0.20625 saved that day with check boxes in cells, a dialog sheet and a macro sheet. `richValueRel` is the one Excel
+16.0.20625 saved that day with a dialog sheet and a macro sheet. `richValueRel` is the one Excel
 did not write for us: it is the type other programs write for a picture in a cell.
 What still takes W1009 by decision is **OPEN-39** (`volatileDependencies`).
 
@@ -1519,7 +1518,7 @@ leads nowhere, in a circle or to a bag of another type is no check box, and the 
 | F-PARSE-merged-cells | Merged ranges incl. overlap handling | M1 |
 | F-PARSE-mc-compat | mc:AlternateContent Choice/Fallback selection | M1 |
 | F-PARSE-rich-text | Rich-run rendering properties on cells | M1 |
-| F-PARSE-rich-values | Pictures, check boxes and linked records in cells | M5 (detected+reported) |
+| F-PARSE-rich-values | Pictures and linked records in cells | M5 (detected+reported) |
 | F-PARSE-hyperlinks | Links of cells, hyperlinks and `HYPERLINK` formulas, that can be clicked in the PDF | M1 |
 | F-PARSE-embedded-objects | Embedded objects, ActiveX controls and pictures of the legacy drawing, by the picture the workbook keeps of them | M1 |
 | F-PARSE-tables | Table (listObject) style formatting applied | M1 |

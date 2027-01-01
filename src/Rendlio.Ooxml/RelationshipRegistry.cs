@@ -274,15 +274,10 @@ public static class RelationshipRegistry
         // The shapes drawn inside a chart: the chart says that it has some, and its report names them.
         Office("chartUserShapes", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),
 
-        // What a cell shows in place of its value: a picture, or a check box. The cell is reported, by its
-        // address (F-PARSE-rich-values).
+        // A picture that a cell shows in place of its value. The cell is reported, by its address
+        // (F-PARSE-rich-values).
         new(
             MicrosoftOfficePrefix + "2022/10/relationships/richValueRel",
-            PartRole.DeferredToModule,
-            PartReadMode.Detected,
-            PartRequirement.Optional),
-        new(
-            MicrosoftOfficePrefix + "2022/11/relationships/FeaturePropertyBag",
             PartRole.DeferredToModule,
             PartReadMode.Detected,
             PartRequirement.Optional),

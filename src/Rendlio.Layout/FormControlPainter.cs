@@ -17,29 +17,29 @@ internal sealed record FormControlSheet(Sheet Sheet, FormControlCells Cells);
 internal static class FormControlPainter
 {
     private const string RenderedDetail =
-        "FS-03 §14.4: the form control is drawn as Excel prints it, with its words, its state and its entries.";
+        "The form control is drawn as Excel prints it, with its words, its state and its entries.";
 
     private const string ApproximatedDetail =
-        "FS-03 §14.4: the form control is drawn, but a detail of its fill, its line or its words is not reproduced. "
-        + "W3023 and W4209 name what is missing of each.";
+        "The form control is drawn, but a detail of its fill, its line or its words is not reproduced. W3023 and W4209 "
+        + "name what is missing of each.";
 
     private const string UndrawnDetail =
-        "FS-03 §14.4: the form control is missing from the page. It is a field to write in or a dialog of Excel 5, or "
-        + "the legacy drawing that says whether Excel prints it cannot be read.";
+        "The form control is missing from the page. It is a field to write in or a dialog of Excel 5, or the part "
+        + "of the workbook that says whether Excel prints it cannot be read.";
 
     private const string EntriesDetail =
-        "FS-03 §14.4: the list or the drop-down is drawn without its entries. The name that says which cells they are "
-        + "in stands for a formula, which is not worked out here.";
+        "The list or the drop-down is drawn without its entries. The name that says which cells they are in stands for "
+        + "a formula, which is not worked out here.";
 
     private const string RowsDetail =
-        "FS-03 §14.4: entries of the list or the drop-down are missing. One document shows 20,000 of them at most.";
+        "Entries of the list or the drop-down are missing. One document shows 20,000 of them at most.";
 
     private const string AbsentDetail =
-        "FS-03 §14.4: the form control prints nothing, in Excel as here: it is hidden or set not to print, or no shape "
-        + "of the legacy drawing shows it. A faithful absence, so this is skipped rather than unsupported.";
+        "The form control is not on the page, and Excel does not print it either: it is hidden or set not to print, or "
+        + "the workbook has no shape for it.";
 
     private const string PlacelessDetail =
-        "FS-03 §14.4: the form control is missing from the page, because nothing in the workbook says where it stands.";
+        "The form control is missing from the page, because nothing in the workbook says where it stands.";
 
     /// <summary>What Excel writes the entries of a list and a drop-down in.</summary>
     private static readonly TextRunProperties EntryLook = new(
@@ -76,48 +76,12 @@ internal static class FormControlPainter
     /// <param name="text">The run's layout of text.</param>
     /// <param name="report">The run accumulator.</param>
     /// <returns>The plan, or <see langword="null"/> when nothing is drawn.</returns>
-    internal static IChartFramePlan? Plan(
+    internal static FormControlPlan? Plan(
         DrawingFrame frame,
         IrRect rect,
         ReportLocation where,
         FormControlSheet? sheet,
         ShapeTextLayout text,
-        ReportBuilder report) =>
-        Run(frame, rect, where, sheet, text, report);
-
-    /// <summary>FS-09 §5's diagnose reading of <see cref="Plan"/>: the same occurrence, without a page.</summary>
-    /// <param name="frame">The control, not hidden and with a place.</param>
-    /// <param name="where">Its location.</param>
-    /// <param name="sheet">Its sheet.</param>
-    /// <param name="report">The run accumulator.</param>
-    /// <remarks>
-    /// What needs a font or a size is not known here: whether the words fit, and whether the lists of the document
-    /// have more rows than it shows.
-    /// </remarks>
-    internal static void Grade(DrawingFrame frame, ReportLocation where, FormControlSheet? sheet, ReportBuilder report) =>
-        _ = Run(frame, ShapeFramePainter.UnstatedBox, where, sheet, text: null, report);
-
-    /// <summary>The occurrence a control owes when no rectangle was planned for it.</summary>
-    /// <param name="frame">The control.</param>
-    /// <param name="where">Its location.</param>
-    /// <param name="report">The run accumulator.</param>
-    /// <param name="reason">Why there is none.</param>
-    internal static void Skip(DrawingFrame frame, ReportLocation where, ReportBuilder report, ShapeFrameSkip reason)
-    {
-        bool lost = reason == ShapeFrameSkip.NoRectangle && frame.PrintsWithSheet;
-        report.Add(
-            Features.F_LAY_FormControl,
-            lost ? FeatureStatus.Unsupported : FeatureStatus.Skipped,
-            where,
-            lost ? PlacelessDetail : AbsentDetail);
-    }
-
-    private static FormControlPlan? Run(
-        DrawingFrame frame,
-        IrRect rect,
-        ReportLocation where,
-        FormControlSheet? sheet,
-        ShapeTextLayout? text,
         ReportBuilder report)
     {
         if (!frame.PrintsWithSheet)
@@ -139,24 +103,20 @@ internal static class FormControlPainter
             ? sheet?.Cells.Entries(sheet.Sheet, control, out unknown)
             : null;
 
-        FormControlPlan? plan = null;
         ShapeTextOp? words = Words(control, rect, where, text, report, ref approximated);
-        if (text is not null)
+        FormControlPlan plan = control.Kind switch
         {
-            plan = control.Kind switch
+            FormControlKind.CheckBox => new FormControlPlan(rect, control.Kind, frame.Box, words) { State = Ticked(control, sheet) },
+            FormControlKind.ScrollBar => new FormControlPlan(rect, control.Kind, frame.Box, words)
             {
-                FormControlKind.CheckBox => new FormControlPlan(rect, control.Kind, frame.Box, words) { State = Ticked(control, sheet) },
-                FormControlKind.ScrollBar => new FormControlPlan(rect, control.Kind, frame.Box, words)
-                {
-                    Horizontal = control.Horizontal,
-                    Position = Position(control, sheet),
-                    Values = (double)control.Maximum - control.Minimum + 1.0,
-                },
-                FormControlKind.DropDown => new FormControlPlan(rect, control.Kind, frame.Box, words) { Entries = Chosen(control, sheet, entries, where, text, out cut) },
-                FormControlKind.ListBox => List(control, rect, sheet, entries, where, text, out cut),
-                _ => new FormControlPlan(rect, control.Kind, frame.Box, words) { State = control.State },
-            };
-        }
+                Horizontal = control.Horizontal,
+                Position = Position(control, sheet),
+                Values = (double)control.Maximum - control.Minimum + 1.0,
+            },
+            FormControlKind.DropDown => new FormControlPlan(rect, control.Kind, frame.Box, words) { Entries = Chosen(control, sheet, entries, where, text, out cut) },
+            FormControlKind.ListBox => List(control, rect, sheet, entries, where, text, out cut),
+            _ => new FormControlPlan(rect, control.Kind, frame.Box, words) { State = control.State },
+        };
 
         (FeatureStatus status, string detail) = unknown ? (FeatureStatus.Unsupported, EntriesDetail)
             : cut ? (FeatureStatus.Unsupported, RowsDetail)
@@ -164,6 +124,21 @@ internal static class FormControlPainter
             : (FeatureStatus.Rendered, RenderedDetail);
         report.Add(Features.F_LAY_FormControl, status, where, detail);
         return plan;
+    }
+
+    /// <summary>The occurrence a control owes when no rectangle was planned for it.</summary>
+    /// <param name="frame">The control.</param>
+    /// <param name="where">Its location.</param>
+    /// <param name="report">The run accumulator.</param>
+    /// <param name="reason">Why there is none.</param>
+    internal static void Skip(DrawingFrame frame, ReportLocation where, ReportBuilder report, ShapeFrameSkip reason)
+    {
+        bool lost = reason == ShapeFrameSkip.NoRectangle && frame.PrintsWithSheet;
+        report.Add(
+            Features.F_LAY_FormControl,
+            lost ? FeatureStatus.Unsupported : FeatureStatus.Skipped,
+            where,
+            lost ? PlacelessDetail : AbsentDetail);
     }
 
     /// <summary>W3023 for what the fill and the line state and is not drawn.</summary>
@@ -187,7 +162,7 @@ internal static class FormControlPainter
         FormControl control,
         IrRect rect,
         ReportLocation where,
-        ShapeTextLayout? layout,
+        ShapeTextLayout layout,
         ReportBuilder report,
         ref bool approximated)
     {
@@ -217,32 +192,28 @@ internal static class FormControlPainter
 
         var rules = new HashSet<ShapeTextRule>(ShapeTextRules.Rules(
             body, ShapeTextRules.ClipsExactly(body.Properties, TextOrientation.Level), fontColour: null));
-        ShapeTextOp? words = null;
-        if (layout is not null)
+        if (control.Kind is FormControlKind.CheckBox or FormControlKind.OptionButton)
         {
-            if (control.Kind is FormControlKind.CheckBox or FormControlKind.OptionButton)
-            {
-                // As wide as the whole control, and so past its right side: Excel moves the words over and gives them no
-                // less room for it.
-                box = box with { X = FormControlPlan.WordsLeftPt };
-            }
-
-            ShapeTextResult laid = layout.Lay(new ShapeTextSite(
-                body, box, new ShapeTransform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0), TextOrientation.Level, FontColour: null, where));
-            if (laid.Uncounted)
-            {
-                rules.Add(ShapeTextRule.Uncounted);
-            }
-
-            if (laid.InsideKorean)
-            {
-                rules.Add(ShapeTextRule.Korean);
-            }
-
-            words = control.Kind == FormControlKind.Label ? new ShapeTextOp(InSight(laid.Ops, box.H), new ShapeTextClip(box, true, true))
-                : new ShapeTextOp(laid.Ops, laid.Clip);
-            words = words.Ops.Count == 0 ? null : words;
+            // As wide as the whole control, and so past its right side: Excel moves the words over and gives them no
+            // less room for it.
+            box = box with { X = FormControlPlan.WordsLeftPt };
         }
+
+        ShapeTextResult laid = layout.Lay(new ShapeTextSite(
+            body, box, new ShapeTransform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0), TextOrientation.Level, FontColour: null, where));
+        if (laid.Uncounted)
+        {
+            rules.Add(ShapeTextRule.Uncounted);
+        }
+
+        if (laid.InsideKorean)
+        {
+            rules.Add(ShapeTextRule.Korean);
+        }
+
+        ShapeTextOp? words = control.Kind == FormControlKind.Label ? new ShapeTextOp(InSight(laid.Ops, box.H), new ShapeTextClip(box, true, true))
+            : new ShapeTextOp(laid.Ops, laid.Clip);
+        words = words.Ops.Count == 0 ? null : words;
 
         foreach (ShapeTextRule rule in rules.Order())
         {

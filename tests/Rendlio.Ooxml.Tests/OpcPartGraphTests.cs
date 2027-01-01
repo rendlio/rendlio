@@ -181,7 +181,6 @@ public sealed class OpcPartGraphTests
     [InlineData("dialogsheet", "xl/dialogsheets/sheet1.xml")]
     [InlineData("http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet", "xl/macrosheets/sheet1.xml")]
     [InlineData("http://schemas.microsoft.com/office/2022/10/relationships/richValueRel", "xl/richData/richValueRel.xml")]
-    [InlineData("http://schemas.microsoft.com/office/2022/11/relationships/FeaturePropertyBag", "xl/featurePropertyBag/featurePropertyBag.xml")]
     public void A_deferred_relationship_is_recorded_under_its_own_role_rather_than_warned_about(
         string suffix,
         string target)
