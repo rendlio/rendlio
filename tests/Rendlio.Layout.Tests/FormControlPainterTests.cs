@@ -279,6 +279,20 @@ public sealed class FormControlPainterTests
         entry.Status.ShouldBe(FeatureStatus.Rendered);
     }
 
+    /// <summary>A list no higher than its own line, 0.5 pt, has no room for a row: it is drawn without one.</summary>
+    [Theory]
+    [InlineData(0.01, 0)]
+    [InlineData(0.49, 0)]
+    [InlineData(0.5, 0)]
+    [InlineData(0.51, 6)]
+    public void A_list_no_higher_than_its_line_has_no_row(double height, int rows)
+    {
+        IReadOnlyList<IrOp> ops = Drawn(new FormControl(FormControlKind.ListBox) { Rows = 6, Entries = "Lists!$E$1:$E$9", Chosen = 1 }, height: height);
+
+        ops.OfType<IrTextOp>().Count().ShouldBe(rows);
+        ops.Where(static op => Colour(op) is not null).ShouldNotBeEmpty("its outline");
+    }
+
     /// <summary>Of a list of more rows than there are dots every row is a line, and the thumb of a long list keeps its smallest size.</summary>
     [Theory]
     [InlineData(short.MaxValue, 12)]

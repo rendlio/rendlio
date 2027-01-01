@@ -298,10 +298,16 @@ internal sealed class FormControlPlan(IrRect rect, FormControlKind kind, LegacyB
         }
 
         double pitch = (rect.H - 0.5) / Rows;
+        int from = 0;
+        int to = 0;
+        if (pitch > 0.0)
+        {
+            // Only what this page can show of a list that is higher than a page. One no higher than its line has no room
+            // for a row, and 0 / 0 is no number.
+            from = (int)Math.Clamp(Math.Floor(drawing.Region.Y / pitch) - 1.0, 0.0, Entries.Count);
+            to = (int)Math.Clamp(Math.Ceiling((drawing.Region.Y + drawing.Region.H) / pitch) + 1.0, from, Entries.Count);
+        }
 
-        // Only what this page can show of a list that is higher than a page.
-        int from = (int)Math.Clamp(Math.Floor(drawing.Region.Y / pitch) - 1.0, 0.0, Entries.Count);
-        int to = (int)Math.Clamp(Math.Ceiling((drawing.Region.Y + drawing.Region.H) / pitch) + 1.0, from, Entries.Count);
         for (int at = from; at < to; at++)
         {
             FormControlEntry entry = Entries[at];
