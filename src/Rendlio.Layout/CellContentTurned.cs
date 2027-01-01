@@ -16,38 +16,38 @@ internal sealed partial class CellContentLayout
     internal const string StackedAccountingDetail =
         "This text is stacked and has an accounting underline. Excel draws no line under stacked letters, and sets them "
         + "further apart where the underline is an accounting one; this release draws no line either and leaves them as "
-        + "close as without it (FS-03 §8.6).";
+        + "close as without it.";
 
     /// <summary>What stands beside <c>F-LAY-rotation</c> for slanted letters that Excel prints level.</summary>
     internal const string LevelLettersDetail =
         "This text stands at a slant and has letters that are not in the code page of its font. Excel prints those letters "
-        + "level; this release prints them at the angle of the cell (FS-03 §8.6).";
+        + "level; this release prints them at the angle of the cell.";
 
     /// <summary>What stands beside <c>F-LAY-rotation</c> for slanted letters in Cambria, neither bold nor italic.</summary>
     internal const string LowLettersDetail =
         "This text stands at a slant and is in Cambria. Excel prints that font some two lines lower, measured across the text, "
-        + "and the edge of the row may cut it there; this release sets it as in any other font (FS-03 §8.6).";
+        + "and the edge of the row may cut it there; this release sets it as in any other font.";
 
     /// <summary>What stands beside <c>F-LAY-shrink</c> for a turned or stacked cell.</summary>
     internal const string TurnedShrinkDetail =
         "This cell is turned or stacked and shrinks its text to fit, and the text is longer than the cell has room for. Excel "
-        + "prints it in smaller letters; this release prints it in its own size (FS-03 §8.7).";
+        + "prints it in smaller letters; this release prints it in its own size.";
 
     /// <summary>What stands beside <c>F-LAY-rotation</c> for turned lines whose fonts are not of one height.</summary>
     internal const string UnevenLinesDetail =
         "The lines of this turned text are in fonts of different heights. Excel gives each line a distance of its own; this "
-        + "release sets them all as far apart as the highest one needs (FS-03 §8.6).";
+        + "release sets them all as far apart as the highest one needs.";
 
     /// <summary>What stands beside <c>F-LAY-stacked</c> for text that is centred across columns.</summary>
     internal const string StackedAcrossDetail =
         "This text is stacked and centred across columns, and has several words or more letters than its row holds. Excel prints "
         + "such a text further to the left, or some of its letters over the others; this release centres it and cuts it at the "
-        + "edge of its row (FS-03 §8.6).";
+        + "edge of its row.";
 
     /// <summary>What stands beside <c>F-LAY-rotation</c> for text at a right angle that is centred across columns.</summary>
     internal const string TurnedAcrossDetail =
         "This text is turned by 90 degrees and centred across columns. Excel prints it to the left of their middle, by the "
-        + "width of a column; this release prints it in the middle of them (FS-03 §8.6).";
+        + "width of a column; this release prints it in the middle of them.";
 
     // Between a stacked letter and the edge of the place Excel gives it, in pixels of the printer.
     private const int StackedPaddingPx = 6;

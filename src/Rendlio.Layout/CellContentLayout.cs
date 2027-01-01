@@ -374,17 +374,17 @@ internal sealed partial class CellContentLayout
     /// <summary>The detail every <c>F-LAY-indent</c> <c>approximated</c> occurrence carries.</summary>
     internal const string LeftIndentDetail =
         "This cell states an indent and an alignment that is no edge of the cell, such as centred. Excel moves its value by "
-        + "the indent, or breaks its lines earlier for it; this release prints it as without the indent (FS-03 §8.4).";
+        + "the indent, or breaks its lines earlier for it; this release prints it as without the indent.";
 
     /// <summary>The detail every <c>F-NUM-fill-skip</c> <c>approximated</c> occurrence carries.</summary>
     internal const string TurnedFillDetail =
         "This value is turned, and its number format repeats a character to fill the cell. Excel repeats it as far as the "
-        + "height of its row or merged range reaches; this release for no more than 409.5 points (FS-03 §8.6).";
+        + "height of its row or merged range reaches; this release for no more than 409.5 points.";
 
     /// <summary>The same for a stacked cell.</summary>
     internal const string StackedFillDetail =
         "This value is stacked, and its number format repeats a character to fill the cell. Excel repeats it as often as the "
-        + "height of its row has places for it, or once more or less; this release goes by the height alone (FS-03 §8.6).";
+        + "height of its row has places for it, or once more or less; this release goes by the height alone.";
 
     /// <summary>
     /// The dictionary scripts Excel ends a line of between two words, by their UCD <c>Script</c> values (measured, FS-06
