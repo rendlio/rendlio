@@ -67,7 +67,6 @@ public static class DrawingReader
     private const string ToElement = "to";
     private const string PosElement = "pos";
     private const string ExtElement = "ext";
-    private const string OffsetElement = "off";
     private const string ColElement = "col";
     private const string ColOffsetElement = "colOff";
     private const string RowElement = "row";
@@ -471,7 +470,6 @@ public static class DrawingReader
         bool printsWithSheet = true;
         PictureTransform? transform = null;
         PictureCrop? crop = null;
-        bool tiled = false;
         PictureConstructs? constructs = null;
         PictureSource svgSource = PictureSource.None;
         string? svgPart = null;
@@ -569,7 +567,6 @@ public static class DrawingReader
                                 content = member.Content;
                                 transform = read.Transform;
                                 crop = read.Crop;
-                                tiled = read.Tiled;
                                 constructs = read.Constructs;
                                 svgSource = read.SvgSource;
                                 svgPart = read.SvgPartName;
@@ -601,7 +598,6 @@ public static class DrawingReader
             printsWithSheet,
             transform,
             crop,
-            tiled,
             constructs,
             svgSource,
             svgPart)
@@ -660,7 +656,7 @@ public static class DrawingReader
             DrawingFrameKind.Connector => new FrameContent(ReadConnector(reader, report, where, drawingMl, theme)),
             DrawingFrameKind.GroupShape =>
                 new FrameContent(ReadGroup(reader, report, where, resolve, drawingMl, theme, tally, diagram, legacy)),
-            _ => ReadOpaqueContent(reader, frame, report, where, resolve, drawingMl, legacy, anchored, diagram),
+            _ => ReadOpaqueContent(reader, frame, report, where, resolve, drawingMl, theme, legacy, anchored, diagram),
         };
     }
 
@@ -681,7 +677,7 @@ public static class DrawingReader
         ShapeTransform? transform = null;
         ShapeFill? fill = null;
         ShapeLine? line = null;
-        ShapeEffects effects = ShapeEffects.None;
+        StatedEffects effects = default;
         StyleMatrixReferences? style = null;
         TextBody? text = null;
         string? textLink = reader.GetAttribute("textlink");
@@ -722,14 +718,14 @@ public static class DrawingReader
             }
         });
 
-        (fill, line, effects) = ApplyStyleMatrix(fill, line, effects, style, theme);
+        (fill, line, ShapeEffects looks) = ApplyStyleMatrix(fill, line, effects, style, theme);
 
         return new GroupMember(
             textBox ? DrawingFrameKind.TextBox : DrawingFrameKind.Shape,
             GraphicFrameContent.None,
             name,
             hidden,
-            new ShapeContent(geometry, transform, fill, line, effects, style, drawingMl.WithFace(text, style?.Font))
+            new ShapeContent(geometry, transform, fill, line, looks, style, drawingMl.WithFace(text, style?.Font))
             {
                 TextLink = string.IsNullOrWhiteSpace(textLink) ? null : textLink,
                 TextTransform = textTransform,
@@ -759,7 +755,7 @@ public static class DrawingReader
         ShapeTransform? transform = null;
         ShapeFill? fill = null;
         ShapeLine? line = null;
-        ShapeEffects effects = ShapeEffects.None;
+        StatedEffects effects = default;
         StyleMatrixReferences? style = null;
 
         XmlSubtree.Children(reader, () =>
@@ -789,14 +785,14 @@ public static class DrawingReader
             }
         });
 
-        (fill, line, effects) = ApplyStyleMatrix(fill, line, effects, style, theme);
+        (fill, line, ShapeEffects looks) = ApplyStyleMatrix(fill, line, effects, style, theme);
 
         return new GroupMember(
             DrawingFrameKind.Connector,
             GraphicFrameContent.None,
             name,
             hidden,
-            new ConnectorContent(geometry, transform, fill, line, effects, style, start, end),
+            new ConnectorContent(geometry, transform, fill, line, looks, style, start, end),
             null,
             null,
             PictureSource.None)
@@ -828,7 +824,7 @@ public static class DrawingReader
         bool linked = false;
         ShapeTransform? transform = null;
         ShapeFill? fill = null;
-        ShapeEffects effects = ShapeEffects.None;
+        StatedEffects effects = default;
         List<GroupMember> members = [];
 
         XmlSubtree.Children(reader, () =>
@@ -886,7 +882,7 @@ public static class DrawingReader
             GraphicFrameContent.None,
             name,
             hidden,
-            new GroupContent(transform, fill, effects, members),
+            new GroupContent(transform, fill, effects.Value, members),
             null,
             null,
             PictureSource.None)
@@ -1027,14 +1023,14 @@ public static class DrawingReader
         ShapeTransform? Transform,
         ShapeFill? Fill,
         ShapeLine? Line,
-        ShapeEffects Effects)
+        StatedEffects Effects)
         ReadShapeProperties(XmlReader reader, DrawingMlReader drawingMl)
     {
         ShapeGeometry? geometry = null;
         ShapeTransform? transform = null;
         ShapeFill? fill = null;
         ShapeLine? line = null;
-        ShapeEffects effects = ShapeEffects.None;
+        StatedEffects effects = default;
 
         XmlSubtree.Children(reader, () =>
         {
@@ -1070,7 +1066,7 @@ public static class DrawingReader
             }
 
             bool consumed;
-            (effects, consumed) = DrawingMlReader.Effects(reader, effects);
+            (effects, consumed) = drawingMl.Effects(reader, effects);
             return consumed;
         });
 
@@ -1085,32 +1081,26 @@ public static class DrawingReader
     /// <para><b>A fill is taken whole and a line piece by piece.</b> A shape that states a fill of its
     /// own keeps nothing of the style's, while an <c>a:ln</c> inherits every attribute and element it
     /// leaves out, its colour among them (<see cref="DrawingMlReader.InheritLine"/>).</para>
-    /// <para><b>Effects are the union</b>, because §6 counts an <c>a:effectLst</c> on the shape and
-    /// an <c>effectRef</c> resolving to a non-empty entry as the same one deviation: a frame with
-    /// both loses its effects once.</para>
+    /// <para><b>An <c>a:effectLst</c> is taken whole</b>, an empty one too: Excel prints a shape that states
+    /// one without the shadow its style brings (<see cref="StatedEffects.Over"/>).</para>
     /// </remarks>
     private static (ShapeFill? Fill, ShapeLine? Line, ShapeEffects Effects) ApplyStyleMatrix(
         ShapeFill? fill,
         ShapeLine? line,
-        ShapeEffects effects,
+        StatedEffects effects,
         StyleMatrixReferences? style,
         ResolvedTheme? theme)
     {
         if (style is null)
         {
-            return (fill, line, effects);
+            return (fill, line, effects.Value);
         }
 
         FormatScheme? scheme = theme?.FormatScheme;
-        ShapeEffects referenced = DrawingMlReader.ResolveEffects(style.Effect, scheme);
-
         return (
             fill ?? DrawingMlReader.ResolveFill(style.Fill, scheme),
             DrawingMlReader.InheritLine(line, DrawingMlReader.ResolveLine(style.Line, scheme)),
-            new ShapeEffects(
-                effects.HasEffectList || referenced.HasEffectList,
-                effects.HasScene3D || referenced.HasScene3D,
-                effects.HasShape3D || referenced.HasShape3D));
+            effects.Over(DrawingMlReader.ResolveEffects(style.Effect, scheme)));
     }
 
     /// <summary>
@@ -1142,6 +1132,7 @@ public static class DrawingReader
         ReportLocation where,
         Func<string, string?> resolve,
         DrawingMlReader drawingMl,
+        ResolvedTheme? theme,
         LegacyLink legacy,
         bool anchored,
         Func<string, DiagramContent?>? diagram)
@@ -1161,7 +1152,7 @@ public static class DrawingReader
         string? slicer = null;
 
         PictureFacts? facts = frame == DrawingFrameKind.Picture
-            ? new PictureFacts(reader.Depth, drawingMl, places: !anchored)
+            ? new PictureFacts(reader.Depth, drawingMl, theme, places: !anchored)
             : null;
         SvgBlip? svg = frame == DrawingFrameKind.Picture
             ? new SvgBlip(resolve)
@@ -1185,8 +1176,11 @@ public static class DrawingReader
                 continue;
             }
 
-            facts?.Visit(reader);
             legacy.VisitPicture(reader);
+            if (facts?.Visit(reader) ?? false)
+            {
+                continue;
+            }
 
             // Before the DrawingML filter below: asvg:svgBlip is in Office's own SVG namespace, not
             // in DrawingML's, and the filter would drop it on the floor.
@@ -1293,7 +1287,6 @@ public static class DrawingReader
                 : new PictureContent(
                     facts.Transform,
                     facts.Crop,
-                    facts.Tiled,
                     facts.Constructs,
                     svg?.Source ?? PictureSource.None,
                     svg?.PartName);
@@ -1306,7 +1299,6 @@ public static class DrawingReader
                 },
                 facts?.Transform,
                 facts?.Crop,
-                facts?.Tiled ?? false,
                 facts?.Constructs,
                 svg?.Source ?? PictureSource.None,
                 svg?.PartName)
@@ -1323,7 +1315,6 @@ public static class DrawingReader
     /// <param name="Member">The identity, the relationships and FS-19's content record.</param>
     /// <param name="Transform">A picture's <c>a:xfrm</c> turn and mirrors, or null.</param>
     /// <param name="Crop">A picture's <c>a:srcRect</c>, or null.</param>
-    /// <param name="Tiled">Whether a picture's fill states <c>a:tile</c>.</param>
     /// <param name="Constructs">Every other construct a picture carries, or null.</param>
     /// <param name="SvgSource">How a picture's <c>asvg:svgBlip</c> reaches its part.</param>
     /// <param name="SvgPartName">The SVG part a picture's <c>asvg:svgBlip</c> resolves to, or null.</param>
@@ -1335,7 +1326,6 @@ public static class DrawingReader
         GroupMember Member,
         PictureTransform? Transform = null,
         PictureCrop? Crop = null,
-        bool Tiled = false,
         PictureConstructs? Constructs = null,
         PictureSource SvgSource = PictureSource.None,
         string? SvgPartName = null)
@@ -1511,31 +1501,23 @@ public static class DrawingReader
     /// <para>
     /// <b>By position, because the schema fixes it.</b> <c>CT_Picture</c> puts <c>xdr:blipFill</c>
     /// and <c>xdr:spPr</c> one level under the <c>xdr:pic</c>; <c>a:blip</c>, <c>a:srcRect</c>,
-    /// <c>a:stretch</c>, <c>a:tile</c> and <c>spPr</c>'s own children one level under those; and a
-    /// blip's effects, a stretch's <c>a:fillRect</c>, an outline's fill, an effect list's effects and
-    /// the transform's <c>a:ext</c> one level further. Each is recognised only on its own path — the
+    /// <c>a:stretch</c> and <c>a:tile</c> one level under the first; and a blip's effects and a stretch's
+    /// <c>a:fillRect</c> one level further. Each is recognised only on its own path — the
     /// open ancestors this type keeps, one per level — so the same name anywhere else in the subtree
-    /// is not the picture's. The first <c>a:xfrm</c>, the first <c>a:ext</c> inside it and the first
-    /// <c>a:srcRect</c> win, as the first <c>xdr:cNvPr</c> does.
+    /// is not the picture's. The first <c>a:srcRect</c> wins, as the first <c>xdr:cNvPr</c> does.
     /// </para>
     /// <para>
-    /// <b>What a construct is, and what is not one</b>, is <see cref="PictureConstructs"/>' list:
-    /// everything §14.1's arm would have to paint beyond the blip in its rectangle. An empty
-    /// <c>a:fillRect</c>, an <c>a:ln</c> whose only fill is <c>a:noFill</c> (or that states none, and
-    /// so draws nothing on a picture whose <c>xdr:style</c> references no line), an empty
-    /// <c>a:effectLst</c>, <c>spPr</c>'s <c>a:extLst</c> (Office's hidden fill and line) and the blip's
-    /// other extensions are not.
+    /// <b><c>xdr:spPr</c> and <c>xdr:style</c> are read as a shape's are</b>, by the same two readers and
+    /// through the same style matrix, because they are the same two types. What they come to is
+    /// <see cref="PictureLook"/>; a rectangle without a fill, a line or an effect is none.
     /// </para>
     /// </remarks>
-    private sealed class PictureFacts(int depth, DrawingMlReader drawingMl, bool places)
+    private sealed class PictureFacts(int depth, DrawingMlReader drawingMl, ResolvedTheme? theme, bool places)
     {
         /// <summary>Office 2010's drawing namespace: <c>a14:imgProps</c>, artistic effects.</summary>
         private const string Office2010Drawing = "http://schemas.microsoft.com/office/drawing/2010/main";
 
         private const string ColourChange = "a:clrChange";
-
-        /// <summary>100 % in thousandths of a percent.</summary>
-        private const int Whole = 100_000;
 
         /// <summary>The open ancestors, one per level below the <c>xdr:pic</c>: null where off-path.</summary>
         private readonly string?[] _path = new string?[6];
@@ -1547,26 +1529,23 @@ public static class DrawingReader
         /// <summary>The open <c>a:clrChange</c>, or null: its two colours, and whether both are plain ones.</summary>
         private (Rgba? From, Rgba? To, bool Plain)? _key;
 
-        /// <summary>Whether the open <c>a:xfrm</c> is the first, the one whose <c>a:ext</c> is the picture's.</summary>
-        private bool _firstTransform;
+        private (ShapeGeometry? Geometry, ShapeFill? Fill, ShapeLine? Line, StatedEffects Effects)? _properties;
+
+        private StyleMatrixReferences? _style;
+
+        private PictureCrop? _fillRect;
+
+        private BlipTile? _tile;
 
         internal PictureTransform? Transform { get; private set; }
 
         internal PictureCrop? Crop { get; private set; }
 
-        internal bool Tiled { get; private set; }
-
         internal PictureConstructs? Constructs
         {
             get
             {
-                // The whole alpha and a luminance of nothing change no sample, and an edit that changes
-                // nothing would cost a photograph its own form.
-                PictureRecolour recolour = _recolour with
-                {
-                    Alpha = _recolour.Alpha is Whole ? null : _recolour.Alpha,
-                    Luminance = _recolour.Luminance == new PictureLuminance(0, 0) ? null : _recolour.Luminance,
-                };
+                PictureRecolour recolour = DrawingMlReader.Acting(_recolour);
                 List<string> names = [.. _constructs];
                 switch (_key)
                 {
@@ -1583,19 +1562,66 @@ public static class DrawingReader
                 }
 
                 bool recoloured = recolour != new PictureRecolour();
-                return names.Count == 0 && !recoloured
+                PictureLook? look = Look;
+                return names.Count == 0 && !recoloured && look is null
                     ? null
-                    : new PictureConstructs(names, recoloured ? recolour : null);
+                    : new PictureConstructs(names, recoloured ? recolour : null) { Look = look };
+            }
+        }
+
+        /// <summary>What the picture's own properties and its style come to, or null for a plain rectangle.</summary>
+        private PictureLook? Look
+        {
+            get
+            {
+                (ShapeGeometry? geometry, ShapeFill? fill, ShapeLine? line, StatedEffects stated) = _properties ?? default;
+                (fill, line, ShapeEffects effects) = ApplyStyleMatrix(fill, line, stated, _style, theme);
+                var look = new PictureLook(
+                    geometry is ShapeGeometry.Preset { Name: "rect" } ? null : geometry,
+                    fill is ShapeFill.NoFill ? null : fill,
+                    line?.Fill is null or ShapeFill.NoFill ? null : line,
+                    effects,
+                    _fillRect,
+                    _tile);
+                return look == new PictureLook() ? null : look;
             }
         }
 
         /// <summary>One element of the picture's subtree, in document order.</summary>
-        internal void Visit(XmlReader reader)
+        /// <returns>Whether it was read to its end here.</returns>
+        internal bool Visit(XmlReader reader)
         {
             int level = reader.Depth - depth;
             if (level < 1 || level > _path.Length)
             {
-                return;
+                return false;
+            }
+
+            if (level == 1 && IsDrawing(reader))
+            {
+                switch (reader.LocalName)
+                {
+                    case ShapePropertiesElement when _properties is null:
+                        (ShapeGeometry? geometry, ShapeTransform? xfrm, ShapeFill? fill, ShapeLine? line, StatedEffects effects) =
+                            ReadShapeProperties(reader, drawingMl);
+                        _properties = (geometry, fill, line, effects);
+                        Transform = xfrm is null
+                            ? null
+                            : new PictureTransform(
+                                xfrm.Rotation ?? 0,
+                                xfrm.FlipHorizontal ?? false,
+                                xfrm.FlipVertical ?? false,
+                                xfrm.Extent,
+                                places ? xfrm.Offset : null);
+                        return true;
+
+                    case StyleElement when _style is null:
+                        _style = drawingMl.ReadStyleReferences(reader);
+                        return true;
+
+                    default:
+                        break;
+                }
             }
 
             // A new element at this level closes every deeper one the walk had open.
@@ -1643,6 +1669,8 @@ public static class DrawingReader
                 default:
                     break;
             }
+
+            return false;
         }
 
         /// <summary>Whether the walk stands inside the blip's <c>a:clrChange</c>.</summary>
@@ -1685,14 +1713,10 @@ public static class DrawingReader
                 && string.Equals(reader.LocalName, "alpha", StringComparison.Ordinal)
                 && string.Equals(side, "clrTo", StringComparison.Ordinal);
 
-            _key = alpha && key.To is { } to && Share(reader, "val", "clrTo/srgbClr/alpha/@val") is { } share
+            _key = alpha && key.To is { } to && drawingMl.ReadShare(reader, "val", "clrTo/srgbClr/alpha/@val") is { } share
                 ? key with { To = new Rgba((to.Value & 0xFFFF_FF00u) | (uint)(((share * 255) + 50_000) / 100_000)) }
                 : key with { Plain = false };
         }
-
-        /// <summary>A percentage from nothing to the whole, or null for any other value.</summary>
-        private int? Share(XmlReader reader, string attribute, string path) =>
-            drawingMl.ReadPercentage(reader, attribute, path) is { } value and >= 0 and <= Whole ? value : null;
 
         /// <summary>
         /// An effect of the blip: one with a rule and a value inside it is carried as that, and any other,
@@ -1700,20 +1724,7 @@ public static class DrawingReader
         /// </summary>
         private void Effect(XmlReader reader, string name)
         {
-            PictureRecolour? read = name switch
-            {
-                "grayscl" when !_recolour.Greyscale => _recolour with { Greyscale = true },
-                "biLevel" when _recolour.Threshold is null && Share(reader, "thresh", "biLevel/@thresh") is { } threshold =>
-                    _recolour with { Threshold = threshold },
-                "lum" when _recolour.Luminance is null && Luminance(reader) is { } luminance =>
-                    _recolour with { Luminance = luminance },
-                "alphaModFix" when _recolour.Alpha is null => reader.GetAttribute("amt") is null
-                    ? _recolour with { Alpha = Whole }
-                    : Share(reader, "amt", "alphaModFix/@amt") is { } amount ? _recolour with { Alpha = amount } : null,
-                _ => null,
-            };
-
-            if (read is not null)
+            if (drawingMl.ReadRecolour(reader, _recolour) is { } read)
             {
                 _recolour = read;
             }
@@ -1728,129 +1739,35 @@ public static class DrawingReader
             }
         }
 
-        private PictureLuminance? Luminance(XmlReader reader)
-        {
-            int bright = drawingMl.ReadPercentage(reader, "bright", "lum/@bright") ?? 0;
-            int contrast = drawingMl.ReadPercentage(reader, "contrast", "lum/@contrast") ?? 0;
-
-            // At a contrast of 100 % the rule's slope has no value.
-            return bright is >= -Whole and <= Whole && contrast is >= -Whole and < Whole
-                ? new PictureLuminance(bright, contrast)
-                : null;
-        }
-
-        /// <summary>A child of <c>xdr:blipFill</c> or <c>xdr:spPr</c>.</summary>
+        /// <summary>A child of <c>xdr:blipFill</c>.</summary>
         private void Child(XmlReader reader, string branch, string name)
         {
-            if (string.Equals(branch, PictureFillElement, StringComparison.Ordinal))
+            switch (branch, name)
             {
-                switch (name)
-                {
-                    case SourceRectangleElement:
-                        Crop ??= drawingMl.ReadSourceRectangle(reader);
-                        break;
-
-                    case TileElement:
-                        Tiled = true;
-                        break;
-
-                    default:
-                        break;
-                }
-
-                return;
-            }
-
-            // CT_Picture admits an xdr:style, whose references at a non-zero @idx bring a line, a fill
-            // or an effect in from the theme, and Excel paints all three (FS-03 §14.1).
-            if (string.Equals(branch, StyleElement, StringComparison.Ordinal))
-            {
-                if (name is "lnRef" or "fillRef" or "effectRef"
-                    && reader.GetAttribute("idx") is { } index
-                    && !string.Equals(index, "0", StringComparison.Ordinal))
-                {
-                    Add("xdr:style");
-                }
-
-                return;
-            }
-
-            if (!string.Equals(branch, ShapePropertiesElement, StringComparison.Ordinal))
-            {
-                return;
-            }
-
-            switch (name)
-            {
-                case TransformElement:
-                    _firstTransform = Transform is null;
-                    Transform ??= drawingMl.ReadPictureTransform(reader);
+                case (PictureFillElement, SourceRectangleElement):
+                    Crop ??= drawingMl.ReadSourceRectangle(reader);
                     break;
 
-                case "prstGeom" when !string.Equals(reader.GetAttribute("prst"), "rect", StringComparison.Ordinal):
-                    Add(string.Concat("a:prstGeom (", reader.GetAttribute("prst") ?? string.Empty, ")"));
-                    break;
-
-                case "custGeom":
-                case "solidFill":
-                case "gradFill":
-                case "pattFill":
-                case PictureFillElement:
-                case "grpFill":
-                case "effectDag":
-                case "scene3d":
-                case "sp3d":
-                    Add("a:" + name);
+                case (PictureFillElement, TileElement):
+                    _tile ??= drawingMl.ReadTile(reader);
                     break;
 
                 default:
-                    // a:prstGeom rect, a:noFill, an a:ln or an a:effectLst still to be read for what
-                    // they hold, a:extLst (hidden fill and line), and anything this list does not
-                    // name: nothing yet.
                     break;
             }
         }
 
-        /// <summary>
-        /// A grandchild: a blip's effect, a stretch's fill rectangle, an outline's fill, an effect, the
-        /// transform's extent.
-        /// </summary>
+        /// <summary>A grandchild: a blip's effect, or a stretch's fill rectangle.</summary>
         private void Grandchild(XmlReader reader, string branch, string twig, string name)
         {
             switch (branch, twig)
             {
-                // The extent the picture was authored at: the box FS-09 §5's diagnose grades a
-                // two-cell picture in, and nothing a conversion places by.
-                case (ShapePropertiesElement, TransformElement)
-                    when _firstTransform
-                    && Transform is { Extent: null } transform
-                    && string.Equals(name, ExtElement, StringComparison.Ordinal):
-                    Transform = transform with { Extent = drawingMl.ReadPictureExtent(reader) };
-                    break;
-
-                case (ShapePropertiesElement, TransformElement)
-                    when places
-                    && _firstTransform
-                    && Transform is { Offset: null } placed
-                    && string.Equals(name, OffsetElement, StringComparison.Ordinal):
-                    Transform = placed with { Offset = drawingMl.ReadPictureOffset(reader) };
-                    break;
-
                 case (PictureFillElement, BlipElement) when !string.Equals(name, ExtensionListElement, StringComparison.Ordinal):
                     Effect(reader, name);
                     break;
 
-                case (PictureFillElement, "stretch")
-                    when string.Equals(name, "fillRect", StringComparison.Ordinal) && drawingMl.StatesInsets(reader, "fillRect"):
-                    Add("a:fillRect");
-                    break;
-
-                case (ShapePropertiesElement, LineElement) when name is "solidFill" or "gradFill" or "pattFill":
-                    Add("a:ln");
-                    break;
-
-                case (ShapePropertiesElement, "effectLst"):
-                    Add("a:effectLst");
+                case (PictureFillElement, "stretch") when string.Equals(name, "fillRect", StringComparison.Ordinal):
+                    _fillRect ??= drawingMl.ReadFillRectangle(reader);
                     break;
 
                 default:

@@ -62,17 +62,15 @@ public sealed class AnchoredPicturesConversionTests
         using var run = new Run(OutputFormat.Pdf);
         CompatibilityReport report = run.Outcome.Report;
 
-        // The crop is drawn since RE-1298, so `Cropped PNG` is `rendered` and the turn is the one loss.
-        Rows(report, FeatureStatus.Approximated).ShouldBe(["Pictures!A10!Turned JPEG"]);
+        // The crop is drawn since RE-1298 and the turn since RE-1945, so nothing of a picture is lost.
+        Rows(report, FeatureStatus.Approximated).ShouldBeEmpty();
         Rows(report, FeatureStatus.Skipped).ShouldBe(["Pictures!C6!Hidden picture", "Pictures!E6!Unprinted picture"]);
 
         // FS-09 §3: a conversion's report drops `rendered`, and nothing about a picture is lost.
         Rows(report, FeatureStatus.Rendered).ShouldBeEmpty();
         Rows(report, FeatureStatus.Unsupported).ShouldBeEmpty();
 
-        report.Warnings.Where(static warning => warning.Code == LayoutWarnings.PictureConstructNotApplied)
-            .Select(static warning => warning.Message)
-            .ShouldBe(["Picture 'Turned JPEG': a:xfrm/@rot (30°) not applied; the picture is drawn stretched to its rectangle (FS-03 §14.1)"]);
+        report.Warnings.ShouldNotContain(static warning => warning.Code == LayoutWarnings.PictureConstructNotApplied);
 
         ReportWarning cut = report.Warnings.Single(static warning => warning.Code == ShapeWarnings.FrameCutByPageBreak);
         cut.Location.ShouldNotBeNull().Sheet.ShouldBe("Break");
@@ -81,13 +79,13 @@ public sealed class AnchoredPicturesConversionTests
         report.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Transcode || entry.Id == Features.F_IMG_Metafile);
         report.Warnings.ShouldNotContain(static warning => warning.Code.StartsWith("W41", StringComparison.Ordinal));
 
-        // An `approximated` occurrence is FS-09 §4's exit 1, and nothing here is unsupported.
-        run.Outcome.Status.ShouldBe(ReportStatus.Warnings);
-        run.Outcome.ExitCode.ShouldBe(1);
+        // Nothing is approximated and nothing unsupported: FS-09 §4's exit 0.
+        run.Outcome.Status.ShouldBe(ReportStatus.Success);
+        run.Outcome.ExitCode.ShouldBe(0);
     }
 
     /// <summary>
-    /// The three <c>images[]</c> entries are three XObjects under either PDF profile — FS-07 §6's
+    /// The four <c>images[]</c> entries are four XObjects under either PDF profile — FS-07 §6's
     /// table has one row per payload whatever the profile, and its row 4 marks the RGBA PNG's
     /// <c>/SMask</c> "permitted in PDF/A-2" — and the seven ops are seven <c>Do</c>s.
     /// </summary>
@@ -95,15 +93,16 @@ public sealed class AnchoredPicturesConversionTests
     [Theory]
     [InlineData(OutputFormat.Pdf)]
     [InlineData(OutputFormat.PdfA)]
-    public void The_PDF_carries_three_image_XObjects_drawn_by_seven_Do_operators(OutputFormat format)
+    public void The_PDF_carries_four_image_XObjects_drawn_by_seven_Do_operators(OutputFormat format)
     {
         using var run = new Run(format);
         var pdf = new PdfFile(run.Single());
 
         List<PdfObject> images = [.. pdf.Objects.Where(static candidate => candidate.Name("/Subtype") == "Image")];
 
-        // FS-07 §6 row 4: the RGBA PNG's alpha is an /SMask image of its own, referenced by its
-        // picture's XObject. The three images[] entries are the rest — one each, however many ops
+        // FS-07 §6 row 4: an RGBA PNG's alpha is an /SMask image of its own, referenced by its
+        // picture's XObject; the source is one and the turned picture, which has corners to leave out,
+        // another. The four images[] entries are the rest — one each, however many ops
         // name one, because the back-end writes an XObject per IR image.
         List<int> masks =
         [
@@ -112,8 +111,8 @@ public sealed class AnchoredPicturesConversionTests
                 .Select(static match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)),
         ];
 
-        masks.ShouldHaveSingleItem();
-        images.Count(image => !masks.Contains(image.Number)).ShouldBe(3);
+        masks.Count.ShouldBe(2);
+        images.Count(image => !masks.Contains(image.Number)).ShouldBe(4);
 
         // Five pictures drawn on page 1, and the straddling one once on each of pages 2 and 3.
         PdfStreams.PageContents(pdf)
@@ -137,9 +136,14 @@ public sealed class AnchoredPicturesConversionTests
         Dominant(first.GetPixel(Px(138.885), Px(103.92))).ShouldBe("blue");
         Dominant(first.GetPixel(Px(195.135), Px(103.92))).ShouldBe("green");
 
-        // Grey JPEG at (291.84, 73.92, 120.72, 39.84), and the JPEG again, unturned, at (50.4, 233.28, …).
+        // Grey JPEG at (291.84, 73.92, 120.72, 39.84), and the JPEG again, turned by 30° about the middle of
+        // (50.4, 233.28, …): 50 pt along its own axis there is grey, and 50 pt along the row there is paper.
         first.GetPixel(Px(352.2), Px(93.84)).ShouldBe(new SKColor(128, 128, 128));
         first.GetPixel(Px(110.76), Px(253.2)).ShouldBe(new SKColor(128, 128, 128));
+        first.GetPixel(Px(110.76 + 43.3), Px(253.2 + 25.0)).ShouldBe(new SKColor(128, 128, 128));
+        first.GetPixel(Px(110.76 - 43.3), Px(253.2 - 25.0)).ShouldBe(new SKColor(128, 128, 128));
+        IsWhite(first.GetPixel(Px(110.76 + 50.0), Px(253.2))).ShouldBeTrue("the picture is turned away from here");
+        IsWhite(first.GetPixel(Px(110.76 - 50.0), Px(253.2))).ShouldBeTrue("the picture is turned away from here");
 
         // The absolute-anchored PNG at (50.4, 154, …): its top-left pixel is red over no fill.
         Dominant(first.GetPixel(Px(78.525), Px(164))).ShouldBe("red");
@@ -189,9 +193,8 @@ public sealed class AnchoredPicturesConversionTests
     [InlineData("tr-TR", OutputFormat.Png)]
     public void A_hostile_culture_writes_the_same_bytes(string culture, OutputFormat format)
     {
-        // Every coordinate the arm produces is formatted into a content stream, and W3023 formats a
-        // turn in degrees: de-DE writes a comma where an operand needs a dot, tr-TR lower-cases an I
-        // to a dotless one. The reference run is taken under the invariant culture, so a path that
+        // Every coordinate the arm produces is formatted into a content stream: de-DE writes a comma where
+        // an operand needs a dot, tr-TR lower-cases an I to a dotless one. The reference run is taken under the invariant culture, so a path that
         // read the ambient culture cannot agree with itself and pass.
         //
         // Self-check first, for WorkbookToPdfFixtureTests' reason: on a host applying no culture data
@@ -199,11 +202,10 @@ public sealed class AnchoredPicturesConversionTests
         ConversionRun.ReferenceDate.ToString("d", new CultureInfo(culture))
             .ShouldNotBe(ConversionRun.ReferenceDate.ToString("d", CultureInfo.InvariantCulture), culture);
 
-        List<byte[]> invariant = Under(CultureInfo.InvariantCulture, format, out string invariantTurn);
-        List<byte[]> hostile = Under(new CultureInfo(culture), format, out string hostileTurn);
+        List<byte[]> invariant = Under(CultureInfo.InvariantCulture, format);
+        List<byte[]> hostile = Under(new CultureInfo(culture), format);
 
         Digests(hostile).ShouldBe(Digests(invariant), culture);
-        hostileTurn.ShouldBe(invariantTurn, culture);
     }
 
     /// <summary>Each file's SHA-256, lower-case hex, in the order given.</summary>
@@ -454,16 +456,13 @@ public sealed class AnchoredPicturesConversionTests
     }
 
     /// <summary>One run's output files and its W3023 turn, under a culture.</summary>
-    private static List<byte[]> Under(CultureInfo culture, OutputFormat format, out string turn)
+    private static List<byte[]> Under(CultureInfo culture, OutputFormat format)
     {
         CultureInfo previous = CultureInfo.CurrentCulture;
         try
         {
             CultureInfo.CurrentCulture = culture;
             using var run = new Run(format);
-            turn = run.Outcome.Report.Warnings
-                .First(static warning => warning.Code == LayoutWarnings.PictureConstructNotApplied)
-                .Message;
             return run.All();
         }
         finally

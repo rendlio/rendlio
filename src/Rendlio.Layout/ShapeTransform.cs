@@ -176,13 +176,9 @@ internal readonly record struct ShapeTransform(double A, double B, double C, dou
     /// <returns>The transform from the shape's local box to the page.</returns>
     /// <remarks>
     /// <para>
-    /// <b>The order is a documented fallback, FS-19 OPEN-2, and this phase confirmed the premise
-    /// it rests on.</b> §20.1.7.6 states both operations — a flip "about the center of its bounding
-    /// box", a rotation in <c>ST_Angle</c>'s units — and states no order for their composition;
-    /// that absence was inherited by RE-1228 rather than read, and reading the element's own
-    /// clause at this phase found nothing more. So flip-then-rotate stands, and FS-19 §3's
-    /// <c>approximated</c> + W4216 is owed by a frame that states both — and only by one, since a
-    /// flip alone and a rotation alone compose with nothing.
+    /// <b>The order is measured, at right angles and at others</b> (FS-19 §3). §20.1.7.6 states both operations — a
+    /// flip "about the center of its bounding box", a rotation in <c>ST_Angle</c>'s units — and no order for
+    /// their composition.
     /// </para>
     /// <para>
     /// The flip and the rotation are both about the local box's centre, so they are composed in
@@ -220,6 +216,26 @@ internal readonly record struct ShapeTransform(double A, double B, double C, dou
         (inner.C * outer.B) + (inner.D * outer.D),
         (inner.E * outer.A) + (inner.F * outer.C) + outer.E,
         (inner.E * outer.B) + (inner.F * outer.D) + outer.F);
+
+    /// <summary>The transform that takes everything back.</summary>
+    /// <returns>The inverse, or <see langword="null"/> where this one leaves no area or no finite number.</returns>
+    internal ShapeTransform? Inverse()
+    {
+        double determinant = (A * D) - (B * C);
+        var back = new ShapeTransform(
+            D / determinant,
+            -B / determinant,
+            -C / determinant,
+            A / determinant,
+            ((C * F) - (D * E)) / determinant,
+            ((B * E) - (A * F)) / determinant);
+
+        // A sum of numbers is finite only when each of them is.
+        return determinant != 0.0
+            && double.IsFinite(Math.Abs(back.A) + Math.Abs(back.B) + Math.Abs(back.C) + Math.Abs(back.D) + Math.Abs(back.E) + Math.Abs(back.F))
+                ? back
+                : null;
+    }
 
     /// <summary>Maps one point.</summary>
     /// <param name="x">The abscissa.</param>

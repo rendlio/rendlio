@@ -486,7 +486,7 @@ internal static class SheetObjects
             undrawn.Add("a:ln/@cmpd");
         }
 
-        if (content.Effects.Any)
+        if (content.Effects != ShapeEffects.None)
         {
             undrawn.Add("a:effectLst");
         }

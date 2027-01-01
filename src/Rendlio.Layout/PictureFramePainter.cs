@@ -1,4 +1,3 @@
-using System.Globalization;
 using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Ooxml;
@@ -28,6 +27,11 @@ namespace Rendlio.Layout;
 /// <see cref="PictureRecolour"/> carries are drawn the same way, by computing the samples (RE-1883).
 /// </para>
 /// <para>
+/// <b>Any other turn, and everything the picture's own <c>xdr:spPr</c> gives it</b> — an outline that cuts
+/// it, a line, a fill behind it, a shadow, a glow, soft edges — is drawn as §14.2 states, by the painter of
+/// the shapes (<see cref="ShapeFramePainter.FramedPicture"/>): the same properties, read by the same reader.
+/// </para>
+/// <para>
 /// <b>What is not drawn, and the grade each owes.</b> <c>cNvPr/@hidden</c> and
 /// <c>clientData/@fPrintsWithSheet="0"</c> are faithful absences and earn <c>skipped</c>. A picture
 /// with no usable bytes — dangling, linked, no <c>a:blip</c>, or a part the images module did not
@@ -36,11 +40,11 @@ namespace Rendlio.Layout;
 /// rectangle with no area covers no part of any page and is <c>skipped</c>.
 /// </para>
 /// <para>
-/// <b>What is drawn by the documented fallback.</b> A turn that is no multiple of 90°, a tile, and
-/// everything <see cref="PictureConstructs"/> names. §14.1: the untransformed picture in its own box —
-/// through its crop when it states one — plus one occurrence at <c>approximated</c> whose
+/// <b>What is drawn by the documented fallback.</b> The blip effects <see cref="PictureConstructs.Elements"/>
+/// names, the effects §6 of FS-19 has no rule for and an outline that cannot be evaluated: the picture
+/// without that construct, plus one occurrence at <c>approximated</c> whose
 /// <c>detail</c> is one fixed sentence (FS-09 §6), and <b>W3023</b> (info) naming, per picture, every
-/// construct it carries, so two losses on one picture are two names on one line.
+/// construct it lost, so two losses on one picture are two names on one line.
 /// </para>
 /// <para>
 /// <b>Once per (sheet, picture), whatever pages hold it.</b> Every entry is written when the plan is
@@ -52,31 +56,18 @@ namespace Rendlio.Layout;
 /// </remarks>
 internal static class PictureFramePainter
 {
-    /// <summary>A quarter turn in <c>@rot</c>'s 60000ths of a degree.</summary>
-    private const int QuarterTurn = 5_400_000;
-
-    /// <summary><c>@rot</c>'s units per degree.</summary>
-    private const double UnitsPerDegree = 60_000.0;
-
-    /// <summary>
-    /// How a turn is written into W3023: degrees, to six places — enough that no turn
-    /// <see cref="Unapplied"/> lists rounds to a multiple of 90°, since <c>@rot</c>'s smallest step is
-    /// 1/60000°.
-    /// </summary>
-    private const string DegreesFormat = "0.######";
-
     private const string RenderedDetail =
-        "§14.1: the picture is drawn into its rectangle on every page that rectangle reaches, each "
-        + "time whole and clipped to that page's own part of the sheet; a cropped one is the window "
-        + "its a:srcRect leaves, a mirrored or quarter-turned one its own pixels rearranged, and a "
-        + "recoloured one has the colours and the transparency its blip's effects give it.";
+        "§14.1 and §14.2: the picture is drawn on every page it reaches, each time whole and clipped to that "
+        + "page's own part of the sheet; a cropped one is the window its a:srcRect leaves, a recoloured one has "
+        + "the colours and the transparency its blip's effects give it, and a turned or framed one has the turn, "
+        + "the outline, the fill, the line and the effects its xdr:spPr and its xdr:style state.";
 
     private const string FallbackDetail =
-        "§14.1: the picture carries a construct layer 7 does not reproduce yet — a turn that is no "
-        + "multiple of 90°, a tile or a stated a:fillRect, an a:blip effect with no stated rule, such "
-        + "as a duotone, or an outline, fill, geometry or effect in its xdr:spPr — so the documented "
-        + "fallback is drawn instead: the picture without that construct, stretched to its rectangle. "
-        + "W3023 names which constructs each picture carries.";
+        "§14.1 and §14.2: the picture carries a construct layer 7 does not reproduce exactly — an a:blip effect "
+        + "with no stated rule, such as a duotone, an effect of its xdr:spPr with none, such as a blur or "
+        + "a bevel, an outline that cannot be evaluated, or a fill or a line that a shape approximates too — so "
+        + "the picture is drawn without that construct, or with the shape's approximation of it. W3023 names "
+        + "the constructs a picture is drawn without; a W42xx names a rule of the shapes.";
 
     /// <summary>
     /// The one sentence of every picture that does not print. FS-09 §6 keeps the first <c>detail</c> an id
@@ -85,8 +76,8 @@ internal static class PictureFramePainter
     private const string AbsentDetail =
         "§14.1: the picture does not print, so nothing is drawn for it: it carries xdr:cNvPr/@hidden or "
         + "xdr:clientData/@fPrintsWithSheet=\"0\", or its a:srcRect leaves less than one pixel of its source "
-        + "visible, or its rectangle has no area. A faithful absence, so this is skipped rather than "
-        + "approximated.";
+        + "visible, or its rectangle has no area, or the outline of its xdr:spPr encloses none and it has no "
+        + "line. A faithful absence, so this is skipped rather than approximated.";
 
     /// <summary>The one sentence of every picture that is in the file and not on the page.</summary>
     private const string LostDetail =
@@ -117,8 +108,8 @@ internal static class PictureFramePainter
     /// <param name="sources">Where the picture's payloads come from.</param>
     /// <param name="report">The run accumulator.</param>
     /// <returns>
-    /// The plan — a <see cref="PictureFramePlan"/> for a raster, an <see cref="SvgPicturePlan"/> for
-    /// an SVG drawn as vector — or <see langword="null"/> when nothing is drawn. A null plan emits no
+    /// The plan — a <see cref="PictureFramePlan"/> for a raster, a <see cref="ShapeFramePlan"/> for one that is
+    /// turned or framed, an <see cref="SvgPicturePlan"/> for an SVG drawn as vector — or <see langword="null"/> when nothing is drawn. A null plan emits no
     /// op and no <c>save</c>/<c>restore</c> pair; the occurrence is written either way.
     /// </returns>
     /// <exception cref="ArgumentNullException">Any reference argument is <see langword="null"/>.</exception>
@@ -226,27 +217,65 @@ internal static class PictureFramePainter
             return null;
         }
 
-        if (Lay(frame, box, image, sources, report) is not { } plan)
+        RasterPicture drawn = Raster(frame, box, image, sources, where, report);
+        if (!drawn.Decodes)
         {
             report.Add(Features.F_IMG_Picture, FeatureStatus.Unsupported, where, LostDetail);
             return null;
         }
 
-        if (Unapplied(frame, box, recoloured: true) is { } constructs)
+        if (drawn.Plan is null)
         {
-            report.Add(Features.F_IMG_Picture, FeatureStatus.Approximated, where, FallbackDetail);
+            report.Add(Features.F_IMG_Picture, FeatureStatus.Skipped, where, AbsentDetail);
+            return null;
+        }
+
+        if (drawn.Unapplied is { } constructs)
+        {
             report.Warn(
                 LayoutWarnings.PictureConstructNotApplied,
                 LayoutWarnings.Severity(LayoutWarnings.PictureConstructNotApplied),
                 [where.ObjectId ?? string.Empty, constructs],
                 where);
         }
+
+        if (drawn.Unapplied is not null || drawn.Approximated)
+        {
+            report.Add(Features.F_IMG_Picture, FeatureStatus.Approximated, where, FallbackDetail);
+        }
         else
         {
             report.Add(Features.F_IMG_Picture, FeatureStatus.Rendered, where, RenderedDetail);
         }
 
-        return plan;
+        return drawn.Plan;
+    }
+
+    /// <summary>One raster as its frame shows it: §14.1's rectangle, or §14.2's turned and framed picture.</summary>
+    /// <param name="frame">The picture, whose crop leaves a pixel.</param>
+    /// <param name="box">Where it lies.</param>
+    /// <param name="image">The raster: the picture's own, or an SVG picture's fallback.</param>
+    /// <param name="sources">Where payloads come from.</param>
+    /// <param name="where">Its location.</param>
+    /// <param name="report">The run accumulator: the W4103 a part that does not decode owes, once per part.</param>
+    /// <returns>What is drawn, and what is not.</returns>
+    internal static RasterPicture Raster(
+        DrawingFrame frame,
+        PictureBox box,
+        MediaImage image,
+        PictureSources sources,
+        ReportLocation where,
+        ReportBuilder report)
+    {
+        if (box.Orientation is not null && frame.Constructs?.Look is null)
+        {
+            PictureFramePlan? laid = Lay(frame, box, image, sources, report);
+            return new RasterPicture(laid, laid is not null, Approximated: false, Unapplied(frame, raster: true));
+        }
+
+        (ShapeFramePlan? plan, bool decodes, bool approximated, string? geometry) =
+            ShapeFramePainter.FramedPicture(frame, box, image, sources, where, report);
+        return new RasterPicture(plan, decodes, approximated, Unapplied(frame, raster: true, geometry));
     }
 
     /// <summary>
@@ -364,11 +393,7 @@ internal static class PictureFramePainter
         {
             if (firstRefusal)
             {
-                report.Warn(
-                    ParseWarnings.MediaNotRendered,
-                    WarningSeverity.Warn,
-                    [image.PartName, image.Codec],
-                    ReportLocation.ForObject(null, image.PartName));
+                WarnRefused(image, report);
             }
 
             return null;
@@ -377,6 +402,15 @@ internal static class PictureFramePainter
         return new PictureFramePlan(drawn, box.Map(window.Rect), sources.Images);
     }
 
+    /// <summary>The W4103 of a part that does not decode.</summary>
+    /// <param name="image">The part.</param>
+    /// <param name="report">The run accumulator.</param>
+    internal static void WarnRefused(MediaImage image, ReportBuilder report) => report.Warn(
+        ParseWarnings.MediaNotRendered,
+        WarningSeverity.Warn,
+        [image.PartName, image.Codec],
+        ReportLocation.ForObject(null, image.PartName));
+
     /// <summary>The crop, or <see langword="null"/> when the frame states none or one of nothing.</summary>
     internal static PictureCrop? Cropped(PictureCrop? crop) =>
         crop is { } stated && (stated.Left != 0 || stated.Top != 0 || stated.Right != 0 || stated.Bottom != 0)
@@ -384,77 +418,65 @@ internal static class PictureFramePainter
             : null;
 
     /// <summary>
-    /// Every §14.1 construct this picture carries that layer 7 does not reproduce yet, as W3023's
-    /// second argument names them — or <see langword="null"/> when it carries none.
+    /// Every construct this picture is drawn without, as W3023's second argument names them — or
+    /// <see langword="null"/> when there is none.
     /// </summary>
     /// <param name="frame">The picture.</param>
-    /// <param name="box">Where it lies; its orientation says whether the turns were drawn.</param>
-    /// <param name="recoloured">
-    /// Whether the blip's effects were drawn: they are for a raster, and not for an SVG's paths.
+    /// <param name="raster">
+    /// Whether its raster is drawn, with its blip's effects and its frame, and not an SVG's paths.
     /// </param>
+    /// <param name="geometry">The name of an outline that could not be drawn, or <see langword="null"/>.</param>
     /// <remarks>
-    /// <para>
-    /// <b>In a fixed order</b> — turn, the two mirrors, a group's turn, tile, then the rest in the order
-    /// the markup states them — so the line a picture earns is a function of its markup.
-    /// </para>
-    /// <para>
-    /// <b>A mirror is a loss only beside a turn that is one.</b> Turns and mirrors compose, and the
-    /// fallback for a turn no permutation of pixels expresses is the picture without any of them. A
-    /// crop is never listed: this arm draws it, or draws nothing where it leaves no pixel. An
-    /// <c>a:stretch</c>, with or without an empty <c>a:fillRect</c>, is not a construct and the model
-    /// does not carry it.
-    /// </para>
+    /// <b>In a fixed order</b> — the outline, what a blip's effects are named, the effects — so the line a
+    /// picture earns is a function of its markup. A turn, a mirror, a crop and a tile are never listed: they are
+    /// drawn, or nothing is.
     /// </remarks>
-    internal static string? Unapplied(DrawingFrame frame, PictureBox box, bool recoloured)
+    internal static string? Unapplied(DrawingFrame frame, bool raster, string? geometry = null)
     {
-        List<string>? constructs = null;
-
-        if (box.Orientation is null)
+        if (frame.Constructs is not { } constructs)
         {
-            constructs = [];
-            PictureTransform own = frame.Transform ?? default;
-            if (own.Rotation % QuarterTurn != 0)
-            {
-                constructs.Add(
-                    "a:xfrm/@rot ("
-                    + (own.Rotation / UnitsPerDegree).ToString(DegreesFormat, CultureInfo.InvariantCulture)
-                    + "°)");
-            }
+            return null;
+        }
 
-            if (own.FlipHorizontal)
-            {
-                constructs.Add("a:xfrm/@flipH");
-            }
+        List<string> names = geometry is null ? [] : [geometry];
+        if (!raster)
+        {
+            names.AddRange(constructs.Recolour?.Elements ?? []);
+        }
 
-            if (own.FlipVertical)
+        names.AddRange(constructs.Elements);
+        if (constructs.Look is { } look)
+        {
+            if (!raster)
             {
-                constructs.Add("a:xfrm/@flipV");
+                names.Add("xdr:spPr");
             }
-
-            if (box.InTurnedGroup)
+            else
             {
-                constructs.Add("xdr:grpSpPr/a:xfrm/@rot");
+                AddIf(look.Effects.HasOtherEffect, "a:effectLst");
+                AddIf(look.Effects.HasScene3D, "a:scene3d");
+                AddIf(look.Effects.HasShape3D, "a:sp3d");
             }
         }
 
-        if (frame.Tiled)
-        {
-            (constructs ??= []).Add("a:tile");
-        }
+        return names.Count == 0 ? null : string.Join(", ", names);
 
-        if (!recoloured && frame.Constructs?.Recolour is { } recolour)
+        void AddIf(bool carried, string name)
         {
-            (constructs ??= []).AddRange(recolour.Elements);
+            if (carried)
+            {
+                names.Add(name);
+            }
         }
-
-        if (frame.Constructs is { Elements.Count: > 0 } others)
-        {
-            (constructs ??= []).AddRange(others.Elements);
-        }
-
-        return constructs is null ? null : string.Join(", ", constructs);
     }
 }
+
+/// <summary>What <see cref="PictureFramePainter.Raster"/> made of one raster.</summary>
+/// <param name="Plan">What is drawn, or null for nothing.</param>
+/// <param name="Decodes">Whether the raster could be read as far as it had to be.</param>
+/// <param name="Approximated">Whether a rule of the shapes was met that is an approximation.</param>
+/// <param name="Unapplied">W3023's names, or null for none.</param>
+internal readonly record struct RasterPicture(IChartFramePlan? Plan, bool Decodes, bool Approximated, string? Unapplied);
 
 /// <summary>What a picture's payload is made from, for one sheet of one run.</summary>
 /// <param name="Images">The document's image table, which also holds the admitted media and the edits.</param>
@@ -463,7 +485,14 @@ internal static class PictureFramePainter
 /// The run's governor, or <see langword="null"/> for a host that composed none: required as soon as a
 /// picture has to be decoded to be drawn.
 /// </param>
-internal sealed record PictureSources(ImageTable Images, SvgPictureTranslations Svgs, ResourceGovernor? Governor);
+/// <param name="Scale">
+/// What the sheet is printed at, 1 for 100 %: pictures painted here have their pixels for the size on the paper.
+/// </param>
+internal sealed record PictureSources(
+    ImageTable Images,
+    SvgPictureTranslations Svgs,
+    ResourceGovernor? Governor,
+    double Scale = 1.0);
 
 /// <summary>
 /// Where one picture lies on the sheet: the box its markup sizes, unturned, and the transform that
@@ -471,36 +500,20 @@ internal sealed record PictureSources(ImageTable Images, SvgPictureTranslations 
 /// </summary>
 /// <param name="Local">The unturned box at the origin, in points.</param>
 /// <param name="Place">Box coordinates to sheet points. It never scales: the box already has its size.</param>
-/// <param name="InTurnedGroup">Whether a group around the picture is turned by no multiple of 90°.</param>
-internal readonly record struct PictureBox(IrRect Local, ShapeTransform Place, bool InTurnedGroup)
+internal readonly record struct PictureBox(IrRect Local, ShapeTransform Place)
 {
     /// <summary>How the picture's pixels lie, or <see langword="null"/> when no permutation of them says so.</summary>
     internal ImageOrientation? Orientation { get; } = ImageOrientation.Of(Place.A, Place.B, Place.C, Place.D);
 
-    /// <summary>
-    /// What takes the box to the sheet when it is drawn: <see cref="Place"/>, or for turns this module
-    /// cannot draw §14.1's fallback, the box unturned about the point its centre is taken to.
-    /// </summary>
-    internal ShapeTransform Drawn
-    {
-        get
-        {
-            if (Orientation is not null)
-            {
-                return Place;
-            }
-
-            (double x, double y) = Place.Apply(Local.W / 2.0, Local.H / 2.0);
-            return new ShapeTransform(1.0, 0.0, 0.0, 1.0, x - (Local.W / 2.0), y - (Local.H / 2.0));
-        }
-    }
+    /// <summary>The upright rectangle around the box on the sheet.</summary>
+    internal IrRect Bounds => ShapeFramePainter.Bounds(Local, Place);
 
     /// <summary>The box of an anchored picture.</summary>
     /// <param name="frame">The picture.</param>
     /// <param name="rect">§14's <c>frameRect</c>.</param>
     /// <returns>The box.</returns>
     internal static PictureBox Anchored(DrawingFrame frame, IrRect rect) =>
-        Of(TurnedBox.Unturned(rect, frame.Transform?.Rotation ?? 0), frame.Transform, ShapeTransform.Identity);
+        Of(TurnedBox.Unturned(rect, ShapeFramePainter.KeptTurn(frame)), frame.Transform, ShapeTransform.Identity);
 
     /// <summary>The box of a picture whose unturned rectangle is known.</summary>
     /// <param name="box">The unturned rectangle, in the space <paramref name="outer"/> takes to the sheet.</param>
@@ -512,21 +525,19 @@ internal readonly record struct PictureBox(IrRect Local, ShapeTransform Place, b
         PictureTransform own = turn ?? default;
         return new PictureBox(
             new IrRect(0.0, 0.0, box.W, box.H),
-            ShapeTransform.Compose(outer, ShapeTransform.ForFrame(box, own.FlipHorizontal, own.FlipVertical, own.Rotation)),
-            ImageOrientation.Of(outer.A, outer.B, outer.C, outer.D) is null);
+            ShapeTransform.Compose(outer, ShapeTransform.ForFrame(box, own.FlipHorizontal, own.FlipVertical, own.Rotation)));
     }
 
     /// <summary>Takes a rectangle of the box to the sheet.</summary>
     /// <param name="part">A rectangle in the box's own coordinates.</param>
-    /// <returns>The rectangle <see cref="Drawn"/> lays it on.</returns>
+    /// <returns>The rectangle <see cref="Place"/> lays it on; the box has an <see cref="Orientation"/>.</returns>
     internal IrRect Map(IrRect part)
     {
         // Sizes are carried across rather than taken as a difference of two corners, so a rectangle
         // that is only moved keeps its exact width and height.
         bool across = Orientation is { Transposes: true };
-        ShapeTransform drawn = Drawn;
-        (double nearX, double nearY) = drawn.Apply(part.X, part.Y);
-        (double farX, double farY) = drawn.Apply(part.X + part.W, part.Y + part.H);
+        (double nearX, double nearY) = Place.Apply(part.X, part.Y);
+        (double farX, double farY) = Place.Apply(part.X + part.W, part.Y + part.H);
         return new IrRect(
             Math.Min(nearX, farX),
             Math.Min(nearY, farY),

@@ -97,7 +97,7 @@ internal static class DiagramParts
         string? drawing = null;
         ShapeFill? fill = null;
         ShapeLine? line = null;
-        ShapeEffects effects = ShapeEffects.None;
+        StatedEffects effects = default;
 
         while (reader.Read())
         {
@@ -142,7 +142,7 @@ internal static class DiagramParts
             });
         }
 
-        return new Data(drawing, fill, line, effects);
+        return new Data(drawing, fill, line, effects.Value);
 
         bool Look()
         {
@@ -164,7 +164,7 @@ internal static class DiagramParts
             }
 
             bool consumed;
-            (effects, consumed) = DrawingMlReader.Effects(reader, effects);
+            (effects, consumed) = drawingMl.Effects(reader, effects);
             return consumed;
         }
     }

@@ -314,7 +314,6 @@ public sealed class DrawingReaderTests
 
         frame.Transform.ShouldBe(new PictureTransform(rotation, flipH, flipV, new EmuVector(3, 4)));
         frame.Crop.ShouldBeNull();
-        frame.Tiled.ShouldBeFalse();
         frame.Constructs.ShouldBeNull();
 
         Picture(Blip).Transform.ShouldBeNull("no a:xfrm, no transform");
@@ -326,30 +325,37 @@ public sealed class DrawingReaderTests
     /// every ordinary picture carries is neither.
     /// </summary>
     [Fact]
-    public void A_pictures_crop_and_tile_are_read_off_its_blip_fill()
+    public void A_pictures_crop_tile_and_inset_are_read_off_its_blip_fill()
     {
         DrawingFrame cropped = Picture(Blip + """<a:srcRect l="25000" t="-1000" b="12"/><a:stretch><a:fillRect/></a:stretch>""");
         cropped.Crop.ShouldBe(new PictureCrop(25_000, -1_000, 0, 12));
-        cropped.Tiled.ShouldBeFalse();
         cropped.Constructs.ShouldBeNull();
 
-        DrawingFrame tiled = Picture(Blip + """<a:tile tx="0" ty="0" sx="100000" sy="100000" flip="none" algn="tl"/>""");
-        tiled.Tiled.ShouldBeTrue();
+        DrawingFrame tiled = Picture(Blip + """<a:tile tx="12700" ty="-1" sx="50000" sy="200000" flip="none" algn="ctr"/>""");
         tiled.Crop.ShouldBeNull();
-        tiled.Constructs.ShouldBeNull();
+        Look(tiled).ShouldBe(new PictureLook(Tile: new BlipTile(12_700, -1, 50_000, 200_000, RectangleAlignment.Center)));
+
+        DrawingFrame inset = Picture(Blip + """<a:stretch><a:fillRect l="1000" b="-2000"/></a:stretch>""");
+        Look(inset).ShouldBe(new PictureLook(FillRect: new PictureCrop(1_000, 0, 0, -2_000)));
 
         // An empty srcRect is a crop of nothing, read as written; the painter decides it is none.
         Picture(Blip + "<a:srcRect/>").Crop.ShouldBe(new PictureCrop(0, 0, 0, 0));
     }
 
+    private static PictureLook Look(DrawingFrame picture)
+    {
+        PictureConstructs constructs = picture.Constructs.ShouldNotBeNull();
+        constructs.Elements.ShouldBeEmpty();
+        return constructs.Look.ShouldNotBeNull();
+    }
+
     /// <summary>
-    /// Every other construct §14.1's arm cannot paint is named once, in the order the markup states
-    /// it: a blip effect with no rule or stated twice, Office's artistic effects, a stated
-    /// <c>a:fillRect</c>, and the geometry, fill, outline and effect blocks of the picture's own
-    /// <c>xdr:spPr</c>.
+    /// A picture's own <c>xdr:spPr</c> is a shape's (FS-03 §14.2): its outline, its fill, its line and its effects
+    /// are read as values. What of its blip no rule covers — an effect without one or stated twice, Office's
+    /// artistic effects — is named once, in the order the markup states it.
     /// </summary>
     [Fact]
-    public void Every_other_construct_is_named_once_in_the_order_the_markup_states_it()
+    public void A_pictures_frame_is_read_as_a_shapes_and_a_blip_effect_without_a_rule_is_named()
     {
         DrawingFrame frame = Picture(
             """<a:blip r:embed="rId1"><a:alphaRepl a="50000"/><a:lum bright="20000"/><a:lum contrast="10000"/>"""
@@ -362,23 +368,113 @@ public sealed class DrawingReaderTests
             + """<a:effectLst><a:outerShdw blurRad="40000"><a:srgbClr val="000000"/></a:outerShdw></a:effectLst>"""
             + "<a:scene3d><a:camera prst=\"orthographicFront\"/><a:lightRig rig=\"threePt\" dir=\"t\"/></a:scene3d><a:sp3d/>");
 
-        frame.Constructs.ShouldNotBeNull().Elements.ShouldBe(
-        [
-            "a:alphaRepl",
-            "a:lum",
-            "a14:imgProps",
-            "a:fillRect",
-            "a:prstGeom (ellipse)",
-            "a:solidFill",
-            "a:ln",
-            "a:effectLst",
-            "a:scene3d",
-            "a:sp3d",
-        ]);
+        PictureConstructs constructs = frame.Constructs.ShouldNotBeNull();
+        constructs.Elements.ShouldBe(["a:alphaRepl", "a:lum", "a14:imgProps"]);
 
-        // The xfrm stated no turn, and the outline's and the shadow's own colours are not fills of
-        // the picture's: each is recognised on its own path and nowhere else.
+        // The outline's and the shadow's own colours are not fills of the picture's: each is recognised on its own
+        // path and nowhere else. A camera that looks straight on and an empty a:sp3d lose nothing.
+        PictureLook look = constructs.Look.ShouldNotBeNull();
+        look.Geometry.ShouldBe(new ShapeGeometry.Preset("ellipse", []));
+        look.Fill.ShouldBe(new ShapeFill.Solid(ShapeColor.Of(new Rgba(0xFF00_00FFu))));
+        look.Line.ShouldNotBeNull().Width.ShouldBe(12_700);
+        look.Line!.Fill.ShouldBe(new ShapeFill.Solid(ShapeColor.Of(Rgba.Black)));
+        look.Effects.ShouldBe(ShapeEffects.None with
+        {
+            Shadow = new ShapeShadow(ShapeColor.Of(Rgba.Black), BlurRadius: 40_000, Distance: 0, Direction: 0),
+        });
+        look.FillRect.ShouldBe(new PictureCrop(1_000, 0, 0, 0));
+        look.Tile.ShouldBeNull();
         frame.Transform.ShouldBe(new PictureTransform(0, false, false, new EmuVector(1, 1)));
+    }
+
+    /// <summary>
+    /// A picture takes from its <c>xdr:style</c> what its <c>xdr:spPr</c> leaves out, as a shape does (FS-03
+    /// §14.2, measured): and its own empty <c>a:effectLst</c> takes the style's shadow away.
+    /// </summary>
+    [Fact]
+    public void A_picture_takes_its_line_from_its_style()
+    {
+        DrawingFrame Styled(string own) => Read(
+                Root(Anchor(
+                    "oneCellAnchor",
+                    From(0, 0, 0, 0) + Ext(1, 1)
+                    + """<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="P"/><xdr:cNvPicPr/></xdr:nvPicPr>"""
+                    + $"<xdr:blipFill>{Blip}</xdr:blipFill><xdr:spPr>{own}</xdr:spPr>"
+                    + """<xdr:style><a:lnRef idx="1"><a:srgbClr val="FF0000"/></a:lnRef><a:fillRef idx="0"/>"""
+                    + """<a:effectRef idx="1"/><a:fontRef idx="minor"/></xdr:style></xdr:pic>""")),
+                theme: Styles())
+            .Frames.ShouldHaveSingleItem();
+
+        PictureLook styled = Look(Styled(string.Empty));
+        styled.Line.ShouldNotBeNull().Fill.ShouldBe(new ShapeFill.Solid(ShapeColor.Of(new Rgba(0xFF00_00FFu))));
+        styled.Line!.Width.ShouldBe(25_400);
+        styled.Fill.ShouldBeNull();
+        styled.Effects.HasDrawn.ShouldBeTrue();
+
+        Look(Styled("<a:effectLst/>")).Effects.ShouldBe(ShapeEffects.None);
+        Styled("<a:ln><a:noFill/></a:ln><a:effectLst/>").Constructs.ShouldBeNull();
+    }
+
+    private static ResolvedTheme Styles() => new(
+        new Rgba?[ResolvedTheme.SlotCount],
+        null,
+        null,
+        new FormatScheme(
+            [ShapeFill.Nothing],
+            [ShapeLine.Empty with { Width = 25_400, Fill = new ShapeFill.Solid(ShapeColor.Placeholder([])) }],
+            [ShapeEffects.None with { Shadow = new ShapeShadow(ShapeColor.Of(Rgba.Black), 0, 12_700, 0) }],
+            [ShapeFill.Nothing]));
+
+    /// <summary>
+    /// The effects of FS-19 §6 are read as values, each once; what no rule covers is a flag, and so is an effect
+    /// that names no colour.
+    /// </summary>
+    [Fact]
+    public void Effects_are_read_as_their_values()
+    {
+        ShapeEffects effects = Look(Picture(Blip, """
+            <a:effectLst>
+              <a:glow rad="101600"><a:srgbClr val="FF0000"/></a:glow>
+              <a:innerShdw blurRad="63500" dist="50800" dir="2700000"><a:srgbClr val="000000"/></a:innerShdw>
+              <a:outerShdw blurRad="1" dist="2" dir="3" sx="90000" sy="-23000" kx="1200000" ky="4" algn="bl" rotWithShape="0"><a:srgbClr val="000000"/></a:outerShdw>
+              <a:reflection blurRad="6350" stA="50000" endA="300" endPos="55500" dist="50800" dir="5400000" sy="-100000" algn="bl" rotWithShape="0"/>
+              <a:softEdge rad="12700"/>
+            </a:effectLst>
+            """)).Effects;
+
+        var black = ShapeColor.Of(Rgba.Black);
+        effects.ShouldBe(ShapeEffects.None with
+        {
+            Glow = new ShapeGlow(ShapeColor.Of(new Rgba(0xFF00_00FFu)), 101_600),
+            InnerShadow = new ShapeShadow(black, 63_500, 50_800, 2_700_000),
+            Shadow = new ShapeShadow(
+                black, 1, 2, 3, 90_000, -23_000, 1_200_000, 4, RectangleAlignment.BottomLeft, RotatesWithShape: false),
+            Reflection = new ShapeReflection(
+                6_350, 50_000, 0, 300, 55_500, 50_800, 5_400_000, -100_000, RectangleAlignment.BottomLeft, RotatesWithShape: false),
+            SoftEdge = 12_700,
+        });
+    }
+
+    /// <summary>What FS-19 §6 has no rule for is not read as something it is not.</summary>
+    /// <param name="effect">The child of <c>a:effectLst</c>.</param>
+    [Theory]
+    [InlineData("<a:blur rad=\"1\"/>")]
+    [InlineData("""<a:fillOverlay blend="over"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:fillOverlay>""")]
+    [InlineData("""<a:prstShdw prst="shdw7" dist="1"><a:srgbClr val="000000"/></a:prstShdw>""")]
+    [InlineData("<a:outerShdw dist=\"1\"/>")]
+    [InlineData("<a:reflection/>")]
+    [InlineData("""<a:reflection sy="-100000" sx="50000"/>""")]
+    [InlineData("""<a:reflection sy="-100000" kx="1"/>""")]
+    [InlineData("""<a:reflection sy="-100000" fadeDir="0"/>""")]
+    public void An_effect_without_a_rule_is_a_flag(string effect) =>
+        Look(Picture(Blip, $"<a:effectLst>{effect}</a:effectLst>")).Effects.ShouldBe(new ShapeEffects(true, false, false));
+
+    /// <summary><c>shdw1</c> is a shadow moved by a distance and nothing else (FS-19 §6, measured).</summary>
+    [Fact]
+    public void The_first_preset_shadow_is_a_plain_one()
+    {
+        Look(Picture(Blip, """<a:effectLst><a:prstShdw prst="shdw1" dist="9" dir="8"><a:srgbClr val="000000"/></a:prstShdw></a:effectLst>"""))
+            .Effects.ShouldBe(ShapeEffects.None with { Shadow = new ShapeShadow(ShapeColor.Of(Rgba.Black), 0, 9, 8) });
     }
 
     /// <summary>
@@ -458,13 +554,12 @@ public sealed class DrawingReaderTests
 
         frame.Constructs.ShouldBeNull();
         frame.Crop.ShouldBeNull();
-        frame.Tiled.ShouldBeFalse();
     }
 
     /// <summary>
     /// A name recognised on one path is not recognised on another: <c>xdr:spPr</c>'s own
-    /// <c>a:blipFill</c> is a construct, and the <c>a:srcRect</c> and <c>a:tile</c> inside it are not
-    /// the picture's crop and tile.
+    /// <c>a:blipFill</c> is what the picture stands on, and the <c>a:srcRect</c> and <c>a:tile</c> inside it are
+    /// that fill's and not the picture's crop and tile.
     /// </summary>
     [Fact]
     public void A_construct_off_its_path_is_not_the_pictures()
@@ -473,9 +568,13 @@ public sealed class DrawingReaderTests
             Blip,
             """<a:blipFill><a:blip r:embed="rId1"/><a:srcRect l="50000"/><a:tile/></a:blipFill>""");
 
-        frame.Constructs.ShouldNotBeNull().Elements.ShouldBe(["a:blipFill"]);
+        PictureLook look = Look(frame);
+        ShapeFill.Blip fill = look.Fill.ShouldBeOfType<ShapeFill.Blip>();
+        fill.Crop.ShouldBe(new PictureCrop(50_000, 0, 0, 0));
+        fill.Tile.ShouldBe(new BlipTile());
+        fill.ImagePartName.ShouldBe(frame.ImagePartName);
+        look.Tile.ShouldBeNull();
         frame.Crop.ShouldBeNull();
-        frame.Tiled.ShouldBeFalse();
     }
 
     /// <summary>
@@ -508,7 +607,6 @@ public sealed class DrawingReaderTests
         {
             frame.Transform.ShouldBeNull(frame.Name);
             frame.Crop.ShouldBeNull(frame.Name);
-            frame.Tiled.ShouldBeFalse(frame.Name);
             frame.Constructs.ShouldBeNull(frame.Name);
         }
 
@@ -516,7 +614,7 @@ public sealed class DrawingReaderTests
         DrawingFrame picture = Picture(Blip + """<a:srcRect l="1"/>""", facts);
         picture.Transform.ShouldBe(new PictureTransform(1_800_000, false, false, new EmuVector(1, 1)));
         picture.Crop.ShouldBe(new PictureCrop(1, 0, 0, 0));
-        picture.Constructs.ShouldNotBeNull().Elements.ShouldBe(["a:custGeom"]);
+        Look(picture).Geometry.ShouldBeOfType<ShapeGeometry.Custom>();
     }
 
     /// <summary>
@@ -949,7 +1047,7 @@ public sealed class DrawingReaderTests
     /// Reads one part's markup through the hardened reader and the §2.3 filter — the two the stage
     /// really applies.
     /// </summary>
-    private static ReadResult Read(string body, ResourceLimits? limits = null)
+    private static ReadResult Read(string body, ResourceLimits? limits = null, ResolvedTheme? theme = null)
     {
         using var governor = new ResourceGovernor(limits ?? ResourceLimits.Defaults, CancellationToken.None);
         using var bytes = new MemoryStream(Encoding.UTF8.GetBytes(body));
@@ -958,7 +1056,7 @@ public sealed class DrawingReaderTests
         using XmlReader hardened = GuardedXml.CreateReader(bytes, governor, DrawingPartName);
         using XmlReader reader = AlternateContent.CreateReader(hardened, report, DrawingPartName);
 
-        IReadOnlyList<DrawingFrame> frames = DrawingReader.Parse(reader, report, Where, SheetName, governor, Resolve);
+        IReadOnlyList<DrawingFrame> frames = DrawingReader.Parse(reader, report, Where, SheetName, governor, Resolve, theme);
         return new ReadResult(frames, GraphRun.Seal(report).Warnings);
     }
 

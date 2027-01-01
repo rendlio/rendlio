@@ -875,7 +875,7 @@ public sealed class ShapeFramePainterTests
             new ModelShapeTransform(MemberOffset, MemberExtent, null, null, null, null, null),
             fill ?? Solid,
             Line: null,
-            shadow ? new ShapeEffects(HasEffectList: true, HasScene3D: false, HasShape3D: false) : ShapeEffects.None,
+            shadow ? new ShapeEffects(HasOtherEffect: true, HasScene3D: false, HasShape3D: false) : ShapeEffects.None,
             StyleReferences: null,
             Text: null),
         ChartPartName: null,

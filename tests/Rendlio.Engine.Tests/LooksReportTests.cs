@@ -1,0 +1,169 @@
+using Rendlio.Ir;
+using Rendlio.Layout;
+using Rendlio.Ooxml;
+using Rendlio.Report;
+using SkiaSharp;
+
+namespace Rendlio.Engine.Tests;
+
+/// <summary>
+/// What the report says of the effects and the picture fills of FS-19 §6 and §4.2, one shape to a workbook, and what a file
+/// whose numbers are beyond all measure does to them. What they look like is <see cref="LooksConversionTests"/>'.
+/// </summary>
+public sealed class LooksReportTests
+{
+    private const string Solid = """<a:solidFill><a:srgbClr val="4472C4"/></a:solidFill>""";
+    private const string NoFill = "<a:noFill/>";
+    private const string Shadow = """<a:outerShdw blurRad="50800" dist="50800" dir="2700000"><a:srgbClr val="000000"/></a:outerShdw>""";
+    private const string Mirror = """<a:reflection stA="50000" endPos="50000" sy="-100000" algn="bl" rotWithShape="0"/>""";
+    private const string Words = "<xdr:txBody><a:bodyPr/><a:p><a:r><a:t>Text</a:t></a:r></a:p></xdr:txBody>";
+    private const string Whole = "<a:stretch><a:fillRect/></a:stretch>";
+
+    /// <summary>
+    /// An effect that is drawn is nothing to report, and one that is not is one <c>approximated</c> and one W4205,
+    /// however many there are.
+    /// </summary>
+    /// <param name="fill">The shape's fill.</param>
+    /// <param name="effects">What stands after its line.</param>
+    /// <param name="text">Its text body.</param>
+    /// <param name="lost">Whether something is missing on the page.</param>
+    [Theory]
+    [InlineData(Solid, "<a:effectLst>" + Shadow + "</a:effectLst>", "", false)]
+    [InlineData(Solid, "<a:effectLst>" + Shadow + "</a:effectLst>", Words, false)]
+    [InlineData(Solid, "<a:effectLst>" + Mirror + "</a:effectLst>", "", false)]
+    [InlineData(Solid, """<a:effectLst><a:glow rad="63500"><a:srgbClr val="FF0000"/></a:glow><a:softEdge rad="12700"/></a:effectLst>""", "", false)]
+    [InlineData(Solid, """<a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></a:scene3d>""", "", false)]
+    [InlineData(Solid, """<a:effectLst><a:blur rad="12700"/></a:effectLst>""", "", true)]
+    [InlineData(Solid, """<a:effectLst><a:blur rad="12700"/><a:fillOverlay blend="over"><a:noFill/></a:fillOverlay></a:effectLst><a:sp3d><a:bevelT/></a:sp3d>""", "", true)]
+    [InlineData(Solid, """<a:effectLst><a:prstShdw prst="shdw13" dist="50800"><a:srgbClr val="000000"/></a:prstShdw></a:effectLst>""", "", true)]
+    [InlineData(Solid, """<a:effectLst><a:reflection stA="50000" sx="50000" sy="-100000"/></a:effectLst>""", "", true)]
+    [InlineData(Solid, "<a:effectDag/>", "", true)]
+    [InlineData(Solid, "<a:effectLst>" + Mirror + "</a:effectLst>", Words, true)]
+    [InlineData(NoFill, "<a:effectLst>" + Shadow + "</a:effectLst>", Words, true)]
+    [InlineData(NoFill, "<a:effectLst>" + Shadow + "</a:effectLst>", "", false)]
+    public void An_effect_that_is_not_drawn_is_reported_once(string fill, string effects, string text, bool lost)
+    {
+        using ConversionRunResult run = Convert(Shape(fill + "<a:ln><a:noFill/></a:ln>" + effects, text));
+
+        run.Outcome.Failure.ShouldBeNull();
+        run.Report.Warnings.Count(static warning => warning.Code == ShapeWarnings.EffectsNotRendered).ShouldBe(lost ? 1 : 0);
+        run.Report.Features
+            .Where(static entry => entry.Id == Features.F_LAY_Shape || entry.Id == Features.F_LAY_Textbox)
+            .Count(static entry => entry.Status == FeatureStatus.Approximated)
+            .ShouldBe(lost ? 1 : 0);
+        run.Outcome.ExitCode.ShouldBe(lost ? 1 : 0);
+    }
+
+    /// <summary>The effects of a whole group are not its members', and the group says that they are missing.</summary>
+    [Fact]
+    public void The_effects_of_a_group_are_reported_as_missing()
+    {
+        const string place = """<a:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="1270000"/><a:chOff x="0" y="0"/><a:chExt cx="1270000" cy="1270000"/></a:xfrm>""";
+        using ConversionRunResult run = Convert(
+            $"""<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="3" name="Group"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr>{place}<a:effectLst>{Shadow}</a:effectLst></xdr:grpSpPr>{Shape(Solid)}</xdr:grpSp>""");
+
+        run.Report.Warnings.ShouldHaveSingleItem(ShapeWarnings.EffectsNotRendered);
+        run.Outcome.ExitCode.ShouldBe(1);
+    }
+
+    /// <summary>A picture fill is drawn and nothing to report; one whose picture is not in the file is missing, and W4204 says so.</summary>
+    /// <param name="blip">The fill's <c>a:blip</c>.</param>
+    /// <param name="drawn">Whether the page has the picture.</param>
+    [Theory]
+    [InlineData("""<a:blip r:embed="rId1"/>""", true)]
+    [InlineData("""<a:blip r:embed="rId7"/>""", false)]
+    [InlineData("""<a:blip r:link="rId1"/>""", false)]
+    [InlineData("<a:blip/>", false)]
+    public void A_picture_fill_without_its_picture_is_reported(string blip, bool drawn)
+    {
+        using ConversionRunResult run = Convert(Shape("<a:blipFill>" + blip + Whole + "</a:blipFill>"), emitIr: true);
+
+        run.Outcome.Failure.ShouldBeNull();
+        Page(run).Ops.OfType<IrImageOp>().Count().ShouldBe(drawn ? 1 : 0);
+        run.Report.Warnings.Count(static warning => warning.Code == ShapeWarnings.PictureFillNotRendered).ShouldBe(drawn ? 0 : 1);
+        run.Outcome.ExitCode.ShouldBe(drawn ? 0 : 1);
+    }
+
+    /// <summary>
+    /// Every number of an effect and of a tile at the end of its range: the page is drawn or a limit ends the run, and
+    /// never a fault of the program's own.
+    /// </summary>
+    /// <param name="look">The shape's fill, line and effects.</param>
+    [Theory]
+    [InlineData(Solid + """<a:effectLst><a:outerShdw blurRad="9223372036854775807" dist="9223372036854775807" dir="21599999" sx="2147483647" sy="-2147483648" kx="5399999" ky="-5399999"><a:srgbClr val="000000"/></a:outerShdw></a:effectLst>""")]
+    [InlineData(Solid + """<a:effectLst><a:outerShdw blurRad="-1" dist="-1" dir="-2147483648" sx="0" sy="0"><a:srgbClr val="000000"/></a:outerShdw></a:effectLst>""")]
+    [InlineData(Solid + """<a:effectLst><a:glow rad="9223372036854775807"><a:srgbClr val="FF0000"/></a:glow></a:effectLst>""")]
+    [InlineData(Solid + """<a:effectLst><a:softEdge rad="9223372036854775807"/></a:effectLst>""")]
+    [InlineData(Solid + """<a:effectLst><a:innerShdw blurRad="9223372036854775807" dist="9223372036854775807"><a:srgbClr val="FF0000"/></a:innerShdw></a:effectLst>""")]
+    [InlineData(Solid + """<a:effectLst><a:reflection blurRad="9223372036854775807" dist="9223372036854775807" stA="2147483647" endPos="-5" sy="-2147483648"/></a:effectLst>""")]
+    [InlineData(Solid + """<a:ln w="20116800"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln><a:effectLst><a:outerShdw blurRad="1" dist="1"><a:srgbClr val="000000"/></a:outerShdw><a:glow rad="1"><a:srgbClr val="FF0000"/></a:glow></a:effectLst>""")]
+    [InlineData("""<a:blipFill><a:blip r:embed="rId1"/><a:tile tx="9223372036854775807" ty="-9223372036854775808" sx="1" sy="1"/></a:blipFill>""")]
+    [InlineData("""<a:blipFill><a:blip r:embed="rId1"/><a:tile sx="2147483647" sy="-2147483648"/></a:blipFill>""")]
+    [InlineData("""<a:blipFill><a:blip r:embed="rId1"/><a:tile sx="0" sy="0"/></a:blipFill>""")]
+    [InlineData("""<a:blipFill><a:blip r:embed="rId1"/><a:srcRect l="-2147483648" r="-2147483648"/><a:stretch><a:fillRect l="-2147483648" t="2147483647" r="2147483647" b="-2147483648"/></a:stretch></a:blipFill>""")]
+    public void Numbers_beyond_all_measure_end_no_conversion_with_a_fault(string look)
+    {
+        foreach (string size in (string[])["1270000", "9223372036854775807"])
+        {
+            using ConversionRunResult run = Convert(Shape(look), size, emitIr: true);
+
+            if (run.Outcome.Failure is { } failure)
+            {
+                failure.ShouldBeOfType<ResourceLimitException>(failure.ToString());
+                run.Report.Result.ExitCode.ShouldBe(4);
+            }
+            else
+            {
+                IrValidator.Validate(IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)))).IsValid.ShouldBeTrue();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The pixels of effects are counted over the workbook, before they are painted: a file of a few kilobytes that
+    /// asks for more ends at the limit, as with its edited pictures.
+    /// </summary>
+    [Fact]
+    public void A_sheet_full_of_shadows_ends_at_the_limit_on_edited_pixels()
+    {
+        const string large = "3000000";
+        string shapes = string.Concat(Enumerable.Repeat(
+            Shape(Solid + """<a:effectLst><a:innerShdw blurRad="12700" dist="12700"><a:srgbClr val="FF0000"/></a:innerShdw></a:effectLst>"""), 12));
+        string group = $"""<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="3" name="Group"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{large}" cy="{large}"/><a:chOff x="0" y="0"/><a:chExt cx="1270000" cy="1270000"/></a:xfrm></xdr:grpSpPr>{shapes}</xdr:grpSp>""";
+
+        using ConversionRunResult run = HostileWorkbookTests.Convert(
+            Sheet, drawing: Anchor(group, large), limits: ResourceLimits.Defaults with { MaxEditedPixels = 4_000_000 });
+
+        run.Outcome.Failure.ShouldBeOfType<ResourceLimitException>().Kind.ShouldBe(LimitKind.EditedPixels);
+        run.Report.Result.ExitCode.ShouldBe(4);
+        run.Report.Warnings.ShouldHaveSingleItem(SecurityWarnings.EditedPixelsExceeded).Message.ShouldStartWith("Edited pictures and painted effects total ");
+    }
+
+    private const string Sheet = """<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><drawing r:id="rId1"/>""";
+
+    private static ConversionRunResult Convert(string frame, string size = "1270000", bool emitIr = false) =>
+        HostileWorkbookTests.Convert(Sheet, drawing: Anchor(frame, size), emitIr: emitIr, picture: Picture());
+
+    private static string Anchor(string frame, string size) =>
+        $"""<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="{size}" cy="{size}"/>{frame}<xdr:clientData/></xdr:absoluteAnchor>""";
+
+    private static string Shape(string look, string text = "") =>
+        $"""<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="Shape"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="1270000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>{look}</xdr:spPr>{text}</xdr:sp>""";
+
+    private static IrPage Page(ConversionRunResult run) =>
+        IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName))).Pages[0];
+
+    private static byte[] Picture()
+    {
+        using var bitmap = new SKBitmap(4, 4, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+        bitmap.Erase(SKColors.Orange);
+        using SKData data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
+    }
+}
+
+file static class WarningAssertions
+{
+    internal static ReportWarning ShouldHaveSingleItem(this IEnumerable<ReportWarning> warnings, string code) =>
+        warnings.Where(warning => warning.Code == code).ToArray().ShouldHaveSingleItem();
+}

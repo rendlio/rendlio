@@ -170,8 +170,9 @@ internal sealed record EditedPicture(MediaImage Image, int Left = 0, int Top = 0
 /// </remarks>
 /// <param name="writes">
 /// Whether the payloads are drawn. <see langword="false"/> is a diagnose: a picture is refused for the same
-/// reasons and counted in the same way, and what is handed back for an edit is the part itself. The one thing
-/// it does not find out is that a photograph does not fit in a baseline file and would be counted as a PNG.
+/// reasons and counted in the same way, and what is handed back for an edit is the part itself. Two things
+/// it does not find out: that a photograph does not fit in a baseline file and would be counted as a PNG, and
+/// how many pixels a turned or cut picture and an effect are painted with (<see cref="Working"/>).
 /// </param>
 internal sealed class PictureEdits(bool writes = true)
 {
@@ -181,6 +182,15 @@ internal sealed class PictureEdits(bool writes = true)
     /// </summary>
     private const long KeptPixelBytes = 20;
 
+    /// <summary>
+    /// What a pixel painted here costs: four bytes of colour, two masks, the distances of
+    /// <see cref="InkCanvas"/> and <see cref="PngEncoder"/>'s three buffers.
+    /// </summary>
+    private const long PaintedPixelBytes = 32;
+
+    /// <summary>What a diagnose is given in place of a picture's samples, once it knows that they can be read.</summary>
+    private static readonly DecodedImage Unread = new(1, 1, new byte[3], null);
+
     private readonly Dictionary<string, EditedPicture?> _made = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly HashSet<string> _refused = new(StringComparer.OrdinalIgnoreCase);
@@ -189,6 +199,9 @@ internal sealed class PictureEdits(bool writes = true)
     private readonly HashSet<string> _photographs = new(StringComparer.OrdinalIgnoreCase);
 
     private EditBudget? _budget;
+
+    /// <summary>Whether anything is drawn: not in a diagnose.</summary>
+    internal bool Draws => writes;
 
     /// <summary>The payload that holds only what a page shows of a part.</summary>
     /// <param name="source">A <c>jpeg</c> or <c>png</c> payload.</param>
@@ -239,6 +252,107 @@ internal sealed class PictureEdits(bool writes = true)
         }
 
         return made;
+    }
+
+    /// <summary>A part's samples, cut to what is shown and in the colours its blip's effects give them.</summary>
+    /// <param name="source">A <c>jpeg</c> or <c>png</c> payload.</param>
+    /// <param name="window">The pixels to keep.</param>
+    /// <param name="recolour">What the blip's effects make of them, or <see langword="null"/>.</param>
+    /// <param name="governor">The run's governor.</param>
+    /// <param name="firstRefusal">As in <see cref="Make"/>.</param>
+    /// <returns>The samples, or <see langword="null"/> when the source does not decode.</returns>
+    /// <exception cref="InvalidOperationException">The run was composed without a governor.</exception>
+    /// <exception cref="ResourceLimitException">As in <see cref="Make"/>.</exception>
+    internal DecodedImage? Samples(
+        MediaImage source,
+        PixelWindow window,
+        PictureRecolour? recolour,
+        ResourceGovernor? governor,
+        out bool firstRefusal)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+
+        firstRefusal = false;
+        if (_refused.Contains(source.PartName))
+        {
+            return null;
+        }
+
+        if (governor is null)
+        {
+            throw new InvalidOperationException(
+                $"Picture '{source.PartName}' has to be decoded to be turned or cut, and this layout run was composed "
+                + "without the run's ResourceGovernor (FS-12 §11 item 3).");
+        }
+
+        long kept = (long)window.Width * window.Height;
+        (_budget ??= new EditBudget(governor.Limits.MaxEditedPixels)).Charge(kept);
+        DecodedImage? samples = null;
+        try
+        {
+            samples = Read(source, window, recolour, kept, governor);
+        }
+        catch (InvalidDataException)
+        {
+            // As in Edit: broken bytes are content.
+        }
+
+        firstRefusal = samples is null && _refused.Add(source.PartName);
+        return samples;
+    }
+
+    private DecodedImage? Read(
+        MediaImage source,
+        PixelWindow window,
+        PictureRecolour? recolour,
+        long kept,
+        ResourceGovernor governor)
+    {
+        ReadOnlySpan<byte> bytes = source.Bytes.Span;
+        if (!ImageHeader.TryRead(bytes, out ImageHeader header) || header.Width != source.Width || header.Height != source.Height)
+        {
+            return null;
+        }
+
+        if (!writes && header.Codec == ImageCodec.Jpeg)
+        {
+            using Registration verified = new(governor, header.PeakVerifyBytes, 0L);
+            (int width, int height) = JpegDecoder.Verify(bytes, MaxPixels(source, governor));
+            governor.Checkpoint(PipelineStage.Layout);
+            return width == source.Width && height == source.Height ? Unread : null;
+        }
+
+        using Registration registration = new(governor, header.PeakDecodeBytes, writes ? kept * KeptPixelBytes : 0L);
+        DecodedImage decoded = Decode(bytes, header.Codec, MaxPixels(source, governor));
+        governor.Checkpoint(PipelineStage.Layout);
+        if (decoded.Width != source.Width || decoded.Height != source.Height)
+        {
+            return null;
+        }
+
+        if (!writes)
+        {
+            return Unread;
+        }
+
+        DecodedImage cut = ImageEdits.Apply(decoded, window, ImageOrientation.Upright);
+        return recolour is null ? cut : RecolouredSamples.Of(cut, recolour);
+    }
+
+    /// <summary>
+    /// Counts the pixels of a picture this module paints itself, before it does: with the budget of the
+    /// workbook, and with the run's memory for as long as the answer is held.
+    /// </summary>
+    /// <param name="pixels">How many it will have.</param>
+    /// <param name="governor">The run's governor.</param>
+    /// <returns>What to dispose of when the picture is made.</returns>
+    /// <exception cref="ResourceLimitException">As in <see cref="Make"/>.</exception>
+    internal IDisposable Working(long pixels, ResourceGovernor governor)
+    {
+        (_budget ??= new EditBudget(governor.Limits.MaxEditedPixels)).Charge(pixels);
+        Registration working = new(governor, pixels * PaintedPixelBytes, 0L);
+        governor.Checkpoint(PipelineStage.Layout);
+        return working;
     }
 
     private EditedPicture? Edit(

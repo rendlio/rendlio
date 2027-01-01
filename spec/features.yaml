@@ -104,12 +104,12 @@ features:
   - { id: F-LAY-col-hidden,      area: LAY, title: "hidden columns & collapsed outline groups",         milestone: M1,  fs: FS-03, fixtures: [LAY/col-hidden-outline] }
   - { id: F-LAY-col-width,       area: LAY, title: "per-column widths (cols/col)",                      milestone: M1,  fs: FS-03, fixtures: [LAY/col-width-mdw, LAY/col-hidden-outline, LAY/printed-grid] }
   - { id: F-LAY-comments-print,  area: LAY, title: "printed cell comments (cellComments ≠ none)",       milestone: M6,  fs: FS-03 }
-  - { id: F-LAY-connector,       area: LAY, title: "DrawingML connector (xdr:cxnSp) drawn in its anchor rectangle", milestone: M1,  fs: FS-19, fixtures: [LAY/shapes-flagged, LAY/connectors, LAY/group-shapes, LAY/shape-rules] }
+  - { id: F-LAY-connector,       area: LAY, title: "DrawingML connector (xdr:cxnSp) drawn in its anchor rectangle", milestone: M1,  fs: FS-19, fixtures: [LAY/shapes-flagged, LAY/connectors, LAY/group-shapes, LAY/shape-rules, LAY/shape-looks] }
   - { id: F-LAY-drawing-links,   area: LAY, title: "links of pictures and shapes in the PDF",           milestone: M4,  fs: FS-03 }
   - { id: F-LAY-fit,             area: LAY, title: "fit-to-width/height",                               milestone: M1,  fs: FS-03, fixtures: [LAY/fit-to-width, LAY/drawing-frame-pages, LAY/printed-pages] }
   - { id: F-LAY-form-control,    area: LAY, title: "form-control shapes in a worksheet drawing (button, checkbox, list box)", milestone: M1,  fs: FS-03, fixtures: [IMG/embedded-objects, LAY/form-control-entries, LAY/form-control-entries-legacy, LAY/form-control-flagged, LAY/form-controls] }
   - { id: F-LAY-gridlines,       area: LAY, title: "printed gridlines",                                 milestone: M1,  fs: FS-03, fixtures: [LAY/gridlines-print, LAY/grid-color, LAY/assembly-order, LAY/page-windows] }
-  - { id: F-LAY-group-shape,     area: LAY, title: "DrawingML group shape (xdr:grpSp) and its child transform", milestone: M1,  fs: FS-19, fixtures: [LAY/shapes-flagged, LAY/group-shapes, LAY/shape-rules, LAY/grouped-chart] }
+  - { id: F-LAY-group-shape,     area: LAY, title: "DrawingML group shape (xdr:grpSp) and its child transform", milestone: M1,  fs: FS-19, fixtures: [LAY/shapes-flagged, LAY/group-shapes, LAY/shape-rules, LAY/grouped-chart, LAY/shape-looks] }
   - { id: F-LAY-halign,          area: LAY, title: "general/left/center/right alignment",               milestone: M1,  fs: FS-03, fixtures: [LAY/halign-general, LAY/indent-units] }
   - { id: F-LAY-halign-cc,       area: LAY, title: "center-continuous alignment",                       milestone: M1,  fs: FS-03, fixtures: [LAY/center-continuous] }
   - { id: F-LAY-halign-fill,     area: LAY, title: "fill alignment",                                    milestone: M1,  fs: FS-03, fixtures: [LAY/halign-fill] }
@@ -133,7 +133,7 @@ features:
   - { id: F-LAY-row-height,      area: LAY, title: "explicit & default row heights, zeroHeight",        milestone: M1,  fs: FS-03, fixtures: [LAY/row-heights, LAY/printed-grid] }
   - { id: F-LAY-row-hidden,      area: LAY, title: "hidden rows",                                       milestone: M1,  fs: FS-03, fixtures: [LAY/row-heights] }
   - { id: F-LAY-scale,           area: LAY, title: "fixed scale 10–400",                                milestone: M1,  fs: FS-03, fixtures: [LAY/scale-clamp] }
-  - { id: F-LAY-shape,           area: LAY, title: "DrawingML autoshape (xdr:sp) drawn in its anchor rectangle", milestone: M1,  fs: FS-19, fixtures: [LAY/drawing-extent, LAY/shapes-flagged, LAY/shapes-basic, LAY/connectors, LAY/shape-rotation, LAY/shape-rules] }
+  - { id: F-LAY-shape,           area: LAY, title: "DrawingML autoshape (xdr:sp) drawn in its anchor rectangle", milestone: M1,  fs: FS-19, fixtures: [LAY/drawing-extent, LAY/shapes-flagged, LAY/shapes-basic, LAY/connectors, LAY/shape-rotation, LAY/shape-rules, LAY/shape-looks, IMG/picture-looks] }
   - { id: F-LAY-shape-geometry-other, area: LAY, title: "DrawingML preset geometry outside the tier-1 table, reported and not drawn", milestone: M1S, fs: FS-19, fixtures: [LAY/shapes-basic] }
   - { id: F-LAY-shrink,          area: LAY, title: "shrink-to-fit",                                     milestone: M1,  fs: FS-03, fixtures: [LAY/shrink-to-fit] }
   - { id: F-LAY-slicer,          area: LAY, title: "Slicers and timelines, drawn as Excel prints them",  milestone: M1,  fs: FS-03, fixtures: [LAY/slicer-flagged, LAY/slicers, LAY/timelines] }
@@ -194,7 +194,7 @@ features:
 
   # --- IMG (FS-01) ---
   - { id: F-IMG-metafile,   area: IMG, title: "EMF/WMF vector metafiles (detected, never rendered)",          milestone: OUT, fs: FS-01, fixtures: [IMG/embedded-objects, IMG/vector-metafile] }
-  - { id: F-IMG-picture,    area: IMG, title: "anchored JPEG/PNG picture (xdr:pic) drawn at its FS-03 §14 frame",        milestone: M1,  fs: FS-01, fixtures: [IMG/anchored-picture-png-jpeg, IMG/anchored-pictures, IMG/dangling-blip, IMG/picture-crop, IMG/grouped-pictures] }
+  - { id: F-IMG-picture,    area: IMG, title: "anchored JPEG/PNG picture (xdr:pic) drawn at its FS-03 §14 frame",        milestone: M1,  fs: FS-01, fixtures: [IMG/anchored-picture-png-jpeg, IMG/anchored-pictures, IMG/dangling-blip, IMG/picture-crop, IMG/grouped-pictures, IMG/picture-looks] }
   - { id: F-IMG-svg,        area: IMG, title: "SVG pictures translated to IR paths (vector)",                 milestone: M1,  fs: FS-01, fixtures: [IMG/svg-icons, IMG/svg-fallback, IMG/grouped-pictures] }
   - { id: F-IMG-transcode,  area: IMG, title: "Non-pass-through image payloads: bmp/gif/tiff transcoded to PNG, others detected and reported", milestone: M1,  fs: FS-01, fixtures: [IMG/raster-transcode] }
 

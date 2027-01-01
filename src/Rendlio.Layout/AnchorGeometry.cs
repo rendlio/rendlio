@@ -208,7 +208,7 @@ internal static class AnchorGeometry
             : (OnPixel(rect.X + rect.W), OnPixel(rect.Y + rect.H));
 
         // At a quarter turn the anchor is the turned box already (FS-19 §3).
-        double turn = ShapeFramePainter.Rotation(frame);
+        double turn = ShapeFramePainter.KeptTurn(frame);
         if (turn % DegreeTrig.QuarterTurn != 0.0)
         {
             rect = TurnedBox.Bounds(rect, turn);

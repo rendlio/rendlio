@@ -551,7 +551,7 @@ public sealed class ShapeReaderTests
 
         // effectRef 0 resolves to no entry, and the theme's own entries are empty a:effectLst
         // elements — which §6's "non-empty" qualifier is about.
-        content.Effects.Any.ShouldBeFalse();
+        content.Effects.ShouldBe(ShapeEffects.None);
 
         // The raw references survive beside the resolution: FS-19 §11's `detail` names the rule
         // that fired, and "styled through fillRef 3" is a sentence only the reference supports.
@@ -579,7 +579,7 @@ public sealed class ShapeReaderTests
         ShapeContent content = Content<ShapeContent>(read);
         content.Fill.ShouldBeNull();
         content.Line.ShouldBeNull();
-        content.Effects.Any.ShouldBeFalse();
+        content.Effects.ShouldBe(ShapeEffects.None);
         content.StyleReferences.ShouldNotBeNull().Fill.ShouldNotBeNull().Index.ShouldBe(3);
     }
 
@@ -645,25 +645,23 @@ public sealed class ShapeReaderTests
     }
 
     /// <summary>
-    /// FS-19 §6's three effect blocks are flags, and an <b>empty</b> <c>a:effectLst</c> is not one
-    /// of them.
+    /// FS-19 §6's flags are set by what an effect block states and not by its presence: Excel writes the camera
+    /// that looks straight on beside every bevel, and a shape under it alone loses nothing.
     /// </summary>
-    [Fact]
-    public void The_effect_flags_are_set_by_content_and_not_by_presence()
+    /// <param name="markup">The blocks.</param>
+    /// <param name="scene">Whether the frame is turned in space.</param>
+    /// <param name="depth">Whether it has a depth.</param>
+    [Theory]
+    [InlineData("""<a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></a:scene3d><a:sp3d/>""", false, false)]
+    [InlineData("""<a:scene3d><a:camera prst="orthographicFront"/></a:scene3d><a:sp3d><a:bevelT w="1" h="1"/></a:sp3d>""", false, true)]
+    [InlineData("""<a:scene3d><a:camera prst="perspectiveRelaxed"/></a:scene3d>""", true, false)]
+    [InlineData("""<a:scene3d><a:camera prst="orthographicFront"><a:rot lat="60000" lon="0" rev="0"/></a:camera></a:scene3d>""", true, false)]
+    [InlineData("""<a:sp3d extrusionH="12700"/>""", false, true)]
+    public void The_effect_flags_are_set_by_content_and_not_by_presence(string markup, bool scene, bool depth)
     {
-        ReadResult read = Read(Root(
-            Anchor(Shape("Shadowed", spPr:
-                """<a:effectLst><a:outerShdw blurRad="50800"><a:srgbClr val="000000"/></a:outerShdw></a:effectLst>"""
-                + "<a:scene3d><a:camera prst=\"orthographicFront\"/></a:scene3d><a:sp3d/>")) +
-            Anchor(Shape("Plain", spPr: "<a:effectLst/>"))));
+        ReadResult read = Read(Root(Anchor(Shape("Effects", spPr: markup))));
 
-        ShapeEffects shadowed = Content<ShapeContent>(read, 0).Effects;
-        shadowed.HasEffectList.ShouldBeTrue();
-        shadowed.HasScene3D.ShouldBeTrue();
-        shadowed.HasShape3D.ShouldBeTrue();
-        shadowed.Any.ShouldBeTrue();
-
-        Content<ShapeContent>(read, 1).Effects.ShouldBe(ShapeEffects.None);
+        Content<ShapeContent>(read).Effects.ShouldBe(new ShapeEffects(false, scene, depth));
     }
 
     /// <summary>
@@ -691,7 +689,7 @@ public sealed class ShapeReaderTests
     {
         ReadResult read = Read(Root(Anchor(Shape("Effects", spPr: markup))));
 
-        Content<ShapeContent>(read).Effects.HasEffectList.ShouldBe(expected);
+        Content<ShapeContent>(read).Effects.HasOtherEffect.ShouldBe(expected);
         read.Warnings.ShouldBeEmpty();
     }
 
@@ -1538,7 +1536,7 @@ public sealed class ShapeReaderTests
 
         member.Kind.ShouldBe(DrawingFrameKind.Picture);
         member.Name.ShouldBe("Photo");
-        member.Content.ShouldBe(new PictureContent(null, null, Tiled: false, null, PictureSource.None, null));
+        member.Content.ShouldBe(new PictureContent(null, null, null, PictureSource.None, null));
         member.ImagePartName.ShouldBe("xl/media/image1.png");
         member.Source.ShouldBe(PictureSource.Embedded);
     }
@@ -1631,7 +1629,7 @@ public sealed class ShapeReaderTests
         photo.Transform.ShouldBe(new PictureTransform(
             5_400_000, true, false, new EmuVector(127_000, 63_500), new EmuVector(-12_700, 25_400)));
         photo.Crop.ShouldBe(new PictureCrop(25_000, 0, 0, 0));
-        photo.Constructs.ShouldBe(new PictureConstructs(["xdr:style"], new PictureRecolour(Greyscale: true)));
+        photo.Constructs.ShouldBe(new PictureConstructs([], new PictureRecolour(Greyscale: true)));
 
         // An anchored picture's a:off places nothing and is not carried (FS-03 §14).
         DrawingFrame anchored = Read(Root(Anchor(Picture))).Frames.ShouldHaveSingleItem();

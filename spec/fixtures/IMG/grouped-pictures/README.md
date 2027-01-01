@@ -54,21 +54,19 @@ draws its picture and then its box, inside the page's clip. In points on page 1:
 | `Cropped member` | (100.4, 270.5257, 30.4886, 31.3372) | columns 16–31, rows 4–19 |
 | `Nested` | (70.4, 356.7028, 121.3028, 63.3429) | top and bottom exchanged |
 | `Vector` | (303.0057, 356.7028, 121.5634, 63.3429) | two paths, filling the frame |
-| `Tilted` | (92.4358, 464.4537, 121.5634, 62.6743), **not turned**; its box is | the part |
+| `Tilted` | (92.4358, 464.4537, 121.5634, 62.6743) turned by 30° with its group; the op is the box around it | the part's pixels turned, at 225 on an inch, transparent beside them |
 | `Half hidden` | nothing; its box is drawn | — |
 | `Across the break` | (111.0514, 622.0228, 121.5635, 62.6743), cut at y 648.36, and on page 2 the same rectangle 594.36 pt higher | the part |
 
 Excel's own export of this workbook has every one of them the same way round and in the same place in its
-group, `Tilted` alone excepted: the display list has no operator that turns a raster by 30°
-(`docs/ir-rfc/002-image-transform.md`). The sizes differ from those asked for on
+group. The sizes differ from those asked for on
 Excel's screen by the printed grid, as `IMG/picture-crop` explains.
 
 ## Report
 
-A conversion reports `F-IMG-picture` `approximated` once with one **W3023**, for `Tilted picture`, and
-`skipped` once, for `Half hidden picture`; one **W4212** for the group the break cuts; and W5001 for the
-font. It exits **1**. A diagnose adds what is drawn exactly: seven pictures, one SVG picture and eleven
-groups.
+A conversion reports `F-IMG-picture` `skipped` once, for `Half hidden picture`; one **W4212** for the group the
+break cuts; and W5001 for the font, which alone makes it exit **1**. A diagnose adds what is drawn exactly: eight
+pictures, one SVG picture and eleven groups, and exits **0**.
 
 ## Excel verdict
 

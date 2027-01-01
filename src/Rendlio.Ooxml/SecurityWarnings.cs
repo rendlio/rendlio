@@ -123,8 +123,8 @@ public static class SecurityWarnings
     public const string RecordDamagedDetail = "the file's record of it is damaged; its content is intact";
 
     /// <summary>
-    /// The workbook's cropped, mirrored, turned and recoloured pictures have more pixels to write again
-    /// than the cap allows (§5; FS-03 §14.1). Raised by <c>Rendlio.Layout</c> before the edit is made.
+    /// The workbook's edited pictures and its shapes' effects have more pixels to write than the cap allows
+    /// (§5; FS-03 §14.1, §14.2; FS-19 §6). Raised by <c>Rendlio.Layout</c> before the work is done.
     /// </summary>
     public const string EditedPixelsExceeded = "W8115";
 
@@ -176,6 +176,6 @@ public static class SecurityWarnings
             "Print-area grids total {0} rows and columns; limit is {1} (RENDLIO_MAX_GRID_ENTRIES)"),
         new(
             EditedPixelsExceeded,
-            "Cropped, turned and recoloured pictures total {0} pixels; limit is {1} (RENDLIO_MAX_EDITED_PIXELS)"),
+            "Edited pictures and painted effects total {0} pixels; limit is {1} (RENDLIO_MAX_EDITED_PIXELS)"),
     ]);
 }

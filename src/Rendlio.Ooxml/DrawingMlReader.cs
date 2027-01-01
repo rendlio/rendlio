@@ -31,7 +31,7 @@ namespace Rendlio.Ooxml;
 /// <c>a:ln</c>, inside a run's <c>a:rPr</c> and inside every <c>a:fillStyleLst</c> entry, so
 /// matching the name alone would read one of them as another.</para>
 /// </remarks>
-internal sealed class DrawingMlReader
+internal sealed partial class DrawingMlReader
 {
     // Transform.
     private const string TransformElement = "xfrm";
@@ -287,47 +287,6 @@ internal sealed class DrawingMlReader
     }
 
     /// <summary>
-    /// Reads the turn and the mirrors a picture's own <c>a:xfrm</c> states (FS-03 §14.1), leaving
-    /// the reader where it is.
-    /// </summary>
-    /// <param name="reader">A reader positioned on the element.</param>
-    /// <returns>
-    /// The transform, with every attribute the element did not state at its default and no extent.
-    /// </returns>
-    /// <remarks>
-    /// Attributes only: <c>a:off</c> and <c>a:ext</c> are the element's children, and the caller's
-    /// walk reaches them in document order — <c>a:ext</c> through <see cref="ReadPictureExtent"/>,
-    /// and for a grouped picture alone <c>a:off</c> through <see cref="ReadPictureOffset"/>, because a
-    /// top-level picture's rectangle is its anchor's (<see cref="PictureTransform"/> says why). The same <c>@rot</c>, <c>@flipH</c> and <c>@flipV</c>
-    /// readers <see cref="ReadTransform"/> uses, so a malformed value takes the same W2010 and the same
-    /// default on both paths.
-    /// </remarks>
-    internal PictureTransform ReadPictureTransform(XmlReader reader) => new(
-        Angle(reader, "rot", "xfrm/@rot") ?? 0,
-        XmlAttributes.ReadOptionalBoolean(reader.GetAttribute("flipH"), "xfrm/@flipH", _report, _where) ?? false,
-        XmlAttributes.ReadOptionalBoolean(reader.GetAttribute("flipV"), "xfrm/@flipV", _report, _where) ?? false);
-
-    /// <summary>
-    /// Reads the <c>a:ext</c> of a picture's own <c>a:xfrm</c> — the extent it was authored at, which
-    /// FS-09 §5's diagnose grades a two-cell picture in — leaving the reader where it is.
-    /// </summary>
-    /// <param name="reader">A reader positioned on the element.</param>
-    /// <returns>The extent, with each side the element does not state, or spells outside its type, at 0.</returns>
-    /// <remarks>
-    /// The reader <see cref="ReadTransform"/> reads a shape's <c>a:ext</c> with, so a negative or
-    /// malformed side takes the same W2010 on both paths.
-    /// </remarks>
-    internal EmuVector? ReadPictureExtent(XmlReader reader) => Size(reader, "cx", "cy", "xfrm/a:ext");
-
-    /// <summary>
-    /// Reads the <c>a:off</c> of a grouped picture's <c>a:xfrm</c>, which places it in the group's
-    /// child space (FS-19 §9.1), leaving the reader where it is.
-    /// </summary>
-    /// <param name="reader">A reader positioned on the element.</param>
-    /// <returns>The offset, with each side the element does not state at 0.</returns>
-    internal EmuVector? ReadPictureOffset(XmlReader reader) => Point(reader, "x", "y", "xfrm/a:off");
-
-    /// <summary>
     /// Reads a picture's <c>a:srcRect</c> (FS-03 §14.1), leaving the reader where it is.
     /// </summary>
     /// <param name="reader">A reader positioned on the element.</param>
@@ -337,23 +296,6 @@ internal sealed class DrawingMlReader
         Percent(reader, "t", "srcRect/@t") ?? 0,
         Percent(reader, "r", "srcRect/@r") ?? 0,
         Percent(reader, "b", "srcRect/@b") ?? 0);
-
-    /// <summary>
-    /// Whether a <c>CT_RelativeRect</c> — an <c>a:fillRect</c>, say — states any side other than
-    /// zero, leaving the reader where it is.
-    /// </summary>
-    /// <param name="reader">A reader positioned on the element.</param>
-    /// <param name="element">The element's local name, for the W2010 path of a malformed side.</param>
-    /// <returns>
-    /// <see langword="true"/> when at least one of <c>@l</c>, <c>@t</c>, <c>@r</c>, <c>@b</c> is
-    /// present and non-zero — FS-03 §14.1's "stated" <c>a:fillRect</c>, as against the empty one
-    /// every ordinary picture carries.
-    /// </returns>
-    internal bool StatesInsets(XmlReader reader, string element) =>
-        (Percent(reader, "l", string.Concat(element, "/@l")) ?? 0) != 0
-        | (Percent(reader, "t", string.Concat(element, "/@t")) ?? 0) != 0
-        | (Percent(reader, "r", string.Concat(element, "/@r")) ?? 0) != 0
-        | (Percent(reader, "b", string.Concat(element, "/@b")) ?? 0) != 0;
 
     /// <summary>
     /// Reads one <c>a:prstGeom</c> or <c>a:custGeom</c>, leaving the reader on its end tag
@@ -624,25 +566,6 @@ internal sealed class DrawingMlReader
                 stated.Head ?? styled.Head,
                 stated.Tail ?? styled.Tail,
                 stated.Fill ?? styled.Fill);
-
-    /// <summary>The effect flags an <c>a:effectRef</c> resolves to (FS-19 §6).</summary>
-    /// <param name="reference">The reference, or null.</param>
-    /// <param name="scheme">The theme's style matrix, or null.</param>
-    /// <returns>
-    /// The entry's flags, or <see cref="ShapeEffects.None"/> when the reference addresses none. An
-    /// <c>a:effectStyle</c> whose <c>a:effectLst</c> is empty carries nothing to lose, which is
-    /// what §6's "non-empty" qualifier is about — every stock Office theme writes exactly that.
-    /// </returns>
-    internal static ShapeEffects ResolveEffects(StyleReference? reference, FormatScheme? scheme)
-    {
-        if (reference is null || scheme is null)
-        {
-            return ShapeEffects.None;
-        }
-
-        int at = reference.Index - 1;
-        return at >= 0 && at < scheme.EffectStyles.Count ? scheme.EffectStyles[at] : ShapeEffects.None;
-    }
 
     /// <summary>Reads one <c>xdr:txBody</c>, leaving the reader on its end tag (FS-19 §7).</summary>
     /// <param name="reader">A reader positioned on the element.</param>
@@ -1206,54 +1129,6 @@ internal sealed class DrawingMlReader
         return new ShapeFill.Pattern(preset, foreground, background);
     }
 
-    private ShapeFill.Blip ReadBlipFill(XmlReader reader)
-    {
-        string? image = null;
-        BlipFillMode mode = BlipFillMode.Unspecified;
-
-        XmlSubtree.Children(reader, () =>
-        {
-            if (!IsDrawingMl(reader))
-            {
-                return false;
-            }
-
-            switch (reader.LocalName)
-            {
-                case BlipElement:
-                    // a:blip/@r:embed. A linked picture states @r:link instead and has no bytes in
-                    // the package, so it resolves to nothing here rather than being invented — the
-                    // reading DrawingReader already takes for an anchored picture.
-                    image ??= reader.GetAttribute("embed", OoxmlNamespaces.OfficeDocumentRelationships)
-                        is { } embed
-                        ? _resolve(embed)
-                        : null;
-                    return false;
-
-                case StretchElement:
-                    if (mode == BlipFillMode.Unspecified)
-                    {
-                        mode = BlipFillMode.Stretch;
-                    }
-
-                    return false;
-
-                case TileElement:
-                    if (mode == BlipFillMode.Unspecified)
-                    {
-                        mode = BlipFillMode.Tile;
-                    }
-
-                    return false;
-
-                default:
-                    return false;
-            }
-        });
-
-        return new ShapeFill.Blip(image, mode);
-    }
-
     private LineDash.Custom ReadCustomDash(XmlReader reader)
     {
         List<DashStop> stops = [];
@@ -1349,7 +1224,7 @@ internal sealed class DrawingMlReader
             return true;
         });
 
-    private static void ReadEffectStyleList(XmlReader reader, List<ShapeEffects> effects) =>
+    private void ReadEffectStyleList(XmlReader reader, List<ShapeEffects> effects) =>
         XmlSubtree.Children(reader, () =>
         {
             if (!IsDrawingMl(reader)
@@ -1358,7 +1233,7 @@ internal sealed class DrawingMlReader
                 return false;
             }
 
-            ShapeEffects entry = ShapeEffects.None;
+            StatedEffects entry = default;
             XmlSubtree.Children(reader, () =>
             {
                 bool consumed;
@@ -1366,53 +1241,9 @@ internal sealed class DrawingMlReader
                 return consumed;
             });
 
-            effects.Add(entry);
+            effects.Add(entry.Value);
             return true;
         });
-
-    /// <summary>
-    /// Folds the element the reader is on into a frame's effect flags (FS-19 §6).
-    /// </summary>
-    /// <param name="reader">A reader positioned on an element.</param>
-    /// <param name="effects">The flags so far.</param>
-    /// <returns>
-    /// The flags with this element's contribution, and whether this method <em>consumed</em> the
-    /// element — true only for an <c>a:effectLst</c>, whose children it had to walk. A caller
-    /// inside <see cref="XmlSubtree.Children"/> must return that flag, because a claiming visitor
-    /// owns its child and a non-claiming one has its child skipped for it.
-    /// </returns>
-    /// <remarks>
-    /// <para><b>An empty <c>a:effectLst</c> sets nothing.</b> The theme's own
-    /// <c>a:effectStyleLst</c> entries are written exactly that way, so a flag set by the element's
-    /// presence alone would report a deviation on every themed frame in a real workbook —
-    /// <see cref="ShapeEffects"/>' own remarks state it and this is the one place that decides
-    /// it.</para>
-    /// <para><b>"Empty" is "has no element child", not "is a self-closing tag".</b>
-    /// <see cref="XmlReader.IsEmptyElement"/> is true only for <c>&lt;a:effectLst/&gt;</c> — it is
-    /// false for <c>&lt;a:effectLst&gt;&lt;/a:effectLst&gt;</c> and false for the pretty-printed
-    /// <c>&lt;a:effectLst&gt;\n&lt;/a:effectLst&gt;</c>, which is the likelier producer. Testing
-    /// the tag form would set the flag for both, which is the deviation-on-every-themed-frame the
-    /// paragraph above exists to prevent. <see cref="XmlSubtree.Children"/> offers element children
-    /// only, so a whitespace-only body is correctly no child at all.</para>
-    /// </remarks>
-    internal static (ShapeEffects Effects, bool Consumed) Effects(XmlReader reader, ShapeEffects effects)
-    {
-        if (!IsDrawingMl(reader))
-        {
-            return (effects, false);
-        }
-
-        return reader.LocalName switch
-        {
-            // Only this arm consumes: it has to walk the children to answer the question, and the
-            // arms below answer theirs from the element's own name.
-            EffectListElement =>
-                (effects with { HasEffectList = effects.HasEffectList || HasElementChild(reader) }, true),
-            Scene3DElement => (effects with { HasScene3D = true }, false),
-            Shape3DElement => (effects with { HasShape3D = true }, false),
-            _ => (effects, false),
-        };
-    }
 
     /// <summary>
     /// Whether the element the reader is on has at least one <em>element</em> child, leaving the

@@ -190,26 +190,146 @@ public sealed record ShapeLine(
 }
 
 /// <summary>
-/// Which of a frame's effect blocks are present and non-empty (FS-19 §6). <b>Flags, not an effect
-/// model</b>: §6 draws none of it, so the model records that there was something to lose and the
-/// front that paints records the <c>approximated</c>.
+/// A frame's effect blocks (FS-19 §6): the effects §6 draws, as values, and a flag for each block that
+/// states something it does not.
 /// </summary>
-/// <param name="HasEffectList"><c>a:effectLst</c> with at least one child.</param>
-/// <param name="HasScene3D"><c>a:scene3d</c>.</param>
-/// <param name="HasShape3D"><c>a:sp3d</c>.</param>
+/// <param name="HasOtherEffect">
+/// Whether <c>a:effectLst</c> holds an effect without a value here — a blur, a fill over the fill, a preset
+/// shadow other than <c>shdw1</c>, a reflection that stands upright, is made narrower, leans or fades sideways, a
+/// second one of a kind, one that names no colour — or the frame states an <c>a:effectDag</c>.
+/// </param>
+/// <param name="HasScene3D"><c>a:scene3d</c> with a camera that turns or leans the frame.</param>
+/// <param name="HasShape3D"><c>a:sp3d</c> with a bevel, a depth or a contour.</param>
 /// <remarks>
-/// An <em>empty</em> <c>a:effectLst</c> is not an effect — the theme's own
-/// <c>a:effectStyleLst</c> entries are written exactly that way (a shape styled through
-/// <c>a:effectRef</c> loses nothing), so a flag set by the element's presence alone would report a
-/// deviation on every themed frame in a real workbook.
+/// An <em>empty</em> block is not an effect. The theme's own <c>a:effectStyleLst</c> entries are written
+/// that way, and Excel writes the camera that looks straight on beside every bevel, so a flag set by the
+/// element's presence alone would report a deviation on every themed frame in a real workbook.
 /// </remarks>
-public readonly record struct ShapeEffects(bool HasEffectList, bool HasScene3D, bool HasShape3D)
+public readonly record struct ShapeEffects(bool HasOtherEffect, bool HasScene3D, bool HasShape3D)
 {
-    /// <summary>Nothing to lose.</summary>
+    /// <summary>Nothing to draw and nothing to lose.</summary>
     public static ShapeEffects None => default;
 
-    /// <summary>Whether §6's single per-frame <c>approximated</c> is owed.</summary>
-    public bool Any => HasEffectList || HasScene3D || HasShape3D;
+    /// <summary><c>a:outerShdw</c>, or null.</summary>
+    public ShapeShadow? Shadow { get; init; }
+
+    /// <summary><c>a:innerShdw</c>, or null.</summary>
+    public ShapeShadow? InnerShadow { get; init; }
+
+    /// <summary><c>a:glow</c>, or null.</summary>
+    public ShapeGlow? Glow { get; init; }
+
+    /// <summary><c>a:softEdge/@rad</c> in EMU, or null.</summary>
+    public long? SoftEdge { get; init; }
+
+    /// <summary><c>a:reflection</c>, or null.</summary>
+    public ShapeReflection? Reflection { get; init; }
+
+    /// <summary>Whether a block states something §6 does not draw, and so its <c>approximated</c> is owed.</summary>
+    public bool HasUndrawn => HasOtherEffect || HasScene3D || HasShape3D;
+
+    /// <summary>Whether §6 draws anything for the frame.</summary>
+    public bool HasDrawn =>
+        Shadow is not null || InnerShadow is not null || Glow is not null || SoftEdge is not null || Reflection is not null;
+}
+
+/// <summary><c>a:outerShdw</c> or <c>a:innerShdw</c> as the file states it (FS-19 §6).</summary>
+/// <param name="Color">Its colour, or null for one that names nothing.</param>
+/// <param name="BlurRadius"><c>@blurRad</c> in EMU.</param>
+/// <param name="Distance"><c>@dist</c> in EMU.</param>
+/// <param name="Direction"><c>@dir</c> in 60000ths of a degree, clockwise from the right.</param>
+/// <param name="ScaleX"><c>@sx</c> in thousandths of a percent.</param>
+/// <param name="ScaleY"><c>@sy</c>, the same way.</param>
+/// <param name="SkewX"><c>@kx</c> in 60000ths of a degree.</param>
+/// <param name="SkewY"><c>@ky</c>, the same way.</param>
+/// <param name="Alignment"><c>@algn</c>: the point of the frame that a scaled or a leaning shadow keeps.</param>
+/// <param name="RotatesWithShape"><c>@rotWithShape</c>: whether the shadow turns and mirrors with the frame.</param>
+public sealed record ShapeShadow(
+    ShapeColor? Color,
+    long BlurRadius,
+    long Distance,
+    int Direction,
+    int ScaleX = ShapeShadow.Whole,
+    int ScaleY = ShapeShadow.Whole,
+    int SkewX = 0,
+    int SkewY = 0,
+    RectangleAlignment Alignment = RectangleAlignment.Bottom,
+    bool RotatesWithShape = true)
+{
+    /// <summary>100 % in thousandths of a percent.</summary>
+    public const int Whole = 100_000;
+}
+
+/// <summary><c>a:glow</c> (FS-19 §6).</summary>
+/// <param name="Color">Its colour, or null for one that names nothing.</param>
+/// <param name="Radius"><c>@rad</c> in EMU.</param>
+public sealed record ShapeGlow(ShapeColor? Color, long Radius);
+
+/// <summary><c>a:reflection</c> (FS-19 §6): the frame once more, mirrored and fading along its height.</summary>
+/// <param name="BlurRadius"><c>@blurRad</c> in EMU.</param>
+/// <param name="StartAlpha"><c>@stA</c> in thousandths of a percent: how strong it is at <paramref name="StartPosition"/>.</param>
+/// <param name="StartPosition"><c>@stPos</c>, the same way, of its height from the top.</param>
+/// <param name="EndAlpha"><c>@endA</c>, at <paramref name="EndPosition"/>.</param>
+/// <param name="EndPosition"><c>@endPos</c>.</param>
+/// <param name="Distance"><c>@dist</c> in EMU.</param>
+/// <param name="Direction"><c>@dir</c> in 60000ths of a degree, clockwise from the right.</param>
+/// <param name="ScaleY"><c>@sy</c> in thousandths of a percent, negative: it is mirrored.</param>
+/// <param name="Alignment"><c>@algn</c>: the point of the frame that stays where it is.</param>
+/// <param name="RotatesWithShape"><c>@rotWithShape</c>: whether it is mirrored in the frame's own box, and turns with it.</param>
+public sealed record ShapeReflection(
+    long BlurRadius,
+    int StartAlpha,
+    int StartPosition,
+    int EndAlpha,
+    int EndPosition,
+    long Distance,
+    int Direction,
+    int ScaleY,
+    RectangleAlignment Alignment,
+    bool RotatesWithShape)
+{
+    /// <summary>How strong it is at a place of its height: even beyond both positions, and between them on a line.</summary>
+    /// <param name="position">The place, from 0 at its top to 1 at its bottom.</param>
+    /// <returns>The strength, from 0 to 1.</returns>
+    public double StrengthAt(double position)
+    {
+        double at = position * ShapeShadow.Whole;
+        double alpha = at <= StartPosition ? StartAlpha
+            : at >= EndPosition ? EndAlpha
+            : StartAlpha + ((EndAlpha - StartAlpha) * (at - StartPosition) / (EndPosition - StartPosition));
+        return Math.Clamp(alpha / ShapeShadow.Whole, 0.0, 1.0);
+    }
+}
+
+/// <summary><c>ST_RectAlignment</c>: one of nine points of a rectangle.</summary>
+public enum RectangleAlignment
+{
+    /// <summary><c>tl</c>.</summary>
+    TopLeft,
+
+    /// <summary><c>t</c>.</summary>
+    Top,
+
+    /// <summary><c>tr</c>.</summary>
+    TopRight,
+
+    /// <summary><c>l</c>.</summary>
+    Left,
+
+    /// <summary><c>ctr</c>.</summary>
+    Center,
+
+    /// <summary><c>r</c>.</summary>
+    Right,
+
+    /// <summary><c>bl</c>.</summary>
+    BottomLeft,
+
+    /// <summary><c>b</c>.</summary>
+    Bottom,
+
+    /// <summary><c>br</c>.</summary>
+    BottomRight,
 }
 
 /// <summary><c>a:fontRef/@idx</c> — <c>ST_FontCollectionIndex</c> (FS-19 §7.3).</summary>

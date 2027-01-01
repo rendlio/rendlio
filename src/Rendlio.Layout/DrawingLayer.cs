@@ -205,7 +205,11 @@ public sealed class DrawingLayer
 
         // FS-01 §2.1.1's translations for this sheet: each SVG part once per frame size, however
         // many pictures of that size embed it (SvgPictureTranslations' remarks).
-        var pictures = new PictureSources(images, new SvgPictureTranslations(theme, governor, SvgLimits.Defaults), governor);
+        var pictures = new PictureSources(
+            images,
+            new SvgPictureTranslations(theme, governor, SvgLimits.Defaults),
+            governor,
+            (sheet.Setup?.ScalePercent ?? 100) / 100.0);
         GroupedCharts? charts = chartPainter is null ? null : new GroupedCharts(sheet.Sheet, chartPainter);
         FormControlSheet? controls = cells is null ? null : new FormControlSheet(sheet.Sheet, cells);
 
@@ -307,7 +311,7 @@ public sealed class DrawingLayer
                 continue;
             }
 
-            IrRect rect = stated;
+            IrRect rect = plan is SvgPicturePlan { Box: { Orientation: null } turned } ? turned.Bounds : stated;
             if (plan is ShapeFramePlan shapes)
             {
                 outlined += shapes.OutlinedRuns;

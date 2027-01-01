@@ -334,24 +334,42 @@ public sealed class HostileWorkbookTests
         Directory.EnumerateFileSystemEntries(run.Output.FullPath).ShouldBeEmpty("FS-12 §10: no document, whole or partial.");
     }
 
-    private static ConversionRunResult Convert(
-        string sheet, string styles = Fonts + OneFormat, string names = "", string? drawing = null, bool emitIr = false,
-        TimeSpan? deadline = null, string? strings = null)
+    /// <summary>Converts a workbook of one sheet that is written here, under a minute and four gigabytes.</summary>
+    /// <param name="sheet">What the sheet's part holds.</param>
+    /// <param name="styles">What the styles part holds.</param>
+    /// <param name="names">What stands after the sheets in the workbook part.</param>
+    /// <param name="drawing">What the drawing <c>rId1</c> of the sheet holds, or null for none.</param>
+    /// <param name="emitIr">Whether the display list is written, too.</param>
+    /// <param name="picture">The PNG that is <c>rId1</c> of the drawing, or null for none.</param>
+    /// <param name="limits">The other limits, or null for the default ones.</param>
+    /// <param name="deadline">How long it may take, or null for a minute.</param>
+    /// <param name="strings">What the shared strings hold, or null for no such part.</param>
+    /// <returns>The run.</returns>
+    internal static ConversionRunResult Convert(
+        string sheet,
+        string styles = Fonts + OneFormat,
+        string names = "",
+        string? drawing = null,
+        bool emitIr = false,
+        byte[]? picture = null,
+        ResourceLimits? limits = null,
+        TimeSpan? deadline = null,
+        string? strings = null)
     {
         using var input = new OutputDirectory();
         string path = input.PathTo("input.xlsx");
-        File.WriteAllBytes(path, Package(sheet, styles, names, drawing, strings));
+        File.WriteAllBytes(path, Package(sheet, styles, names, drawing, picture, strings));
         return new ConversionRunResult(
             path: path,
             emitIr: emitIr,
-            limits: ResourceLimits.Defaults with
+            limits: (limits ?? ResourceLimits.Defaults) with
             {
                 Timeout = deadline ?? TimeSpan.FromMinutes(1),
                 MaxMemoryBytes = 4L << 30,
             });
     }
 
-    private static byte[] Package(string sheet, string styles, string names, string? drawing, string? strings)
+    private static byte[] Package(string sheet, string styles, string names, string? drawing, byte[]? picture, string? strings)
     {
         const string main = OoxmlNamespaces.SpreadsheetMl;
         const string office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -366,7 +384,7 @@ public sealed class HostileWorkbookTests
         using (var zip = new ZipArchive(bytes, ZipArchiveMode.Create, leaveOpen: true))
         {
             Part("[Content_Types].xml",
-                $"""<Types xmlns="{package}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/xl/workbook.xml" ContentType="{type}sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="{type}worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="{type}styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="{type}sharedStrings+xml"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>""");
+                $"""<Types xmlns="{package}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/xl/workbook.xml" ContentType="{type}sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="{type}worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="{type}styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="{type}sharedStrings+xml"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>""");
             Part("_rels/.rels",
                 $"""<Relationships xmlns="{package}relationships"><Relationship Id="rId1" Type="{office}/officeDocument" Target="xl/workbook.xml"/></Relationships>""");
             Part("xl/workbook.xml",
@@ -385,14 +403,23 @@ public sealed class HostileWorkbookTests
                 Part("xl/worksheets/_rels/sheet1.xml.rels",
                     $"""<Relationships xmlns="{package}relationships"><Relationship Id="rId1" Type="{office}/drawing" Target="../drawings/drawing1.xml"/></Relationships>""");
                 Part("xl/drawings/drawing1.xml",
-                    $"""<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">{drawing}</xdr:wsDr>""");
+                    $"""<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="{office}">{drawing}</xdr:wsDr>""");
             }
 
+            if (picture is not null)
+            {
+                Part("xl/drawings/_rels/drawing1.xml.rels",
+                    $"""<Relationships xmlns="{package}relationships"><Relationship Id="rId1" Type="{office}/image" Target="../media/image1.png"/></Relationships>""");
+                Bytes("xl/media/image1.png", picture);
+            }
+
+            void Part(string name, string xml) => Bytes(name, Encoding.UTF8.GetBytes(xml));
+
             // Stored, because what repeats one line a million times would meet the ratio guard first.
-            void Part(string name, string xml)
+            void Bytes(string name, byte[] content)
             {
                 using Stream part = zip.CreateEntry(name, CompressionLevel.NoCompression).Open();
-                part.Write(Encoding.UTF8.GetBytes(xml));
+                part.Write(content);
             }
         }
 

@@ -100,7 +100,7 @@ public static class ShapeWarnings
     /// <summary>§4: an <c>a:blipFill</c>; nothing painted at M1.</summary>
     public const string PictureFillNotRendered = "W4204";
 
-    /// <summary>§6: <c>a:effectLst</c>, <c>a:scene3d</c>, <c>a:sp3d</c>; not drawn.</summary>
+    /// <summary>§6: an effect without a rule, <c>a:scene3d</c>, <c>a:sp3d</c>, or what an effect makes of a text.</summary>
     public const string EffectsNotRendered = "W4205";
 
     /// <summary>§5.1: an <c>a:prstDash/@val</c> that is none of the eleven the schema lists.</summary>
@@ -147,7 +147,7 @@ public static class ShapeWarnings
     /// </remarks>
     public const string LineApproximated = "W4215";
 
-    /// <summary>§3: a transform approximation — a flip and a rotation composed in a stated order.</summary>
+    /// <summary>§3: a transform approximation. Nothing raises it since §3's order is measured at every angle.</summary>
     /// <remarks>Split from <see cref="TextApproximated"/> for <see cref="LineApproximated"/>'s reason.</remarks>
     public const string TransformApproximated = "W4216";
 
@@ -177,7 +177,7 @@ public static class ShapeWarnings
         new(
             EffectsNotRendered,
             WarningSeverity.Info,
-            "Shape effects and 3-D not rendered",
+            "Shape effects or 3-D not rendered in full",
             ShapeWarningCadence.PerFrame),
         new(
             DashPresetUnknown,

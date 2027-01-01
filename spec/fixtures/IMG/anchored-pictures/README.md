@@ -21,7 +21,7 @@ One workbook, two sheets, and the whole of §14.1's picture arm between them:
 | one part embedded by three pictures | sheet 1 | FS-08 §3: `images[]` holds the part once and the page names it three times |
 | a transparent pixel over a filled cell | sheet 1 | FS-07 §6 row 4's alpha arriving on a page from a workbook: the fill shows through |
 | `cNvPr/@hidden` and `clientData/@fPrintsWithSheet="0"` | sheet 1 | §14.1's two faithful absences: drawn by nothing, `skipped` |
-| a 30° `a:xfrm/@rot` | sheet 1 | §14.1's documented fallback: drawn untransformed in the anchor rectangle, `approximated`, one **W3023** |
+| a 30° `a:xfrm/@rot` | sheet 1 | §14.2: the picture's pixels turned about the middle of its frame (RE-1945), `rendered` |
 | an `a:srcRect` | sheet 1 | §14.1's crop, drawn (RE-1298), `rendered`; a quarter off a source two pixels wide leaves 1.5, which §14.1 rounds to both |
 | a picture across a manual row break | sheet 2 | §14.1's "whole frame under a per-page clip": the same rectangle on two pages, cut twice |
 
@@ -49,7 +49,7 @@ value. `xl/drawings/drawing1.xml` anchors seven pictures, in this document order
 | c | `Alpha PNG again` | `absoluteAnchor` | `pos 0, 1270000`, `ext 1428750 × 508000` | (0, 100, 112.5, 40) | `A6:B7` | `image1.png` | drawn |
 | d | `Hidden picture` | `twoCellAnchor` | `col=2 row=5` → `col=4 row=7`, `cNvPr/@hidden="1"` | (120.72, 99.6, 120.72, 39.84) | `C6:D7` | `image1.png` | **not drawn**, `skipped` |
 | e | `Unprinted picture` | `twoCellAnchor` | `col=4 row=5` → `col=6 row=7`, `clientData/@fPrintsWithSheet="0"` | (241.44, 99.6, 120.72, 39.84) | `E6:F7` | `image1.png` | **not drawn**, `skipped` |
-| f | `Turned JPEG` | `twoCellAnchor` | `col=0 row=9` → `col=2 row=11`, `a:xfrm rot="1800000"` | (0, 179.28, 120.72, 39.84) | `A10:B11` | `image2.jpeg` | drawn unturned, `approximated` |
+| f | `Turned JPEG` | `twoCellAnchor` | `col=0 row=9` → `col=2 row=11`, `a:xfrm rot="1800000"` | (0, 179.28, 120.72, 39.84) | `A10:B11` | `image2.jpeg` | drawn turned (RE-1945) |
 | g | `Cropped PNG` | `twoCellAnchor` | `col=3 row=9` → `col=5 row=11`, `a:srcRect l="25000"` | (181.08, 179.28, 120.72, 39.84) | `D10:E11` | `image1.png` | drawn cropped (RE-1298) |
 
 `xdr:col`/`xdr:row` are 0-based in the markup and 1-based in the model; a `twoCellAnchor` whose
@@ -73,14 +73,18 @@ never the frame's own rectangle (FS-03 §12 item 7):
 | a | (110.76, 73.92, 112.5, 40) | 0 | the first op of the document names `image1.png` |
 | b | (291.84, 73.92, 120.72, 39.84) | 1 | the second names `image2.jpeg` |
 | c | (50.4, 154, 112.5, 40) | 0 | `image1.png` again: one entry, a second op |
-| f | (50.4, 233.28, 120.72, 39.84) | 1 | `image2.jpeg` again |
+| f | (48.5267, 205.7688, 124.6263, 94.9702) | 2 | `image2.jpeg` turned: a payload of its own, with the paper showing through at its corners |
 | g | (231.48, 233.28, 120.72, 39.84) | 0 | `image1.png` a third time |
 
 The cropped picture (g) states a quarter off the left of a source two pixels wide. FS-03 §14.1 keeps
 whole pixels, as Excel's export does: 1.5 columns round to two, which is the whole source, so the op
 names the part itself and draws it over the frame. `IMG/picture-crop` is where a crop cuts.
 
-Five ops, two entries. The RGBA picture (a) sits over the four yellow cells, whose `fillRect`s layer 3
+The turned picture (f) lies about the middle of its frame, (110.76, 253.2): 30° make a box of 124.47 × 94.86 pt
+out of 120.72 × 39.84, and its op is the whole pixels of that box at 225 on an inch, one more on each side for the
+smooth edge. Its left corner stands out over the block and is cut by the clip, as on Excel's page.
+
+Five ops, three entries. The RGBA picture (a) sits over the four yellow cells, whose `fillRect`s layer 3
 draws before layer 7, and its top-right pixel is transparent — so the top-right quarter of its frame
 (`C2`) shows the yellow through it.
 
@@ -94,14 +98,14 @@ printed rectangle is `A1:D13` (241.44 × 258.96 pt), the cell the frame ends at 
 
 | page | slice | content block ∩ body (the clip) | `image` op | what the clip leaves |
 |---|---|---|---|---|
-| 2 | `A1:D10` | (50.4, 54, 241.44, 199.2) | (110.76, **213.36**, 120.72, 79.68), `imageId` 2 | the top half, sheet y 159.36–199.2 |
-| 3 | `A11:D13` | (50.4, 54, 241.44, 59.76) | (110.76, **14.16**, 120.72, 79.68), `imageId` 2 | the bottom half, sheet y 199.2–239.04 |
+| 2 | `A1:D10` | (50.4, 54, 241.44, 199.2) | (110.76, **213.36**, 120.72, 79.68), `imageId` 3 | the top half, sheet y 159.36–199.2 |
+| 3 | `A11:D13` | (50.4, 54, 241.44, 59.76) | (110.76, **14.16**, 120.72, 79.68), `imageId` 3 | the bottom half, sheet y 199.2–239.04 |
 
 The two ops carry the **same rectangle relative to the sheet** — page 3's slice starts at sheet
 y 199.2, so the frame's y 159.36 lands at `54 + (159.36 − 199.2) = 14.16` — and two clips; neither is rescaled to
 the part its page shows. `image3.png`'s top row is red and its bottom row blue, and the break falls
 exactly between them, so a renderer that split the picture into two sub-images, or rescaled it to
-each page's part, is visibly wrong. `image3.png` is first used on page 2, so it is entry 2. FS-19
+each page's part, is visibly wrong. `image3.png` is first used on page 2, so it is entry 3. FS-19
 §10.1's **W4212** (info) records the one frame the break cuts, once for the sheet.
 
 ## The images — every byte hand-written
@@ -146,7 +150,8 @@ an RGBA PNG embedded three times and a manual row break are exactly the shapes a
 rewrite, and the package loaded with no repair prompt. That is a load observation and nothing more:
 no rectangle here comes from Excel — every one is FS-03 §14's arithmetic over the stated grid, and the
 dispositions are FS-03 §14.1's measured rules (the unpublished oracle-probe record FS-03-pictures).
-No oracle export of *this* workbook is claimed.
+Excel's own export of these bytes, made on 2026-12-31 with 16.0.20625, has the same pictures at the same places on the
+same three pages, the turned one turned the same way and cut at the same edge.
 
 ## Report
 
@@ -154,14 +159,13 @@ A conversion — deterministic — writes, for the pictures:
 
 | entry | count | locations |
 |---|---|---|
-| `F-IMG-picture` `approximated` | 1 | `(Pictures, A10, "Turned JPEG")` |
 | `F-IMG-picture` `skipped` | 2 | `(Pictures, C6, "Hidden picture")`, `(Pictures, E6, "Unprinted picture")` |
-| **W3023** (info) | 1 | `Picture 'Turned JPEG': a:xfrm/@rot (30°) not applied; the picture is drawn stretched to its rectangle (FS-03 §14.1)` |
 | **W4212** (info) | 1 | `Break` — one frame cut by a page break |
 
-and exit **1** (the one `approximated`; W5002's metric substitution sits beside it). A diagnose writes the same three picture rows and the one W3023, and adds `F-IMG-picture`
-`rendered` count **5** — `Alpha PNG`, `Grey JPEG`, `Alpha PNG again` (no `ref`: an absolute anchor
-names no cell), `Cropped PNG` and `Split PNG` — which FS-09 §3 drops from a conversion's report; it
+and exit **0** (W5002's metric substitution, an `info`, sits beside them). A diagnose writes the same two picture
+rows, and adds `F-IMG-picture`
+`rendered` count **6** — `Alpha PNG`, `Grey JPEG`, `Alpha PNG again` (no `ref`: an absolute anchor
+names no cell), `Turned JPEG`, `Cropped PNG` and `Split PNG` — which FS-09 §3 drops from a conversion's report; it
 raises no W4212, a fact about a pagination. No `F-IMG-transcode`, `F-IMG-metafile` or W41xx: every part is a
 pass-through payload.
 
@@ -170,7 +174,7 @@ pass-through payload.
 - `tests/Rendlio.Engine.Tests/ImgGoldenTests` — `expected.ir.json` is the canonical IR of a product
   conversion of the committed bytes, is its own canonical form, and validates (FS-08 §6, §7).
 - `tests/Rendlio.Engine.Tests/AnchoredPicturesConversionTests` — through `ConversionEngine.Convert`:
-  the report above; the three image XObjects and seven `Do` operators, under the PDF and the
+  the report above; the four image XObjects and seven `Do` operators, under the PDF and the
   PDF/A-2b profile alike; the 150 dpi PNG pages' colours at the device pixels the rectangles above
   put them at; two runs byte-identical, PDF, PDF/A-2b and PNG; the same bytes under `de-DE` and
   `tr-TR`; and, converted with `--sheets Break`, `image3.png` as the one `images[]` entry, id 0.
@@ -183,8 +187,7 @@ pass-through payload.
 
 ## Expectation at this milestone
 
-**The golden moves when §14.1's last fallback here is retired**, and only then. The crop is drawn
-already: **RE-1298** made it faithful, `Cropped PNG` lost its `approximated` entry and W3023, and since
-**RE-1887** its op is the whole-pixel window over the frame (above). The rotation needs an IR transform (IR-RFC-002, proposed), and when
-one exists `Turned JPEG`'s op gains it. Nothing else here waits on anything. `IMG/picture-crop` is the
-crop arm's own fixture, over markup desktop Excel wrote.
+Everything here is drawn: the crop since **RE-1298**, as the whole-pixel window over the frame since **RE-1887**, and the
+turn since **RE-1945**. An IR transform (IR-RFC-002, proposed) would let `Turned JPEG`'s op name the part itself in place of a
+payload of its own; the page would not move. `IMG/picture-crop` is the crop arm's own fixture, over markup desktop Excel
+wrote, and `IMG/picture-looks` the one of cuts, frames and effects.

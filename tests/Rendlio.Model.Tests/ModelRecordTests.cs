@@ -260,6 +260,13 @@ public sealed class ModelRecordTests
         Picture(Names("a:lum", "a:ln")).ShouldNotBe(Picture(Names("a:lum")));
         Picture(Names("a:lum")).ShouldNotBe(Picture(constructs: null));
 
+        // What it is cut to and framed with counts as well.
+        PictureConstructs Framed(long width) => Names() with { Look = new PictureLook(Line: ShapeLine.Empty with { Width = width }) };
+        Framed(9_525).ShouldBe(Framed(9_525));
+        Framed(9_525).GetHashCode().ShouldBe(Framed(9_525).GetHashCode());
+        Framed(9_525).ShouldNotBe(Framed(12_700));
+        Framed(9_525).ShouldNotBe(Names());
+
         static DrawingFrame Picture(PictureConstructs? constructs) => new(
             DrawingFrameKind.Picture,
             GraphicFrameContent.None,
@@ -278,7 +285,6 @@ public sealed class ModelRecordTests
             PrintsWithSheet: true,
             new PictureTransform(1_800_000, FlipHorizontal: true, FlipVertical: false),
             new PictureCrop(25_000, 0, 0, 0),
-            Tiled: false,
             constructs);
     }
 

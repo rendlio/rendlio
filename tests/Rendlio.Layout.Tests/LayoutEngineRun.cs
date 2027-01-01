@@ -113,13 +113,20 @@ internal sealed class TextStage : IDisposable
     /// <summary>The builder both write to.</summary>
     internal ReportBuilder Report { get; }
 
+    /// <summary>The run's governor, which whatever is painted as pixels asks first.</summary>
+    internal ResourceGovernor Governor { get; } = new(ResourceLimits.Defaults, CancellationToken.None);
+
     /// <summary>Builds the stage over a builder, or over a fresh one carrying every table a layout run can reach.</summary>
     /// <param name="report">The builder, or <see langword="null"/> for a fresh one over <see cref="LayoutEngineRun.Messages"/>.</param>
     /// <returns>The stage.</returns>
     internal static TextStage Create(ReportBuilder? report = null) =>
         new(report ?? new ReportBuilder(LayoutEngineRun.Messages));
 
-    public void Dispose() => Shaper.Dispose();
+    public void Dispose()
+    {
+        Shaper.Dispose();
+        Governor.Dispose();
+    }
 }
 
 /// <summary>
@@ -202,7 +209,8 @@ internal static class LayoutEngineRun
         EngineVersion,
         Convert.ToHexString(SHA256.HashData(container)).ToLowerInvariant(),
         Regional: null,
-        chartPainter);
+        chartPainter,
+        Governor: text.Governor);
 
     /// <summary>Parses a fixture and lays it out under <see cref="Options"/>.</summary>
     /// <param name="fixture">The <c>AREA/name</c> id.</param>

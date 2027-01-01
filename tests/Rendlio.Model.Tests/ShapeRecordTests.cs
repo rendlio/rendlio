@@ -125,7 +125,7 @@ public sealed class ShapeRecordTests
 
         // §1: the three content elements this module reads, and a picture standing in a group (§9.3).
         // An anchored picture, a graphic frame and a content part carry no record at all.
-        { typeof(DrawingContent), ["ShapeContent", "ConnectorContent", "GroupContent", "PictureContent"] },
+        { typeof(DrawingContent), ["ShapeContent", "ConnectorContent", "GroupContent", "PictureContent", "DiagramContent"] },
     };
 
     /// <summary>
@@ -311,19 +311,60 @@ public sealed class ShapeRecordTests
     }
 
     /// <summary>
-    /// <see cref="ShapeEffects"/> is three independent flags, and <see cref="ShapeEffects.Any"/> is
-    /// the one question FS-19 §6's per-frame entry asks.
+    /// FS-19 §6 asks a frame's effects two questions: whether one of them is drawn, and whether one is not.
     /// </summary>
     [Fact]
-    public void The_effect_flags_are_independent_and_any_is_their_union()
+    public void What_is_drawn_of_the_effects_and_what_is_not_are_two_questions()
     {
-        ShapeEffects.None.Any.ShouldBeFalse();
-
-        new ShapeEffects(true, false, false).Any.ShouldBeTrue();
-        new ShapeEffects(false, true, false).Any.ShouldBeTrue();
-        new ShapeEffects(false, false, true).Any.ShouldBeTrue();
+        (ShapeEffects.None.HasDrawn, ShapeEffects.None.HasUndrawn).ShouldBe((false, false));
         default(ShapeEffects).ShouldBe(ShapeEffects.None);
+
+        ShapeEffects[] undrawn = [new(true, false, false), new(false, true, false), new(false, false, true)];
+        undrawn.ShouldAllBe(static effects => effects.HasUndrawn && !effects.HasDrawn);
+
+        var shadow = new ShapeShadow(ShapeColor.Of(Rgba.Black), BlurRadius: 0, Distance: 0, Direction: 0);
+        ShapeEffects[] drawn =
+        [
+            ShapeEffects.None with { Shadow = shadow },
+            ShapeEffects.None with { InnerShadow = shadow },
+            ShapeEffects.None with { Glow = new ShapeGlow(ShapeColor.Of(Rgba.Black), 12_700) },
+            ShapeEffects.None with { SoftEdge = 12_700 },
+            ShapeEffects.None with { Reflection = Reflection(0, 100_000) },
+        ];
+        drawn.ShouldAllBe(static effects => effects.HasDrawn && !effects.HasUndrawn);
     }
+
+    /// <summary>
+    /// FS-19 §6: a reflection is even up to its first position and from its second on, and changes on a line
+    /// between the two; positions that stand the wrong way round leave no line, and no number that is none.
+    /// </summary>
+    /// <param name="start">Where it begins to fade, in thousandths of a percent.</param>
+    /// <param name="end">Where it ends to.</param>
+    /// <param name="position">The place asked.</param>
+    /// <param name="strength">Its strength there.</param>
+    [Theory]
+    [InlineData(0, 100_000, 0.0, 0.8)]
+    [InlineData(0, 100_000, 0.5, 0.5)]
+    [InlineData(0, 100_000, 1.0, 0.2)]
+    [InlineData(20_000, 60_000, 0.1, 0.8)]
+    [InlineData(20_000, 60_000, 0.4, 0.5)]
+    [InlineData(20_000, 60_000, 0.9, 0.2)]
+    [InlineData(50_000, 50_000, 0.6, 0.2)]
+    [InlineData(80_000, 20_000, 0.5, 0.8)]
+    public void A_reflection_fades_between_its_two_positions(int start, int end, double position, double strength) =>
+        Reflection(start, end).StrengthAt(position).ShouldBe(strength, 1e-9);
+
+    private static ShapeReflection Reflection(int start, int end) => new(
+        BlurRadius: 0,
+        StartAlpha: 80_000,
+        start,
+        EndAlpha: 20_000,
+        end,
+        Distance: 0,
+        Direction: 0,
+        ScaleY: -100_000,
+        RectangleAlignment.BottomLeft,
+        RotatesWithShape: false);
 
     /// <summary>
     /// A <c>a:fmtScheme</c> compares by its four lists' contents, and an entry added to any of them

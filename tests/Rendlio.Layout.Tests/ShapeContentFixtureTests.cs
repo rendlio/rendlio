@@ -170,7 +170,7 @@ public sealed class ShapeContentFixtureTests
             Frames(ShapeFixtures.ShapesBasic, ShapeCatalogue.BasicSheetName);
 
         parsed
-            .Where(static frame => frame.Content is ShapeContent { Effects.Any: true })
+            .Where(static frame => frame.Content is ShapeContent { Effects.HasDrawn: true })
             .Select(static frame => frame.Name)
             .ShouldBe(ShapeCatalogue.BasicSheet.Frames
                 .Where(static frame => frame.OuterShadow)
@@ -260,7 +260,7 @@ public sealed class ShapeContentFixtureTests
             AssertFill(declared, connector.Fill, where);
             AssertLine(declared.Line, connector.Line, where);
             AssertStyle(declared.Style, connector.StyleReferences, where);
-            connector.Effects.Any.ShouldBe(declared.OuterShadow, where);
+            connector.Effects.HasDrawn.ShouldBe(declared.OuterShadow, where);
             return;
         }
 
@@ -270,7 +270,7 @@ public sealed class ShapeContentFixtureTests
         AssertFill(declared, shape.Fill, where);
         AssertLine(declared.Line, shape.Line, where);
         AssertStyle(declared.Style, shape.StyleReferences, where);
-        shape.Effects.Any.ShouldBe(declared.OuterShadow, where);
+        shape.Effects.HasDrawn.ShouldBe(declared.OuterShadow, where);
         AssertText(declared.Text, shape.Text, where);
     }
 

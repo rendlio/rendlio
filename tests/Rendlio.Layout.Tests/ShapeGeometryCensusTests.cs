@@ -52,11 +52,14 @@ public sealed class ShapeGeometryCensusTests
         "src/Rendlio.Layout/GeometryGuideEvaluator.cs",
         "src/Rendlio.Layout/GeometryRefusal.cs",
         "src/Rendlio.Layout/GradientBands.cs",
+        "src/Rendlio.Layout/InkCanvas.cs",
+        "src/Rendlio.Layout/InkOutline.cs",
         "src/Rendlio.Layout/PathBounds.cs",
         "src/Rendlio.Layout/PathTransform.cs",
         "src/Rendlio.Layout/PolygonClip.cs",
         "src/Rendlio.Layout/PresetGeometryAsset.cs",
         "src/Rendlio.Layout/PresetGeometryTable.cs",
+        "src/Rendlio.Layout/ShapeFrameLooks.cs",
         "src/Rendlio.Layout/ShapeFramePaint.cs",
         "src/Rendlio.Layout/ShapeFramePainter.cs",
         "src/Rendlio.Layout/ShapeOutline.cs",
@@ -123,7 +126,7 @@ public sealed class ShapeGeometryCensusTests
         }
 
         // Every Rendlio.Layout source whose name marks it as this front's. A file called
-        // `…Geometry…`, `Shape…`, `Path…`, `Bezier…`, `Arrowhead…`, `Preset…`, `Gradient…` or
+        // `…Geometry…`, `Shape…`, `Path…`, `Bezier…`, `Arrowhead…`, `Preset…`, `Gradient…`, `Ink…` or
         // `PolygonClip…` is one of ours by construction, and FS-03's own files (Cf*, Sheet*, Page*,
         // Grid*, Border*, …) are not — `Gradient` is not a prefix of `Grid`.
         string[] discovered =
@@ -141,6 +144,7 @@ public sealed class ShapeGeometryCensusTests
                     || name.StartsWith("Preset", StringComparison.Ordinal)
                     || name.StartsWith("DegreeTrig", StringComparison.Ordinal)
                     || name.StartsWith("Gradient", StringComparison.Ordinal)
+                    || name.StartsWith("Ink", StringComparison.Ordinal)
                     || name.StartsWith("PolygonClip", StringComparison.Ordinal))
                 .Select(static name => "src/Rendlio.Layout/" + name),
         ];

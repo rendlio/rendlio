@@ -20,6 +20,11 @@ namespace Rendlio.Layout;
 /// side, and reading the anchor as the unturned box would draw it twice as high as it is wide and
 /// then turn it.
 /// </para>
+/// <para>
+/// <b>A mirror turns the other way round</b>, and that shows where a band begins and ends (RE-1945, measured at
+/// 45°, 135°, 225° and 315° under each mirror and under both): a frame mirrored once lies across from past 45° up
+/// to and with 135°. <see cref="Turn"/> is the angle the rule is asked with.
+/// </para>
 /// </remarks>
 internal static class TurnedBox
 {
@@ -27,8 +32,16 @@ internal static class TurnedBox
     private const double From = 2_700_000.0;
     private const double Before = 8_100_000.0;
 
+    /// <summary>The turn that says how a frame is kept: its <c>@rot</c>, or the opposite one when it is mirrored once.</summary>
+    /// <param name="rotation"><c>@rot</c>.</param>
+    /// <param name="flipHorizontal"><c>@flipH</c>.</param>
+    /// <param name="flipVertical"><c>@flipV</c>.</param>
+    /// <returns>The turn, in 60000ths of a degree.</returns>
+    internal static double Turn(double rotation, bool flipHorizontal, bool flipVertical) =>
+        flipHorizontal != flipVertical ? -rotation : rotation;
+
     /// <summary>Whether a frame turned this far is kept by its quarter-turned box.</summary>
-    /// <param name="rotation"><c>@rot</c>, in 60000ths of a degree; any sign, any number of turns.</param>
+    /// <param name="rotation">Its <see cref="Turn"/>, in 60000ths of a degree; any sign, any number of turns.</param>
     /// <returns><see langword="true"/> inside the two bands.</returns>
     internal static bool LiesAcross(double rotation)
     {
@@ -55,7 +68,7 @@ internal static class TurnedBox
     /// the group's child space, which stretches the box the member is kept by.
     /// </summary>
     /// <param name="child">The member's unturned box, in child space.</param>
-    /// <param name="rotation">The member's own <c>@rot</c>.</param>
+    /// <param name="rotation">The member's own <see cref="Turn"/>.</param>
     /// <param name="toGroup">FS-19 §9.1's mapping: a scale and a move, no turn.</param>
     /// <returns>The box the member's turn acts on.</returns>
     internal static IrRect ThroughGroup(IrRect child, double rotation, ShapeTransform toGroup)
@@ -72,7 +85,7 @@ internal static class TurnedBox
 
     /// <summary>The rectangle on the sheet that a turned frame reaches, corner to corner.</summary>
     /// <param name="anchored">FS-03 §14's <c>frameRect</c>.</param>
-    /// <param name="rotation">The frame's own <c>@rot</c>.</param>
+    /// <param name="rotation">The frame's own <see cref="Turn"/>.</param>
     /// <returns>The bounds of its box after the turn; at a quarter turn the anchor's rectangle again.</returns>
     internal static IrRect Bounds(IrRect anchored, double rotation)
     {
@@ -89,7 +102,7 @@ internal static class TurnedBox
 
     /// <summary>The unturned box of a frame whose anchor covers <paramref name="anchored"/>.</summary>
     /// <param name="anchored">FS-03 §14's <c>frameRect</c>.</param>
-    /// <param name="rotation">The frame's own <c>@rot</c>.</param>
+    /// <param name="rotation">The frame's own <see cref="Turn"/>.</param>
     /// <returns>The box the frame's turn acts on.</returns>
     internal static IrRect Unturned(IrRect anchored, double rotation) =>
         LiesAcross(rotation) ? Exchanged(anchored) : anchored;

@@ -249,17 +249,13 @@ public readonly record struct PictureCrop(int Left, int Top, int Right, int Bott
 /// The names of those no rule states, each spelled as the markup spells it: an <c>a:blip</c> effect
 /// child <paramref name="Recolour"/> does not carry (<c>a:duotone</c>, <c>a:alphaRepl</c>, …, the
 /// rest of <c>EG_Effect</c>, one stated twice or with a value outside its rule, and
-/// anything else the blip states but <c>a:extLst</c>); <c>a14:imgProps</c>, the blip extension
-/// that carries Office's artistic effects; <c>a:fillRect</c> where the <c>a:stretch</c> states
-/// sides (an empty one is the default and is not listed); and from <c>xdr:spPr</c> a geometry other
-/// than <c>rect</c> (<c>a:prstGeom (ellipse)</c>, <c>a:custGeom</c>), a fill behind the picture
-/// (<c>a:solidFill</c>, …), an <c>a:ln</c> that states a fill other than <c>a:noFill</c>, and the
-/// effect blocks (<c>a:effectLst</c> with an effect in it, <c>a:effectDag</c>, <c>a:scene3d</c>,
-/// <c>a:sp3d</c>).
+/// anything else the blip states but <c>a:extLst</c>); and <c>a14:imgProps</c>, the blip extension
+/// that carries Office's artistic effects.
 /// </param>
 /// <param name="Recolour">
 /// The blip effects FS-03 §14.1 states as arithmetic on the picture's samples, or
-/// <see langword="null"/>. A picture that states neither a name nor one of these carries no record.
+/// <see langword="null"/>. A picture that states neither a name nor one of these, and is a plain
+/// rectangle, carries no record.
 /// </param>
 /// <remarks>
 /// <para>
@@ -281,13 +277,37 @@ public readonly record struct PictureCrop(int Left, int Top, int Right, int Bott
 /// </remarks>
 public sealed record PictureConstructs(IReadOnlyList<string> Elements, PictureRecolour? Recolour = null)
 {
-    /// <inheritdoc/>
-    public bool Equals(PictureConstructs? other) =>
-        other is not null && ModelSequence.Equal(Elements, other.Elements) && Recolour == other.Recolour;
+    /// <summary>What the picture is cut to, framed with and stands on, or null for a plain rectangle.</summary>
+    public PictureLook? Look { get; init; }
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(ModelSequence.Hash(Elements), Recolour);
+    public bool Equals(PictureConstructs? other) =>
+        other is not null
+        && ModelSequence.Equal(Elements, other.Elements)
+        && Recolour == other.Recolour
+        && Look == other.Look;
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(ModelSequence.Hash(Elements), Recolour, Look);
 }
+
+/// <summary>
+/// What a picture's own <c>xdr:spPr</c> and <c>xdr:style</c> make of it, and how it lies in its box
+/// (FS-03 §14.2). The theme's part is resolved, as it is for a shape.
+/// </summary>
+/// <param name="Geometry">What it is cut to, or null for the rectangle of its box.</param>
+/// <param name="Fill">The fill behind it, or null.</param>
+/// <param name="Line">The line around it, or null.</param>
+/// <param name="Effects">Its effects.</param>
+/// <param name="FillRect"><c>a:stretch/a:fillRect</c> where a side is stated, or null.</param>
+/// <param name="Tile"><c>a:tile</c>, or null.</param>
+public sealed record PictureLook(
+    ShapeGeometry? Geometry = null,
+    ShapeFill? Fill = null,
+    ShapeLine? Line = null,
+    ShapeEffects Effects = default,
+    PictureCrop? FillRect = null,
+    BlipTile? Tile = null);
 
 /// <summary>
 /// The effects of a picture's <c>a:blip</c> that FS-03 §14.1 states as arithmetic on its samples. The
@@ -455,11 +475,6 @@ public sealed record LegacyBox(Rgba? Fill, Rgba? Line, double LineWidthPt);
 /// For a picture, its <c>xdr:blipFill/a:srcRect</c> as written, or <see langword="null"/> when the
 /// fill states none; <see langword="null"/> for every other kind.
 /// </param>
-/// <param name="Tiled">
-/// For a picture, whether its <c>xdr:blipFill</c> states <c>a:tile</c> rather than
-/// <c>a:stretch</c> — FS-03 §14.1's "a construct", as against an empty <c>a:fillRect</c>, which is
-/// the default and is not one. <see langword="false"/> for every other kind.
-/// </param>
 /// <param name="Constructs">
 /// For a picture, every other construct its own content element states that changes how it paints
 /// (<see cref="PictureConstructs"/> lists which), or <see langword="null"/> when it states none —
@@ -489,8 +504,8 @@ public sealed record LegacyBox(Rgba? Fill, Rgba? Line, double LineWidthPt);
 /// part; since RE-1162 phase 2, the DrawingML the frame's own content element states
 /// (<paramref name="Content"/>) — FS-19 §1's list, read into <see cref="DrawingContent"/>; and,
 /// since RE-1248, the facts FS-03 §14.1 states for a picture's own content element
-/// (<paramref name="Transform"/>, <paramref name="Crop"/>, <paramref name="Tiled"/>) and the names
-/// of every other construct it carries (<paramref name="Constructs"/>); and, since RE-1254, the SVG
+/// (<paramref name="Transform"/>, <paramref name="Crop"/>) and what else
+/// it carries (<paramref name="Constructs"/>); and, since RE-1254, the SVG
 /// alternative an Office-written picture carries beside its PNG blip
 /// (<paramref name="SvgSource"/>, <paramref name="SvgPartName"/>).
 /// <b>Nothing here is evaluated or drawn</b>: the geometry is unevaluated (FS-19 §2.3), the
@@ -515,7 +530,6 @@ public sealed record DrawingFrame(
     bool PrintsWithSheet,
     PictureTransform? Transform = null,
     PictureCrop? Crop = null,
-    bool Tiled = false,
     PictureConstructs? Constructs = null,
     PictureSource SvgSource = PictureSource.None,
     string? SvgPartName = null)

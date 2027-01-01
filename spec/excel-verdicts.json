@@ -666,6 +666,14 @@
       "excelBuild": "16.0.20625"
     },
     {
+      "path": "spec/fixtures/IMG/picture-looks/input.xlsx",
+      "sha256": "b79b80ec2b6afaecd8d46c6bf56fa1f066f8ecde7deef81712227c3202932549",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/IMG/picture-looks/README.md §Excel verdict — ninety-seven pictures and shapes filled with one, turned, cut, framed, tiled and with effects, written by tools/oracle-probe/fs19-looks.py. Probed with the probe verb and Excel opened it; its own PDF export is what the page pictures beside the workbook are made of.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/IMG/raster-transcode/input.xlsx",
       "sha256": "9af9a87191d800c70a5bd87342182c6f6b9114e3afbb65d490073381d8f86822",
       "verdict": "opens",
@@ -1296,6 +1304,14 @@
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/scale-clamp/README.md §Ground truth — three sheets state a pageSetup/@scale outside the 10-400 range Excel's own UI offers (500, 5, 500). CT_PageSetup/@scale is an xsd:unsignedInt with no facets, so the bytes stay schema-valid, and Excel 16.0.20326 opens the package with no repair prompt: the range is an application constraint, not a schema one.",
       "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/shape-looks/input.xlsx",
+      "sha256": "441bacf863ad1a7c5ae84bf1375651c4f0833995ebf0db6b71026772f487fcd2",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/shape-looks/README.md §Excel verdict — a hundred and thirty-six shapes with effects, arcs, corners and turns, written by tools/oracle-probe/fs19-looks.py. Probed with the probe verb and Excel opened it; its own PDF export is what the page pictures beside the workbook are made of.",
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/LAY/shape-rotation/input.xlsx",

@@ -199,7 +199,7 @@ public sealed class AnchoredPicturesFixtureTests
         ]);
         pictures.Select(static frame => frame.Crop).ShouldBe(
             [null, null, null, null, null, null, new PictureCrop(25_000, 0, 0, 0)]);
-        pictures.ShouldAllBe(static frame => !frame.Tiled && frame.Constructs == null);
+        pictures.ShouldAllBe(static frame => frame.Constructs == null);
 
         DrawingFrame split = workbook.Sheets[1].Drawings.ShouldHaveSingleItem();
         split.Name.ShouldBe("Split PNG");

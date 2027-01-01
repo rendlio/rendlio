@@ -72,28 +72,55 @@ public sealed class GroupedPictureTests : IDisposable
     }
 
     /// <summary>
-    /// A turn that comes to no right angle once the group's is counted is the picture's own loss: it is
-    /// drawn unturned about its centre, and its row and its W3023 say so; the group stays
-    /// <c>rendered</c>, its box turned.
+    /// A turn that comes to no right angle once the group's is counted turns the picture's pixels with the
+    /// group's box about the group's centre, and nothing shows where the picture no longer is.
     /// </summary>
     [Fact]
-    public void A_picture_in_a_tilted_group_is_drawn_unturned_and_says_so()
+    public void A_picture_in_a_tilted_group_is_turned_with_it()
     {
         DrawingFrame frame = Group("30", string.Empty, out IrRect anchored);
 
-        (PictureFramePlan plan, CompatibilityReport report) = Planned(frame, anchored);
+        ReportBuilder builder = Builder();
+        using var text = ShapeTextStage.Create(builder);
+        PictureSources sources = Sources();
+        ShapeFramePlan plan = ShapeFramePainter.Plan(frame, anchored, Where, builder, text.Layout, sources).ShouldNotBeNull();
 
-        // The picture's centre is 15 pt left of the group's, on a line the group's 30 degrees turn.
-        const double Angle = Math.PI / 6.0;
-        (plan.SheetRect.X + 60.0).ShouldBe(anchored.X + 75.0 - (15.0 * Math.Cos(Angle)), 1e-6);
-        (plan.SheetRect.Y + 30.0).ShouldBe(anchored.Y + 30.0 - (15.0 * Math.Sin(Angle)), 1e-6);
-        plan.SheetRect.W.ShouldBe(120.0, 1e-6);
-        plan.SheetRect.H.ShouldBe(60.0, 1e-6);
-        Quadrants(plan).ShouldBe("RGBY");
+        IrImageOp op = plan.Paint(new FrameTransform(0, 0, 1), anchored).OfType<IrImageOp>().ShouldHaveSingleItem();
+        DecodedImage image = PngDecoder.Decode(sources.Images.Images[op.ImageId].Bytes.ToArray(), 4_000_000);
+        byte[] alpha = image.Alpha.ShouldNotBeNull();
 
-        report.Feature(Features.F_IMG_Picture, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
+        // The places are the group's own, 150 × 60 pt before its turn; the picture is its first 120 pt.
+        At(30, 15).ShouldBe("R");
+        At(90, 15).ShouldBe("G");
+        At(30, 45).ShouldBe("B");
+        At(90, 45).ShouldBe("Y");
+        At(3, 3).ShouldBe("R");
+        At(117, 57).ShouldBe("Y");
+        At(123, 57).ShouldBe("-");
+        At(30, -3).ShouldBe("-");
+        At(-3, 30).ShouldBe("-");
+        At(60, 63).ShouldBe("-");
+
+        CompatibilityReport report = LayoutReport.Seal(builder);
+        report.Feature(Features.F_IMG_Picture, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
         report.Feature(Features.F_LAY_GroupShape, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
-        report.Warnings.ShouldHaveSingleItem().Message.ShouldContain("xdr:grpSpPr/a:xfrm/@rot not applied");
+        report.Warnings.ShouldBeEmpty();
+
+        string At(double x, double y)
+        {
+            double cos = Math.Sqrt(0.75);
+            double pageX = anchored.X + 75.0 + (cos * (x - 75.0)) - (0.5 * (y - 30.0));
+            double pageY = anchored.Y + 30.0 + (0.5 * (x - 75.0)) + (cos * (y - 30.0));
+            int column = (int)Math.Floor((pageX - op.Rect.X) / op.Rect.W * image.Width);
+            int row = (int)Math.Floor((pageY - op.Rect.Y) / op.Rect.H * image.Height);
+            if (column < 0 || row < 0 || column >= image.Width || row >= image.Height || alpha[(row * image.Width) + column] == 0)
+            {
+                return "-";
+            }
+
+            int pixel = 3 * ((row * image.Width) + column);
+            return "RGBY"[image.Rgb[pixel] + (2 * image.Rgb[pixel + 1])].ToString();
+        }
     }
 
     /// <summary>
@@ -217,7 +244,7 @@ public sealed class GroupedPictureTests : IDisposable
         GraphicFrameContent.None,
         "Picture",
         Hidden: false,
-        new PictureContent(transform, Crop: null, Tiled: false, Constructs: null, PictureSource.None, SvgPartName: null),
+        new PictureContent(transform, Crop: null, Constructs: null, PictureSource.None, SvgPartName: null),
         ChartPartName: null,
         PngPart,
         PictureSource.Embedded);

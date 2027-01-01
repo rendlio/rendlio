@@ -53,8 +53,8 @@ internal static class SvgPictureArm
         "§2.1.1: the SVG picture is drawn with a documented deviation — a construct approximated in "
         + "place while the picture stays vector, or the whole picture replaced by the package's own "
         + "PNG fallback blip because its SVG carries a construct this release does not carry or is "
-        + "not in the package or its frame is cropped, or another construct of its frame that layer "
-        + "7 does not reproduce yet (FS-03 §14.1). W4105 names each SVG construct and the rule that "
+        + "not in the package or its frame is cropped, cut or turned, or a shape is filled with it — or another construct of its "
+        + "frame that layer 7 does not reproduce yet (FS-03 §14.2). W4105 names each SVG construct and the rule that "
         + "fired; W3023 names each frame construct.";
 
     internal const string SkippedDetail =
@@ -77,6 +77,23 @@ internal static class SvgPictureArm
     /// </summary>
     internal const string CroppedReason =
         "the picture is cropped, and paths under a clip would leave what was cropped away in the document";
+
+    /// <summary>The construct a W4105 names when the picture has an outline, a line, a fill or an effect of its own.</summary>
+    internal const string FramedConstruct = "xdr:spPr";
+
+    internal const string FramedReason =
+        "the picture has an outline, a line, a fill or an effect of its own, which FS-03 §14.2 draws round pixels";
+
+    /// <summary>The construct a W4105 names when the picture is turned and something of it is clipped.</summary>
+    internal const string TurnedConstruct = "a:xfrm/@rot";
+
+    internal const string TurnedReason =
+        "the picture is turned by no multiple of 90° and something of it stands out over its view box, which an "
+        + "upright clip cannot cut off";
+
+    /// <summary>Why the SVG a shape is filled with is not drawn as paths (FS-19 §4.2).</summary>
+    internal const string FillReason =
+        "it fills a shape, whose outline cuts pixels and no paths" + FallbackDrawn;
 
     /// <summary>The construct a W4105 names when the picture's SVG part was not admitted as one.</summary>
     internal const string NotAdmittedConstruct = "asvg:svgBlip";
@@ -106,16 +123,17 @@ internal static class SvgPictureArm
     /// <param name="sources">Where its two payloads come from.</param>
     /// <param name="report">The run accumulator.</param>
     /// <returns>
-    /// An <see cref="SvgPicturePlan"/> for the paths, a <see cref="PictureFramePlan"/> for the fallback
-    /// raster, or <see langword="null"/> when nothing is drawn.
+    /// An <see cref="SvgPicturePlan"/> for the paths, the raster arm's plan for the fallback
+    /// (<see cref="PictureFramePainter.Raster"/>), or <see langword="null"/> when nothing is drawn.
     /// </returns>
     /// <exception cref="ResourceLimitException">
     /// The run's deadline or its memory cap passed while the SVG part was read.
     /// </exception>
     /// <remarks>
-    /// The frame's own constructs are asked about whichever payload is drawn: a mirror or a quarter turn
-    /// is drawn on both, exactly; a turn that is neither, and a blip effect, is a loss on both and takes
-    /// FS-03 §14.1's documented fallback with W3023.
+    /// The frame's own constructs are asked about whichever payload is drawn: a mirror and a turn are drawn
+    /// on both. An outline, a line, a fill or an effect of the frame is drawn on the raster, which is
+    /// therefore the payload of such a picture; without a raster the paths are drawn and W3023 names the
+    /// frame, as it names a blip effect on the paths.
     /// </remarks>
     internal static IChartFramePlan? Plan(
         DrawingFrame frame,
@@ -140,7 +158,7 @@ internal static class SvgPictureArm
         }
 
         string name = where.ObjectId ?? string.Empty;
-        string? constructs = PictureFramePainter.Unapplied(frame, box, recoloured: false);
+        string? constructs = PictureFramePainter.Unapplied(frame, raster: false);
 
         if (frame.SvgSource != PictureSource.Embedded
             || frame.SvgPartName is not { } part
@@ -156,6 +174,11 @@ internal static class SvgPictureArm
             return FallBack(CroppedConstruct, CroppedReason);
         }
 
+        if (frame.Constructs?.Look is not null && fallback is not null)
+        {
+            return FallBack(FramedConstruct, FramedReason);
+        }
+
         SvgTranslation translation = sources.Svgs.Translate(svg, box.Local.W, box.Local.H);
 
         if (translation.Outcome == SvgOutcome.Unsupported)
@@ -163,6 +186,17 @@ internal static class SvgPictureArm
             // §2.1.1: exactly one finding, the first construct the whole picture fell back on.
             string refused = translation.Findings[0].Construct;
             return FallBack(refused, NotCarriedReason(refused));
+        }
+
+        IReadOnlyList<IrOp> ops = translation.Ops;
+        if (box.Orientation is null)
+        {
+            if (Unclipped(ops) is not { } whole)
+            {
+                return FallBack(TurnedConstruct, TurnedReason);
+            }
+
+            ops = whole;
         }
 
         // The square stands in for a size the file does not give, so it says nothing about how far apart
@@ -187,17 +221,23 @@ internal static class SvgPictureArm
             findings.Length == 0 ? FeatureStatus.Rendered : FeatureStatus.Approximated,
             constructs);
 
-        return new SvgPicturePlan(translation, box);
+        return new SvgPicturePlan(translation, box, ops);
 
         // §2.1.1's not-carried path: the PNG blip in place of the whole SVG, or nothing. A blip that
         // has to be cut or turned and does not decode is no blip.
-        PictureFramePlan? FallBack(string construct, string reason)
+        IChartFramePlan? FallBack(string construct, string reason)
         {
-            PictureFramePlan? raster = fallback is null
-                ? null
-                : PictureFramePainter.Lay(frame, box, fallback, sources, report);
+            RasterPicture raster = fallback is null
+                ? default
+                : PictureFramePainter.Raster(frame, box, fallback, sources, where, report);
+            if (raster is { Decodes: true, Plan: null })
+            {
+                // §14.2: an outline that encloses nothing, and no line around it.
+                report.Add(Features.F_IMG_Svg, FeatureStatus.Skipped, where, SkippedDetail);
+                return null;
+            }
 
-            if (raster is null)
+            if (raster.Plan is null)
             {
                 report.Warn(ParseWarnings.SvgNotRendered, WarningSeverity.Warn, [name], where);
             }
@@ -205,21 +245,83 @@ internal static class SvgPictureArm
             report.Warn(
                 ParseWarnings.SvgConstructNotCarried,
                 WarningSeverity.Info,
-                [name, construct, reason + (raster is null ? NothingDrawn : FallbackDrawn)],
+                [name, construct, reason + (raster.Plan is null ? NothingDrawn : FallbackDrawn)],
                 where);
 
-            if (raster is null)
+            if (raster.Plan is null)
             {
                 report.Add(Features.F_IMG_Svg, FeatureStatus.Unsupported, where, MediaParts.SvgNotDrawnDetail);
             }
             else
             {
-                Record(report, where, name, FeatureStatus.Approximated, PictureFramePainter.Unapplied(frame, box, recoloured: true));
+                Record(report, where, name, FeatureStatus.Approximated, raster.Unapplied);
             }
 
-            return raster;
+            return raster.Plan;
         }
     }
+
+    /// <summary>
+    /// The ops of a translation without its clips, for a turn no clip follows — or <see langword="null"/>
+    /// where a clip cuts something off.
+    /// </summary>
+    /// <param name="ops">What the translator emitted.</param>
+    /// <returns>The fills and the strokes, in their order.</returns>
+    internal static IReadOnlyList<IrOp>? Unclipped(IReadOnlyList<IrOp> ops)
+    {
+        List<IrOp> kept = [];
+        Stack<IrRect?> outer = [];
+        IrRect? clip = null;
+        foreach (IrOp op in ops)
+        {
+            switch (op)
+            {
+                case IrSaveOp:
+                    outer.Push(clip);
+                    break;
+
+                case IrRestoreOp:
+                    clip = outer.Pop();
+                    break;
+
+                case IrClipRectOp { Rect: var rect }:
+                    clip = clip is { } around ? Common(around, rect) : rect;
+                    break;
+
+                case IrFillPathOp fill when Within(fill.Path, 0.0, clip):
+                case IrStrokePathOp stroke when Within(stroke.Path, stroke.WidthPt / 2.0, clip):
+                    kept.Add(op);
+                    break;
+
+                default:
+                    return null;
+            }
+        }
+
+        return kept;
+
+        static IrRect Common(IrRect one, IrRect other)
+        {
+            double left = Math.Max(one.X, other.X);
+            double top = Math.Max(one.Y, other.Y);
+            return new IrRect(
+                left,
+                top,
+                Math.Min(one.X + one.W, other.X + other.W) - left,
+                Math.Min(one.Y + one.H, other.Y + other.H) - top);
+        }
+
+        static bool Within(IReadOnlyList<IrPathSeg> path, double by, IrRect? clip) =>
+            clip is not { } rect
+            || !PathBounds.TryMeasure([.. path], out IrRect ink)
+            || (ink.X - by >= rect.X - ClipSlackPt
+                && ink.Y - by >= rect.Y - ClipSlackPt
+                && ink.X + ink.W + by <= rect.X + rect.W + ClipSlackPt
+                && ink.Y + ink.H + by <= rect.Y + rect.H + ClipSlackPt);
+    }
+
+    /// <summary>How far ink stands out over a clip that nobody misses: a tenth of a pixel at 150 to the inch.</summary>
+    private const double ClipSlackPt = 0.05;
 
     /// <summary>
     /// The occurrence an SVG picture owes when layer 7 plans nothing for it: hidden, anchored by no
@@ -444,10 +546,20 @@ internal sealed class SvgPictureTranslations
 /// </remarks>
 internal sealed class SvgPicturePlan : IChartFramePlan
 {
-    internal SvgPicturePlan(SvgTranslation translation, PictureBox box)
+    private readonly IReadOnlyList<IrOp> _ops;
+
+    /// <summary>Makes the plan.</summary>
+    /// <param name="translation">The translation.</param>
+    /// <param name="box">Where the picture lies.</param>
+    /// <param name="ops">
+    /// The ops to draw where they are not the translation's own: those of a turned picture, whose clips do not
+    /// turn with it (<see cref="SvgPictureArm.Unclipped"/>).
+    /// </param>
+    internal SvgPicturePlan(SvgTranslation translation, PictureBox box, IReadOnlyList<IrOp>? ops = null)
     {
         Translation = translation;
         Box = box;
+        _ops = ops ?? translation.Ops;
     }
 
     /// <summary>The translation this picture draws, at the origin of its own size.</summary>
@@ -461,12 +573,12 @@ internal sealed class SvgPicturePlan : IChartFramePlan
     {
         var page = new ShapeTransform(
             transform.Scale, 0.0, 0.0, transform.Scale, transform.OriginXPt, transform.OriginYPt);
-        var placed = ShapeTransform.Compose(page, Box.Drawn);
+        var placed = ShapeTransform.Compose(page, Box.Place);
 
-        var ops = new IrOp[Translation.Ops.Count];
+        var ops = new IrOp[_ops.Count];
         for (int index = 0; index < ops.Length; index++)
         {
-            ops[index] = Place(Translation.Ops[index], placed, transform.Scale);
+            ops[index] = Place(_ops[index], placed, transform.Scale);
         }
 
         return ops;
@@ -474,7 +586,7 @@ internal sealed class SvgPicturePlan : IChartFramePlan
 
     /// <summary>One translated op, moved, turned and scaled onto the page.</summary>
     /// <param name="op">An op the translator emitted.</param>
-    /// <param name="place">Picture-local points → page points; it takes the axes onto the axes.</param>
+    /// <param name="place">Picture-local points → page points; for a clip it takes the axes onto the axes.</param>
     /// <param name="scale">The page's scale, for the lengths a turn does not change.</param>
     /// <returns>The op in page points.</returns>
     /// <exception cref="InvalidOperationException">

@@ -159,14 +159,38 @@ public abstract record ShapeFill
     /// <param name="Background"><c>a:bgClr</c>, or null when the element states none.</param>
     public sealed record Pattern(string? Preset, ShapeColor? Foreground, ShapeColor? Background) : ShapeFill;
 
-    /// <summary><c>a:blipFill</c> (FS-19 §4 — nothing is drawn for it at M1).</summary>
+    /// <summary><c>a:blipFill</c> (FS-19 §4.2).</summary>
     /// <param name="ImagePartName">
     /// The OPC part name <c>a:blip/@r:embed</c> resolves to through the drawing part's own
     /// relationships, or <see langword="null"/> when the fill embeds nothing, links to an external
     /// image, or names a dangling relationship.
     /// </param>
     /// <param name="Mode">Which of <c>a:stretch</c> / <c>a:tile</c> the fill states.</param>
-    public sealed record Blip(string? ImagePartName, BlipFillMode Mode) : ShapeFill;
+    public sealed record Blip(string? ImagePartName, BlipFillMode Mode) : ShapeFill
+    {
+        /// <summary>
+        /// The SVG the blip brings beside its raster (<c>asvg:svgBlip</c>), or null. The raster is drawn.
+        /// </summary>
+        public string? SvgPartName { get; init; }
+
+        /// <summary><c>a:srcRect</c>, or null.</summary>
+        public PictureCrop? Crop { get; init; }
+
+        /// <summary><c>a:stretch/a:fillRect</c>: how far the picture stands in from each side, or null.</summary>
+        public PictureCrop? FillRect { get; init; }
+
+        /// <summary><c>a:tile</c>, or null.</summary>
+        public BlipTile? Tile { get; init; }
+
+        /// <summary><c>@rotWithShape</c>: whether the picture turns and mirrors with the shape.</summary>
+        public bool RotatesWithShape { get; init; } = true;
+
+        /// <summary>What the blip's effects make of its samples (FS-03 §14.1), or null.</summary>
+        public PictureRecolour? Recolour { get; init; }
+
+        /// <summary>Whether the blip states an effect without a rule.</summary>
+        public bool HasOtherEffect { get; init; }
+    }
 
     /// <summary><c>a:grpFill</c> (FS-19 §4, §9.1).</summary>
     /// <remarks>
@@ -177,3 +201,19 @@ public abstract record ShapeFill
     /// </remarks>
     public sealed record Group : ShapeFill;
 }
+
+/// <summary>
+/// <c>a:tile</c>: a picture laid beside itself (FS-19 §4.2). Its <c>@flip</c> is not carried: Excel prints
+/// every tile the same way round, whatever it says.
+/// </summary>
+/// <param name="OffsetX"><c>@tx</c> in EMU.</param>
+/// <param name="OffsetY"><c>@ty</c>.</param>
+/// <param name="ScaleX"><c>@sx</c> in thousandths of a percent of the picture's own size.</param>
+/// <param name="ScaleY"><c>@sy</c>.</param>
+/// <param name="Alignment"><c>@algn</c>: the point of the box the first tile stands at.</param>
+public sealed record BlipTile(
+    long OffsetX = 0,
+    long OffsetY = 0,
+    int ScaleX = ShapeShadow.Whole,
+    int ScaleY = ShapeShadow.Whole,
+    RectangleAlignment Alignment = RectangleAlignment.TopLeft);

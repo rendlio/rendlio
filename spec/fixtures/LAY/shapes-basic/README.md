@@ -72,7 +72,7 @@ word on one line, at §7.1's 7.2 pt left inset.
 | 12 | `Hidden Rect` | two-cell `D12:F15`, `cNvPr/@hidden="1"` | `rect` | solid 000000 | — | — | §10.2 | **not drawn**; `F-LAY-shape` **`skipped`** |
 | 13 | `Unprinted Rect` | two-cell `G12:I15`, `clientData/@fPrintsWithSheet="0"` | `rect` | solid 7030A0 | — | — | §10.2 | **not drawn**; `F-LAY-shape` **`rendered`** with a `detail` — the standard says it does not print |
 | 14 | `Alternate Rect (a14)` | two-cell `J12:L15`, inside an `mc:AlternateContent` | `rect` | solid 00B0F0 | — | — | §1 | drawn, from the Choice branch; `rendered` |
-| 15 | `Shadowed Rect` | two-cell `M12:O15`, `a:effectLst/a:outerShdw` | `rect` | solid FFFFFF | 9525 EMU, 808080 | — | §6 | fill and line drawn, shadow not; `approximated` + **W4205** |
+| 15 | `Shadowed Rect` | two-cell `M12:O15`, `a:effectLst/a:outerShdw` | `rect` | solid FFFFFF | 9525 EMU, 808080 | — | §6 | shadow, fill and line drawn: the shadow is a picture of 190 × 88.8 pt behind the frame, black at 40 %, blurred over 4 pt and 3 pt away; `rendered` |
 
 `xdr:col` and `xdr:row` are 0-based in the markup and 1-based above, which is the `+ 1` the reader
 undoes. The two-cell rectangles are named by the cells they **cover**, not by the `xdr:to` the file

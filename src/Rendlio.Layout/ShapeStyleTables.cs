@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Globalization;
 using Rendlio.Model;
@@ -156,6 +157,23 @@ internal static class ShapeStyleTables
     /// </remarks>
     internal static string CoverageText(double coverage) =>
         coverage.ToString("0.####", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Whether the corners of a line around one preset run to a point where the line names no join or a round one
+    /// (§5): Excel gives these a line of its own making, and every other shape round corners.
+    /// </summary>
+    /// <param name="preset">The preset's name.</param>
+    internal static bool IsPointed(string preset) => Pointed.Contains(preset);
+
+    // Each preset of the standard in Excel's own export, its line 3 pt wide and without a join (31 December 2026,
+    // 16.0 build 20625).
+    private static readonly FrozenSet<string> Pointed = new[]
+    {
+        "bentUpArrow", "chevron", "cube", "downArrow", "ellipseRibbon", "ellipseRibbon2", "leftArrowCallout",
+        "leftRightArrowCallout", "leftUpArrow", "mathEqual", "mathMinus", "mathMultiply", "mathNotEqual", "mathPlus",
+        "moon", "notchedRightArrow", "plus", "quadArrowCallout", "rightArrow", "star10", "star12", "star16", "star24",
+        "star32", "star4", "star5", "star8", "stripedRightArrow", "upArrow", "upDownArrow", "upDownArrowCallout",
+    }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary><c>c' = round(k × c + lift × 255)</c> on each of the three colour channels.</summary>
     private static Rgba Modulate(Rgba color, double factor, double lift)

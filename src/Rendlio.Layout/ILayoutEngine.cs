@@ -53,8 +53,8 @@ public interface ILayoutEngine
     /// its print areas' grids total more rows and columns than <c>RENDLIO_MAX_GRID_ENTRIES</c> allows
     /// (W8114), charged per sheet before the first of its grids is built; or it paginates to more
     /// pages than <c>RENDLIO_MAX_PAGES</c> allows (W8113), charged per print area the moment its axes
-    /// are cut; or its cropped, turned and recoloured pictures keep more pixels than
-    /// <c>RENDLIO_MAX_EDITED_PIXELS</c> allows (W8115), charged per edit before the picture is decoded.
+    /// are cut; or its edited pictures and painted effects have more pixels than
+    /// <c>RENDLIO_MAX_EDITED_PIXELS</c> allows (W8115), charged before a picture is decoded or an effect painted.
     /// Each throw precedes the allocation it refuses, and the run ends under FS-12 §10's
     /// no-partial-output protocol instead of returning a clamped document.
     /// </exception>

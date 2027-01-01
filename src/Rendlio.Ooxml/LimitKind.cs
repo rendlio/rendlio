@@ -72,9 +72,9 @@ public enum LimitKind
     GridEntries,
 
     /// <summary>
-    /// Pixels of cropped, mirrored, turned and recoloured pictures written again,
-    /// <c>RENDLIO_MAX_EDITED_PIXELS</c> (W8115). FS-12's own row, enforced by <c>Rendlio.Layout</c>
-    /// before FS-03 §14.1's picture arm decodes one.
+    /// Pixels of cropped, mirrored, turned, cut and recoloured pictures written again, and of painted shadows, glows
+    /// and reflections, <c>RENDLIO_MAX_EDITED_PIXELS</c> (W8115). FS-12's own row, enforced by
+    /// <c>Rendlio.Layout</c> before the work is done.
     /// </summary>
     EditedPixels,
 

@@ -53,7 +53,7 @@ namespace Rendlio.Layout;
 /// goes through <see cref="DegreeTrig"/> by way of <see cref="ShapeTransform"/> (FS-19 §2.3 rule 8).
 /// </para>
 /// </remarks>
-internal sealed class ShapeFramePainter
+internal sealed partial class ShapeFramePainter
 {
     /// <summary>§5's default width where an <c>a:ln</c> states no <c>@w</c>: 9525 EMU, measured.</summary>
     private const double DefaultLineWidthEmu = 9525.0;
@@ -66,9 +66,6 @@ internal sealed class ShapeFramePainter
 
     /// <summary>A <c>a:custDash</c> stop's unit: thousandths of a percent of the line width.</summary>
     private const double DashPercentScale = 100000.0;
-
-    /// <summary>Sixty-thousandths of a degree in a quarter turn — §3's OPEN-2 test.</summary>
-    private const int QuarterTurn = 5400000;
 
     /// <summary>
     /// How far a diagram's shapes may reach out of its frame, as a share of the frame's side, before the
@@ -144,6 +141,9 @@ internal sealed class ShapeFramePainter
     /// </summary>
     private readonly bool _extentKnown;
 
+    /// <summary>Whether pixels are made for what the IR has no operator for: not in a diagnose.</summary>
+    private readonly bool _draws;
+
     private ShapeFramePainter(
         ReportBuilder report,
         DrawingFrame frame,
@@ -162,6 +162,7 @@ internal sealed class ShapeFramePainter
         _text = text;
         _pictures = pictures;
         _extentKnown = extentKnown;
+        _draws = pictures?.Images.Edits.Draws ?? false;
     }
 
     /// <summary>
@@ -184,6 +185,7 @@ internal sealed class ShapeFramePainter
         NoChildSpace,
         DiagramSize,
         PictureFill,
+        PictureEffect,
         GradientStops,
         GradientContour,
         GradientTile,
@@ -195,7 +197,6 @@ internal sealed class ShapeFramePainter
         Arrowhead,
         DashPreset,
         CompoundLine,
-        FlipRotation,
         Effects,
         Placeholder,
         ColorTransform,
@@ -246,7 +247,7 @@ internal sealed class ShapeFramePainter
         ArgumentNullException.ThrowIfNull(pictures);
 
         var painter = new ShapeFramePainter(report, frame, where, text, pictures, extentKnown: true, charts, controls);
-        return painter.Run(TurnedBox.Unturned(rect, Rotation(frame)));
+        return painter.Run(TurnedBox.Unturned(rect, KeptTurn(frame)));
     }
 
     /// <summary>
@@ -312,7 +313,7 @@ internal sealed class ShapeFramePainter
         {
             // The anchor of a line has no height, or no width, under any grid. A frame that lies across is
             // anchored by the box a quarter turn makes of its own, so there the sides change places.
-            if (TurnedBox.LiesAcross(Rotation(frame)))
+            if (TurnedBox.LiesAcross(KeptTurn(frame)))
             {
                 (flatWidth, flatHeight) = (flatHeight, flatWidth);
             }
@@ -361,7 +362,7 @@ internal sealed class ShapeFramePainter
         if (frame.Anchor is { Kind: DrawingAnchorKind.OneCell or DrawingAnchorKind.Absolute, Extent: { } anchored }
             && Sized(anchored) is IrRect box)
         {
-            return TurnedBox.Unturned(box, Rotation(frame));
+            return TurnedBox.Unturned(box, KeptTurn(frame));
         }
 
         EmuVector? authored = frame.Content switch
@@ -394,14 +395,20 @@ internal sealed class ShapeFramePainter
         return width > 0.0 && height > 0.0 ? new IrRect(0.0, 0.0, width, height) : null;
     }
 
-    /// <summary>The <c>@rot</c> of a frame's own transform, or 0 when it states none.</summary>
-    internal static double Rotation(DrawingFrame frame) => frame.Content switch
+    /// <summary>The <see cref="TurnedBox.Turn"/> of a frame's own transform, or 0 when it states none.</summary>
+    internal static double KeptTurn(DrawingFrame frame) => frame.Content switch
     {
-        ShapeContent shape => shape.Transform?.Rotation,
-        ConnectorContent connector => connector.Transform?.Rotation,
-        GroupContent group => group.Transform?.Rotation,
-        _ => frame.Transform?.Rotation,
-    } ?? 0;
+        ShapeContent shape => KeptTurn(shape.Transform),
+        ConnectorContent connector => KeptTurn(connector.Transform),
+        GroupContent group => KeptTurn(group.Transform),
+        _ => KeptTurn(frame.Transform ?? default),
+    };
+
+    private static double KeptTurn(ModelShapeTransform? xfrm) =>
+        TurnedBox.Turn(xfrm?.Rotation ?? 0, xfrm?.FlipHorizontal == true, xfrm?.FlipVertical == true);
+
+    private static double KeptTurn(PictureTransform transform) =>
+        TurnedBox.Turn(transform.Rotation, transform.FlipHorizontal, transform.FlipVertical);
 
     /// <summary>
     /// The box FS-09 §5 grades a frame in whose markup states no size (<see cref="StatedBox"/> answers
@@ -651,17 +658,7 @@ internal sealed class ShapeFramePainter
             return;
         }
 
-        if (effects.Any)
-        {
-            // §6: once per frame, not once per effect — one shape losing its shadow and its glow is
-            // one deviation with two causes. `effects.Any` is the union of the three flags, which
-            // covers "not once per effect"; `Warn`'s per-frame cadence covers a group whose second
-            // member states one too.
-            Note(Rule.Effects, FeatureStatus.Approximated);
-            Warn(ShapeWarnings.EffectsNotRendered, [], where);
-        }
-
-        ShapeTransform place = Place(box, xfrm, outer, where);
+        ShapeTransform place = Place(box, xfrm, outer);
 
         // §2.3 rule 2's overrides, read once: the outline and §7.1's text rectangle are two
         // evaluations of the same definition with the same adjust values.
@@ -675,10 +672,15 @@ internal sealed class ShapeFramePainter
         // §10.1: a frame without height or width has an outline and nothing inside it.
         bool flat = box.W <= 0.0 || box.H <= 0.0;
         bool outlined = Outline(geometry, box, adjusts, out ImmutableArray<ShapeSubpath> local, where);
+        int first = _ops.Count;
         if (outlined)
         {
-            Paths(PathTransform.Apply(local, place), local, box, place, flat ? null : fill, line, inheritedFill, where);
+            ImmutableArray<ShapeSubpath> placed = PathTransform.Apply(local, place);
+            Fills(placed, local, box, place, flat ? null : fill, inheritedFill, where);
+            Strokes(placed, geometry, line, where);
         }
+
+        Looks(first, effects, place, box, ShapeTextRules.Draws(text), where);
 
         // §7, on top of the shape — and drawn whether or not the outline was: §2.1's tier-2 preset
         // and §2.3 rule 7's refusal both leave "the frame's text body still drawing".
@@ -721,14 +723,13 @@ internal sealed class ShapeFramePainter
         }
     }
 
-    /// <summary>§4's fill and §5's line over one shape's placed outline.</summary>
-    private void Paths(
+    /// <summary>§4's fill over one shape's placed outline.</summary>
+    private void Fills(
         ImmutableArray<ShapeSubpath> subpaths,
         ImmutableArray<ShapeSubpath> local,
         IrRect box,
         ShapeTransform place,
         ShapeFill? fill,
-        ShapeLine? line,
         ShapeFill? inheritedFill,
         ReportLocation where)
     {
@@ -741,6 +742,10 @@ internal sealed class ShapeFramePainter
         if (painted is ShapeFill.Gradient gradient)
         {
             Gradient(gradient, box, place, local, subpaths, where);
+        }
+        else if (painted is ShapeFill.Blip blip)
+        {
+            BlipFill(blip, place, local, subpaths, where);
         }
         else if (Fill(painted, inherited: null, where) is uint rgba)
         {
@@ -756,8 +761,16 @@ internal sealed class ShapeFramePainter
                 }
             }
         }
+    }
 
-        if (Stroke(line, where) is not ShapeStrokeStyle stroke)
+    /// <summary>§5's line over one shape's placed outline.</summary>
+    private void Strokes(
+        ImmutableArray<ShapeSubpath> subpaths,
+        ShapeGeometry? geometry,
+        ShapeLine? line,
+        ReportLocation where)
+    {
+        if (Stroke(line, geometry, where) is not ShapeStrokeStyle stroke)
         {
             return;
         }
@@ -886,8 +899,9 @@ internal sealed class ShapeFramePainter
         ShapeFill? inheritedFill,
         ReportLocation where)
     {
-        if (group.Effects.Any)
+        if (group.Effects.HasUndrawn || group.Effects.HasDrawn)
         {
+            // §9.1: an effect of the group itself is one of all its members together, and is not drawn.
             Note(Rule.Effects, FeatureStatus.Approximated);
             Warn(ShapeWarnings.EffectsNotRendered, [], where);
         }
@@ -926,7 +940,7 @@ internal sealed class ShapeFramePainter
         // mapping is NOT folded in here: it is spent on each member's own box (<see cref="Box"/>),
         // which is then already in this space, and folding it in as well would scale every member
         // twice.
-        var turned = ShapeTransform.Compose(outer, Turn(group.Transform, box, where));
+        var turned = ShapeTransform.Compose(outer, Turned(group.Transform, box));
 
         // §7.5: the group's own flip and rotation turn its members' text too — the mirror dropped,
         // as it is for a shape's own (TextOrientation).
@@ -1195,7 +1209,7 @@ internal sealed class ShapeFramePainter
 
         IrRect box = TurnedBox.ThroughGroup(
             new IrRect(offset.XEmu, offset.YEmu, extent.XEmu, extent.YEmu),
-            transform.Rotation,
+            KeptTurn(transform),
             toGroup);
         if (box.W <= 0.0 || box.H <= 0.0)
         {
@@ -1210,7 +1224,10 @@ internal sealed class ShapeFramePainter
             : PictureFramePainter.PlanIn(picture, placed, _extentKnown, where, sources, _report);
         if (plan is not null)
         {
-            _ops.Add(new ShapePictureOp(plan, Bounds(new IrRect(0.0, 0.0, box.W, box.H), PictureBox.Of(box, transform, turned).Place)));
+            if ((plan is ShapeFramePlan looks ? looks.Ink : PictureBox.Of(box, transform, turned).Bounds) is { } ink)
+            {
+                _ops.Add(new ShapePictureOp(plan, ink));
+            }
         }
     }
 
@@ -1435,10 +1452,7 @@ internal sealed class ShapeFramePainter
                 return Blend(pattern, where);
 
             case ShapeFill.Blip:
-                // §4: nothing at M1. Layer 7 draws an `image` op for an anchored picture since
-                // RE-1248, but a shape's fill reaching it — the blip resolved to a part, the part
-                // admitted, the op clipped to the outline — is RE-1858's; until then the shape is
-                // drawn without it and W4204 (warn) says so.
+                // An `a:ln` has no picture fill in the schema, and no colour comes out of one.
                 Note(Rule.PictureFill, FeatureStatus.Approximated);
                 Warn(ShapeWarnings.PictureFillNotRendered, [], where);
                 return null;
@@ -1784,7 +1798,7 @@ internal sealed class ShapeFramePainter
     }
 
     /// <summary>The axis-aligned bounds of a rectangle's four corners under a transform.</summary>
-    private static IrRect Bounds(IrRect box, ShapeTransform transform)
+    internal static IrRect Bounds(IrRect box, ShapeTransform transform)
     {
         double minX = double.PositiveInfinity;
         double minY = double.PositiveInfinity;
@@ -1862,7 +1876,7 @@ internal sealed class ShapeFramePainter
     }
 
     /// <summary>§5's table: the stroke an <c>a:ln</c> states, or null for no stroke.</summary>
-    private ShapeStrokeStyle? Stroke(ShapeLine? line, ReportLocation where)
+    private ShapeStrokeStyle? Stroke(ShapeLine? line, ShapeGeometry? geometry, ReportLocation where)
     {
         // §5: what an `a:ln` leaves out is the style's, and the reader has put the two together. So a line
         // without a fill here has none in either, and it draws no stroke whatever its width.
@@ -1907,7 +1921,7 @@ internal sealed class ShapeFramePainter
             widthPt == 0.0 ? HairlinePt : widthPt,
             Dash(line.Dash, line.Cap, widthPt, where),
             Cap(line.Cap),
-            Join(line.Join),
+            Join(line.Join, geometry),
             End(line.Head),
             End(line.Tail));
     }
@@ -2121,28 +2135,24 @@ internal sealed class ShapeFramePainter
         _ => IrLineCap.Butt,
     };
 
-    private static IrLineJoin Join(LineJoinKind? join) => join switch
+    private static IrLineJoin Join(LineJoinKind? join, ShapeGeometry? geometry) => join switch
     {
         // Its `@lim` is read and dropped (§5 rule 1).
         LineJoinKind.Miter => IrLineJoin.Miter,
         LineJoinKind.Bevel => IrLineJoin.Bevel,
 
-        // `a:round`, and a line that names no join, whose corners Excel rounds.
-        _ => IrLineJoin.Round,
+        // `a:round`, and a line that names no join: Excel rounds the corners of all but some presets.
+        _ => geometry is ShapeGeometry.Preset preset && ShapeStyleTables.IsPointed(preset.Name)
+            ? IrLineJoin.Miter
+            : IrLineJoin.Round,
     };
 
     /// <summary>§3's flip and rotation for one shape, composed onto the chain it sits in.</summary>
-    private ShapeTransform Place(
-        IrRect box,
-        ModelShapeTransform? xfrm,
-        ShapeTransform outer,
-        ReportLocation where)
+    private static ShapeTransform Place(IrRect box, ModelShapeTransform? xfrm, ShapeTransform outer)
     {
         bool flipH = xfrm?.FlipHorizontal ?? false;
         bool flipV = xfrm?.FlipVertical ?? false;
         double rotation = xfrm?.Rotation ?? 0;
-
-        Composition(flipH, flipV, rotation, where);
 
         // §3: "the anchor places the frame in BOTH origin and extent" (OPEN-1, measured), so a
         // top-level frame's own `a:off`/`a:ext` are not read here — only its flip and its rotation.
@@ -2150,13 +2160,11 @@ internal sealed class ShapeFramePainter
     }
 
     /// <summary>§3's flip and rotation for a group, about the group box's centre.</summary>
-    private ShapeTransform Turn(ModelShapeTransform? xfrm, IrRect box, ReportLocation where)
+    private static ShapeTransform Turned(ModelShapeTransform? xfrm, IrRect box)
     {
         bool flipH = xfrm?.FlipHorizontal ?? false;
         bool flipV = xfrm?.FlipVertical ?? false;
         double rotation = xfrm?.Rotation ?? 0;
-
-        Composition(flipH, flipV, rotation, where);
 
         // Flip, then rotate — §3's measured order, stated for a shape and applied to a group by
         // §9.1's "the group's own `@flipH`, `@flipV` and `@rot` apply about the group box's centre
@@ -2164,21 +2172,6 @@ internal sealed class ShapeFramePainter
         return ShapeTransform.Compose(
             ShapeTransform.Rotate(rotation, box),
             ShapeTransform.Flip(flipH, flipV, box));
-    }
-
-    /// <summary>§3's OPEN-2: a flip composed with a rotation that is not a multiple of 90°.</summary>
-    private void Composition(bool flipH, bool flipV, double rotation, ReportLocation where)
-    {
-        if ((!flipH && !flipV) || rotation == 0.0 || rotation % QuarterTurn == 0.0)
-        {
-            return;
-        }
-
-        Note(Rule.FlipRotation, FeatureStatus.Approximated);
-        Warn(
-            ShapeWarnings.TransformApproximated,
-            [where.ObjectId ?? string.Empty, "a flip composed with a rotation that is not a multiple of 90°; §3 measures the order only for multiples of 90° (FS-19 OPEN-2)"],
-            where);
     }
 
     /// <summary>
@@ -2215,7 +2208,7 @@ internal sealed class ShapeFramePainter
     private static IrRect? Box(ModelShapeTransform? xfrm, ShapeTransform toGroup) =>
         xfrm is { Offset: { } offset, Extent: { } extent }
             ? TurnedBox.ThroughGroup(
-                new IrRect(offset.XEmu, offset.YEmu, extent.XEmu, extent.YEmu), xfrm.Rotation ?? 0, toGroup)
+                new IrRect(offset.XEmu, offset.YEmu, extent.XEmu, extent.YEmu), KeptTurn(xfrm), toGroup)
             : null;
 
     /// <summary>
@@ -2480,9 +2473,11 @@ internal sealed class ShapeFramePainter
             "§9.4: the finished drawing of the diagram reaches far out of its frame, so it was made for a frame "
             + "of another size. It is drawn as it stands, where Excel lays the diagram out anew for the frame.",
         Rule.PictureFill =>
-            "§4: a:blipFill is not rendered at M1, so the shape is drawn without its picture fill; "
-            + "an anchored picture's image op exists (RE-1248), and a shape's fill reaching it is "
-            + "RE-1858's.",
+            "§4.2: the picture of an a:blipFill cannot be read — its a:blip names no part of the file, or one "
+            + "whose bytes are no picture this release draws — so the shape is drawn without its fill.",
+        Rule.PictureEffect =>
+            "§4.2: the a:blip of the picture fill carries an effect with no stated rule, such as a duotone, so "
+            + "the picture is drawn in its own colours.",
         Rule.GradientStops =>
             "§4: the a:gradFill states fewer than two usable stops, so there is no ramp to band — one "
             + "stop is drawn as its own solid colour and none as no fill, FS-01 OPEN-29 (f)'s reading "
@@ -2517,12 +2512,11 @@ internal sealed class ShapeFramePainter
         Rule.CompoundLine =>
             "§5: @cmpd other than sng, or @algn=\"in\", is drawn as one centred stroke at the "
             + "stated width.",
-        Rule.FlipRotation =>
-            "§3: a flip composed with a rotation that is not a multiple of 90° — the order §3 "
-            + "measures covers the multiples of 90° and OPEN-2 stays open for the rest.",
         Rule.Effects =>
-            "§6: a:effectLst, a:scene3d, a:sp3d and a resolved effectRef are not drawn; the shape "
-            + "keeps its fill, its line and its text.",
+            "§6: the shape carries an effect that is not drawn — a blur, a fill overlay, a preset shadow, a "
+            + "reflection that is not mirrored straight down, a:scene3d, a:sp3d, an effect of a whole group, the "
+            + "reflection of a text, or any effect of one without a shape around it — and keeps its fill, its "
+            + "line, its text and the other effects.",
         Rule.Placeholder =>
             "§4: a style-matrix template's `phClr` was never substituted, because the "
             + "a:fillRef / a:lnRef that brought the template in stated no colour of its own. The "

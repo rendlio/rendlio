@@ -383,25 +383,89 @@ public sealed class DrawingLayerSvgPictureTests
     }
 
     /// <summary>
-    /// A construct of the picture's own frame — here a turn no quarter turn makes — takes FS-03 §14.1's documented fallback
-    /// and its W3023: the SVG is still drawn as paths, untransformed, and the one occurrence is
+    /// A construct of the picture's own frame that is not drawn — here an effect on its colours — takes FS-03
+    /// §14.1's documented fallback and its W3023: the SVG is still drawn as paths, and the one occurrence is
     /// approximated.
     /// </summary>
     [Fact]
     public void A_frame_construct_is_W3023_and_moves_the_occurrence_to_approximated()
     {
-        DrawingFrame turned = SvgPicture("Turned", SquarePart, column0: 1, row0: 1, widthPt: 40.0, heightPt: 40.0) with
+        DrawingFrame coloured = SvgPicture("Coloured", SquarePart, column0: 1, row0: 1, widthPt: 40.0, heightPt: 40.0) with
+        {
+            Constructs = new PictureConstructs(["a:duotone"]),
+        };
+
+        Laid laid = Lay(Sheet([Cell("A1")], coloured));
+
+        Frames(laid.Result.Ir.Pages[0]).ShouldHaveSingleItem().OfType<IrFillPathOp>().ShouldHaveSingleItem();
+        laid.Report.Feature(Features.F_IMG_Svg, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
+        laid.Report.Warnings(LayoutWarnings.PictureConstructNotApplied).ShouldHaveSingleItem().Message
+            .ShouldStartWith("Picture 'Coloured': a:duotone not applied");
+        laid.Report.Warnings(ParseWarnings.SvgConstructNotCarried).ShouldBeEmpty();
+        OnlyOccurrence(laid.Report).ShouldBe(Features.F_IMG_Svg);
+    }
+
+    /// <summary>An SVG picture turned by no right angle stays paths, each turned about the middle of the frame.</summary>
+    [Fact]
+    public void An_svg_picture_is_turned_by_any_angle_and_stays_vector()
+    {
+        DrawingFrame upright = SvgPicture("Icon", SquarePart, column0: 1, row0: 1, widthPt: 40.0, heightPt: 40.0);
+        DrawingFrame turned = upright with
         {
             Transform = new PictureTransform(1_800_000, FlipHorizontal: false, FlipVertical: false),
         };
 
         Laid laid = Lay(Sheet([Cell("A1")], turned));
 
-        Frames(laid.Result.Ir.Pages[0]).ShouldHaveSingleItem().OfType<IrFillPathOp>().ShouldHaveSingleItem();
-        laid.Report.Feature(Features.F_IMG_Svg, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
-        laid.Report.Warnings(LayoutWarnings.PictureConstructNotApplied).ShouldHaveSingleItem().Message
-            .ShouldStartWith("Picture 'Turned': a:xfrm/@rot (30°) not applied");
+        // The square fills its frame, so the middle of its corners is the frame's.
+        (double X, double Y)[] straight = Corners(Lay(Sheet([Cell("A1")], upright)));
+        double middleX = (straight.Min(static at => at.X) + straight.Max(static at => at.X)) / 2.0;
+        double middleY = (straight.Min(static at => at.Y) + straight.Max(static at => at.Y)) / 2.0;
+        double cos = Math.Sqrt(0.75);
+        (double X, double Y)[] found = Corners(laid);
+        found.Length.ShouldBe(straight.Length);
+        for (int at = 0; at < found.Length; at++)
+        {
+            (double x, double y) = (straight[at].X - middleX, straight[at].Y - middleY);
+            found[at].X.ShouldBe(middleX + (cos * x) - (0.5 * y), 1e-6);
+            found[at].Y.ShouldBe(middleY + (0.5 * x) + (cos * y), 1e-6);
+        }
+
+        laid.Report.Feature(Features.F_IMG_Svg, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
+        laid.Report.Warnings(LayoutWarnings.PictureConstructNotApplied).ShouldBeEmpty();
         laid.Report.Warnings(ParseWarnings.SvgConstructNotCarried).ShouldBeEmpty();
+
+        static (double X, double Y)[] Corners(Laid laid) =>
+        [
+            .. laid.Result.Ir.Pages[0].Ops.OfType<IrFillPathOp>().ShouldHaveSingleItem().Path
+                .Where(static segment => segment.Args.Length > 0)
+                .Select(static segment => (segment.Args[^2], segment.Args[^1])),
+        ];
+    }
+
+    /// <summary>
+    /// A line, an outline or an effect of the picture's own frame is drawn round pixels, so the picture is
+    /// drawn from its PNG blip, and W4105 says why.
+    /// </summary>
+    [Fact]
+    public void A_framed_svg_picture_draws_its_fallback_with_the_frame()
+    {
+        DrawingFrame framed = SvgPicture("Framed", SquarePart, column0: 1, row0: 1, widthPt: 40.0, heightPt: 40.0) with
+        {
+            Constructs = new PictureConstructs([])
+            {
+                Look = new PictureLook(new ShapeGeometry.Preset("ellipse", [])),
+            },
+        };
+
+        Laid laid = Lay(Sheet([Cell("A1")], framed));
+
+        laid.Result.Ir.Pages[0].Ops.OfType<IrImageOp>().ShouldHaveSingleItem();
+        laid.Result.Ir.Pages[0].Ops.OfType<IrFillPathOp>().ShouldBeEmpty();
+        laid.Report.Feature(Features.F_IMG_Svg, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
+        laid.Report.Warnings(ParseWarnings.SvgConstructNotCarried).ShouldHaveSingleItem().Message
+            .ShouldContain("construct 'xdr:spPr' not carried as written");
+        laid.Report.Warnings(LayoutWarnings.PictureConstructNotApplied).ShouldBeEmpty();
         OnlyOccurrence(laid.Report).ShouldBe(Features.F_IMG_Svg);
     }
 

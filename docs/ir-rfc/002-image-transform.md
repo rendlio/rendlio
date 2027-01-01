@@ -12,6 +12,10 @@ the four lanes are unstaffed, so §11 records the recommendation and escalates u
 rather than counting silence as a yes. The documented fallback of FS-03 §14.1 stays in force
 meanwhile.
 
+**Since 2026-12-31 (RE-1945) no picture prints unturned any more.** Any turn is painted into the payload (FS-03 §14.2),
+which is §2.7's route taken past the quarter turns. What this document calls the fallback *in force* is the state of its own
+day; the field it proposes would save pixels and would move no page.
+
 **Governing authority:** ops `docs/IR-CHANGE-CONTROL.md` v2 (ADOPTED 2026-10-07, binding) §2 hard
 rules, §4 deliberation protocol, §5 template, §6 blast-radius protocol, §9 findings 2, 3 and 7.
 Engine contract: [`docs/FS/FS-08-layout-ir.md`](../FS/FS-08-layout-ir.md) (the IR),

@@ -26,14 +26,21 @@ public sealed class GroupedPicturesConversionTests
     private const int Dpi = 150;
 
     /// <summary>
-    /// The pixels the fixture's edits keep: four whole rasters mirrored or turned, and a 16 × 16 crop.
-    /// The unedited, the tilted and the hidden picture cost nothing.
+    /// The pixels the fixture's edits keep: five whole rasters mirrored or turned, and a 16 × 16 crop.
+    /// The unedited and the hidden picture cost nothing.
     /// </summary>
-    private const long EditedPixels = (4 * 64 * 32) + (16 * 16);
+    private const long EditedPixels = (5 * 64 * 32) + (16 * 16);
+
+    /// <summary>
+    /// The pixels the tilted picture is drawn with, which a diagnose does not draw: 136.8 × 115.1 pt at 225
+    /// on an inch, and a row and a column for the edge.
+    /// </summary>
+    private const long PaintedPixels = 429 * 361;
 
     /// <summary>
     /// The colours at the four sample points of each <c>image</c> op, in document order: top left, top
-    /// right, bottom left, bottom right; <c>P</c> is paper, past the page's own clip.
+    /// right, bottom left, bottom right; <c>P</c> is paper, past the page's own clip or beside a picture that
+    /// is turned by 30° inside its rectangle.
     /// </summary>
     private static readonly (string Group, string Colours)[][] Pages =
     [
@@ -44,7 +51,7 @@ public sealed class GroupedPicturesConversionTests
             ("Quarter turn", "BRYG"),
             ("Cropped member", "RRBB"),
             ("Nested", "BYRG"),
-            ("Tilted", "RGBY"),
+            ("Tilted", "RPPY"),
             ("Across the break", "RGPP"),
         ],
         [("Across the break", "PPBY")],
@@ -88,8 +95,8 @@ public sealed class GroupedPicturesConversionTests
     }
 
     /// <summary>
-    /// The PDF holds the part once for the three pictures that show it as it is, one payload for each edit,
-    /// and of the cropped member the window alone.
+    /// The PDF holds the part once for the pictures that show it as it is, one payload for each edit, of the
+    /// cropped member the window alone, and of the tilted one its pixels and what they cover.
     /// </summary>
     /// <param name="format">Plain PDF, or PDF/A.</param>
     [Theory]
@@ -99,7 +106,7 @@ public sealed class GroupedPicturesConversionTests
     {
         using var run = new Run(format);
 
-        Payloads(run.Single()).ShouldBe(["16x16", "32x64", "64x32", "64x32", "64x32", "64x32"]);
+        Payloads(run.Single()).ShouldBe(["16x16", "32x64", "429x361", "429x361", "64x32", "64x32", "64x32", "64x32"]);
     }
 
     /// <summary>
@@ -170,26 +177,29 @@ public sealed class GroupedPicturesConversionTests
     }
 
     /// <summary>
-    /// The limit on edited pixels counts the pictures inside groups, and stands at the same pixel for a PDF,
-    /// for PNG pages and for a diagnose: the workbook's own number passes and one less ends the run at
-    /// exit 4 with nothing written.
+    /// The limit on edited pixels counts the pictures inside groups, and stands at the same pixel for a PDF
+    /// and for PNG pages, and at that less the pixels a tilted picture is drawn with for a diagnose, which
+    /// draws none: the number passes and one less ends the run at exit 4 with nothing written.
     /// </summary>
     /// <param name="format">What is written, or <see langword="null"/> for a diagnose.</param>
+    /// <param name="limit">The pixels counted.</param>
     [Theory]
-    [InlineData(OutputFormat.Pdf)]
-    [InlineData(OutputFormat.Png)]
-    [InlineData(null)]
-    public void The_limit_on_edited_pixels_stands_at_one_pixel_for_every_verb(OutputFormat? format)
+    [InlineData(OutputFormat.Pdf, EditedPixels + PaintedPixels)]
+    [InlineData(OutputFormat.Png, EditedPixels + PaintedPixels)]
+    [InlineData(null, EditedPixels)]
+    public void The_limit_on_edited_pixels_stands_at_one_pixel_for_every_verb(OutputFormat? format, long limit)
     {
-        using var passes = new Run(format, limits: ResourceLimits.Defaults with { MaxEditedPixels = EditedPixels });
+        using var passes = new Run(format, limits: ResourceLimits.Defaults with { MaxEditedPixels = limit });
         passes.Outcome.Failure.ShouldBeNull();
-        passes.Outcome.ExitCode.ShouldBe(1);
 
-        using var refused = new Run(format, limits: ResourceLimits.Defaults with { MaxEditedPixels = EditedPixels - 1 });
+        // The font no font folder here has is a conversion's exit 1; a diagnose asks for none.
+        passes.Outcome.ExitCode.ShouldBe(format is null ? 0 : 1);
+
+        using var refused = new Run(format, limits: ResourceLimits.Defaults with { MaxEditedPixels = limit - 1 });
         refused.Outcome.ExitCode.ShouldBe(4);
         refused.Outcome.Report.Result.Status.ShouldBe(ReportStatus.ResourceLimit);
         refused.Outcome.Report.Warnings.Single(static warning => warning.Code == SecurityWarnings.EditedPixelsExceeded)
-            .Message.ShouldContain(EditedPixels.ToString(CultureInfo.InvariantCulture));
+            .Message.ShouldContain(limit.ToString(CultureInfo.InvariantCulture));
         refused.All().ShouldBeEmpty();
     }
 

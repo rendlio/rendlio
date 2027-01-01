@@ -14,8 +14,7 @@ namespace Rendlio.Model;
 /// <param name="Rotation">
 /// <c>@rot</c> in 60000ths of a degree, <b>clockwise</b> (FS-00 §6's sign convention), or null when
 /// the attribute is absent. Null rather than 0: "the file stated no rotation" and "the file stated
-/// zero" are the same on the page and different in the file, and FS-19 §3's composition rule
-/// (<b>OPEN-2</b>) fires on a non-zero rotation <em>stated beside a flip</em>.
+/// zero" are the same on the page and different in the file.
 /// </param>
 /// <param name="FlipHorizontal"><c>@flipH</c>, or null when absent.</param>
 /// <param name="FlipVertical"><c>@flipV</c>, or null when absent.</param>
@@ -162,7 +161,6 @@ public sealed record ConnectorContent(
 /// null when it states none, and then the group gives it no box.
 /// </param>
 /// <param name="Crop"><c>a:srcRect</c>, as <see cref="DrawingFrame.Crop"/>.</param>
-/// <param name="Tiled"><c>a:tile</c>, as <see cref="DrawingFrame.Tiled"/>.</param>
 /// <param name="Constructs">Every other construct, as <see cref="DrawingFrame.Constructs"/>.</param>
 /// <param name="SvgSource">How the <c>asvg:svgBlip</c> reaches its part, as <see cref="DrawingFrame.SvgSource"/>.</param>
 /// <param name="SvgPartName">That part, as <see cref="DrawingFrame.SvgPartName"/>.</param>
@@ -173,7 +171,6 @@ public sealed record ConnectorContent(
 public sealed record PictureContent(
     PictureTransform? Transform,
     PictureCrop? Crop,
-    bool Tiled,
     PictureConstructs? Constructs,
     PictureSource SvgSource,
     string? SvgPartName) : DrawingContent;
@@ -298,7 +295,6 @@ public sealed record GroupMember(
                 group.PrintsWithSheet,
                 picture.Transform,
                 picture.Crop,
-                picture.Tiled,
                 picture.Constructs,
                 picture.SvgSource,
                 picture.SvgPartName);

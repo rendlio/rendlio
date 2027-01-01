@@ -1066,11 +1066,6 @@ public sealed class ShapeRenderFixtureTests
             yield break;
         }
 
-        if (frame.OuterShadow)
-        {
-            yield return ShapeWarnings.EffectsNotRendered;
-        }
-
         if (frame.Preset is { } preset && !PresetGeometryTable.TryGet(preset, out _))
         {
             yield return ShapeWarnings.PresetNotImplemented;

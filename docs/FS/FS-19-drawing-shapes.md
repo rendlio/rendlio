@@ -68,8 +68,9 @@ declares it *informative*.
 | SmartArt without one | — | FS-03 §14's frame pass, `unsupported` | FS-03 |
 | a chart (`xdr:graphicFrame` over ChartML), anchored or standing in a group (§9.3) | M1S | FS-05's; a member's box is §9.1's | FS-05 |
 | a slicer or a timeline (an `mc:Choice` over slicer `graphicData`) | M1 | FS-03 §14.2 draws it; the text box beside it in the file is not drawn. In a group it is not drawn (§9.3) | `F-LAY-slicer` (FS-03) |
+| shadow, glow, soft edge and reflection of a shape or a picture | — | drawn (§6) | **this module**, counted against the frame's id |
 | WordArt text effects (`a:prstTxWarp` other than `textNoShape`, a run's `a:effectLst` or `a:effectDag`, a text body's own `a:scene3d` or `a:sp3d`) | OUT of this module | §7's `approximated` covers the frame (§7.6); no warp, effect or 3-D is applied | not registered here |
-| 3-D (`a:scene3d`, `a:sp3d`) and `a:effectLst` | OUT of this module | §6: not drawn, `approximated` | not registered here |
+| 3-D (`a:scene3d`, `a:sp3d`) and the effects §6 has no rule for | OUT of this module | §6: not drawn, `approximated` | not registered here |
 | `xdr:contentPart` — an ISF/ink part | OUT of this module | not drawn; FS-03 §14 reports it | `F-LAY-shape`, `unsupported` |
 | a picture *frame* — the anchor → rectangle maths | — | FS-03 §14 | FS-03 |
 
@@ -363,17 +364,16 @@ Rules:
    `k = 4/3 · tan(θ/4)` — FS-05 §3.3's rule, used here rather than restated, so one arc flattening
    exists in this engine. The centre is **derived from the current point** rather than stated, which
    is §20.1.9.4's own rule: *"This start angle is locked to the last known pen position in the shape
-   path. Thus guaranteeing a continuos shape path."* So
-   `centre = P − (wR·cos stAng, hR·sin stAng)`, and a sweep is positive clockwise like every other
+   path. Thus guaranteeing a continuos shape path."* A sweep is positive clockwise like every other
    angle (§20.1.10.3).
 
-   **`stAng` is the parametric angle, not the polar one** — `(wR·cos θ, hR·sin θ)` rather than the
-   point where a ray at θ meets the ellipse. The element's prose calls the figure a "supposed
-   circle" throughout while giving it two radii, and for `wR ≠ hR` the two readings are different
-   points, so this is a documented fallback: **OPEN-30**. The parametric reading is taken because it
-   is the one under which the sentence above is satisfiable for every `stAng` — it inverts to exactly
-   one centre, while the polar reading leaves the radius at θ to be solved for and does not. The two
-   agree wherever `wR = hR`, which is most of the table.
+   **Both angles are seen from the centre, not the parameter of the ellipse**: at `stAng` = 45° on an ellipse twice
+   as wide as it is high, the arc begins where the ray at 45° meets it. The parameter that is drawn with is
+   `t = atan2(wR·sin θ, hR·cos θ)`, taken at both ends of the sweep, and `centre = P − (wR·cos t, hR·sin t)`; the two readings
+   agree at every multiple of 90° and wherever `wR = hR`. **The rays are cast in the path's own grid**, before
+   `@w` and `@h` stretch it: an arc of 45° in a grid of 100 × 100 is an eighth of a circle and is stretched with it. Read on
+   2026-12-31 off the sheet "Arcs" of `LAY/shape-looks` (Excel 16.0 build 20625): twelve freeforms in a box twice as wide as it is high, in square, flat
+   and tall grids and in EMU, their arcs forwards, backwards and more than once round (~~OPEN-30~~).
 
    A sweep outside `ST_Angle`'s own `xsd:int` range refuses the shape under rule 7 rather than being
    clamped: `ST_AdjAngle` is a union of that type and a guide name (§20.1.10.1), so a guide that
@@ -471,7 +471,9 @@ what `LAY/drawing-extent` does not separate, because its placeholders disagree i
 extent is the box a quarter turn makes**: same centre, width and height exchanged (FS-03 §14.1, whose
 rule covers every kind of frame — measured on shapes and groups as well as pictures, 2026-12-29,
 Excel 16.0 build 20625). A `rightArrow` at 90° whose anchor spans 60 × 120 pt is a 120 × 60 pt arrow
-standing on its side.
+standing on its side. **A frame that is mirrored once turns the other way round**, which moves the ends of the
+bands: from past 45° up to and with 135°, and from past 225° up to and with 315° (2026-12-31, sheet "Turns" of
+`LAY/shape-looks`: 45°, 135°, 225° and 315° under each mirror and under both).
 
 What *is* read off a top-level `a:xfrm`:
 
@@ -486,10 +488,9 @@ the unpublished oracle-probe record FS-19-open-rows
 §3.10 and §4.2 (**OPEN-2**, resolved), on two arms that fail differently under the wrong order: a
 `rightArrow` with `flipH="1" rot="5400000"` prints pointing **up** (flip-then-rotate; the other order
 gives down), and the same shape with `flipV="1" rot="5400000"` prints pointing **down** (the other
-order gives up). What the measurement covers is a flip composed with a multiple of 90°; a flip
-composed with any other angle is not separately settled, so **OPEN-2 stays open for that case** and
-`approximated` + **W4216** stays its disposition. A flip alone and a rotation alone compose with
-nothing and were never a deviation.
+order gives up). **It is the same at every other angle**: arrows under each mirror and under both, turned by 33°,
+45°, 100°, 135°, 225°, 300° and 315°, one of them in a group that is mirrored and turned itself, and a gradient that turns
+with its shape (2026-12-31, Excel 16.0 build 20625, sheet "Turns" of `LAY/shape-looks`).
 
 **A group maps its members' space before its own transform.** §9 states the recursion; what belongs
 here is that the two are applied in that order — child space → group box, then the group's own flip
@@ -504,9 +505,8 @@ states.
 **RE-1162 phase 4a places it.** `ShapeFramePainter` composes `ForFrame(box, flipH, flipV, rot)`
 for a top-level frame — `box` is the anchor's rectangle, its sides exchanged in the two bands above
 (`TurnedBox`), and the shape's own `a:off`/`a:ext` read for nothing (**OPEN-1**) — and for a group composes `Rotate ∘ Flip` about the group box on top of whatever chain
-the group sits in, with each member's box mapped through §9.1's child space first. A flip composed
-with a rotation that is not a multiple of 90° records `approximated` with **W4216**, which is
-OPEN-2's still-open half; a flip alone and a rotation alone compose with nothing and are `rendered`.
+the group sits in, with each member's box mapped through §9.1's child space first. Every flip and every
+rotation is `rendered`; a mirrored shape turned by no right angle was `approximated` with **W4216** until RE-1945 measured it.
 
 **Phase 3 re-read §20.1.7.6 and OPEN-2's premise held.** The element states a flip *"about the center
 of its bounding box"* and a rotation in `ST_Angle`'s units, and states no order for their
@@ -529,7 +529,9 @@ admits:
 | `a:solidFill` | the colour, in any of its six forms and with every transform of `EG_ColorTransform`, resolved per FS-01 §6.7.2; `a:alpha`, `a:alphaMod` and `a:alphaOff` become the rgba alpha. `tx1`, `bg1`, `tx2` and `bg2` are the theme's `dk1`, `lt1`, `dk2` and `lt2` (~~OPEN-25~~) | `rendered` | — |
 | `a:gradFill` | banded into **≤ 64 strips** (FS-08 §3.2) — see below | `approximated` | **W4202** (info) |
 | `a:pattFill` | FS-01 §6.5's M1 coverage blend at the pattern's coverage `c`: `out = fg×c + bg×(1−c)` per sRGB channel, with `c` read off §4.1's **measured** table — and **not** from the preset's name | `approximated` | **W4203** (info) |
-| `a:blipFill` | **nothing**; the shape is drawn without it. Excel stretches the picture over the shape's box, cropped by `a:srcRect` and set in by `a:fillRect`, or tiles it at its natural size under `a:tile` and where the fill states neither; it cuts it at the outline and turns it with the shape, unless `rotWithShape="0"` (2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, sheet "Pictures"). None of the 395 real workbooks looked at fills a shape with a picture, so what is owed is written down here and not built (RE-1858) | `approximated` | **W4204** (warn) |
+| `a:blipFill` | the picture, cut at the outline — §4.2 | `rendered` | — |
+| `a:blipFill` whose picture is linked, is no raster §4.2 can decode, or is not there | **nothing**; the shape is drawn without it | `approximated` | **W4204** (warn) |
+| an effect of its `a:blip` that FS-03 §14.1 has no rule for | the picture without it | `approximated` | — |
 | `a:grpFill` | the nearest enclosing group's fill, resolved by this table | as the inherited row | as the inherited row |
 | *absent* | the style matrix — see below | as the resolved row | as the resolved row |
 
@@ -576,8 +578,7 @@ bands exactly as a stated one does.
 `ShapeFramePainter.Fill`, over the fill `Rendlio.Ooxml` already resolved: the style matrix is spent
 at read time (§1), so an absent fill element arrives as the row it resolved to and this front reads
 one table rather than two. `a:noFill` and an unresolved absence paint nothing; `a:solidFill` paints
-its alpha with its colour; `a:pattFill` blends §4.1's measured coverage (**W4203**); `a:blipFill`
-paints nothing and records **W4204** (warn);
+its alpha with its colour; `a:pattFill` blends §4.1's measured coverage (**W4203**); `a:blipFill` is §4.2's;
 `a:grpFill` resolves through the nearest enclosing group's fill by the same table, and no group
 anywhere up the chain is no fill. The `a:gradFill` row is RE-1162 phase 4b's and is the next
 paragraph's; a member inheriting a gradient through `a:grpFill` bands it exactly as one stating it.
@@ -694,6 +695,30 @@ but a blend is still a flat substitute for a tile, so what it reports is that th
 is not drawn. That disposition was RE-1162 phase 4b's to revisit, and it stands: phase 4b bands
 gradients and draws no pattern tile, so the texture W4203 reports as not drawn is still not drawn.
 
+### 4.2 A shape filled with a picture
+
+Read on 2026-12-31 off Excel's own export (16.0 build 20625, `tools/oracle-probe/fs19-looks.py`, sheet "Fills" of
+`IMG/picture-looks`). A picture frame that carries the same elements prints them the same way (FS-03 §14.2), so the
+sheet asks both.
+
+- **`a:stretch`** spreads the picture over the bounds of the *outline*, which for a callout with its tail outside is more
+  than the box; `a:srcRect` cuts it first, and `a:fillRect` sets it in from each side by that share of the bounds, or
+  out over them where the share is negative. The outline cuts what is left.
+- **`a:tile`** lays the picture beside itself at its natural size: its pixels over the density its own file states, or
+  over 96 to the inch where it states none, times `@sx` and `@sy`. The first tile stands at `@algn`'s corner, side or
+  middle of the bounds, moved by `@tx` and `@ty` in points of the sheet. **`@flip` is read and does nothing**: Excel's
+  export lays every tile the same way round.
+- **A fill that states neither** is tiled, from the top left.
+- **The picture turns with the shape**, tiles and all, and is mirrored with it; under `rotWithShape="0"` it stands
+  upright over the bounds of the turned outline.
+- **The colours of the picture** — `a:lum`, `a:grayscl`, `a:alphaModFix` and the others — are FS-03 §14.1's.
+- **A path's shading mode** (`darken`, `lighten` and the rest of §2.1) shades the picture as it shades a colour.
+- An SVG beside the raster (`asvg:svgBlip`) is not drawn as paths here: the raster is, with **W4105** and
+  `F-IMG-svg` `approximated` (FS-01 §2.1.1).
+
+The pixels are painted here, once for each path the preset fills, and go to the page as one `image` op each: FS-03 §14.2 says how
+many and what they count against.
+
 ## 5. Lines
 
 `a:ln` (ECMA-376 Part 1 §20.1.2.2.24), or its absence.
@@ -712,7 +737,7 @@ gradients and draws no pattern tile, so the texture W4203 reports as not drawn i
 | a `@val` that is none of the eleven | continuous | `approximated` | **W4206** (info) |
 | `a:custDash` | exact: `ds/@d` and `@sp` are thousandths of a percent of the width | `rendered` | — |
 | `@cap` `flat` / `rnd` / `sq` | IR `butt` / `round` / `square` | `rendered` | — |
-| `a:round` / `a:bevel` / `a:miter`, or none of them | IR `round` / `bevel` / `miter`, and `round` for a line that names none — measured | `rendered` | — |
+| `a:round` / `a:bevel` / `a:miter`, or none of them | IR `round` / `bevel` / `miter`, and `round` for a line that names none — measured, and see rule 4 | `rendered` | — |
 | `@cmpd` ≠ `sng`, or `@algn="in"` | **one centred stroke** at the stated width | `approximated` | **W4215** (info) |
 | `a:headEnd` / `a:tailEnd` | an arrowhead path from `@type` × `@w` × `@len`, sized by §5.2's **measured** rule | `approximated` | **W4207** (info) |
 | `lnRef/@idx` 1–3 with no `a:ln` | `a:fmtScheme/a:lnStyleLst[idx − 1]`, `phClr` = the reference's colour, then read by this table | as resolved | as resolved |
@@ -726,7 +751,7 @@ style's line whole; `<a:ln w="38100"/>` prints it 3 pt wide in the style's colou
 style's end away and an empty `<a:tailEnd/>`, which Excel writes on every line of an old workbook, does
 not. Over no style and over `lnRef` 0, an `a:ln` without a fill prints nothing.
 
-Three rules the table cannot carry:
+Four rules the table cannot carry:
 
 1. **The miter limit is not representable.** FS-08 §3.1's `strokePath` has `join` and no limit, so
    `a:miter/@lim` is read and dropped. This costs nothing on a stroke that does not spike and is not
@@ -742,6 +767,13 @@ Three rules the table cannot carry:
    the page margin **not** scaling; and a group whose `a:ext` is twice, half or two-by-one its
    `a:chExt` prints its member's stated 3 pt as 3 pt in every case, with the geometry scaled. So a
    group scales geometry alone. **OPEN-4** and **OPEN-20** are both resolved.
+
+4. **Thirty-one presets have pointed corners unless the line is bevelled.** Excel draws `a:round` on them, and a line that
+   names no join, with a mitre: the stars but for `star6` and `star7`, `plus` and the signs of arithmetic but for `mathDivide`, `rightArrow`,
+   `upArrow` and `downArrow` but not `leftArrow`, `chevron`, `cube`, `moon` and eleven more, which
+   `ShapeStyleTables.IsPointed` lists. Every other preset, every freeform and every picture has the join the line states.
+   Read on 2026-12-31 over all presets of the attachment, each with a thick line that names no join and with one that names `a:round`
+   (Excel 16.0 build 20625, `tools/oracle-probe/fs19-looks.py`, book "pointed" and sheet "Joins" of `LAY/shape-looks`).
 
 **What is implemented.** RE-1162 phase 4a implements every row above in
 `ShapeFramePainter.Stroke`, emitting one `strokePath` per stroked `a:path` at
@@ -906,24 +938,60 @@ naming the reason — the disposition §5.2 already gives the one type it declin
 
 ## 6. Effects
 
-`a:effectLst`'s children, `a:scene3d`, `a:sp3d`, and an `effectRef` that resolves to a non-empty
-`a:effectStyleLst` entry: **none of it is drawn**. The frame records `approximated` with **W4205**
-(info), **once per frame** — not once per effect, because one shape losing its shadow and its glow is
-one deviation with two causes.
+A shape's or a picture's `a:effectLst` (ECMA-376 Part 1 §20.1.8.26) or, where it states none, the
+`a:effectStyleLst` entry its `effectRef` names, `phClr` replaced; an `a:effectLst` that is there and empty takes the
+style's away. The standard names the parameters and says nothing of what a blur is. Everything below is read off Excel's own
+export (2026-12-31, 16.0 build 20625, `tools/oracle-probe/fs19-looks.py`): the sheets "Shadows", "Glows" and "Reflections" of
+`LAY/shape-looks` and "Effects" of `IMG/picture-looks`, whose Excel pages lie beside the workbooks, and which a test holds
+ours against.
 
-The census finds 49 `a:effectLst`, 35 `a:scene3d` and 35 `a:sp3d`, all of them in one corpus half and
-all arriving together, so this is a real construct rather than a theoretical one. What it is not is a
-*geometry* question: a shape with an effect still draws its fill, its line and its text.
+An effect is cast by **what the frame prints** — fill, line and picture, each with its own strength — and not by its
+outline: a shape without a fill throws the shadow of its line, a transparent pixel none.
+
+| effect | what is drawn |
+|---|---|
+| `a:outerShdw` | the whole print of the frame in the one colour, under it: moved by `@dist` along `@dir`, scaled by `@sx`/`@sy` and leaning by `@kx`/`@ky` about the point `@algn` names (absent: the middle of the bottom side), its edge spread as a Gaussian of `@blurRad / 3`. It is not cut away where the frame lies over it |
+| `a:prstShdw` `shdw1` | an `a:outerShdw` that has a distance and nothing else |
+| `a:glow` | the outline of all ink, however faint, grown by 0.47 of `@rad` and spread as a Gaussian of `@rad / 6`, in the one colour, under the frame |
+| `a:softEdge` | fill, line and picture become transparent towards their edge: the outline shrunk by 0.87 of `@rad` and spread as a Gaussian of `@rad / 3.1` |
+| `a:innerShdw` | over the fill and under the line, the part of the fill that the same fill, moved **against** `@dir` and spread as a Gaussian of `@blurRad / 3`, leaves uncovered: the shadow lies on the side `@dir` points to |
+| `a:reflection` | the whole print of the frame, its shadow and glow with it, once more under it: mirrored about the lower edge of the frame's own ink (`@sy` −100 %, or flattened by a smaller one; `@algn` names the edge), moved by `@dist` along `@dir`, blurred as a shadow is, and as strong as `@stA` at `@stPos` and `@endA` at `@endPos` of the mirrored height, in between evenly |
+
+- **The order** is reflection, shadow, glow, fill and picture, inner shadow, line, text.
+- **Together:** a glow throws the shadow, too; a glow is made before the soft edge takes the outline back; a shadow after it.
+- **`rotWithShape`** absent or `1` turns and mirrors the direction, the scale and the lean with the shape; `0` keeps
+  them those of the sheet, over the upright bounds of the turned shape.
+- **A group's own effects** are not its members': see below.
+
+**What is not drawn,** and records `approximated` with **W4205** (info), **once per frame** — not once per effect, because one
+shape losing two of them is one deviation with two causes:
+
+- `a:blur`, `a:fillOverlay`, `a:effectDag`, a preset shadow other than `shdw1`, a second effect of one kind, and one whose
+  colour is missing;
+- a reflection that is not flipped, is scaled across or leans, or fades along another way than down;
+- `a:scene3d` whose camera does not look straight on, and `a:sp3d` with a bevel, a depth, a contour or a material. The camera that
+  looks straight on and an empty `a:sp3d` change nothing in print and are no deviation;
+- the effects of a whole group (`xdr:grpSpPr`);
+- what an effect makes of a **text**: Excel mirrors the text of a shape in its reflection, and a shape without fill and
+  line gives its shadow or its glow to its text. Ours has neither.
 
 `a:prstTxWarp` — WordArt's text warp — is in the same position and is named in the scope table rather
 than here: it is a property of a text body, no warp is applied, and §7's own `approximated` covers
 every preset but `textNoShape`, the one that states no warp (§7.6).
 
-**What is implemented.** RE-1162 phase 4a raises **W4205** once per frame whose effect flags carry
-any of the three — the union the reader already took of `a:effectLst`, `a:scene3d`, `a:sp3d` and a
-resolved `effectRef` (§1) — and grades the frame `approximated`. The shape's fill and its line are
-drawn exactly as they would have been, which is this section's own "what it is not is a *geometry*
-question". `LAY/shapes-basic`'s `Shadowed Rect` is the occurrence.
+`a:prstTxWarp` — WordArt's text warp — is in the same position and is named in the scope table rather
+than here: it is a property of a text body, no warp is applied, and §7's own `approximated` covers
+every preset but `textNoShape`, the one that states no warp (§7.6).
+
+**How it is drawn.** The display list knows no blur and no transparency but a colour's and a pixel's, so
+`ShapeFramePainter.Looks` paints an effect as pixels (`InkCanvas`) and gives it to the page as an `image` op, a PNG with
+an alpha channel: between 72 and 200 pixels to the inch, fewer the wider the blur, because a blurred edge has no detail.
+A shadow without a blur, thrown by one plain colour, stays a path. Pixels count against `RENDLIO_MAX_EDITED_PIXELS` (FS-12 §5,
+W8115) before they are painted, and a diagnose paints none. The arithmetic is this engine's own and the same on
+every platform (FS-00 §3 R4).
+
+**The page an effect reaches.** Excel counts an effect to the ink that decides how many pages a sheet has. Ours does
+not yet: FS-03 OPEN-49 (c), and **W4214** names a frame whose effect is cut at the edge of the print area.
 
 ## 7. Text bodies
 
@@ -1433,11 +1501,10 @@ same code and draws neither (OPEN-37); a member stating no `a:xfrm/a:off` and `a
 child space, and is skipped with the same code rather than given one.
 
 **A picture standing in a group is a picture** (RE-1857): FS-03 §14.1's arm draws it — its crop, its
-mirrors and its quarter turns, its SVG — over the box §9.1 maps it to, turned and mirrored by every
+mirrors and its turns, its outline and its effects (FS-03 §14.2), its SVG — over the box §9.1 maps it to, turned and mirrored by every
 group around it, and between the members it was written between. Its occurrence is its own, drawn or
 hidden: `F-IMG-picture` or `F-IMG-svg` under its own `objectId` at the group's cell, because it is a
-picture whatever holds it; the group's grade speaks for shapes. A turn that comes to no multiple of 90° once
-every group is counted takes §14.1's fallback in the picture's row, not the group's.
+picture whatever holds it; the group's grade speaks for shapes.
 
 **A chart standing in a group is a chart** (RE-1875): FS-05 lays it out in the box §9.1 maps its
 `xdr:xfrm` to, and it is painted between the members it was written between. **It is never turned and never
@@ -1771,7 +1838,7 @@ FS-01 W4101–W4199). That row is edited in the same change as this table.
 | W4202 | info | `Gradient fill banded into {count} strips` | §4, per frame |
 | W4203 | info | `Pattern '{pattern}' blended flat at its measured coverage of {coverage}; the texture is not drawn` | §4.1, per frame |
 | W4204 | warn | `Picture fill not rendered; shape drawn without it` | §4, per frame |
-| W4205 | info | `Shape effects and 3-D not rendered` | §6, per frame |
+| W4205 | info | `Shape effects or 3-D not rendered in full` | §6, per frame |
 | W4206 | info | `Dash preset '{preset}' is not a known one; line drawn continuous` | §5, per frame |
 | W4207 | info | `Arrowhead '{type}' approximated: {detail}` | §5.2, per frame |
 | W4208 | info | `{count} shape text runs emitted as outlines; not text-extractable` | §7.5, once per sheet |
@@ -1782,11 +1849,11 @@ FS-01 W4101–W4199). That row is edited in the same change as this table.
 | W4213 | info | `Drawing frame '{objectId}' repeated with its title band; drawn once per page it reaches` | §10.1, per frame |
 | W4214 | info | `Drawing frame '{objectId}' past the print area drawn clipped to the page's content block` | §10.1, per frame |
 | W4215 | info | `Line of '{objectId}' approximated: {detail}` | §5 |
-| W4216 | info | `Transform of '{objectId}' approximated: {detail}` | §3, OPEN-2 |
+| W4216 | info | `Transform of '{objectId}' approximated: {detail}` | §3 — retired by RE-1945: no frame raises it since ~~OPEN-2~~ is resolved |
 
 **The *When* column says how often a row may be raised, and a frame is not a shape.** A row marked
 **per frame** is raised **once for the anchored frame**, however many shapes under it fire the rule:
-a group holding two shadowed members is one W4205, and a group holding two tier-2 presets is one
+a group holding two bevelled members is one W4205, and a group holding two tier-2 presets is one
 W4201 naming the first. That is §6's "once per frame — not once per effect" applied to the other
 axis, and it is the axis that matters for a group, because §9.1 makes a frame a whole subtree. Where
 two firings differ in their arguments the **first** is the one reported, which is FS-09 §6's own rule
@@ -1897,6 +1964,7 @@ same ops it emitted before §7 drew any.
 | shape-rules | §4's colours and gradients, §5's lines, §7's text, §9.1 and §10.1, each as measured | four sheets, one shape for each rule read out of Excel's PDF: scheme names over a theme whose twelve colours differ, transforms in document order, the other colour forms; an `a:ln` over two line styles, a line of no width, dashes under each cap, a level and an upright line, a flat rectangle, a point, a group whose child space has no height; four presets without a height and without a width, a level freeform; list styles, numbers per level, 80 %, 150 % and 18 pt spacing, kerning, an automatic fit, an upright body in a shape lying across, a body turned by itself, four lines in a box for two under each anchor, a text cut across, a box lower than its insets, a deep face at two spacings, spaces at the end of a line, a start of 1, a bullet in its level's font, a run of one space; `@scaled` and a path without a focus |
 | smartart *(assertions)* | §9.4, §2.3 rule 3 | five diagrams that Excel laid out, saved and printed: a row with a background and an outline of the whole, a tree whose lines are freeforms in EMU, shapes a quarter turn round with upright texts, a diagram in a group that is narrower than its child space, ellipses filled with a picture. Boxes, lines and first letters stand where Excel's page has them; with the frame made 3 to 5 % larger, too |
 | grouped-chart *(assertions)* | §9.3 | a chart in a group that is stretched, turned by a quarter or mirrored, and one with a turn of its own: four boxes, each where Excel has it, and columns that rise from left to right in all four |
+| shape-looks *(assertions)* | §6, §2.3 rule 4, §3, §5 rule 4 | six sheets, each frame held to Excel's page of the same workbook: shadows, glows, soft edges and inner shadows alone and together, reflections, arcs in boxes that are not square, corners of lines on pointed and other presets, and arrows mirrored and turned. `IMG/picture-looks` (FS-01) asks the same of pictures, and §4.2 |
 | shape-rotation | §3 and §7.5 | nine frames: `rect` at `@rot="2700000"`, `ellipse` with `@flipV`, `rightArrow` with `@flipH`, `rightArrow` with **both** (OPEN-2's only occurrence), text boxes at 90° and 270°, one with `a:bodyPr/@rot="5400000"`, one with `@upright="1"` in a turned shape, and a rotated shape spanning the column-strip page break that thirteen stated columns on US Letter portrait produce |
 
 Every one of the five: a `spec/excel-verdicts.json` row observed on desktop Excel **16.0.20326** by
@@ -1970,7 +2038,7 @@ build.
 | # | Question | Reading implemented · fixture | Discovery task |
 |---|---|---|---|
 | OPEN-1 | §3: a top-level frame states both an anchor and an `a:xfrm/a:off|a:ext`, and they disagree in most real files. Which places the frame? | **Resolved 2026-12-03 — the anchor, in BOTH origin and extent.** Record §3.11 / §4.1; driver `tools/oracle-probe/fs19-open-rows.ps1`, probe `xfrm-vs-anchor`. A frame whose `a:xfrm/a:off` named a rectangle 153 pt right of its anchor printed at the anchor's x to the tenth of a point, and one whose `a:xfrm/a:ext` named twice the width printed at the anchor's width. The extent half is what `LAY/drawing-extent` cannot separate — its four placeholders disagree in origin only — and is new. §3 states the resolved rule | Done. |
-| OPEN-2 | §3: `@flipH`/`@flipV` and `@rot` are both stated and the standard gives no order for their composition. | **Resolved for multiples of 90°, 2026-12-03 — flip, then rotate. STILL OPEN for any other angle.** Record §3.10 / §4.2; probe `flip-rot`. Two arms that fail differently under the wrong order agree: `flipH` + `rot="5400000"` prints pointing **up** (rotate-first gives down) and `flipV` + `rot="5400000"` prints **down** (rotate-first gives up). `fliph-rot45`'s outline differs from `rot45`'s (bounding boxes 90.37 and 81.46 pt square), so the composition does not commute there either — but a bounding box names no order, and none is claimed. `approximated` + W4216 stays for the non-right-angle case. `LAY/shape-rotation`'s `Arrow FlipH Rot90` | Narrowed: author a `rightArrow` with `flipH="1" rot="2700000"` and read the vertex set, not the box — the tip's quadrant separates the two orders at 45° as it does at 90°. |
+| ~~OPEN-2~~ | §3: `@flipH`/`@flipV` and `@rot` are both stated and the standard gives no order for their composition. | **Flip, then rotate, at every angle.** Multiples of 90° on 2026-12-03 (record §3.10 / §4.2, probe `flip-rot`): `flipH` + `rot="5400000"` prints pointing **up** (rotate-first gives down) and `flipV` + `rot="5400000"` **down** (rotate-first gives up). Every other angle on 2026-12-31, Excel 16.0 build 20625: sheet "Turns" of `LAY/shape-looks`, arrows whose tips no other order puts where Excel has them. | Closed by **RE-1945**. |
 | OPEN-3 | §7.5: a `@flipH` shape's text body — mirrored or not? | **Resolved 2026-12-03 — not mirrored, and never mirrored.** Record §3.10 / §4.3; probe `flip-rot`. Every text matrix measured across `flipH`, `flipV`, `flipH` + `rot` and no flip has determinant **+1**, so none is a reflection; `flipH` alone leaves the matrix at the identity. **New, and not what the row asked:** a `flipV` frame's text prints under `[-1 0 0 -1]`, a 180° rotation — §7.5 now states it. `LAY/shape-rotation` | Done. |
 | OPEN-4 | §5: does a group's scaling (§9.1) scale its members' line widths, or only their geometry? | **Resolved 2026-12-03 — only the geometry; widths are unscaled.** Record §3.12 / §4.4; probe `group-scale`. A stated 3 pt printed as 3 pt inside a 2×, a 0.5×, a 1× and a 2×-across-1×-down group while the geometry scaled in each. The non-uniform group is what rules out a factor that averages the two axes: √2 × 3 pt would have printed 4.24. `LAY/group-shapes`' `Scaled Group` | Done. |
 | OPEN-5 | §2.1: a path `fill` of `lighten`/`lightenLess`/`darken`/`darkenLess` — what factor? | **Resolved 2026-12-03 — four exact per-channel rules; §2.1 states them.** Record §3.6 / §4.5; probes `lighten-darken`, `lighten-darken-bases`. Per sRGB channel: `lighten` = `0.6c + 0.4×255`, `lightenLess` = `0.804c + 0.196×255`, `darken` = `0.6c`, `darkenLess` = `0.804c`, each rounded. Twenty-four channel readings over six bases, residual zero. **Per channel and not on HSL luminance** — the two saturated non-primary bases are what establish that, and no grey or primary can. `k = 0.804` is a reading, not a rounding of 0.8: Excel writes `0.804 0 0 rg`, and `round(0.8 × 128)` is 102 against a measured 103. So a shading mode no longer makes a preset tier 2 | Done for the modes. **Which presets use them is OPEN-6's**, and the probe gives only a lower bound: `bevel`, `cube`, `can`, `foldedCorner`, `verticalScroll`, `horizontalScroll`. |
@@ -1998,7 +2066,7 @@ build.
 | OPEN-27 | §2.2: `upArrow` is a member of `ST_ShapeType` (§20.1.10.56) and the 5th edition's electronic attachment states **no `presetShapeDefinition` for it at all**, declaring `upDownArrow` twice instead — the two blocks byte-identical. Is the duplicate a mis-tagged `upArrow`, or a defect in an informative annex? | **Neither is assumed. Nothing is invented for `upArrow`:** it is absent from `spec/drawing/preset-geometries.json` and takes §2.1's already-specified second arm — `F-LAY-shape-geometry-other`, `unsupported`, W4201, the text body still drawing. The duplicate's geometry is a double-headed vertical arrow, which is what `upDownArrow` is, so reading it as `upArrow` would draw the wrong shape. No fixture: `LAY/shapes-basic`'s tier-2 occurrence is `cube`, and a second one would pin nothing new | Two parts. (a) Check a later edition or the ISO/IEC 29500 text for an `upArrow` definition and transcribe it if one exists. (b) Until then, author one `prst="upArrow"` shape, export from Excel, and read whether the ink is an up arrow or a double-headed one — which settles whether Excel reads the duplicate as we do. |
 | OPEN-28 | §2.3: the built-in guides `wd12`, `wd32`, `hd10` and `hd12` are referenced by the standard's own definitions (`wd32` 51 times, `hd10` twice, `wd12` once) and are **not in §20.1.10.76's table**, which stops at `wd10` and `hd8`. What are their values? | **`wdN = w/N` and `hdN = h/N`, extending the naming scheme the table states for its own members.** An extrapolation, not a quotation. One tier-1 preset is affected — `rtTriangle`, through `wd12` — and it is pinned by `ShapeOutlineTests`' defaults sweep; the other three are reachable only from a `custGeom`, which no committed fixture carries | Author a `rtTriangle` at a width whose twelfth is a whole number of points, export, and measure where the right-angle vertex lands: `wd12 = w/12` and any other divisor put it at different x. The same probe for `wd32` needs a `custGeom`. |
 | ~~OPEN-29~~ | §2.3 rule 3: an `a:path` that states neither `@w` nor `@h`. | **CLOSED 2026-12-31 (Excel 16.0 build 20625, twelve freeforms on one sheet): the shape coordinate space, and it counts in EMU**, for guides, literals and `a:rect` alike. Until then a literal was read as points. §2.3 rule 3 states the rule. `LAY/smartart`, whose connectors are such paths | Done. |
-| OPEN-30 | §2.3 rule 4: `arcTo`'s `stAng` on a non-circular ellipse — the parametric angle, or the polar one? The element's prose calls the figure a "supposed circle" while giving it two radii, and for `wR ≠ hR` the two are different points. | **The parametric angle**, `(wR·cos θ, hR·sin θ)`, because it is the reading under which §20.1.9.4's "locked to the last known pen position" is satisfiable for every `stAng`: it inverts to exactly one centre and the polar reading does not. The two agree wherever `wR = hR`. `LAY/shapes-basic`'s `ellipse` is on a 100×50 box and so is a non-circular case, but its goldens carry no ink yet | Author one `arc` in a box twice as wide as it is tall with `adj1` at 45°, export, and read whether the arc's start sits at the parametric point or on the ray. One shape settles it. |
+| ~~OPEN-30~~ | §2.3 rule 4: `arcTo`'s `stAng` on a non-circular ellipse — the parametric angle, or the polar one? The element's prose calls the figure a "supposed circle" while giving it two radii, and for `wR ≠ hR` the two are different points. | **The polar one, in the path's own grid** — measured 2026-12-31, Excel 16.0 build 20625, sheet "Arcs" of `LAY/shape-looks`: an arc from 45° on an ellipse twice as wide as it is high begins on the ray at 45°. | Closed by **RE-1945**. |
 | OPEN-31 | §2.3 rule 7: `at2` with both arguments zero. §20.1.9.11 spells the operator `arctan(y / x)`, and `0 / 0` is not a number. | **A refusal**, under rule 7's non-finite arm — the two-argument convention of returning zero there is a value no text in front of this engine states. This is reached: `cloudCallout` and `wedgeEllipseCallout` hit it at an adjust value of zero, which their own `pin` guides admit, so a real file can land on it. No fixture: `LAY/shapes-basic` carries neither preset at a zero adjust | Author a `cloudCallout` with `adj1="0" adj2="0"`, export, and read whether Excel draws an outline at all. If it does, the value it used for `at2 0 0` is what the probe reports. |
 | OPEN-32 | §2.4: which fill rule the subpaths of one `a:path` are read under. FS-08 §3.1 offers nonzero and even-odd and §2.4 says only that a path "contributes to the fill". | **Nonzero**, argued from the attachment. Both rules honour an opposite-wound hole, so `donut`, `frame` and `noSmoking` cannot separate them; `cloudCallout`'s fifth path can — eleven same-wound `moveTo` runs with no `close`, which nonzero unions into one cloud and even-odd cancels into a lattice. `LAY/shapes-basic` carries no `cloudCallout` and its goldens carry no ink yet | Author a `cloudCallout` and a `donut` side by side, export, and read whether the cloud's puffs are solid. One shape settles it, and the `donut` beside it is the control. |
 | OPEN-33 | §2.3 rule 7: an `a:custGeom` whose `a:path` does not begin with a `moveTo`. §20.1.9.15's schema fragment gives `CT_Path2D` an `xsd:choice` with `minOccurs="0" maxOccurs="unbounded"` over the six commands, so a conformant producer can write one, and §20.1.9.14 gives the path no current point to draw from. | **A refusal under rule 7** — the whole outline is dropped, W4210 names the rule, the occurrence is `unsupported` and the frame's text body still draws. Not an assumed origin: reading the missing current point as `(0,0)` would put ink where no text in front of this engine puts it. Not an exception either, which is the disposition this case was moved off at RE-1239's review — a `pathLst` is the file's content (FS-12 §4), and `CustomGeometry`'s remarks carry the reasoning. `ShapeOutlineTests` drives it through `ShapeOutline.TryBuild`. No fixture: no committed workbook carries a `custGeom` at all, and RE-1162 phase 4a is what first reads one | Author a `custGeom` whose single path begins with `a:lnTo`, export from Excel, and read whether any ink appears — and if it does, whether the line starts at the shape's origin. One shape settles whether this is a refusal or an implied `moveTo 0 0`. Author a second with an empty `a:path` beside it; this engine draws nothing for that one and the probe says whether Excel agrees. |

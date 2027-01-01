@@ -1,4 +1,3 @@
-using System.Globalization;
 using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Ooxml;
@@ -70,7 +69,7 @@ public sealed class PictureFramePainterTests : IDisposable
         entry.Status.ShouldBe(FeatureStatus.Rendered);
         entry.Count.ShouldBe(1);
         entry.Locations.ShouldHaveSingleItem().ShouldBe(Where);
-        entry.Detail.ShouldNotBeNull().ShouldContain("on every page that rectangle reaches");
+        entry.Detail.ShouldNotBeNull().ShouldContain("on every page it reaches");
 
         // The clip handed in is the page's, and the op ignores it: §14.1's "whole frame under a
         // per-page clip" is the layer's clip around an op that is the whole frame.
@@ -144,47 +143,48 @@ public sealed class PictureFramePainterTests : IDisposable
     }
 
     /// <summary>
-    /// Every construct the arm cannot paint takes the documented fallback — the picture drawn
-    /// untransformed in its rectangle — and is named in one W3023, in a fixed order: the turn, the
-    /// two mirrors, the tile, then the rest as the reader listed them. A crop beside them is drawn
-    /// and named nowhere.
+    /// Every construct the arm has no rule for is left out of a picture that is drawn all the same, and is named in
+    /// one W3023, in a fixed order: the outline, what the reader listed of the blip, the effects. A turn, a mirror, a
+    /// crop and a tile beside them are drawn and named nowhere.
     /// </summary>
     [Fact]
     public void Every_unapplied_construct_is_named_in_one_W3023_in_a_fixed_order()
     {
-        var images = new ImageTable(Media(PngPart));
+        var images = new ImageTable(MediaSized(PngPart, 4, 2));
         ReportBuilder builder = LayoutReport.Builder();
-        var crop = new PictureCrop(0, 0, 0, -500);
         DrawingFrame frame = Picture() with
         {
             Transform = new PictureTransform(1_800_000, FlipHorizontal: true, FlipVertical: true),
-            Crop = crop,
-            Tiled = true,
-            Constructs = new PictureConstructs(["a:duotone", "a:ln"], new PictureRecolour(Greyscale: true)),
+            Crop = new PictureCrop(0, 0, 0, -500),
+            Constructs = new PictureConstructs(["a:duotone"], new PictureRecolour(Greyscale: true))
+            {
+                Look = new PictureLook(
+                    new ShapeGeometry.Preset("no such preset", []),
+                    Effects: new ShapeEffects(HasOtherEffect: true, HasScene3D: true, HasShape3D: true),
+                    Tile: new BlipTile()),
+            },
         };
 
-        PictureFramePlan plan = PictureFramePainter.Plan(frame, SheetRect, Where, Sources(images), builder)
-            .ShouldBeOfType<PictureFramePlan>();
+        ShapeFramePlan plan = PictureFramePainter.Plan(frame, SheetRect, Where, Sources(images), builder)
+            .ShouldBeOfType<ShapeFramePlan>();
 
         CompatibilityReport report = LayoutReport.Seal(builder);
         FeatureEntry entry = report.Features.ShouldHaveSingleItem();
         entry.Status.ShouldBe(FeatureStatus.Approximated);
-        entry.Detail.ShouldNotBeNull().ShouldContain("documented fallback");
+        entry.Detail.ShouldNotBeNull().ShouldContain("drawn without that construct");
 
         ReportWarning warning = report.Warnings.ShouldHaveSingleItem();
         warning.Code.ShouldBe(LayoutWarnings.PictureConstructNotApplied);
         warning.Severity.ShouldBe(WarningSeverity.Info);
         warning.Location.ShouldBe(Where);
         warning.Message.ShouldBe(
-            "Picture 'Picture 1': a:xfrm/@rot (30°), a:xfrm/@flipH, a:xfrm/@flipV, a:tile, a:duotone, a:ln "
-            + "not applied; the picture is drawn stretched to its rectangle (FS-03 §14.1)");
+            "Picture 'Picture 1': a:prstGeom (no such preset), a:duotone, a:effectLst, a:scene3d, a:sp3d "
+            + "not applied; the rest of the picture is drawn (FS-03 §14.1)");
 
-        // The fallback is drawn, not dropped — and drawn through its crop and in its grey, which are the
-        // constructs here the arm reproduces: an outset below the raster leaves paper under it.
-        DecodedImage grey = Decoded(plan.Image.Bytes.ToArray());
-        grey.Rgb.Chunk(3).ShouldAllBe(static sample => sample[0] == sample[1] && sample[1] == sample[2]);
-        plan.Paint(Page, SheetRect).ShouldBe(
-            [new IrImageOp(0, Page.Map(SheetRect with { H = SheetRect.H * (100_000.0 / 100_500.0) }))]);
+        // Drawn, not dropped, and in its grey.
+        MediaImage drawn = plan.Ops.ShouldHaveSingleItem().ShouldBeOfType<ShapePictureOp>().Picture
+            .ShouldBeOfType<PictureFramePlan>().Image;
+        Decoded(drawn.Bytes.ToArray()).Rgb.Chunk(3).ShouldAllBe(static sample => sample[0] == sample[1] && sample[1] == sample[2]);
     }
 
     /// <summary>
@@ -464,7 +464,7 @@ public sealed class PictureFramePainterTests : IDisposable
         refusal.Fault.Code.ShouldBe(SecurityWarnings.EditedPixelsExceeded);
         refusal.Fault.ExitCode.ShouldBe(4);
         refusal.Message.ShouldBe(
-            "W8115: Cropped, turned and recoloured pictures total 1536 pixels; limit is 1024 (RENDLIO_MAX_EDITED_PIXELS)");
+            "W8115: Edited pictures and painted effects total 1536 pixels; limit is 1024 (RENDLIO_MAX_EDITED_PIXELS)");
 
         PictureFramePlan Planned(DrawingFrame frame) =>
             PictureFramePainter.Plan(frame, SheetRect, Where, sources, LayoutReport.Builder()).ShouldBeOfType<PictureFramePlan>();
@@ -675,76 +675,39 @@ public sealed class PictureFramePainterTests : IDisposable
     }
 
     /// <summary>
-    /// A turn that is a whole number of quarter turns is drawn and is no construct; any other turn is
-    /// named, in degrees, to as many places as it needs.
+    /// Every turn is drawn and none is a construct: a whole number of quarter turns by moving the picture's own
+    /// pixels, any other by painting it (FS-03 §14.2).
     /// </summary>
     /// <param name="rotation">The <c>@rot</c>, in 60000ths of a degree.</param>
-    /// <param name="named">The construct W3023 names, or <see langword="null"/> for none.</param>
+    /// <param name="painted">Whether its pixels are new ones.</param>
     [Theory]
-    [InlineData(0, null)]
-    [InlineData(21_600_000, null)]
-    [InlineData(-21_600_000, null)]
-    [InlineData(43_200_000, null)]
-    [InlineData(5_400_000, null)]
-    [InlineData(-5_400_000, null)]
-    [InlineData(27_000_000, null)]
-    [InlineData(-1_800_000, "a:xfrm/@rot (-30°)")]
-    [InlineData(21_600_001, "a:xfrm/@rot (360.000017°)")]
-    [InlineData(1, "a:xfrm/@rot (0.000017°)")]
-    [InlineData(20_000, "a:xfrm/@rot (0.333333°)")]
-    public void A_whole_number_of_quarter_turns_is_drawn_and_any_other_turn_is_named(int rotation, string? named)
+    [InlineData(0, false)]
+    [InlineData(21_600_000, false)]
+    [InlineData(-21_600_000, false)]
+    [InlineData(43_200_000, false)]
+    [InlineData(5_400_000, false)]
+    [InlineData(-5_400_000, false)]
+    [InlineData(27_000_000, false)]
+    [InlineData(-1_800_000, true)]
+    [InlineData(21_600_001, true)]
+    [InlineData(1, true)]
+    [InlineData(20_000, true)]
+    [InlineData(int.MaxValue, true)]
+    [InlineData(int.MinValue, true)]
+    public void Every_turn_is_drawn(int rotation, bool painted)
     {
-        CompatibilityReport report = Graded(Picture() with
-        {
-            Transform = new PictureTransform(rotation, FlipHorizontal: false, FlipVertical: false),
-        });
+        ReportBuilder builder = LayoutReport.Builder();
+        IChartFramePlan? plan = PictureFramePainter.Plan(
+            Picture() with { Transform = new PictureTransform(rotation, FlipHorizontal: false, FlipVertical: false) },
+            SheetRect,
+            Where,
+            Sources(new ImageTable(MediaSized(PngPart, 4, 2))),
+            builder);
 
-        if (named is null)
-        {
-            report.Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Rendered);
-            report.Warnings.ShouldBeEmpty();
-            return;
-        }
-
-        report.Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Approximated);
-        report.Warnings.ShouldHaveSingleItem().Message.ShouldBe(
-            $"Picture 'Picture 1': {named} not applied; the picture is drawn stretched to its rectangle (FS-03 §14.1)");
-    }
-
-    /// <summary>
-    /// W3023 spells a turn in the invariant culture whatever the host's: a fraction keeps its dot
-    /// and a negative turn its hyphen-minus (FS-00 §3 R4) — the one number the arm formats into a
-    /// message.
-    /// </summary>
-    /// <param name="rotation">The <c>@rot</c>, in 60000ths of a degree.</param>
-    /// <param name="degrees">How W3023 spells it.</param>
-    /// <remarks>
-    /// <c>IMG/anchored-pictures</c>' culture theory cannot see this: its one turn is 30°, which
-    /// every culture spells alike. The culture here separates fractions with a comma and signs a
-    /// negative with <c>!</c>, so a turn formatted in the current culture cannot pass.
-    /// </remarks>
-    [Theory]
-    [InlineData(20_000, "0.333333°")]
-    [InlineData(-20_000, "-0.333333°")]
-    [InlineData(-1_800_000, "-30°")]
-    public void A_turn_is_spelled_in_the_invariant_culture_whatever_the_hosts(int rotation, string degrees)
-    {
-        CultureInfo original = CultureInfo.CurrentCulture;
-        try
-        {
-            CultureInfo.CurrentCulture = CommaDecimalCulture();
-
-            // Self-check: if the culture ever stops being hostile this theory becomes a no-op.
-            (-1.5).ToString(CultureInfo.CurrentCulture).ShouldBe("!1,5");
-
-            Graded(Picture() with { Transform = new PictureTransform(rotation, FlipHorizontal: false, FlipVertical: false) })
-                .Warnings.ShouldHaveSingleItem().Message.ShouldBe(
-                    $"Picture 'Picture 1': a:xfrm/@rot ({degrees}) not applied; the picture is drawn stretched to its rectangle (FS-03 §14.1)");
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = original;
-        }
+        plan.ShouldNotBeNull().ShouldBeOfType(painted ? typeof(ShapeFramePlan) : typeof(PictureFramePlan));
+        CompatibilityReport report = LayoutReport.Seal(builder);
+        report.Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Rendered);
+        report.Warnings.ShouldBeEmpty();
     }
 
     /// <summary>
@@ -833,6 +796,10 @@ public sealed class PictureFramePainterTests : IDisposable
             Picture() with { Crop = new PictureCrop(50_000, 0, 60_000, 0) },
             Picture() with { Transform = new PictureTransform(1_800_000, FlipHorizontal: true, FlipVertical: false) },
             Picture() with { Constructs = new PictureConstructs(["a14:imgProps"]) },
+            Picture() with { Constructs = Framed(new PictureLook(new ShapeGeometry.Preset("ellipse", []))) },
+            Picture() with { Constructs = Framed(new PictureLook(Effects: ShapeEffects.None with { SoftEdge = 63_500 })) },
+            Picture() with { Constructs = Framed(new PictureLook(Effects: new ShapeEffects(true, false, false))) },
+            Picture() with { Constructs = Framed(new PictureLook(new ShapeGeometry.Preset("line", []))) },
             Picture() with { PrintsWithSheet = false },
             Picture(PictureSource.Embedded, "xl/media/image9.bmp"),
             Picture(PictureSource.Dangling, part: null),
@@ -850,6 +817,8 @@ public sealed class PictureFramePainterTests : IDisposable
 
             Rows(LayoutReport.Seal(graded)).ShouldBe(Rows(LayoutReport.Seal(planned)), frame.ToString());
         }
+
+        static PictureConstructs Framed(PictureLook look) => new([]) { Look = look };
     }
 
     /// <summary>
@@ -1042,16 +1011,4 @@ public sealed class PictureFramePainterTests : IDisposable
             $"{entry.Id} {entry.Status} x{entry.Count} [{string.Join("; ", entry.Locations)}] :: {entry.Detail}"),
         .. report.Warnings.Select(static warning => $"{warning.Code} {warning.Severity} [{warning.Location}] :: {warning.Message}"),
     ];
-
-    /// <summary>The hostile culture: comma fractions, dot groups, and foreign signs.</summary>
-    /// <returns>The culture.</returns>
-    private static CultureInfo CommaDecimalCulture()
-    {
-        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
-        culture.NumberFormat.NumberDecimalSeparator = ",";
-        culture.NumberFormat.NumberGroupSeparator = ".";
-        culture.NumberFormat.NegativeSign = "!";
-        culture.NumberFormat.PositiveSign = "?";
-        return culture;
-    }
 }

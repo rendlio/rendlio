@@ -99,7 +99,13 @@ internal sealed record ShapeTextOp(IReadOnlyList<IrOp> Ops, ShapeTextClip? Clip)
 /// </summary>
 /// <param name="Picture">Its own arm's plan, in sheet points like everything else here.</param>
 /// <param name="Box">The rectangle it covers, in sheet points.</param>
-internal sealed record ShapePictureOp(IChartFramePlan Picture, IrRect Box) : ShapePaintOp;
+internal sealed record ShapePictureOp(IChartFramePlan Picture, IrRect Box) : ShapePaintOp
+{
+    /// <summary>
+    /// What an effect sees in its place: where it has ink. Null for what has no effect of its own.
+    /// </summary>
+    internal ShapePaintOp? Ink { get; init; }
+}
 
 /// <summary>
 /// FS-19 §10.1's half of one drawn frame: what it paints, in sheet points, emitted once per page
@@ -156,11 +162,14 @@ internal sealed class ShapeFramePlan : IChartFramePlan
     /// or a text that leaves the frame's rectangle on the page it runs onto, and a line without height
     /// has nothing but this.
     /// </remarks>
-    internal IrRect? Ink => _ink ??= Reach();
+    internal IrRect? Ink => _ink ??= InkOf(_ops);
 
     private IrRect? _ink;
 
-    private IrRect? Reach()
+    /// <summary>The rectangle the ink of some ops reaches (<see cref="Ink"/>).</summary>
+    /// <param name="ops">The ops.</param>
+    /// <returns>The rectangle, or null where they have none.</returns>
+    internal static IrRect? InkOf(IReadOnlyList<ShapePaintOp> ops)
     {
         double left = double.PositiveInfinity;
         double top = double.PositiveInfinity;
@@ -175,7 +184,7 @@ internal sealed class ShapeFramePlan : IChartFramePlan
             bottom = Math.Max(bottom, rect.Y + rect.H + by);
         }
 
-        foreach (ShapePaintOp op in _ops)
+        foreach (ShapePaintOp op in ops)
         {
             switch (op)
             {
@@ -204,6 +213,10 @@ internal sealed class ShapeFramePlan : IChartFramePlan
 
                 case ShapePictureOp picture:
                     Add(picture.Box);
+                    break;
+
+                case ShapeSampledOp sampled when PathBounds.TryMeasure(sampled.Cut, out IrRect cut):
+                    Add(cut);
                     break;
 
                 default:
@@ -333,6 +346,16 @@ internal sealed class ShapeFramePlan : IChartFramePlan
         PathTransform.Apply(
             segments,
             new ShapeTransform(transform.Scale, 0.0, 0.0, transform.Scale, transform.OriginXPt, transform.OriginYPt));
+
+    /// <summary>What one stroked subpath draws, in the points it is given in.</summary>
+    /// <param name="stroke">The subpath.</param>
+    /// <returns>Its shaft and its line ends.</returns>
+    internal static List<IrOp> Drawn(ShapeStrokeOp stroke)
+    {
+        List<IrOp> drawn = [];
+        Stroke(drawn, stroke, new FrameTransform(0.0, 0.0, 1.0));
+        return drawn;
+    }
 
     /// <summary>
     /// One stroked subpath on one page: FS-19 §5's stroke at the drawn width, with §5.2's line ends

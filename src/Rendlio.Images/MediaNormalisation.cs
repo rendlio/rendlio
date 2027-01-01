@@ -232,8 +232,8 @@ public static class MediaNormalisation
         var pass = new Pass(package, graph, governor, report, seams);
 
         // Every part a picture names, through either of its two relationships and whether
-        // the picture prints or not: the parts layer 7's picture arm speaks for. ReportUnreachedSvg
-        // speaks for the SVG parts outside this set, and for no others.
+        // the picture prints or not, and every SVG beside the picture a shape is filled with: the parts
+        // layer 7 speaks for. ReportUnreachedSvg speaks for the SVG parts outside this set, and for no others.
         var anchored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (Sheet sheet in workbook.Sheets)
@@ -329,6 +329,23 @@ public static class MediaNormalisation
                     pass.Admit(sheet.Name, ReportLocation.ForObject(sheet.Name, picture.Place), logo);
                 }
             }
+
+            // FS-19 §4.2. A shape without a picture is reported by the shape's own arm, whatever the reason.
+            foreach (DrawingFrame frame in sheet.Drawings)
+            {
+                foreach ((ShapeFill.Blip fill, bool hidden) in DrawingFrames.PictureFills(frame))
+                {
+                    if (fill is { SvgPartName: { } vector, ImagePartName: not null })
+                    {
+                        anchored.Add(vector);
+                    }
+
+                    if (fill.ImagePartName is { } picture && !hidden && frame.PrintsWithSheet)
+                    {
+                        pass.Admit(sheet.Name, DrawingFrames.Locate(sheet, frame), picture);
+                    }
+                }
+            }
         }
 
         ReportUnreachedSvg(graph, report, anchored);
@@ -347,8 +364,8 @@ public static class MediaNormalisation
     /// Every part <see cref="MediaParts.FromDrawings"/> lists that <see cref="MediaParts.Classify"/>
     /// calls an SVG and that no picture names. A part a picture does name is that picture's to report,
     /// from layer 7 — drawn, approximated, skipped or not drawn — and a hidden picture is still such a
-    /// picture. What is left is reached only from a shape's <c>a:blipFill</c> (FS-19 §4, RE-1858), which
-    /// draws nothing for the SVG. There is no picture to name, so the part is named, once.
+    /// picture, as is one a shape's <c>a:blipFill</c> brings beside its raster (FS-19 §4.2). What is left hangs
+    /// on something else of the drawing. There is no picture to name, so the part is named, once.
     /// </remarks>
     private static void ReportUnreachedSvg(OpcPartGraph graph, ReportBuilder report, HashSet<string> anchored)
     {

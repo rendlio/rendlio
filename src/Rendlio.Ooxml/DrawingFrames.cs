@@ -246,6 +246,36 @@ public static class DrawingFrames
     }
 
     /// <summary>
+    /// Every picture one anchored frame fills a shape with (FS-19 §4.2): the frame's own, or those of a
+    /// group's and a diagram's members, in document order.
+    /// </summary>
+    /// <param name="frame">The anchored frame.</param>
+    /// <returns>The fills, each with whether its shape is hidden, by itself or by a group around it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="frame"/> is null.</exception>
+    public static IEnumerable<(ShapeFill.Blip Fill, bool Hidden)> PictureFills(DrawingFrame frame)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+
+        return Of(frame.Constructs?.Look?.Fill, frame.Hidden).Concat(Inside(frame.Content, frame.Hidden));
+
+        static IEnumerable<(ShapeFill.Blip Fill, bool Hidden)> Of(ShapeFill? fill, bool hidden) =>
+            fill is ShapeFill.Blip blip ? [(blip, hidden)] : [];
+
+        static IEnumerable<(ShapeFill.Blip Fill, bool Hidden)> Inside(DrawingContent? content, bool hidden) => content switch
+        {
+            ShapeContent shape => Of(shape.Fill, hidden),
+            ConnectorContent connector => Of(connector.Fill, hidden),
+            PictureContent picture => Of(picture.Constructs?.Look?.Fill, hidden),
+            GroupContent group => Of(group.Fill, hidden).Concat(Members(group.Members, hidden)),
+            DiagramContent diagram => Of(diagram.Fill, hidden).Concat(Members(diagram.Members, hidden)),
+            _ => [],
+        };
+
+        static IEnumerable<(ShapeFill.Blip Fill, bool Hidden)> Members(IReadOnlyList<GroupMember> members, bool hidden) =>
+            members.SelectMany(member => Inside(member.Content, hidden || member.Hidden));
+    }
+
+    /// <summary>
     /// FS-09 §2's location for one anchored frame: the sheet name, the anchor's top-left cell in
     /// A1 where the anchor states one, and <c>xdr:cNvPr/@name</c>.
     /// </summary>

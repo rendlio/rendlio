@@ -176,7 +176,7 @@ public static class LayoutWarnings
         new(
             PictureConstructNotApplied,
             WarningSeverity.Info,
-            "Picture '{0}': {1} not applied; the picture is drawn stretched to its rectangle "
+            "Picture '{0}': {1} not applied; the rest of the picture is drawn "
                 + "(FS-03 §14.1)"),
     ];
 

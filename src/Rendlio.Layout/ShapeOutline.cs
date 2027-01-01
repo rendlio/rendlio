@@ -441,6 +441,20 @@ internal static class ShapeOutline
         return true;
     }
 
+    /// <summary>The parameter of an ellipse's point on the ray at an angle, in the same quadrant and turn.</summary>
+    private static double Parameter(double angle, double wr, double hr)
+    {
+        double sin = DegreeTrig.Sin(angle);
+        double cos = DegreeTrig.Cos(angle);
+        if (Math.Abs(wr) == Math.Abs(hr) || wr == 0.0 || hr == 0.0 || sin == 0.0 || cos == 0.0)
+        {
+            return angle;
+        }
+
+        double parameter = DegreeTrig.Atan2(Math.Abs(wr) * sin, Math.Abs(hr) * cos);
+        return parameter + (DegreeTrig.FullTurn * Math.Round((angle - parameter) / DegreeTrig.FullTurn));
+    }
+
     /// <summary>
     /// Flattens one <c>arcTo</c> into cubics of at most a quarter turn each, from the current point.
     /// </summary>
@@ -452,13 +466,11 @@ internal static class ShapeOutline
     /// it — <c>centre = P − (wR·cos stAng, hR·sin stAng)</c>. Nothing in the markup names a centre.
     /// </para>
     /// <para>
-    /// <b>The angle is the parametric one — FS-19 OPEN-30.</b> The element's own prose calls the
-    /// figure a "supposed circle" throughout while giving it two radii, and for <c>wR ≠ hR</c> the
-    /// parametric reading <c>(wR·cos θ, hR·sin θ)</c> and the polar one — the point where the ray
-    /// at θ meets the ellipse — are different points. The parametric one is taken because it is the
-    /// reading under which the sentence above is satisfiable for every <c>stAng</c>: it inverts to
-    /// exactly one centre, while the polar reading leaves the radius at θ to be solved for and does
-    /// not. The two agree wherever <c>wR = hR</c>, which is most of the table.
+    /// <b>The angles are those of rays from the centre</b> (measured, FS-19 §2.3 rule 4): the arc begins where the
+    /// ray at <c>stAng</c> meets the ellipse and ends where the one at <c>stAng + swAng</c> does, both in the grid
+    /// the path is written in, before it is stretched over the shape. The arithmetic below wants the ellipse's
+    /// parameter, so each is turned into it by <see cref="Parameter"/>. The two are one number wherever
+    /// <c>wR = hR</c>, and at every quarter turn.
     /// </para>
     /// <para>
     /// <b>Flattened per FS-05 §3.3, which FS-19 §2.3 rule 4 cites rather than restates:</b> pieces
@@ -487,9 +499,12 @@ internal static class ShapeOutline
             return false;
         }
 
-        // The radii are coordinates and scale with their own axis; the angles are absolute.
+        // The radii are coordinates and scale with their own axis; the angles are those of the path's own grid.
         double rx = wr * sx;
         double ry = hr * sy;
+
+        double endAngle = Parameter(startAngle + sweepAngle, wr, hr);
+        startAngle = Parameter(startAngle, wr, hr);
 
         double cosStart = DegreeTrig.Cos(startAngle);
         double sinStart = DegreeTrig.Sin(startAngle);
@@ -521,6 +536,7 @@ internal static class ShapeOutline
             return false;
         }
 
+        sweepAngle = endAngle - startAngle;
         int pieces = PieceCount(sweepAngle);
         if (pieces == 0)
         {
@@ -532,7 +548,7 @@ internal static class ShapeOutline
 
         for (int p = 0; p < pieces; p++)
         {
-            double next = p == pieces - 1 ? startAngle + sweepAngle : angle + piece;
+            double next = p == pieces - 1 ? endAngle : angle + piece;
 
             // k = 4/3 · tan(θ/4), θ the piece's own sweep, in the 60000ths of a degree DegreeTrig
             // takes. k carries θ's sign, which is what makes one formula serve both directions: a
