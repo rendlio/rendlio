@@ -91,6 +91,18 @@ internal static class RecolouredSamples
         return new DecodedImage(image.Width, image.Height, rgb, alpha.AsSpan().ContainsAnyExcept(byte.MaxValue) ? alpha : null);
     }
 
+    /// <summary>Gives a raster the greys of a sheet in black and white (<see cref="Rgba.ToGrey"/>).</summary>
+    /// <param name="image">The raster, whose samples are its own and are written over.</param>
+    internal static void MakeGrey(DecodedImage image)
+    {
+        byte[] rgb = image.Rgb;
+        for (int at = 0; at < rgb.Length; at += 3)
+        {
+            Rgba grey = Rgba.FromRgb(rgb[at], rgb[at + 1], rgb[at + 2]).ToGrey();
+            (rgb[at], rgb[at + 1], rgb[at + 2]) = (grey.R, grey.G, grey.B);
+        }
+    }
+
     private static bool Near(int sample, int keyed) => Math.Abs(sample - keyed) <= KeyTolerance;
 
     /// <summary>

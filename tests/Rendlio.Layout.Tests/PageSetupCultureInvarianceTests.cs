@@ -132,7 +132,7 @@ public sealed class PageSetupCultureInvarianceTests
         // Not vacuous: this sheet really does exercise the paths whose invariance is being pinned.
         invariant.Setup.PaperWPt.ShouldBe(792.0);
         invariant.Setup.ScalePercent.ShouldBe(400);
-        invariant.Report.Warnings.Count.ShouldBe(4);
+        invariant.Report.Warnings.Count.ShouldBe(2);
     }
 
     [Fact]

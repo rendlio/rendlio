@@ -81,7 +81,11 @@ internal sealed class ChartFramePainter : IChartFramePainter
         ChartPlan? plan = ChartRenderer.Plan(
             chart,
             request.SheetRect,
-            (alreadyReported ? Discarding() : _context) with { Pictures = Pictures(request) },
+            (alreadyReported ? Discarding() : _context) with
+            {
+                Pictures = Pictures(request),
+                InBlackAndWhite = request.Frame.InBlackAndWhite,
+            },
             request.Location);
 
         if (plan is null)

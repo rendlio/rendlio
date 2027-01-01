@@ -98,11 +98,6 @@ internal static class PageSetupResolver
     internal const string ScaleClampedDetail =
         "pageSetup/@scale is outside 10 to 400 percent; the sheet is printed at the nearer of the two";
 
-    /// <summary>The detail an <c>F-LAY-bw-draft</c> occurrence carries (§5.5, OPEN-19).</summary>
-    internal const string BlackAndWhiteOrDraftDetail =
-        "pageSetup/@blackAndWhite and @draft are not supported yet; the page is drawn in full colour with its "
-        + "drawings";
-
     /// <summary>The detail of an <c>F-LAY-comments-print</c> occurrence for a value the schema does not have (§5.5).</summary>
     internal const string CellCommentsDetail =
         "pageSetup/@cellComments states a value that is none of none, atEnd and asDisplayed; no note is printed";
@@ -139,11 +134,6 @@ internal static class PageSetupResolver
 
     /// <summary><c>@cellComments</c>' value that asks for nothing (§5.5).</summary>
     private const string CellCommentsNone = "none";
-
-    /// <summary>The two options W3018's <c>{option}</c> hole names, spelled as the schema spells them.</summary>
-    private const string BlackAndWhiteOption = "blackAndWhite";
-
-    private const string DraftOption = "draft";
 
     /// <summary>Resolves one sheet's page setup (FS-03 §5).</summary>
     /// <param name="sheet">The sheet, whose <c>Print</c> carrier is the whole input.</param>
@@ -214,7 +204,11 @@ internal static class PageSetupResolver
             ResolveErrorDisplay(setup),
             setup?.FirstPageNumber ?? DefaultFirstPageNumber,
             setup?.UseFirstPageNumber ?? false,
-            ResolveHeaderFooter(print?.HeaderFooter));
+            ResolveHeaderFooter(print?.HeaderFooter))
+        {
+            BlackAndWhite = sheet.InBlackAndWhite,
+            Draft = !sheet.PrintsDrawings,
+        };
     }
 
     /// <summary>§5.1's paper size, portrait, before §5.2's swap.</summary>
@@ -407,17 +401,16 @@ internal static class PageSetupResolver
             return;
         }
 
-        // One warning and one occurrence per option, because §5.5's template has a {option} hole
-        // and a sheet may set both. The occurrences aggregate onto one entry with count 2, which is
-        // what FS-09 §6's aggregation is for.
+        // One occurrence per option. What of a chart prints otherwise than Excel prints it in black and white
+        // is that chart's entry (FS-05 §7.1), and a drawing that draft leaves out has its own as well.
         if (setup.BlackAndWhite == true)
         {
-            ReportIgnoredPrintOption(BlackAndWhiteOption, report, location);
+            report.Add(Features.F_LAY_BwDraft, FeatureStatus.Rendered, location);
         }
 
         if (setup.Draft == true)
         {
-            ReportIgnoredPrintOption(DraftOption, report, location);
+            report.Add(Features.F_LAY_BwDraft, FeatureStatus.Rendered, location);
         }
 
         ReportNotes(sheet, setup, report, location);
@@ -502,24 +495,6 @@ internal static class PageSetupResolver
 
         Warn(report, LayoutWarnings.BackgroundImageNotPrinted, [], location);
         report.Add(Features.F_LAY_Background, FeatureStatus.Skipped, location, BackgroundImageDetail);
-    }
-
-    /// <summary>One <c>@blackAndWhite</c>/<c>@draft</c> row (§5.5, OPEN-19).</summary>
-    /// <param name="option">The attribute's name, which is W3018's <c>{option}</c>.</param>
-    /// <param name="report">The run accumulator.</param>
-    /// <param name="location">The sheet.</param>
-    /// <remarks>
-    /// <see cref="FeatureStatus.Approximated"/> rather than <see cref="FeatureStatus.Unsupported"/>,
-    /// which is <b>OPEN-19</b>'s implemented reading and the one FS-09 §3's definition fits: the page
-    /// <em>is</em> rendered, in colour and with its drawings, where the file asked for grayscale or a
-    /// draft — "rendered, but a documented deviation applies". §5.5 names <c>unsupported</c> outright
-    /// in the row above this one and names no status here, and gives W3018 <c>info</c> where the
-    /// comments row takes <c>warn</c>; both asymmetries point the same way.
-    /// </remarks>
-    private static void ReportIgnoredPrintOption(string option, ReportBuilder report, ReportLocation location)
-    {
-        Warn(report, LayoutWarnings.PrintOptionIgnored, [option], location);
-        report.Add(Features.F_LAY_BwDraft, FeatureStatus.Approximated, location, BlackAndWhiteOrDraftDetail);
     }
 
     /// <summary>Raises a W3xxx at the severity FS-03's own table assigns it.</summary>

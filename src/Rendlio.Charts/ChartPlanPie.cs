@@ -226,7 +226,7 @@ internal sealed partial class ChartPlanBuilder
         // One look per point, which its slice and its legend entry share.
         LegendItem Look(int slot) => new(
             string.Empty,
-            fills.TryGetValue(slot, out Rgba? own) ? own : noFill ? null : Base(slot),
+            fills.TryGetValue(slot, out Rgba? own) ? own : noFill ? null : vary ? CycleFill(slot, count) : seriesColor,
             Line: null)
         {
             Outline = OutlineOf(points.GetValueOrDefault(slot)?.Line ?? series.Line, vary ? slot : 0),

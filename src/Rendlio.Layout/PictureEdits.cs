@@ -102,13 +102,19 @@ internal readonly record struct PictureWindow(PixelWindow Window, IrRect Rect)
 /// <param name="Window">The pixels to keep.</param>
 /// <param name="Orientation">How they lie.</param>
 /// <param name="Recolour">What their blip's effects make of them, or <see langword="null"/> for nothing.</param>
-internal readonly record struct PictureEdit(PixelWindow Window, ImageOrientation Orientation, PictureRecolour? Recolour = null)
+/// <param name="IsGrey">Whether all of it is then made grey, as on a sheet in black and white (FS-03 §5.5).</param>
+internal readonly record struct PictureEdit(
+    PixelWindow Window,
+    ImageOrientation Orientation,
+    PictureRecolour? Recolour = null,
+    bool IsGrey = false)
 {
     /// <summary>Whether the edit leaves a payload as it is stored.</summary>
     /// <param name="image">The payload.</param>
     /// <returns><see langword="true"/> for the whole raster, upright and in its own colours.</returns>
     internal bool KeepsWhole(MediaImage image) =>
         Recolour is null
+        && !IsGrey
         && Orientation == ImageOrientation.Upright
         && Window == new PixelWindow(0, 0, image.Width, image.Height);
 
@@ -116,7 +122,7 @@ internal readonly record struct PictureEdit(PixelWindow Window, ImageOrientation
     /// <returns>The suffix.</returns>
     internal string Key() => string.Create(
         CultureInfo.InvariantCulture,
-        $"|{Window.X},{Window.Y},{Window.Width},{Window.Height}|{(Orientation.Mirrored ? "m" : "")}{Orientation.QuarterTurns}{(Recolour is { } recolour ? RecolouredSamples.Key(recolour) : "")}");
+        $"|{Window.X},{Window.Y},{Window.Width},{Window.Height}|{(Orientation.Mirrored ? "m" : "")}{Orientation.QuarterTurns}{(Recolour is { } recolour ? RecolouredSamples.Key(recolour) : "")}{(IsGrey ? "|grey" : "")}");
 }
 
 /// <summary>A payload and where the picture begins in it.</summary>
@@ -440,7 +446,7 @@ internal sealed class PictureEdits
         }
 
         long kept = (long)edit.Window.Width * edit.Window.Height;
-        bool photograph = edit.Recolour is null && header.Codec == ImageCodec.Jpeg;
+        bool photograph = edit.Recolour is null && !edit.IsGrey && header.Codec == ImageCodec.Jpeg;
         bool first = photograph && _photographs.Add(source.PartName);
         if (!first)
         {
@@ -516,6 +522,11 @@ internal sealed class PictureEdits
         if (edit.Recolour is { } recolour)
         {
             cut = RecolouredSamples.Of(cut, recolour);
+        }
+
+        if (edit.IsGrey)
+        {
+            RecolouredSamples.MakeGrey(cut);
         }
 
         if (Encode(cut) is not { } png)

@@ -459,7 +459,7 @@ public sealed class PageSetupResolutionTests
     [InlineData(true, false, 1)]
     [InlineData(false, true, 1)]
     [InlineData(true, true, 2)]
-    public void blackAndWhite_and_draft_each_raise_W3018_and_one_occurrence(
+    public void blackAndWhite_and_draft_are_followed_and_warn_of_nothing(
         bool blackAndWhite,
         bool draft,
         int expected)
@@ -470,22 +470,11 @@ public sealed class PageSetupResolutionTests
             Draft = draft,
         });
 
-        run.Count(LayoutWarnings.PrintOptionIgnored).ShouldBe(expected);
-        run.Warnings.Select(static warning => warning.Message)
-            .Where(static message => message.StartsWith("The print option ", StringComparison.Ordinal))
-            .ShouldBe(
-                (blackAndWhite ? (string[])["The print option blackAndWhite is not supported yet and is ignored"] : [])
-                    .Concat(draft ? (string[])["The print option draft is not supported yet and is ignored"] : []),
-                ignoreOrder: true);
-
-        run.Warnings.ShouldAllBe(static warning => warning.Severity == WarningSeverity.Info);
-
-        FeatureEntry entry = run.Feature(Features.F_LAY_BwDraft, FeatureStatus.Approximated);
-        entry.Count.ShouldBe(expected);
-        entry.Detail.ShouldBe(PageSetupResolver.BlackAndWhiteOrDraftDetail);
-
-        // approximated, not unsupported: OPEN-19's reading, and the exit code that turns on it.
-        run.ExitCode.ShouldBe(1);
+        run.Setup.BlackAndWhite.ShouldBe(blackAndWhite);
+        run.Setup.Draft.ShouldBe(draft);
+        run.Warnings.ShouldBeEmpty();
+        run.Feature(Features.F_LAY_BwDraft, FeatureStatus.Rendered).Count.ShouldBe(expected);
+        run.ExitCode.ShouldBe(0);
     }
 
     [Theory]

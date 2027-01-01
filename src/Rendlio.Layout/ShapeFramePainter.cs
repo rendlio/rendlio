@@ -340,7 +340,8 @@ internal sealed partial class ShapeFramePainter
         + "Excel prints nothing for it either.";
 
     private const string UnprintedDetail =
-        "The frame is set not to print (xdr:clientData/@fPrintsWithSheet=\"0\"), so nothing is missing.";
+        "The frame is set not to print (xdr:clientData/@fPrintsWithSheet=\"0\"), or its sheet prints in draft "
+        + "quality, so nothing is missing.";
 
     /// <summary>Plans the frame's content, whichever kind it is.</summary>
     private ShapeFramePlan? Run(IrRect rect)

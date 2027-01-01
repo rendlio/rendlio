@@ -278,6 +278,23 @@ public sealed record Sheet(
     public IReadOnlyList<HeaderFooterPicture> HeaderPictures { get; init; } = [];
 
     /// <summary>
+    /// Whether the sheet asks for black and white (<c>pageSetup/@blackAndWhite</c>, FS-03 §5.5).
+    /// </summary>
+    public bool InBlackAndWhite => Print?.PageSetup?.BlackAndWhite == true;
+
+    /// <summary>
+    /// Whether the sheet's drawings print: not when it asks for draft quality (<c>pageSetup/@draft</c>, FS-03 §5.5).
+    /// Excel prints a chartsheet as if it were not asked.
+    /// </summary>
+    public bool PrintsDrawings => Kind == SheetKind.Chartsheet || Print?.PageSetup?.Draft != true;
+
+    /// <summary>
+    /// Whether the cells print their fills, data bars, icons and sparklines: neither in black and white nor in draft
+    /// quality (FS-03 §5.5).
+    /// </summary>
+    public bool PrintsCellFills => !InBlackAndWhite && PrintsDrawings;
+
+    /// <summary>
     /// The notes of a sheet whose print settings ask for them (<see cref="PageSetup.Notes"/>), by row and then by
     /// column (FS-01 §4.16). Empty for every other sheet, which may have notes all the same
     /// (<see cref="SheetDetections.Comments"/>).

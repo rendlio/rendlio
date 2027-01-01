@@ -36,12 +36,11 @@ document properties.
 ## Assertions
 
 `tests/Rendlio.Layout.Tests/PrintHeadingsFixtureTests.cs`: every sheet has Excel's pages, every page Excel's lines to
-the pixel, Excel's letters and numbers, and the first of each where Excel sets it.
+the pixel, Excel's letters and numbers, and the first of each where Excel sets it. Of `draft`, which prints the letters
+alone (FS-03 §5.5), it asks that no number and no line is there.
 
-Two things differ, and the test leaves them out:
+One thing differs, and the test leaves it out:
 
-- `draft`: Excel prints the letters alone, without numbers and lines. `@draft` is not followed yet, and the report says
-  so (`W3018`).
 - `right-to-left`, `right-to-left-plain`: the numbers stand to the right of the cells, as in Excel, but the columns still
   run from left to right.
 

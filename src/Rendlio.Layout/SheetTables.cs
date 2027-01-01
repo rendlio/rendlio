@@ -93,7 +93,7 @@ public sealed class SheetTables
                 report.Add(Features.F_PARSE_Tables, FeatureStatus.Approximated, where, TextDetail);
             }
 
-            Classify(StyledTable.FormatsOf(table, styles), where, report);
+            Classify(StyledTable.FormatsOf(table, styles), sheet.PrintsCellFills, where, report);
         }
 
         foreach (SheetPivotTable pivot in sheet.PivotTables)
@@ -105,17 +105,22 @@ public sealed class SheetTables
                 report.Add(Features.F_PARSE_Tables, FeatureStatus.Approximated, where, TextDetail);
             }
 
-            Classify(StyledPivot.FormatsOf(pivot, styles), where, report);
+            Classify(StyledPivot.FormatsOf(pivot, styles), sheet.PrintsCellFills, where, report);
         }
     }
 
-    private static void Classify(IEnumerable<DxfRecord> formats, ReportLocation where, ReportBuilder report)
+    private static void Classify(IEnumerable<DxfRecord> formats, bool printsFills, ReportLocation where, ReportBuilder report)
     {
         foreach (DxfRecord format in formats)
         {
             if (format is not { Font: null or { SizePt: null }, NumberFormat: null, Alignment: null })
             {
                 report.Add(Features.F_PARSE_Tables, FeatureStatus.Approximated, where, TextDetail);
+            }
+
+            if (!printsFills)
+            {
+                continue;
             }
 
             if (format.Fill?.Gradient is not null)

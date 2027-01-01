@@ -125,6 +125,11 @@ internal static class CfDataBar
     /// </summary>
     internal const double GradientTipFraction = 0.85;
 
+    /// <summary>FS-09 §3 detail for the bars of a sheet in black and white or in draft quality (FS-03 §5.5).</summary>
+    internal const string NotPrintedDetail =
+        "Data bars not drawn: their sheet prints in black and white or in draft quality, and Excel "
+        + "prints no data bar of such a sheet, so nothing is missing.";
+
     /// <summary>FS-09 §3 detail for a gradient bar.</summary>
     internal const string GradientDetail =
         "a gradient data bar is drawn as up to 64 strips of one colour each; its place, its length and its two "

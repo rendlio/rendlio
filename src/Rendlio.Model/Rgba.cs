@@ -50,6 +50,17 @@ public readonly record struct Rgba(uint Value)
     /// <summary>Whether the colour is fully opaque, which every resolved workbook colour is (§6.7).</summary>
     public bool IsOpaque => A == 0xFF;
 
+    /// <summary>
+    /// The grey that Excel prints for the colour on a sheet in black and white (FS-03 §5.5): Rec. 709's weights over
+    /// the sRGB channels, with the alpha as it is.
+    /// </summary>
+    /// <returns>The grey.</returns>
+    public Rgba ToGrey()
+    {
+        uint grey = (uint)(((2126 * R) + (7152 * G) + (722 * B) + 5000) / 10000);
+        return new((grey << 24) | (grey << 16) | (grey << 8) | A);
+    }
+
     /// <summary>Builds an opaque colour from its three channels.</summary>
     /// <param name="red">The red channel.</param>
     /// <param name="green">The green channel.</param>

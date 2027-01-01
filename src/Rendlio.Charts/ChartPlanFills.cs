@@ -295,7 +295,9 @@ internal sealed partial class ChartPlanBuilder
     {
         SettleFills();
         Flush();
-        return new ChartPlan(_ops, _fills);
+        return _isBlackAndWhite
+            ? ChartBlackAndWhite.Printed(_ops, _fills, isClear: _chart.AreaFill is { Kind: FillKind.None })
+            : new ChartPlan(_ops, _fills);
     }
 }
 

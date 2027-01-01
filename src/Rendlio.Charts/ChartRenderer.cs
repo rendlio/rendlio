@@ -218,6 +218,17 @@ internal sealed partial class ChartPlanBuilder
         "A series declares more points than a range of a worksheet can hold (more than a column has rows), so "
         + "the categories past that are not laid out.";
 
+    /// <summary>The detail a patterned series carries in black and white (§7.1).</summary>
+    private const string BlackPatternDetail =
+        "On a sheet in black and white Excel fills the third and every later series that states no fill with a pattern "
+        + "of black dots; it is drawn in the grey those dots come to.";
+
+    /// <summary>The detail a chart with a colour set of its own carries in black and white (§7.1).</summary>
+    private const string ColorSetDetail =
+        "The chart has a style, and a series or a slice states a fill other than the colour the theme gives it. On a sheet "
+        + "in black and white Excel fills it with a pattern when that fill comes from the style's own set, which is not "
+        + "read; it is drawn in grey.";
+
     /// <summary>The detail §2's no-cache arm carries.</summary>
     private const string NoCacheDetail =
         "A series carries no cached values, so nothing could be plotted for it; it keeps its legend entry and "
@@ -229,6 +240,7 @@ internal sealed partial class ChartPlanBuilder
     private readonly ReportLocation _location;
     private readonly ChartText _text;
     private readonly ChartStyleLook _style;
+    private readonly bool _isBlackAndWhite;
     private readonly Dictionary<ChartConstruct, Occurrence> _occurrences = [];
     private readonly List<IrOp> _ops = [];
 
@@ -239,13 +251,19 @@ internal sealed partial class ChartPlanBuilder
         ReportLocation location)
     {
         _chart = ChartUnstated.Complete(chart);
+        _isBlackAndWhite = context.InBlackAndWhite;
         _frame = frame;
         _location = location;
 
         // A workbook that was read has a theme (FS-01 §6.7.3). A caller that passes none gets the same.
         ResolvedTheme theme = context.Theme ?? ChartDefaults.ExcelTheme;
         _context = context with { Theme = theme };
-        _style = new ChartStyleLook(_chart, theme);
+        if (_isBlackAndWhite)
+        {
+            _chart = ChartBlackAndWhite.Unstyled(_chart, theme);
+        }
+
+        _style = new ChartStyleLook(_chart, theme, _isBlackAndWhite);
         _text = new ChartText(_context, location, _style.Text);
     }
 
@@ -355,10 +373,20 @@ internal sealed partial class ChartPlanBuilder
             Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, NoAccentsDetail);
         }
 
+        // In black and white such a series is patterned whatever the look.
         if (_style.IsSimplified
+            && !_isBlackAndWhite
             && _chart.PlotArea.Plots.Any(static plot => plot.Series.Any(static one => one.Fill is null && one.Line is null)))
         {
             Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, StyleSimplifiedDetail);
+        }
+
+        if (_isBlackAndWhite
+            && ChartBlackAndWhite.IsStyled(_chart)
+            && _chart.PlotArea.Plots.Any(static plot => plot.Series.Any(static one =>
+                IsPainted(one.Fill) || one.Points.Any(static point => IsPainted(point.Fill)))))
+        {
+            Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, ColorSetDetail);
         }
 
         if (_chart.StatesEffects)
@@ -375,6 +403,8 @@ internal sealed partial class ChartPlanBuilder
         {
             Record(ChartConstruct.Other, FeatureStatus.Approximated, UserShapesDetail);
         }
+
+        static bool IsPainted(FillStyle? fill) => fill is { Kind: not FillKind.None };
     }
 
     /// <summary>What a place that names the categories owes where they have more levels than the one drawn (§2).</summary>
@@ -688,6 +718,20 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>§7's colour at one step of the cycle.</summary>
     private Rgba CycleColor(int index, int count) => _style.Color(index, count);
 
+    /// <summary>The same as the fill of what is drawn: in black and white a pattern, of which the grey is drawn (§7.1).</summary>
+    private Rgba CycleFill(int index, int count)
+    {
+        if (_isBlackAndWhite && ChartBlackAndWhite.IsPattern(index))
+        {
+            Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, BlackPatternDetail);
+        }
+
+        return CycleColor(index, count);
+    }
+
+    /// <summary>The same for a line and its markers, which are black in black and white.</summary>
+    private Rgba CycleLine(int index, int count) => _isBlackAndWhite ? Rgba.Black : CycleColor(index, count);
+
     /// <summary>
     /// What a bar, an area or a slice is edged with: the file's own line — when that has a colour or another
     /// fill; a width alone is no outline (measured, FS-05 §7) — or the one its style gives it.
@@ -697,7 +741,7 @@ internal sealed partial class ChartPlanBuilder
         { NoLine: true } => null,
         { FillUnstated: false } => stated,
         _ => _style.Outline(index) is { } color
-            ? new LineStyle(color, stated?.WidthPt ?? LineWidthPt, false, false, false) { Dash = stated?.Dash }
+            ? new LineStyle(color, stated?.WidthPt ?? (_style.OutlinesByTheme ? LineWidthPt : ChartDefaults.OutlineWidthPt), false, false, false) { Dash = stated?.Dash }
             : null,
     };
 
@@ -746,6 +790,7 @@ internal sealed partial class ChartPlanBuilder
             Inverted = one.InvertFill is { Kind: not FillKind.None } inverted ? SeriesColor(index, inverted) : null,
             InvertedOutline = OutlineOf(one.InvertLine, index),
             StatedLine = one.Line,
+            NegativeFill = _isBlackAndWhite && one.Fill is null ? ChartBlackAndWhite.Inverted(index) : Rgba.White,
             PointLooks = points,
 
             // §7: the one series of a chart whose colours vary takes the cycle point by point, and in §9's legend
@@ -759,7 +804,7 @@ internal sealed partial class ChartPlanBuilder
                         { NoFill: true } => null,
                         { Color: { } own } => own,
                         _ when one.Fill is { Kind: FillKind.None } => null,
-                        _ => Varies(member.Plot) && one.Fill is null ? CycleColor(slot, categoryCount) : SeriesColor(index, one.Fill),
+                        _ => Varies(member.Plot) && one.Fill is null ? CycleFill(slot, categoryCount) : SeriesColor(index, one.Fill),
                     },
                     Line: null)
                 {
@@ -872,8 +917,11 @@ internal sealed partial class ChartPlanBuilder
                 ReportColorTransforms(fill);
                 return fill.FirstStopOrForeground ?? CycleColor(index, SeriesCount);
 
-            default:
+            case { Kind: FillKind.None }:
                 return CycleColor(index, SeriesCount);
+
+            default:
+                return CycleFill(index, SeriesCount);
         }
     }
 

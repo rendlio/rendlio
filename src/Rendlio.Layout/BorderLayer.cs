@@ -56,6 +56,7 @@ internal sealed class BorderLayer
     private readonly Sheet _sheet;
     private readonly SheetBorders _borders;
     private readonly MergeIndex _merges;
+    private readonly bool _isBlack;
     private readonly Dictionary<int, int[]> _slanted;
     private readonly int[] _slantedRows;
     private readonly HiddenLines _hiddenRows;
@@ -73,8 +74,9 @@ internal sealed class BorderLayer
     /// What the sheet's conditional formatting decided per cell; <see cref="NoCellFacets.Instance"/> for a
     /// pass with no evaluation to offer.
     /// </param>
+    /// <param name="isBlack">Whether every border is black, as on a sheet in black and white (§5.5).</param>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    internal BorderLayer(Sheet sheet, StyleTable styles, MergeIndex merges, ICellFacets facets)
+    internal BorderLayer(Sheet sheet, StyleTable styles, MergeIndex merges, ICellFacets facets, bool isBlack = false)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(styles);
@@ -84,6 +86,7 @@ internal sealed class BorderLayer
         _sheet = sheet;
         _borders = new SheetBorders(sheet, styles, facets);
         _merges = merges;
+        _isBlack = isBlack;
         bool slants = styles.CellFormats.Any(static format => IsSlanted(format.Alignment));
         _hiddenColumns = slants || _borders.HasTables ? HiddenLines.Columns(sheet) : HiddenLines.None;
         _slanted = slants ? Slanted(sheet, styles, merges, _hiddenColumns) : [];
@@ -595,8 +598,10 @@ internal sealed class BorderLayer
                 into,
                 track,
                 side => (from - Past(stroke, side, begin), to + Past(stroke, side, end)),
-                paint.Color.Value);
+                Ink(paint));
         }
+
+        private uint Ink(BorderPaint paint) => (_layer._isBlack ? Rgba.Black : paint.Color).Value;
 
         /// <summary>
         /// How far a line runs past the point where it meets others, so that the corners of a frame are closed
@@ -658,7 +663,7 @@ internal sealed class BorderLayer
 
             // Excel's double diagonal is a thick line with a thin white one on it.
             bool isDouble = paint.Style == BorderStyle.Double;
-            Stroke(isDouble ? BorderStyle.Thick : paint.Style).Draw(_diagonals, track, Whole, paint.Color.Value);
+            Stroke(isDouble ? BorderStyle.Thick : paint.Style).Draw(_diagonals, track, Whole, Ink(paint));
             if (isDouble)
             {
                 Stroke(BorderStyle.Thin).Draw(_diagonals, track, Whole, Rgba.White.Value);

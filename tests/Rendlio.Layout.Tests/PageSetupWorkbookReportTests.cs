@@ -183,9 +183,9 @@ public sealed class PageSetupWorkbookReportTests
         first.Setups.ShouldBe(second.Setups);
         ReportShape.Of(first.Report).ShouldBe(ReportShape.Of(second.Report));
 
-        // Not vacuous: the workbook really does raise the five entries whose order is being pinned,
+        // Not vacuous: the workbook really does raise the three entries whose order is being pinned,
         // and Charlie's `unsupported` really does carry the run to exit 2.
-        first.Report.Warnings.Count.ShouldBe(5);
+        first.Report.Warnings.Count.ShouldBe(3);
         first.Report.Result.ExitCode.ShouldBe(2);
     }
 

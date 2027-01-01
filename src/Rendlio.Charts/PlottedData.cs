@@ -293,6 +293,9 @@ internal sealed record PlottedSeries(
     /// <summary>The outline the series states, as its file has it: the edge of a hollow bar goes by it (§3.1).</summary>
     internal LineStyle? StatedLine { get; init; }
 
+    /// <summary>What such a bar is filled with: white, or a pattern the other way round in black and white (§7.1).</summary>
+    internal Rgba NegativeFill { get; init; } = Rgba.White;
+
     /// <summary>
     /// What each point is drawn with where the series' colours vary by point (§7), which is what §9's legend
     /// then lists; <see langword="null"/> for a series of one colour.
@@ -462,7 +465,11 @@ internal readonly record struct LineStroke(Rgba Color, double WidthPt)
 /// <param name="Symbol">The symbol, never <see cref="MarkerSymbol.None"/>.</param>
 /// <param name="SizePt">§8's side/diameter, in points.</param>
 /// <param name="Paint">Its fill and pen.</param>
-internal sealed record SeriesMarker(MarkerSymbol Symbol, double SizePt, MarkerPaint Paint);
+internal sealed record SeriesMarker(MarkerSymbol Symbol, double SizePt, MarkerPaint Paint)
+{
+    /// <summary>What the legend's sample is filled with where that is not the marker's own fill (§7.1), or <see langword="null"/>.</summary>
+    internal Rgba? SampleFill { get; init; }
+}
 
 /// <summary>What §3.2, §8 and §9 draw for one line series beyond its values.</summary>
 /// <param name="Stroke">

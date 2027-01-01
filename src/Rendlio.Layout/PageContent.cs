@@ -562,6 +562,7 @@ internal sealed class PageContent : IDisposable
             new IrRect(columnX, rowY, width, height),
             page,
             limit: null,
+            setup.PrintsCellFills,
             ops);
         CellContent? content = _cells.Layout(new CellSite(
             sheet,
@@ -583,7 +584,7 @@ internal sealed class PageContent : IDisposable
         if (content is not null)
         {
             int first = ops.Count;
-            Emit(content, page, columnX, rowY, ops);
+            Emit(content, page, columnX, rowY, setup.BlackAndWhite, ops);
             links?.Drew(cell.Ref, ops, first);
             RunOver(content, cell.Ref, columnBand, columns, columnX, over);
         }
@@ -735,7 +736,7 @@ internal sealed class PageContent : IDisposable
                 _cells.ReportRest(site);
             }
 
-            Emit(content, page, cellX, rowY, ops);
+            Emit(content, page, cellX, rowY, setup.BlackAndWhite, ops);
             RunOver(content, cell.Ref, window, columns, cellX, over);
         }
     }
@@ -866,6 +867,7 @@ internal sealed class PageContent : IDisposable
             placement.PaintLimit is IrRect limit
                 ? new IrRect(placement.XPt + limit.X, placement.YPt + limit.Y, limit.W, limit.H)
                 : null,
+            setup.PrintsCellFills,
             ops);
         CellContent? content = _cells.Layout(new CellSite(
             sheet,
@@ -887,7 +889,7 @@ internal sealed class PageContent : IDisposable
 
         if (content is not null)
         {
-            Emit(BegunAnew(content, placement, page), page, placement.XPt, placement.YPt, ops);
+            Emit(BegunAnew(content, placement, page), page, placement.XPt, placement.YPt, setup.BlackAndWhite, ops);
         }
     }
 
@@ -919,6 +921,7 @@ internal sealed class PageContent : IDisposable
     /// <param name="rect">The cell's rectangle in sheet space, or its merged range's.</param>
     /// <param name="page">The page.</param>
     /// <param name="limit">The part of a merged range this page shows, or <see langword="null"/>.</param>
+    /// <param name="printsIcons">Whether the sheet prints icons (§5.5). Without one the text stands where it stands beside it.</param>
     /// <param name="ops">The page's layer-6 ops.</param>
     /// <returns>The look, or <see langword="null"/> when the rules change nothing about the text.</returns>
     private CfTextLook? Conditional(
@@ -928,6 +931,7 @@ internal sealed class PageContent : IDisposable
         IrRect rect,
         PagePlacement page,
         IrRect? limit,
+        bool printsIcons,
         List<IrOp> ops)
     {
         if (resolved.IsEmpty)
@@ -936,7 +940,7 @@ internal sealed class PageContent : IDisposable
         }
 
         double sizePt = _fonts.Of(format.FontId).SizePt;
-        if (resolved.Icon is CfIconPlan icon)
+        if (printsIcons && resolved.Icon is CfIconPlan icon)
         {
             IReadOnlyList<IrOp> glyph = CfCellPaint.Icon(rect, icon, format.Alignment, sizePt);
             if (limit is IrRect clip && glyph.Count > 0)
@@ -961,7 +965,7 @@ internal sealed class PageContent : IDisposable
             resolved.Icon is null ? 0.0 : CfIconBox.SidePt(_fonts.Of(format.FontId).SizePt));
 
     /// <summary>One cell's content through §6.5's translation and §5.3's scale, wrapped per §8.10.</summary>
-    private static void Emit(CellContent content, PagePlacement page, double columnX, double rowY, List<IrOp> into)
+    private static void Emit(CellContent content, PagePlacement page, double columnX, double rowY, bool isBlack, List<IrOp> into)
     {
         double scale = page.ScaleFactor;
         double originX = page.OriginXPt + (scale * columnX);
@@ -979,7 +983,8 @@ internal sealed class PageContent : IDisposable
 
         foreach (IrOp op in content.Ops)
         {
-            into.Add(Place(op, originX, originY, scale));
+            IrOp placed = Place(op, originX, originY, scale);
+            into.Add(isBlack ? BlackAndWhite.Ink(placed) : placed);
         }
 
         if (content.Clip is not null)

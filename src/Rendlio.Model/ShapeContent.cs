@@ -245,7 +245,10 @@ public sealed record GroupMember(
                 ImagePartName: null,
                 Source,
                 Content: null,
-                group.PrintsWithSheet);
+                group.PrintsWithSheet)
+            {
+                InBlackAndWhite = group.InBlackAndWhite,
+            };
     }
 
     /// <summary>
@@ -277,6 +280,7 @@ public sealed record GroupMember(
                 Anchor = group.Anchor,
                 Hidden = Hidden,
                 PrintsWithSheet = held.PrintsWithSheet && group.PrintsWithSheet,
+                InBlackAndWhite = group.InBlackAndWhite,
             };
         }
 
@@ -297,7 +301,10 @@ public sealed record GroupMember(
                 picture.Crop,
                 picture.Constructs,
                 picture.SvgSource,
-                picture.SvgPartName);
+                picture.SvgPartName)
+            {
+                InBlackAndWhite = group.InBlackAndWhite,
+            };
     }
 }
 

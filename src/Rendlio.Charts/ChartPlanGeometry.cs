@@ -287,7 +287,7 @@ internal sealed partial class ChartPlanBuilder
                 {
                     // Excel's hollow negative bar: white, and never without an edge. An outline that has no colour, or
                     // is none, gives it its width. Or the colour the file has for it, edged as that says.
-                    body.Add(new IrFillRectOp(bar, (one.Inverted ?? Rgba.White).Value));
+                    body.Add(new IrFillRectOp(bar, (one.Inverted ?? one.NegativeFill).Value));
                     if (one.Inverted is null)
                     {
                         body.Add(Outlined(Rectangle(bar), own?.StatedLine ?? one.StatedLine ?? UnstatedLine, _style.Dark));

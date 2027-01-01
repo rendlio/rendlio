@@ -858,7 +858,7 @@ Three properties hold of every member, and each is a decision:
 | `pageSetup/@firstPageNumber`, `@useFirstPageNumber` | `FirstPageNumber`, `UseFirstPageNumber` | FS-03 §5.5 → §11.3 |
 | `pageSetup/@pageOrder` | `PageOrder` (raw string) | FS-03 §5.5 → §6.4 |
 | `pageSetup/@errors` | `Errors` (raw string) | FS-03 §5.5 |
-| `pageSetup/@blackAndWhite`, `@draft` | `BlackAndWhite`, `Draft` | FS-03 §5.5 (W3018, M5) |
+| `pageSetup/@blackAndWhite`, `@draft` | `BlackAndWhite`, `Draft` | FS-03 §5.5 |
 | `pageSetup/@cellComments` | `CellComments` (raw string), `Notes` (`None`, `AtEnd`, `AsDisplayed`) | FS-03 §5.5, §16 |
 | `printOptions/@horizontalCentered`, `@verticalCentered` | `HorizontalCentered`, `VerticalCentered` | FS-03 §6.5 |
 | `printOptions/@gridLines` | `Gridlines` | FS-03 §7 |

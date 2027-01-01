@@ -63,8 +63,8 @@ public static class ChartParts
 
     /// <summary>The <c>detail</c> of a chart that belongs on no page of this run, which is <c>skipped</c>.</summary>
     public const string NotPrintedDetail =
-        "This chart is not printed: it is hidden, or set not to print, or it stands on a sheet that is not "
-        + "printed. Nothing is missing from the pages.";
+        "This chart is not printed: it is hidden, or set not to print, or its sheet prints in draft quality, or it "
+        + "stands on a sheet that is not printed. Nothing is missing from the pages.";
 
     /// <summary>The <c>detail</c> of a chart in a run that ended before its pages were made (FS-05 §12).</summary>
     public const string RunEndedDetail =

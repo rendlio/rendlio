@@ -57,8 +57,8 @@ internal static class SvgPictureArm
 
     internal const string SkippedDetail =
         "The SVG picture does not print, in Excel as here: it is hidden (xdr:cNvPr/@hidden) or set not to print "
-        + "(xdr:clientData/@fPrintsWithSheet=\"0\"), its rectangle has no area, or its a:srcRect leaves no pixel. "
-        + "So nothing is missing.";
+        + "(xdr:clientData/@fPrintsWithSheet=\"0\"), its sheet prints in draft quality, its rectangle has no area, "
+        + "or its a:srcRect leaves no pixel. So nothing is missing.";
 
     /// <summary>The construct a W4105 names when the picture's <c>asvg:svgBlip</c> dangles.</summary>
     internal const string DanglingConstruct = "asvg:svgBlip/@r:embed";
@@ -207,7 +207,7 @@ internal static class SvgPictureArm
             translation.Findings.Count == 0 ? FeatureStatus.Rendered : FeatureStatus.Approximated,
             constructs);
 
-        return new SvgPicturePlan(translation, box, ops);
+        return new SvgPicturePlan(translation, box, frame.InBlackAndWhite ? [.. (ops ?? translation.Ops).Select(BlackAndWhite.Grey)] : ops);
 
         // §2.1.1's not-carried path: the PNG blip in place of the whole SVG, or nothing. A blip that
         // has to be cut or turned and does not decode is no blip.

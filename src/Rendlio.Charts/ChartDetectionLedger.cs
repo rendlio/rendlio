@@ -187,7 +187,7 @@ public sealed class ChartDetectionLedger
         {
             foreach (DrawingFrame frame in sheet.Drawings)
             {
-                bool prints = asked.Contains(sheet.Index) && !frame.Hidden && frame.PrintsWithSheet;
+                bool prints = asked.Contains(sheet.Index) && !frame.Hidden && frame.PrintsWithSheet && sheet.PrintsDrawings;
                 Visit(frame.ChartPartName, frame.Content, prints);
             }
         }

@@ -403,13 +403,72 @@ public static class ChartReader
         }
 
         private bool _effects;
+
+        /// <summary>Whether an element that Excel gives a whole look has not (<see cref="ChartSpace.StatesEveryLook"/>).</summary>
+        private bool _bare;
+
         private double? _rotationY;
         private readonly List<string> _pictures = [];
         private readonly HashSet<string> _named = new(OpcPartName.Comparer);
 
-        /// <summary>One <c>c:spPr</c>, remembering whether any of them states an effect.</summary>
-        private (FillStyle? Fill, LineStyle? Line) Shape(XmlReader reader) =>
-            ChartStyleReader.ReadShapeProperties(reader, theme, () => _effects = true, PictureOf);
+        /// <summary>
+        /// One <c>c:spPr</c>, remembering whether any of them states an effect, and whether any leaves one of the three out
+        /// that Excel writes (§7.1, measured): the line, the effects, and the fill of what is not itself a line.
+        /// </summary>
+        private (FillStyle? Fill, LineStyle? Line) Shape(XmlReader reader, bool isLine = false, bool isDrawn = true)
+        {
+            bool whole = false;
+            (FillStyle? fill, LineStyle? line) = ChartStyleReader.ReadShapeProperties(reader, theme, any =>
+            {
+                whole = true;
+                _effects |= any;
+            }, isDrawn ? PictureOf : null);
+            _bare |= !whole || line is null || (fill is null && !isLine);
+            return (fill, line);
+        }
+
+        /// <summary>
+        /// What is recorded by name alone and drawn by nothing here, a trendline, error bars, drop lines, up and down bars:
+        /// a shape in it that is not whole counts for the chart as any other does (§7.1, measured), and an effect of it is
+        /// none that the chart owes, nor a picture one that it asks for.
+        /// </summary>
+        private void Look(XmlReader reader, bool isLine)
+        {
+            bool effects = _effects;
+            _ = Shape(reader, isLine, isDrawn: false);
+            _effects = effects;
+        }
+
+        private void Looks(XmlReader reader, bool isLine = true) => ChartXml.Children(reader, () =>
+        {
+            switch (IsChart(reader) ? reader.LocalName : null)
+            {
+                case "spPr":
+                    Look(reader, isLine);
+                    return true;
+
+                case "upBars":
+                case "downBars":
+                case "trendlineLbl":
+                    Looks(reader, isLine: false);
+                    return true;
+
+                default:
+                    return false;
+            }
+        });
+
+        /// <summary>
+        /// Reads what §7.1's charts did not answer for — leader lines, the extensions of a series and of its labels: a shape
+        /// there that is not whole does not count for the chart.
+        /// </summary>
+        private T Aside<T>(Func<T> read)
+        {
+            bool bare = _bare;
+            T found = read();
+            _bare = bare;
+            return found;
+        }
 
         private string? PictureOf(string relationship)
         {
@@ -477,6 +536,7 @@ public static class ChartReader
             bool userShapes = false;
             string? pivotTable = null;
             PivotChart? pivot = null;
+            bool look = false;
             bool visibleOnly = true;
             bool ofPivotTable = false;
 
@@ -495,6 +555,7 @@ public static class ChartReader
 
                     case "spPr":
                         (fill, line) = Shape(reader);
+                        look = true;
                         return true;
 
                     case "txPr":
@@ -570,6 +631,7 @@ public static class ChartReader
                 RoundedCornersUnstated = !statesRounded,
                 AutoTitleUnstated = autoTitleDeleted is null,
                 Style = style,
+                StatesEveryLook = look && !_bare,
                 StatesEffects = _effects,
                 PictureParts = _pictures,
                 StatesUserShapes = userShapes,
@@ -685,6 +747,7 @@ public static class ChartReader
             FillStyle? fill = null;
             LineStyle? line = null;
             bool dataTable = false;
+            bool look = false;
 
             ChartXml.Children(reader, () =>
             {
@@ -725,6 +788,7 @@ public static class ChartReader
 
                     case "spPr":
                         (fill, line) = Shape(reader);
+                        look = true;
                         return true;
 
                     default:
@@ -732,11 +796,14 @@ public static class ChartReader
                 }
             });
 
+            _bare |= !look;
             return new PlotArea(layout, plots, axes, fill, line) { StatesDataTable = dataTable };
         }
 
         private ChartPlot ReadPlot(XmlReader reader, string element)
         {
+            bool isSliced = element is "pieChart" or "doughnutChart";
+            bool isLine = element is "lineChart" or "scatterChart" or "stockChart" or "radarChart";
             BarDirection? barDirection = null;
             Grouping? grouping = null;
             bool? varyColors = null;
@@ -773,7 +840,8 @@ public static class ChartReader
                         // the stock family (§3.9), and on every other plot they are drawn by nothing
                         // here — which the renderer owes a report entry, not silence (OPEN-35(l)).
                         decorations.Add(reader.LocalName);
-                        return false;
+                        Looks(reader);
+                        return true;
 
                     case "barDir":
                         barDirection = Direction(reader.GetAttribute("val"));
@@ -825,7 +893,7 @@ public static class ChartReader
 
                     case "ser":
                         _checkpoints.Advance();
-                        series.Add(ReadSeries(reader));
+                        series.Add(ReadSeries(reader, isSliced, isLine, hasMarkers: isLine && element is not "radarChart"));
                         return true;
 
                     case "axId":
@@ -841,6 +909,8 @@ public static class ChartReader
                 }
             });
 
+            // Several series of slices count only when each of them has labels as well (§7.1, measured).
+            _bare |= isSliced && series.Count > 1 && series.Any(static one => one.Labels is null);
             return new ChartPlot(
                 element,
                 barDirection,
@@ -861,7 +931,11 @@ public static class ChartReader
             };
         }
 
-        private ChartSeries ReadSeries(XmlReader reader)
+        /// <summary>
+        /// §2's series. What Excel writes of a pie or a ring states no look for the series, only for its slices, and
+        /// those count for it when each of them has one (§7.1, measured).
+        /// </summary>
+        private ChartSeries ReadSeries(XmlReader reader, bool isSliced, bool isLine, bool hasMarkers)
         {
             int idx = ChartSeries.Unstated;
             int order = ChartSeries.Unstated;
@@ -884,6 +958,7 @@ public static class ChartReader
             FillStyle? invertFill = null;
             LineStyle? invertLine = null;
             (string? Format, double? StackUnit) options = default;
+            bool look = false;
 
             ChartXml.Children(reader, () =>
             {
@@ -902,9 +977,10 @@ public static class ChartReader
                     case "trendline":
                         // FS-05 names neither, so neither is drawn: OPEN-33 and OPEN-34 are the rows,
                         // and their fallback is a report entry on the series' family id. The presence
-                        // is all that needs, so the element is skipped whole.
+                        // is all that needs, and of the element only its look is read.
                         decorations.Add(reader.LocalName);
-                        return false;
+                        Looks(reader);
+                        return true;
 
                     case "order":
                         order = ChartXml.Integer(reader) ?? ChartSeries.Unstated;
@@ -919,7 +995,8 @@ public static class ChartReader
                         return true;
 
                     case "spPr":
-                        (fill, line) = Shape(reader);
+                        (fill, line) = Shape(reader, isLine);
+                        look = true;
                         return true;
 
                     case "invertIfNegative":
@@ -935,7 +1012,7 @@ public static class ChartReader
                         return true;
 
                     case "dPt":
-                        points.Add(ReadDataPoint(reader));
+                        points.Add(ReadDataPoint(reader, isLine));
                         return true;
 
                     case "dLbls":
@@ -967,7 +1044,7 @@ public static class ChartReader
                         return false;
 
                     case "extLst":
-                        (labelRange, invertFill, invertLine) = ReadSeriesExtension(reader);
+                        (labelRange, invertFill, invertLine) = Aside(() => ReadSeriesExtension(reader));
                         return true;
 
                     default:
@@ -975,6 +1052,10 @@ public static class ChartReader
                 }
             });
 
+            _bare |= !look && !(isSliced && EverySliceStatesALook(points, values?.PtCount));
+
+            // A series that can have markers says what they are, or that it has none.
+            _bare |= hasMarkers && marker is not ({ Symbol: "none" } or { Fill: not null });
             return new ChartSeries(
                 idx,
                 order,
@@ -999,6 +1080,10 @@ public static class ChartReader
                 NameReference = nameReference,
             };
         }
+
+        private static bool EverySliceStatesALook(IEnumerable<DataPoint> points, int? slices) => slices is > 0
+            && points.Where(point => (point.Fill is not null || point.Line is not null) && point.Idx >= 0 && point.Idx < slices)
+                .Select(static point => point.Idx).Distinct().Count() == slices;
 
         /// <summary>
         /// What a series' extensions state: the texts its labels take from cells — the <c>c15:datalabelsRange</c>,
@@ -1106,7 +1191,7 @@ public static class ChartReader
             return (name, reference);
         }
 
-        private DataPoint ReadDataPoint(XmlReader reader)
+        private DataPoint ReadDataPoint(XmlReader reader, bool isLine)
         {
             int? idx = null;
             FillStyle? fill = null;
@@ -1138,7 +1223,7 @@ public static class ChartReader
                         return true;
 
                     case "spPr":
-                        (fill, line) = Shape(reader);
+                        (fill, line) = Shape(reader, isLine);
                         return true;
 
                     case "marker":
@@ -1447,6 +1532,7 @@ public static class ChartReader
             int? markSkip = null;
             LineStyle? line = null;
             TextProps? txPr = null;
+            bool look = false;
 
             ChartXml.Children(reader, () =>
             {
@@ -1494,12 +1580,12 @@ public static class ChartReader
 
                     case "majorGridlines":
                         majorGridlines = true;
-                        gridlineLine = ReadLine(reader);
+                        gridlineLine = ReadLine(reader, needsLook: true);
                         return true;
 
                     case "minorGridlines":
                         minorGridlines = true;
-                        minorLine = ReadLine(reader);
+                        minorLine = ReadLine(reader, needsLook: true);
                         return true;
 
                     case "dispUnits":
@@ -1556,6 +1642,7 @@ public static class ChartReader
 
                     case "spPr":
                         (_, line) = Shape(reader);
+                        look = true;
                         return true;
 
                     case "txPr":
@@ -1567,6 +1654,8 @@ public static class ChartReader
                 }
             });
 
+            // One that is deleted has none in Excel's own files either.
+            _bare |= deleted != true && (!look || txPr is not { IsWhole: true });
             return new ChartAxis(
                 kind,
                 id,
@@ -1601,9 +1690,12 @@ public static class ChartReader
         }
 
         /// <summary>The line an element that is nothing else states: gridlines, series lines, leader lines.</summary>
-        private LineStyle? ReadLine(XmlReader reader)
+        /// <param name="reader">A reader positioned on the element.</param>
+        /// <param name="needsLook">Whether one without a shape counts for the chart (§7.1), as gridlines do.</param>
+        private LineStyle? ReadLine(XmlReader reader, bool needsLook = false)
         {
             LineStyle? line = null;
+            bool look = false;
             ChartXml.Children(reader, () =>
             {
                 if (!IsChart(reader) || !Is(reader, "spPr"))
@@ -1611,10 +1703,12 @@ public static class ChartReader
                     return false;
                 }
 
-                (_, line) = Shape(reader);
+                (_, line) = Shape(reader, isLine: true);
+                look = true;
                 return true;
             });
 
+            _bare |= needsLook && !look;
             return line;
         }
 
@@ -1723,6 +1817,7 @@ public static class ChartReader
             ManualLayout? layout = null;
             TextProps? txPr = null;
             double? turn = null;
+            bool look = false;
 
             ChartXml.Children(reader, () =>
             {
@@ -1751,6 +1846,7 @@ public static class ChartReader
 
                     case "spPr":
                         (fill, line) = Shape(reader);
+                        look = true;
                         return true;
 
                     case "txPr":
@@ -1762,6 +1858,7 @@ public static class ChartReader
                 }
             });
 
+            _bare |= !look;
             return new ChartTitle(runs, overlay ?? false, layout, txPr)
             {
                 OverlayUnstated = overlay is null,
@@ -1823,6 +1920,7 @@ public static class ChartReader
             FillStyle? fill = null;
             LineStyle? line = null;
             TextProps? txPr = null;
+            bool look = false;
 
             ChartXml.Children(reader, () =>
             {
@@ -1855,6 +1953,7 @@ public static class ChartReader
 
                     case "spPr":
                         (fill, line) = Shape(reader);
+                        look = true;
                         return true;
 
                     case "txPr":
@@ -1866,6 +1965,7 @@ public static class ChartReader
                 }
             });
 
+            _bare |= !look || txPr is not { IsWhole: true };
             return new ChartLegend(position, overlay ?? false, layout, fill, line, txPr)
             {
                 OverlayUnstated = overlay is null,
@@ -1919,6 +2019,7 @@ public static class ChartReader
             LineStyle? leaderLine = null;
             TextBody? body = null;
             LabelExtension extension = new();
+            bool look = false;
 
             ChartXml.Children(reader, () =>
             {
@@ -1961,6 +2062,7 @@ public static class ChartReader
 
                     case "spPr":
                         (fill, line) = Shape(reader);
+                        look = true;
                         return true;
 
                     case "showLeaderLines":
@@ -1968,13 +2070,13 @@ public static class ChartReader
                         return false;
 
                     case "leaderLines":
-                        leaderLine ??= ReadLine(reader);
+                        leaderLine ??= Aside(() => ReadLine(reader));
                         return true;
 
                     case "extLst":
                         // Beside anything but a pie it is the extension that asks for leader lines, and the element's
                         // own flag says no.
-                        extension = ReadLabelExtension(reader);
+                        extension = Aside(() => ReadLabelExtension(reader));
                         (range, leaders, leaderLine) = (range || extension.Cells, extension.Leaders ?? leaders, extension.LeaderLine ?? leaderLine);
                         return true;
 
@@ -2024,6 +2126,7 @@ public static class ChartReader
                 }
             });
 
+            _bare |= look && txPr is not { IsWhole: true };
             return new DataLabels(
                 deleted,
                 legendKey,

@@ -163,4 +163,20 @@ public sealed record ResolvedPageSetup(
     ErrorDisplay Errors,
     int FirstPageNumber,
     bool UseFirstPageNumber,
-    HeaderFooterSpec Hf);
+    HeaderFooterSpec Hf)
+{
+    /// <summary>
+    /// <c>pageSetup/@blackAndWhite</c> (§5.5): texts and lines print black and no cell has a fill; shapes are white
+    /// with black lines, and pictures and charts are grey.
+    /// </summary>
+    public bool BlackAndWhite { get; init; }
+
+    /// <summary>
+    /// <c>pageSetup/@draft</c> (§5.5): of the cells only the texts print, and no drawing does. Never set for a
+    /// chartsheet, which Excel prints as if it were not asked.
+    /// </summary>
+    public bool Draft { get; init; }
+
+    /// <summary>Whether the cells print their fills, bars, icons and sparklines, which both options leave out.</summary>
+    internal bool PrintsCellFills => !BlackAndWhite && !Draft;
+}

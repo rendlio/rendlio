@@ -35,10 +35,18 @@ internal static class ChartStyleReader
     /// <summary>DrawingML's <c>@rot</c> is 60 000ths of a degree (<c>ST_Angle</c>).</summary>
     private const double UnitsPerDegree = 60000.0;
 
+    /// <summary>
+    /// What an <c>a:bodyPr</c> has to state for <see cref="TextProps.IsWhole"/> (measured one by one; the seventh that
+    /// Excel writes, <c>@vert</c>, may be missing).
+    /// </summary>
+    private static readonly string[] WholeBody = ["rot", "spcFirstLastPara", "vertOverflow", "wrap", "anchor", "anchorCtr"];
+
     /// <summary>Reads one <c>c:spPr</c>, leaving the reader on its end tag.</summary>
     /// <param name="reader">A reader positioned on the shape-properties element.</param>
     /// <param name="theme">The workbook's resolved theme, or <see langword="null"/>.</param>
-    /// <param name="onEffect">Told when the properties state an effect: a shadow, a glow, a bevel.</param>
+    /// <param name="onEffects">
+    /// Told when the properties say something of effects, and whether they state one: a shadow, a glow, a bevel.
+    /// </param>
     /// <param name="resolve">The image part that a relationship of the chart part names, or nothing.</param>
     /// <returns>
     /// The fill and the outline the element states, each <see langword="null"/> when it states
@@ -47,7 +55,7 @@ internal static class ChartStyleReader
     internal static (FillStyle? Fill, LineStyle? Line) ReadShapeProperties(
         XmlReader reader,
         ResolvedTheme? theme,
-        Action? onEffect = null,
+        Action<bool>? onEffects = null,
         Func<string, string?>? resolve = null)
     {
         FillStyle? fill = null;
@@ -76,9 +84,9 @@ internal static class ChartStyleReader
                     return false;
                 });
 
-                if (any)
+                if (any || reader.LocalName is "effectLst")
                 {
-                    onEffect?.Invoke();
+                    onEffects?.Invoke(any);
                 }
 
                 return true;
@@ -254,6 +262,7 @@ internal static class ChartStyleReader
     internal static TextProps? ReadTextProperties(XmlReader reader, ResolvedTheme? theme, Action<TextBody>? body = null)
     {
         double? rotation = null;
+        bool whole = false;
         TextProps? run = null;
 
         ChartXml.Children(reader, () =>
@@ -269,6 +278,7 @@ internal static class ChartStyleReader
                     ? units / UnitsPerDegree
                     : null;
                 body?.Invoke(ReadBody(reader));
+                whole = WholeBody.All(name => reader.GetAttribute(name) is not null);
                 return false;
             }
 
@@ -283,7 +293,7 @@ internal static class ChartStyleReader
 
         return run is null
             ? rotation is null ? null : new TextProps(null, null, null, null, null, rotation, false, false)
-            : run with { RotationDeg = rotation };
+            : run with { RotationDeg = rotation, IsWhole = run.IsWhole && whole };
     }
 
     /// <summary>
@@ -524,6 +534,9 @@ internal static class ChartStyleReader
         string? family = null;
         DrawingMlColor color = DrawingMlColor.None;
         bool colorTaken = false;
+        bool filled = false;
+        bool eastAsian = false;
+        bool complex = false;
 
         ChartXml.Children(reader, () =>
         {
@@ -532,6 +545,9 @@ internal static class ChartStyleReader
                 return false;
             }
 
+            filled |= reader.LocalName is "solidFill" or "gradFill" or "pattFill" or "blipFill" or "noFill";
+            eastAsian |= reader.LocalName is "ea";
+            complex |= reader.LocalName is "cs";
             switch (reader.LocalName)
             {
                 case "latin":
@@ -573,6 +589,7 @@ internal static class ChartStyleReader
         {
             Decorated = decorated,
             KerningPt = kerning,
+            IsWhole = filled && eastAsian && complex && family is not null && size is not null && kerning is not null,
         };
     }
 

@@ -21,6 +21,9 @@ namespace Rendlio.Layout;
 /// <para>
 /// All of it is black but the numbers of the rows a filter chooses among: those are blue, as on the screen.
 /// </para>
+/// <para>
+/// <b>Of a sheet in draft only the letters print</b> (§5.5): neither a line nor a number, though their room stays.
+/// </para>
 /// </remarks>
 internal sealed class HeadingLayer
 {
@@ -37,6 +40,7 @@ internal sealed class HeadingLayer
     private readonly FontMetrics _metrics;
     private readonly double _sizePt;
     private readonly ReportLocation _location;
+    private readonly bool _isDraft;
     private readonly Dictionary<int, ShapedLine> _letters = [];
     private readonly bool[] _filtered;
 
@@ -44,8 +48,9 @@ internal sealed class HeadingLayer
     /// <param name="inputs">The conversion's inputs: the shaper, and the font the columns are measured in.</param>
     /// <param name="fonts">The conversion's fonts.</param>
     /// <param name="sheet">The sheet.</param>
+    /// <param name="isDraft">Whether the sheet prints in draft (§5.5).</param>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    internal HeadingLayer(LayoutInputs inputs, CellFonts fonts, Sheet sheet)
+    internal HeadingLayer(LayoutInputs inputs, CellFonts fonts, Sheet sheet, bool isDraft = false)
     {
         ArgumentNullException.ThrowIfNull(inputs);
         ArgumentNullException.ThrowIfNull(fonts);
@@ -56,6 +61,7 @@ internal sealed class HeadingLayer
         _metrics = fonts.MetricsOf(inputs.NormalFace);
         _sizePt = inputs.NormalSizePt;
         _location = ReportLocation.ForSheet(sheet.Name);
+        _isDraft = isDraft;
         _filtered = FilteredRows(sheet);
     }
 
@@ -85,7 +91,7 @@ internal sealed class HeadingLayer
         double beside = page.NumbersAtRight ? numbersFrom : numbersTo;
         double lettersTo = top + page.LettersHeightPt;
 
-        List<IrOp> ops =
+        List<IrOp> ops = _isDraft ? [] :
         [
             .. GridlinePage.Frame(left, top, page.BlockWidthPt, page.BlockHeightPt),
             GridlinePage.Heavy(beside, top, beside, bottom),
@@ -106,7 +112,7 @@ internal sealed class HeadingLayer
             Write(ops, letters, new IrRect(from, top, to - from, page.LettersHeightPt), baseline, page);
         }
 
-        foreach ((int row, double from, double to) in rows)
+        foreach ((int row, double from, double to) in _isDraft ? [] : rows)
         {
             // A number stands as a cell of its row would stand that is aligned to the bottom, as cells are.
             double height = (to - from) / page.ScaleFactor;

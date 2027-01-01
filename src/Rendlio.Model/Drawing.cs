@@ -550,6 +550,12 @@ public sealed record DrawingFrame(
     /// </summary>
     public string? SlicerName { get; init; }
 
+    /// <summary>
+    /// Whether the frame prints as Excel prints it on a sheet in black and white (FS-03 §5.5): its picture or its chart
+    /// in grey. No file states it of a frame: the layout sets it, for the frame it draws.
+    /// </summary>
+    public bool InBlackAndWhite { get; init; }
+
     /// <summary>What a <see cref="DrawingFrameKind.FormControl"/> is and shows; <see langword="null"/> for every other kind.</summary>
     public FormControl? Control { get; init; }
 }

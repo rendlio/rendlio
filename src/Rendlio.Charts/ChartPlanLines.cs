@@ -116,7 +116,7 @@ internal sealed partial class ChartPlanBuilder
     /// </remarks>
     private LineLook ReadLook(ChartSeries one, int index, int count, bool vary)
     {
-        Rgba cycle = CycleColor(index, SeriesCount);
+        Rgba cycle = CycleLine(index, SeriesCount);
         Rgba color = LineSeriesColor(index, one);
         LineStroke? stroke = StrokeOf(one.Line, color, SeriesLineWidthPt);
 
@@ -133,7 +133,7 @@ internal sealed partial class ChartPlanBuilder
         {
             varied = point =>
             {
-                Rgba own = CycleColor(point, count);
+                Rgba own = CycleLine(point, count);
                 return new LinePointLook(
                     StrokeOf(one.Line, one.Line?.Color is null ? own : color, SeriesLineWidthPt),
                     ResolveMarker(one.Marker, own: null, point, own, automatic));
@@ -152,7 +152,7 @@ internal sealed partial class ChartPlanBuilder
             WarnUnknownSymbol(point.Marker?.Symbol);
             ReportMarkerPaint(point.Marker?.Fill, point.Marker?.Line);
             LinePointLook series = varied?.Invoke(slot) ?? new LinePointLook(stroke, marker);
-            Rgba inherited = varied is null ? cycle : CycleColor(slot, count);
+            Rgba inherited = varied is null ? cycle : CycleLine(slot, count);
             points[slot] = new LinePointLook(
                 point.Line is { } line
                     ? StrokeOf(line, LineColorOf(line, series.Stroke?.Color ?? inherited, ChartConstruct.SeriesColors), series.Stroke?.WidthPt ?? SeriesLineWidthPt)
@@ -193,8 +193,8 @@ internal sealed partial class ChartPlanBuilder
 
     /// <summary>§7's colour for one line series — see <see cref="ReadLook"/>'s remarks.</summary>
     private Rgba LineSeriesColor(int index, ChartSeries one) => one.Line is { NoLine: true }
-        ? CycleColor(index, SeriesCount)
-        : LineColorOf(one.Line, CycleColor(index, SeriesCount), ChartConstruct.SeriesColors);
+        ? CycleLine(index, SeriesCount)
+        : LineColorOf(one.Line, CycleLine(index, SeriesCount), ChartConstruct.SeriesColors);
 
     /// <summary>
     /// A width the file states, when it is one: finite and not negative. Anything else is read as
@@ -286,7 +286,11 @@ internal sealed partial class ChartPlanBuilder
         {
             Dash = DashOf(line?.Dash, width),
             RichFill = Rich(fill),
-        });
+        })
+        {
+            // §7.1: black in the plot, and in the legend what a bar of the series would be filled with.
+            SampleFill = _isBlackAndWhite && fill is null ? ChartBlackAndWhite.Paint(index) : null,
+        };
     }
 
     /// <summary>How a marker's shape is filled that has more than one colour, or <see langword="null"/> for one that has not.</summary>

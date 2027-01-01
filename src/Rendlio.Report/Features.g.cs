@@ -164,7 +164,7 @@ public static class Features
     /// <summary>manual row/column breaks (FS-03, milestone M1).</summary>
     public const string F_LAY_Breaks = "F-LAY-breaks";
 
-    /// <summary>blackAndWhite / draft options (FS-03, milestone M5).</summary>
+    /// <summary>blackAndWhite / draft options (FS-03, milestone M1).</summary>
     public const string F_LAY_BwDraft = "F-LAY-bw-draft";
 
     /// <summary>TRUE and FALSE shown as a check box in the cell (FS-03, milestone M1).</summary>
@@ -981,7 +981,7 @@ public static class Features
         new(F_LAY_Background, "M1"),
         new(F_LAY_Borders, "M1"),
         new(F_LAY_Breaks, "M1"),
-        new(F_LAY_BwDraft, "M5"),
+        new(F_LAY_BwDraft, "M1"),
         new(F_LAY_CellCheckbox, "M1"),
         new(F_LAY_Centering, "M1"),
         new(F_LAY_Chartsheet, "M1"),

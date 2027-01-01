@@ -93,7 +93,10 @@ public static class LayoutWarnings
     /// <summary>§8.6 step 5: rotated runs emitted as outlines, so not text-extractable.</summary>
     public const string RotatedRunsOutlined = "W3017";
 
-    /// <summary>§5.5: <c>@blackAndWhite</c> or <c>@draft</c>, which are M5.</summary>
+    /// <summary>
+    /// §5.5: <c>@blackAndWhite</c> or <c>@draft</c>. <b>No longer emitted since 2026-12-31</b>, when both were
+    /// measured and are followed. Allocated, not reused.
+    /// </summary>
     public const string PrintOptionIgnored = "W3018";
 
     /// <summary>

@@ -41,6 +41,7 @@ internal sealed class ChartStyleLook
 
     private readonly ResolvedTheme _theme;
     private readonly bool _stylePart;
+    private readonly bool _isBlackAndWhite;
     private readonly int _look;
     private readonly int _colouring;
     private readonly Rgba _dark;
@@ -49,9 +50,11 @@ internal sealed class ChartStyleLook
     /// <summary>Reads the look off a chart.</summary>
     /// <param name="chart">The chart.</param>
     /// <param name="theme">The theme its colours come from.</param>
-    internal ChartStyleLook(ChartSpace chart, ResolvedTheme theme)
+    /// <param name="isBlackAndWhite">Whether the sheet prints in black and white (§7.1).</param>
+    internal ChartStyleLook(ChartSpace chart, ResolvedTheme theme, bool isBlackAndWhite = false)
     {
         _theme = theme;
+        _isBlackAndWhite = isBlackAndWhite;
         _stylePart = chart.HasStylePart;
         int style = (chart.HasStylePart ? DefaultStyle : chart.Style ?? DefaultStyle) - 1;
         _look = style / Colourings;
@@ -94,6 +97,11 @@ internal sealed class ChartStyleLook
     /// <param name="count">How many of them the chart has.</param>
     internal Rgba Color(int index, int count)
     {
+        if (_isBlackAndWhite)
+        {
+            return ChartBlackAndWhite.Paint(index);
+        }
+
         if (_stylePart)
         {
             return SeriesPalette.Color(index, _theme);
@@ -115,6 +123,7 @@ internal sealed class ChartStyleLook
     /// <param name="index">As for <see cref="Color"/>.</param>
     internal Rgba? Outline(int index) => _look switch
     {
+        _ when _isBlackAndWhite => Rgba.Black,
         1 => _light,
         4 => DrawingMlColorTransforms.Shade(
             _colouring switch
@@ -126,6 +135,9 @@ internal sealed class ChartStyleLook
             50_000),
         _ => null,
     };
+
+    /// <summary>Whether the look itself has that outline, which is then as wide as the theme's first line style.</summary>
+    internal bool OutlinesByTheme => _look is 1 or 4;
 
     private Rgba Grey(int index)
     {

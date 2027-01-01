@@ -59,6 +59,22 @@ public sealed class SheetTablesReportTests
         Approximated(report, Features.F_STY_FillsGradient).Detail.ShouldBe(SheetTables.FillDetail);
     }
 
+    /// <summary>A sheet in black and white, or a draft, prints no fill, so that none is another than Excel's (FS-03 §5.5).</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void No_fill_of_a_part_is_named_where_the_sheet_prints_none(bool blackAndWhite, bool draft)
+    {
+        PageSetup asked = PageSetupRun.EmptyPageSetup with { BlackAndWhite = blackAndWhite, Draft = draft };
+        foreach (DxfRecord part in new[] { Hatched, Blended })
+        {
+            CompatibilityReport report = Report(part, asked: asked);
+
+            report.Warnings.ShouldBeEmpty();
+            report.Features.ShouldNotContain(static entry => entry.Status == FeatureStatus.Approximated);
+        }
+    }
+
     [Fact]
     public void A_part_that_states_a_size_a_number_format_or_an_alignment_is_named()
     {
@@ -146,7 +162,7 @@ public sealed class SheetTablesReportTests
     public void A_probe_finds_the_row_as_high_as_the_page_has_it()
     {
         // The heading's 20 pt text is the style's, and a probe that did not know of it would leave its row at 15 pt.
-        LayoutEngine engine = Engine(Tall, null, null, out WorkbookModel model, out ReportBuilder report, out TextStage text);
+        LayoutEngine engine = Engine(Tall, null, null, null, out WorkbookModel model, out ReportBuilder report, out TextStage text);
         using (text)
         {
             engine.Probe(model, LayoutEngineRun.Options, report).ShouldHaveSingleItem()
@@ -166,9 +182,9 @@ public sealed class SheetTablesReportTests
     }
 
     /// <summary>What a layout reports of one table whose whole look is one format.</summary>
-    private static CompatibilityReport Report(DxfRecord whole, TableStyleElement? more = null, DxfRecord? own = null)
+    private static CompatibilityReport Report(DxfRecord whole, TableStyleElement? more = null, DxfRecord? own = null, PageSetup? asked = null)
     {
-        LayoutEngine engine = Engine(whole, more, own, out WorkbookModel model, out ReportBuilder report, out TextStage text);
+        LayoutEngine engine = Engine(whole, more, own, asked, out WorkbookModel model, out ReportBuilder report, out TextStage text);
         using (text)
         {
             _ = engine.Layout(model, LayoutEngineRun.Options, report);
@@ -180,6 +196,7 @@ public sealed class SheetTablesReportTests
         DxfRecord whole,
         TableStyleElement? more,
         DxfRecord? own,
+        PageSetup? asked,
         out WorkbookModel model,
         out ReportBuilder report,
         out TextStage text)
@@ -207,6 +224,7 @@ public sealed class SheetTablesReportTests
         };
         Sheet sheet = TestSheets.Of(rows: [TestSheets.PlainRow(2, Heading), TestSheets.PlainRow(3)]) with
         {
+            Print = PageSetupRun.Print(asked ?? PageSetupRun.EmptyPageSetup),
             Tables =
             [
                 new SheetTable(

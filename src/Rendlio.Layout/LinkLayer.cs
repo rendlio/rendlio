@@ -111,7 +111,7 @@ public sealed class LinkLayer
     /// </summary>
     private static void RecordDrawings(Sheet sheet, ReportBuilder report)
     {
-        foreach (DrawingFrame frame in sheet.Drawings)
+        foreach (DrawingFrame frame in PrintedDrawings.Of(sheet))
         {
             if (frame is { Hidden: false, PrintsWithSheet: true })
             {

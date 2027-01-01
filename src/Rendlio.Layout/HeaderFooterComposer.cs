@@ -303,7 +303,7 @@ internal sealed class HeaderFooterComposer
             CellOccasion occasion = sheet.Occasion(variant, header, section);
             List<HeaderFooterLine> lines =
             [
-                .. Lines(stream, page, out HeaderFooterRunStyle end).SelectMany(line => HeaderFooterLines.Divide(
+                .. Lines(stream, page, out bool changes).SelectMany(line => HeaderFooterLines.Divide(
                     line,
                     (spanEnd - spanStart) / PrintedGrid.PrinterPixelPt,
                     factor,
@@ -312,20 +312,28 @@ internal sealed class HeaderFooterComposer
             ];
             List<(double Above, double Below)> heights = [.. lines.Select(line => Height(line, sheet.Location))];
 
-            // One text in one style to the section's end: `&Bbold&B` is two styles, the second without a text.
-            bool plain = lines is [{ Pieces: [{ Picture: null } only] }] && only.Style == end;
+            // One text in one style to the section's end: `&Bbold&B` is two styles, the second without a text, and
+            // `&Bbold&I&I` is three.
+            bool plain = !changes && lines is [{ Pieces: [{ Picture: null }] }];
             double inset = plain ? PlainInsetPt : 0.0;
 
-            if (section == first
+            // §5.5: only such a text is black on a sheet in black and white; every other section keeps its colours.
+            if (plain && setup.BlackAndWhite)
+            {
+                HeaderFooterPiece text = lines[0].Pieces[0];
+                lines[0].Pieces[0] = text with { Style = text.Style with { Rgba = DefaultColor.Value } };
+            }
+            else if (section == first
                 && plain
                 && !stream.Any(static token => token is HeaderFooterColorToken)
-                && RecordOf(end, stream.OfType<HeaderFooterFontToken>().LastOrDefault()) is int record)
+                && RecordOf(lines[0].Pieces[0].Style, stream.OfType<HeaderFooterFontToken>().LastOrDefault()) is int record)
             {
                 bool? same = lastCellIsIn!(record);
                 sheet.FooterColorOpen |= same is null;
                 if (same is true)
                 {
-                    lines[0].Pieces[0] = lines[0].Pieces[0] with { Style = end with { Rgba = DefaultColor.Value } };
+                    HeaderFooterPiece text = lines[0].Pieces[0];
+                    lines[0].Pieces[0] = text with { Style = text.Style with { Rgba = DefaultColor.Value } };
                 }
             }
 
@@ -448,11 +456,14 @@ internal sealed class HeaderFooterComposer
     /// pieces, with adjacent texts of one style merged so a field and the literal beside it shape
     /// as one run.
     /// </summary>
-    private List<HeaderFooterLine> Lines(IReadOnlyList<HeaderFooterToken> stream, HeaderFooterPage page, out HeaderFooterRunStyle end)
+    private List<HeaderFooterLine> Lines(IReadOnlyList<HeaderFooterToken> stream, HeaderFooterPage page, out bool changes)
     {
         var state = new RunState(_defaultFont, _defaultFamily, _defaultSizePt);
         List<HeaderFooterLine> lines = [];
         var line = new HeaderFooterLine(state.Style());
+        HeaderFooterRunStyle look = state.Style();
+        bool begun = false;
+        changes = false;
 
         foreach (HeaderFooterToken token in stream)
         {
@@ -507,10 +518,14 @@ internal sealed class HeaderFooterComposer
                 default:
                     throw new InvalidOperationException($"Unknown header/footer token {token.GetType().Name}.");
             }
+
+            // A code before the first text, and one that states the look there is, changes nothing.
+            changes |= begun && state.Style() != look;
+            look = state.Style();
+            begun |= line.Pieces.Count > 0;
         }
 
         lines.Add(line);
-        end = state.Style();
         return lines;
     }
 

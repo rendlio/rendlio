@@ -109,6 +109,20 @@ public sealed class DrawingLayerSvgPictureTests
         laid.Report.Warnings.ShouldNotContain(static warning => warning.Code.StartsWith("W41", StringComparison.Ordinal));
     }
 
+    /// <summary>On a sheet in black and white its paths are grey, as Excel prints them (FS-03 §5.5).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_paths_of_a_carried_svg_are_grey_in_black_and_white(bool asked)
+    {
+        Sheet sheet = Sheet([Cell("A1")], SvgPicture("Icon", SquarePart, column0: 1, row0: 1, widthPt: 40.0, heightPt: 40.0)) with
+        {
+            Print = PageSetupRun.Print(PageSetupRun.EmptyPageSetup with { BlackAndWhite = asked }),
+        };
+
+        Lay(sheet).Result.Ir.Pages[0].Ops.OfType<IrFillPathOp>().ShouldHaveSingleItem().Rgba.ShouldBe(asked ? 0x363636FFu : 0xFF0000FFu);
+    }
+
     /// <summary>
     /// A picture a page break cuts is drawn whole on both pages — the same translation, moved by each
     /// page's own origin — under each page's own block clip, and graded once.

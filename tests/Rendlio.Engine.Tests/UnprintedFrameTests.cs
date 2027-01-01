@@ -63,6 +63,26 @@ public sealed class UnprintedFrameTests
         }
     }
 
+    /// <summary>
+    /// In draft quality Excel prints no drawing (FS-03 §5.5), so none is missing, whichever verb is asked. It has its
+    /// pages all the same.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void In_a_draft_it_has_its_page_and_is_not_missing(string kind)
+    {
+        byte[] workbook = Workbook(kind, (12, 1), string.Empty, cells: true, setup: """<pageSetup orientation="portrait" draft="1"/>""");
+
+        CompatibilityReport converted = Convert(workbook);
+        CompatibilityReport asked = Diagnose(workbook);
+
+        converted.PageCount.ShouldBe(2);
+        converted.Features.Concat(asked.Features)
+            .Where(static entry => entry.Status != FeatureStatus.Rendered && !entry.Id.StartsWith("F-TXT-", StringComparison.Ordinal))
+            .ShouldAllBe(static entry => entry.Status == FeatureStatus.Skipped);
+        asked.Features.ShouldContain(static entry => entry.Detail != null && entry.Detail.Contains("draft quality", StringComparison.Ordinal));
+    }
+
     /// <summary>Alone on its sheet it leaves nothing to print, and Excel makes no document either.</summary>
     [Theory]
     [MemberData(nameof(Kinds))]
@@ -98,7 +118,7 @@ public sealed class UnprintedFrameTests
             static _ => { }).Report;
     }
 
-    private static byte[] Workbook(string kind, (int Column, int Row) at, string client, bool cells, string hidden = "")
+    private static byte[] Workbook(string kind, (int Column, int Row) at, string client, bool cells, string hidden = "", string setup = "")
     {
         string corners = Corners("xdr:from", at.Column, at.Row) + Corners("xdr:to", at.Column + 2, at.Row + 4);
         string chart = $"""<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Chart"{hidden}/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm>{Box}</xdr:xfrm><a:graphic><a:graphicData uri="{Chart}"><c:chart xmlns:c="{Chart}" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame>""";
@@ -131,7 +151,7 @@ public sealed class UnprintedFrameTests
             ZipEntrySpec.Text("_rels/.rels", Relationships(("officeDocument", "xl/workbook.xml"))),
             ZipEntrySpec.Text("xl/workbook.xml", $"""<workbook xmlns="{Main}" xmlns:r="{Office}"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>"""),
             ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", Relationships(("worksheet", "worksheets/sheet1.xml"))),
-            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", $"""<worksheet xmlns="{Main}" xmlns:r="{Office}" xmlns:xdr="{Drawing}"><sheetData>{(cells ? "<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>" : string.Empty)}</sheetData><drawing r:id="rId1"/>{objects}</worksheet>"""),
+            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", $"""<worksheet xmlns="{Main}" xmlns:r="{Office}" xmlns:xdr="{Drawing}"><sheetData>{(cells ? "<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>" : string.Empty)}</sheetData>{setup}<drawing r:id="rId1"/>{objects}</worksheet>"""),
             ZipEntrySpec.Text("xl/worksheets/_rels/sheet1.xml.rels", Relationships(("drawing", "../drawings/drawing1.xml"), ("image", "../media/image1.png"), ("oleObject", "../embeddings/oleObject1.bin"), ("vmlDrawing", "../drawings/vmlDrawing1.vml"), ("ctrlProp", "../ctrlProps/ctrlProp1.xml"))),
             ZipEntrySpec.Text("xl/drawings/drawing1.xml", $"""<xdr:wsDr xmlns:xdr="{Drawing}" xmlns:a="{DrawingMl}" xmlns:r="{Office}">{anchors}</xdr:wsDr>"""),
             ZipEntrySpec.Text("xl/drawings/_rels/drawing1.xml.rels", Relationships((kind.StartsWith("chart", StringComparison.Ordinal) ? "chart" : "hyperlink", "../charts/chart1.xml"), ("image", "../media/image1.png"))),

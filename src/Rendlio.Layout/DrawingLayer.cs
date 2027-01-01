@@ -204,10 +204,10 @@ public sealed class DrawingLayer
             sheet.Pages.FirstOrDefault()?.ForDrawings is { } page
                 ? (-page.OriginXPt / page.ScaleFactor, -page.OriginYPt / page.ScaleFactor)
                 : default);
-        GroupedCharts? charts = chartPainter is null ? null : new GroupedCharts(sheet.Sheet, chartPainter, new ChartPictures(pictures, report).Picture);
+        GroupedCharts? charts = chartPainter is null ? null : new GroupedCharts(sheet.Sheet, chartPainter, new ChartPictures(pictures, report, sheet.Sheet.InBlackAndWhite).Picture);
         FormControlSheet? controls = cells is null ? null : new FormControlSheet(sheet.Sheet, cells);
 
-        foreach (DrawingFrame frame in sheet.Sheet.Drawings)
+        foreach (DrawingFrame frame in PrintedDrawings.Of(sheet.Sheet))
         {
             if (!Drawn(frame, chartPainter, slicers))
             {

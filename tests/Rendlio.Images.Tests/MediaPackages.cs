@@ -163,13 +163,15 @@ internal static class MediaPackages
     /// Whether the workbook has a style part, whose font is one the engine bundles, so that a conversion has
     /// nothing to say about fonts. Without one Excel's own default font is asked for (FS-01 §6.4).
     /// </param>
+    /// <param name="draft">Whether the sheet asks for draft quality, in which Excel prints no drawing (FS-03 §5.5).</param>
     /// <returns>The container's bytes.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     internal static byte[] Build(
         string sheetName,
         IReadOnlyList<MediaPart> parts,
         IReadOnlyList<PictureFrame> frames,
-        bool bundledFont = false)
+        bool bundledFont = false,
+        bool draft = false)
     {
         ArgumentNullException.ThrowIfNull(sheetName);
         ArgumentNullException.ThrowIfNull(parts);
@@ -181,7 +183,7 @@ internal static class MediaPackages
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
             ZipEntrySpec.Text("xl/workbook.xml", Workbook(sheetName)),
             ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels(bundledFont)),
-            ZipEntrySpec.Text(WorksheetPart, Worksheet()),
+            ZipEntrySpec.Text(WorksheetPart, Worksheet(draft)),
             ZipEntrySpec.Text("xl/worksheets/_rels/sheet1.xml.rels", WorksheetRels()),
             ZipEntrySpec.Text(DrawingPart, Drawing(frames)),
             ZipEntrySpec.Text("xl/drawings/_rels/drawing1.xml.rels", DrawingRels(parts, frames)),
@@ -259,9 +261,9 @@ internal static class MediaPackages
     /// The smallest worksheet that can carry a drawing. The one <c>sheetView</c> is there because
     /// an empty <c>sheetViews</c> is a construct desktop Excel refuses (RE-141).
     /// </summary>
-    private static string Worksheet() => string.Create(
+    private static string Worksheet(bool draft) => string.Create(
         CultureInfo.InvariantCulture,
-        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{SpreadsheetMlNamespace}" xmlns:r="{RelationshipsNamespace}"><dimension ref="A1"/><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetData/><drawing r:id="{DrawingRelationshipId}"/></worksheet>""");
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{SpreadsheetMlNamespace}" xmlns:r="{RelationshipsNamespace}"><dimension ref="A1"/><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetData/>{(draft ? "<pageSetup draft=\"1\"/>" : string.Empty)}<drawing r:id="{DrawingRelationshipId}"/></worksheet>""");
 
     private static string WorksheetRels() => string.Create(
         CultureInfo.InvariantCulture,

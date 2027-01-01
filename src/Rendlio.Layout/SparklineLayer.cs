@@ -50,6 +50,11 @@ public static class SparklineLayer
         "Sparkline drawn as lines and shapes, where Excel prints a picture at 200 dots per inch: the marks are "
         + "Excel's to within one of those dots, and their edges are sharper.";
 
+    /// <summary>The detail of a sparkline that Excel does not print either (FS-03 §5.5).</summary>
+    internal const string NotPrintedDetail =
+        "Sparkline not drawn: its sheet prints in black and white or in draft quality, and Excel "
+        + "prints no sparkline of such a sheet, so nothing is missing.";
+
     /// <summary>The detail §9.6 gives a sparkline whose values are too far apart to be subtracted.</summary>
     internal const string SpanOverflowDetail =
         "Sparkline not drawn: the two ends of its axis are further apart than a number can hold, so no mark can "
@@ -112,6 +117,19 @@ public static class SparklineLayer
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(sheets);
         ArgumentNullException.ThrowIfNull(report);
+
+        if (!sheet.PrintsCellFills)
+        {
+            foreach (SparklineGroup group in sheet.SparklineGroups)
+            {
+                foreach (Sparkline sparkline in group.Sparklines)
+                {
+                    Report(report, group.Type, FeatureStatus.Skipped, ReportLocation.ForCell(sheet.Name, sparkline.Host.ToA1()), NotPrintedDetail);
+                }
+            }
+
+            return [];
+        }
 
         var drawn = new List<SparklineCell>();
         var lookup = new SparklineValues(sheet, sheets, activeTab);

@@ -59,8 +59,8 @@ public enum NotePrinting
 /// <c>@errors</c> as written (<c>displayed</c>|<c>blank</c>|<c>dash</c>|<c>NA</c>). FS-03 §5.5 owns
 /// the display text each selects.
 /// </param>
-/// <param name="BlackAndWhite"><c>@blackAndWhite</c>. FS-03 §5.5: ignored with W3018 until M5.</param>
-/// <param name="Draft"><c>@draft</c>. FS-03 §5.5: ignored with W3018 until M5.</param>
+/// <param name="BlackAndWhite"><c>@blackAndWhite</c>. FS-03 §5.5: texts and lines black, no fills.</param>
+/// <param name="Draft"><c>@draft</c>. FS-03 §5.5: the texts of the cells alone.</param>
 /// <param name="CellComments">
 /// <c>@cellComments</c> as written; <see cref="PageSetup.Notes"/> is what it means. The notes are read only
 /// where it asks for them (FS-01 §4.16).

@@ -149,11 +149,11 @@ internal sealed class HeaderFooterResolution(PictureSources sources, ResolvedThe
             return null;
         }
 
-        return new HeaderFooterPictureToken(picture, Plan(picture, ReportLocation.ForObject(sheet.Name, place)));
+        return new HeaderFooterPictureToken(picture, Plan(picture, sheet.InBlackAndWhite, ReportLocation.ForObject(sheet.Name, place)));
     }
 
     /// <summary>What is drawn for a picture, and the entry it owes; <see langword="null"/> when nothing is.</summary>
-    private PictureFramePlan? Plan(HeaderFooterPicture picture, ReportLocation where)
+    private PictureFramePlan? Plan(HeaderFooterPicture picture, bool isGrey, ReportLocation where)
     {
         if (picture.Source is PictureSource.Linked or PictureSource.Dangling)
         {
@@ -169,7 +169,7 @@ internal sealed class HeaderFooterResolution(PictureSources sources, ResolvedThe
         }
 
         if (image is null
-            || PictureFramePainter.Lay(UnitBox, crop, picture.Constructs?.Recolour, image, sources, report) is not { } plan)
+            || PictureFramePainter.Lay(UnitBox, crop, picture.Constructs?.Recolour, isGrey, image, sources, report) is not { } plan)
         {
             return Lost($"'{picture.ImagePartName}' is a kind of image that is not drawn, or it cannot be read", where);
         }

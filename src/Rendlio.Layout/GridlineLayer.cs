@@ -94,7 +94,7 @@ namespace Rendlio.Layout;
 internal sealed class GridlineLayer
 {
     private readonly Sheet _sheet;
-    private readonly SheetFills _fills;
+    private readonly SheetFills? _fills;
     private readonly MergeIndex _merges;
     private readonly bool _print;
     private bool _drew;
@@ -118,13 +118,18 @@ internal sealed class GridlineLayer
     /// cell suppresses its gridlines like the cell's own. <see langword="null"/> for a sheet that
     /// states none.
     /// </param>
+    /// <param name="printsFills">
+    /// Whether the cells print their fills. On a sheet in black and white they do not (§5.5), and the gridlines that a
+    /// fill hides are there again.
+    /// </param>
     /// <exception cref="ArgumentNullException">A required reference argument is <see langword="null"/>.</exception>
     internal GridlineLayer(
         Sheet sheet,
         StyleTable styles,
         bool print,
         MergeIndex merges,
-        ICellFacets? facets = null)
+        ICellFacets? facets = null,
+        bool printsFills = true)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(styles);
@@ -134,7 +139,7 @@ internal sealed class GridlineLayer
 
         // One resolver for the sheet, not one per page: its memo is per column and every page of the
         // sheet asks about the same columns. The shape BorderLayer's SheetBorders already takes.
-        _fills = new SheetFills(sheet, styles, facets);
+        _fills = printsFills ? new SheetFills(sheet, styles, facets) : null;
         _merges = merges;
         _print = print;
     }
@@ -219,7 +224,7 @@ internal sealed class GridlinePage : IEdgeWinners
 {
     private readonly bool _print;
     private readonly PageFrame _frame;
-    private readonly SheetFills _fills;
+    private readonly SheetFills? _fills;
     private readonly MergeIndex _merges;
     private readonly (int After, int Before)? _rowSeam;
     private readonly (int After, int Before)? _columnSeam;
@@ -229,7 +234,7 @@ internal sealed class GridlinePage : IEdgeWinners
     private readonly HashSet<int> _seamRows = [];
     private readonly List<IrOp> _seam = [];
 
-    internal GridlinePage(bool print, PageFrame frame, SheetFills fills, MergeIndex merges)
+    internal GridlinePage(bool print, PageFrame frame, SheetFills? fills, MergeIndex merges)
     {
         _print = print;
         _frame = frame;
@@ -394,7 +399,8 @@ internal sealed class GridlinePage : IEdgeWinners
     /// none (FS-03 <b>OPEN-32</b>).
     /// </summary>
     private bool PaintsFill(int row, int column) =>
-        _frame.Columns.ExtentPt(column) > 0.0
+        _fills is not null
+        && _frame.Columns.ExtentPt(column) > 0.0
         && _frame.Rows.ExtentPt(row) > 0.0
         && _fills.At(_merges.Covering(row, column)?.From ?? new CellRef(row, column));
 

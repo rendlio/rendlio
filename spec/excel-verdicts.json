@@ -738,6 +738,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/black-and-white/input.xlsx",
+      "sha256": "af100fc4a1cb33eac567fe1c2c90ad9de9a200b7459d3e1eec6fe944b69f9883",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/black-and-white/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-black-and-white.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from, 2026-12-31.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/LAY/border-conflict/input.xlsx",
       "sha256": "953ee193988f2863e3ade51280b02f14b95f643137d973bed4d7ad74952e56bb",
       "verdict": "opens",

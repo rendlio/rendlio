@@ -95,7 +95,7 @@ features:
   - { id: F-LAY-background,      area: LAY, title: "sheet background image (detected, never printed)",  milestone: M1,  fs: FS-03, fixtures: [LAY/background-image] }
   - { id: F-LAY-borders,         area: LAY, title: "border conflict resolution & painting",             milestone: M1,  fs: FS-03, fixtures: [LAY/border-conflict, LAY/assembly-order, LAY/page-windows] }
   - { id: F-LAY-breaks,          area: LAY, title: "manual row/column breaks",                          milestone: M1,  fs: FS-03, fixtures: [LAY/manual-breaks, LAY/pivot-pages] }
-  - { id: F-LAY-bw-draft,        area: LAY, title: "blackAndWhite / draft options",                     milestone: M5,  fs: FS-03 }
+  - { id: F-LAY-bw-draft,        area: LAY, title: "blackAndWhite / draft options",                     milestone: M1,  fs: FS-03, fixtures: [LAY/black-and-white] }
   - { id: F-LAY-cell-checkbox,   area: LAY, title: "TRUE and FALSE shown as a check box in the cell",   milestone: M1,  fs: FS-03, fixtures: [LAY/cell-check-boxes] }
   - { id: F-LAY-centering,       area: LAY, title: "horizontal/vertical centering",                     milestone: M1,  fs: FS-03, fixtures: [LAY/centering] }
   - { id: F-LAY-chartsheet,      area: LAY, title: "chartsheet single-page print",                      milestone: M1,  fs: FS-03, fixtures: [LAY/chartsheet-page, CHT/chartsheet-chart] }

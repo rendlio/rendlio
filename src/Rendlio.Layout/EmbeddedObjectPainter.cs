@@ -33,7 +33,8 @@ internal static class EmbeddedObjectPainter
 
     private const string AbsentDetail =
         "The embedded object, the control or the picture of the legacy drawing prints nothing, in Excel as here: "
-        + "it is hidden or set not to print, or no shape or no picture shows it. So nothing is missing.";
+        + "it is hidden or set not to print, or its sheet prints in draft quality, or no shape or no picture shows "
+        + "it. So nothing is missing.";
 
     /// <summary>Whether this arm draws frames of one kind.</summary>
     /// <param name="kind">The frame's kind.</param>

@@ -259,7 +259,7 @@ public static class MediaNormalisation
                 // A frame that does not print is not this pass's, whatever its bytes are: layer 7
                 // grades it `skipped` before it asks about them, and nothing here may speak for
                 // content no page carries — the rule in this type's remarks, and FS-01 §2.1's.
-                if (frame.Hidden || !frame.PrintsWithSheet)
+                if (frame.Hidden || !frame.PrintsWithSheet || !sheet.PrintsDrawings)
                 {
                     continue;
                 }

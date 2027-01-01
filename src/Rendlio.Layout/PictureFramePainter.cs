@@ -74,9 +74,9 @@ internal static class PictureFramePainter
     /// </summary>
     private const string AbsentDetail =
         "The picture does not print, in Excel as here: it is hidden (xdr:cNvPr/@hidden) or set not to print "
-        + "(xdr:clientData/@fPrintsWithSheet=\"0\"), or its a:srcRect leaves less than one pixel visible, or its "
-        + "rectangle has no area, or the outline of its xdr:spPr encloses none and it has no line. So nothing is "
-        + "missing.";
+        + "(xdr:clientData/@fPrintsWithSheet=\"0\"), or its sheet prints in draft quality, or its a:srcRect leaves "
+        + "less than one pixel visible, or its rectangle has no area, or the outline of its xdr:spPr encloses none "
+        + "and it has no line. So nothing is missing.";
 
     /// <summary>The one sentence of every picture that is in the file and not on the page.</summary>
     private const string LostDetail =
@@ -323,12 +323,13 @@ internal static class PictureFramePainter
         MediaImage image,
         PictureSources sources,
         ReportBuilder report) =>
-        Lay(box, Cropped(frame.Crop), frame.Constructs?.Recolour, image, sources, report);
+        Lay(box, Cropped(frame.Crop), frame.Constructs?.Recolour, frame.InBlackAndWhite, image, sources, report);
 
     /// <summary>The same for a picture that hangs in no frame: a header's (§11.5).</summary>
     /// <param name="box">The box it is laid in.</param>
     /// <param name="crop">What is cut off its source, or <see langword="null"/>.</param>
     /// <param name="recolour">The effects on its colours, or <see langword="null"/>.</param>
+    /// <param name="isGrey">Whether it prints in grey, as on a sheet in black and white (§5.5).</param>
     /// <param name="image">The raster.</param>
     /// <param name="sources">The run's images, and the governor it is decoded under.</param>
     /// <param name="report">The run accumulator; W4103 lands here.</param>
@@ -337,12 +338,13 @@ internal static class PictureFramePainter
         PictureBox box,
         PictureCrop? crop,
         PictureRecolour? recolour,
+        bool isGrey,
         MediaImage image,
         PictureSources sources,
         ReportBuilder report)
     {
         var window = PictureWindow.Of(box.Local, crop, image);
-        var edit = new PictureEdit(window.Window, box.Orientation ?? ImageOrientation.Upright, recolour);
+        var edit = new PictureEdit(window.Window, box.Orientation ?? ImageOrientation.Upright, recolour, isGrey);
 
         if (sources.Images.Edits.Make(image, edit, sources.Governor, out bool firstRefusal) is not { } drawn)
         {

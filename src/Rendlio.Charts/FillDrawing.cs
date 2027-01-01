@@ -22,6 +22,10 @@ internal abstract record FillDrawing
     /// <param name="ops">Where the ops go.</param>
     internal abstract void Paint(IrOp shape, ChartFrameTransform transform, IrRect clip, List<IrOp> ops);
 
+    /// <summary>The same on a sheet in black and white, where each colour prints as its grey (measured).</summary>
+    /// <returns>The fill in grey.</returns>
+    internal abstract FillDrawing InGrey();
+
     /// <summary>Whether two rectangles share a point.</summary>
     private protected static bool Meet(IrRect one, IrRect other) =>
         one.X <= other.X + other.W && other.X <= one.X + one.W && one.Y <= other.Y + other.H && other.Y <= one.Y + one.H;
@@ -90,6 +94,12 @@ internal sealed record GradientDrawing(BandedGradient Gradient, GradientInsets? 
         }
     }
 
+    /// <inheritdoc/>
+    internal override GradientDrawing InGrey() => this with
+    {
+        Gradient = Gradient with { Stops = [.. Gradient.Stops.Select(static stop => stop with { Color = stop.Color.ToGrey() })] },
+    };
+
     /// <summary>The element's outline as polygons.</summary>
     private static ImmutableArray<ImmutableArray<(double X, double Y)>> Outline(IrOp shape) => shape switch
     {
@@ -138,6 +148,9 @@ internal sealed record HatchDrawing(ulong Dots, Rgba Between) : FillDrawing
             _ => shape,
         });
     }
+
+    /// <inheritdoc/>
+    internal override HatchDrawing InGrey() => this with { Between = Between.ToGrey() };
 
     private static double Phase(double corner)
     {
@@ -192,6 +205,10 @@ internal sealed record PictureDrawing(ChartImage Image, PictureLayout Layout, Fu
             ops.Add(new IrRestoreOp());
         }
     }
+
+    /// <inheritdoc/>
+    /// <remarks>Who gives the picture gives it in grey (<see cref="ChartRenderContext.Pictures"/>).</remarks>
+    internal override PictureDrawing InGrey() => this;
 }
 
 /// <summary>Where the pictures of a rectangle lie: the first one's place, and how many there are beside and below it.</summary>

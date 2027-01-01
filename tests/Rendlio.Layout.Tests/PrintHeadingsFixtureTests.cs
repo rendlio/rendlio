@@ -33,11 +33,17 @@ public sealed class PrintHeadingsFixtureTests
         pages.Length.ShouldBe(expected.Length);
         foreach ((IrPage page, JsonElement excel) in pages.Zip(expected))
         {
-            // In a draft Excel leaves the numbers and the lines out; @draft is not followed here, which W3018 says.
             if (sheet != "draft")
             {
                 Compare(page, excel, isReadFromTheRight: sheet.StartsWith("right-to-left", StringComparison.Ordinal));
+                continue;
             }
+
+            // In a draft Excel leaves the numbers and every line out, and the letters stay (§5.5).
+            excel.GetProperty("x").GetArrayLength().ShouldBe(0);
+            page.Ops.OfType<IrLineOp>().ShouldBeEmpty();
+            page.Ops.OfType<IrTextOp>().TakeWhile(static text => char.IsAsciiLetter(text.Unicode[0])).ShouldNotBeEmpty();
+            page.Ops.OfType<IrTextOp>().Count(text => text.XPt < page.Ops.OfType<IrTextOp>().First().XPt - 20.0).ShouldBe(0);
         }
     }
 

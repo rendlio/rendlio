@@ -390,7 +390,7 @@ internal static class CfRuleCollection
             // `rendered` in the same breath would put both answers in the report for one rule. That
             // condition is the `continue` above and not a second test here — a rule reaching this
             // line is one §4 did not refuse, so re-asking would be a guard no input can falsify.
-            ReportAppliedVisualRule(sheet.Name, rule, report);
+            ReportAppliedVisualRule(sheet, rule, report);
         }
 
         return sorted;
@@ -1155,14 +1155,19 @@ internal static class CfRuleCollection
     /// this pass has to skip — the status turns on <c>Gradient</c> alone, which is what W2506's row
     /// makes the trigger.</para>
     /// </remarks>
-    private static void ReportAppliedVisualRule(string sheetName, CfRule rule, ReportBuilder report)
+    private static void ReportAppliedVisualRule(Sheet sheet, CfRule rule, ReportBuilder report)
     {
         if (rule.Type != CfRuleType.DataBar || rule.DataBar is not DataBarSpec bar)
         {
             return;
         }
 
-        ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
+        ReportLocation location = CfRanges.Locate(sheet.Name, rule.Ranges);
+        if (!sheet.PrintsCellFills)
+        {
+            report.Add(Features.F_CF_DataBar, FeatureStatus.Skipped, location, CfDataBar.NotPrintedDetail);
+            return;
+        }
 
         // "Solid (Gradient clear): one FillRect" — nothing is approximated about it, so the entry
         // carries no detail, the way §5.2's and §5.4's rendered entries do not.

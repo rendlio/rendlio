@@ -15,7 +15,7 @@ Defines exactly how a resolved workbook model becomes a sequence of fixed-size p
 | M1 | Notes where `pageSetup/@cellComments` asks for them (§16), but for threaded comments at the end of a sheet, which are reported (W3016) |
 | M1S | Placement/z-order slot for images & charts (geometry in FS-05) |
 | M4 | Justify & distributed alignment (h+v), header/footer pictures (`&G`), `&Z` path field |
-| M5 | `blackAndWhite`, `draft` print options; CJK/RTL interactions hardened (shaping itself is FS-06) |
+| M5 | CJK/RTL interactions hardened (shaping itself is FS-06) |
 | OUT | VML print artefacts |
 | Ignored by design (no report entry) | Everything with zero print semantics: `sheetView` panes/freeze, selection, zoom (not `@showZeros`, §10), `printerSettings*.bin` parts, `tabColor` — see §10 |
 
@@ -327,14 +327,37 @@ Scale application: pagination runs in unscaled "sheet space" against inflated bu
 | `pageSetup/@firstPageNumber`, `@useFirstPageNumber` | see §11.3 | M1 |
 | `pageSetup/@pageOrder` | see §6.4 | M1 |
 | `pageSetup/@errors` | error-cell display text: `displayed` → FS-02 string as-is; `blank` → empty; `dash` → `--`; `NA` → `#N/A` | M1 |
-| `pageSetup/@blackAndWhite`, `@draft` | ignored with `W3018` info; grayscale/skip-drawings at M5 | M5 |
+| `pageSetup/@blackAndWhite`, `@draft` | what prints then is below the table; feature `F-LAY-bw-draft` `rendered` | M1 |
 | `pageSetup/@cellComments` | `atEnd` and `asDisplayed` print the notes (§16). What is missing of them is `F-LAY-comments-print` `unsupported` or `approximated` at its cell, and `W3016` once for the sheet; a value the schema does not have prints none and is `unsupported` | M1 |
 | `pageSetup/@horizontalDpi`, `@verticalDpi`, `@copies`, `@useprinterDefaults` | no PDF semantics; PNG dpi comes from FS-10 options; ignored silently | — |
 | `printOptions/@horizontalCentered`, `@verticalCentered` | §6.5 | M1 |
 | `printOptions/@gridLines`, `@gridLinesSet` | §7 (print iff `gridLines="1"`; `gridLinesSet` is legacy and ignored) | M1 |
 | `printOptions/@headings` | §7 | M1 |
 
-Four silences in §5.1–§5.5 that this table and its neighbours do not settle are recorded as **OPEN-16** (explicit paper dimensions that are half-stated or unreadable), **OPEN-17** (an enumerated print attribute outside its declared set), **OPEN-18** (a `pageMargins` present with only some of its six attributes) and **OPEN-19** (the feature status `@blackAndWhite`/`@draft` records). Each names the fallback that ships meanwhile; none is an inferred Excel behaviour.
+**Black and white, and draft** (measured on 31 December 2026 with Excel 16.0.20625, on some two hundred printed sheets; `LAY/black-and-white` holds one sheet asked for in the four ways, and `tools/oracle-probe/fs03-black-and-white.py` makes it). Neither turns the page into the greys that a printer would make of it, and neither changes how many pages there are.
+
+| | `@blackAndWhite` | `@draft` |
+|---|---|---|
+| Text of a cell, and its underline and strike-through | black, also what was white, a link, or coloured by a number format or a rule | in its own colours, so that white text stays white |
+| Fills: a cell's own, a pattern, a gradient, a table style's, a rule's, a colour scale's | none | none |
+| Data bars, icons, sparklines | none; a text beside an icon stands where it stands beside one | none, and the same |
+| Borders, a table style's too, and diagonals | black, each in its own style | none |
+| Gridlines (§7) | as ever, and also where a fill would hide them | none |
+| Headings (§7) | as ever, a filter's blue numbers too | the letters of the columns alone; the numbers and the lines are left out and their room stays |
+| Header and footer (§11) | a section that is one text in one look on one line, without a picture, is black. Every other keeps its colours: a code that changes the look after the first text is enough, one before it or one that states the look there is does nothing. Pictures are grey | as ever |
+| Shapes, text boxes, lines, groups (FS-19) | a fill of any kind is white and a line black, both as opaque as they were; no fill stays none; the text is black, its bullets and one filled with a gradient too | none |
+| Pictures, and SVG ones | grey, as opaque as they were | none |
+| Embedded objects (§14.3) | the picture grey, the box white, its line black | none |
+| Charts (FS-05) | FS-05 §7.1 | none |
+| Form controls and slicers (§14) | printed, slicers in their colours; neither is drawn here | none |
+
+- **Both together** are a draft whose text is black.
+- **A chartsheet** follows `@blackAndWhite` and not `@draft`: its chart prints in draft too.
+- **Grey** is `(2126·R + 7152·G + 722·B + 5000) div 10000` over the three sRGB bytes as they stand.
+- **What a draft leaves out is no loss:** its drawings, data bars and sparklines are `skipped` in the report — a shape is `rendered` with a sentence of its own, as one set not to print is (FS-19 §10.2) —, a picture's bytes are not read, and a chart is not drawn. They still count for the printed extent (§4.2), and links of cells stay links.
+- **`@bwMode`**, by which DrawingML says what an object does in black and white, changes nothing in Excel's print of a shape. A picture that says `hidden` there is missing on Excel's page and is drawn here.
+
+Three silences in §5.1–§5.5 that this table and its neighbours do not settle are recorded as **OPEN-16** (explicit paper dimensions that are half-stated or unreadable), **OPEN-17** (an enumerated print attribute outside its declared set) and **OPEN-18** (a `pageMargins` present with only some of its six attributes). Each names the fallback that ships meanwhile; none is an inferred Excel behaviour.
 
 ## 6. Pagination
 
@@ -444,7 +467,7 @@ Measured on 2026-12-31 and 2027-01-01, Excel 16.0.20625, `tools/oracle-probe/fs0
 - A hidden column or row has no heading, a page that repeats titles (§6.1) repeats theirs, and a sheet with nothing to print has no page for them.
 - On a sheet that is read from the right (`sheetView/@rightToLeft`) the numbers stand to the right of the cells, and the text 1.2 pt (ten printer pixels) to the left of the middle.
 
-Measured 2026-12-30 and 2026-12-31, Excel 16.0.20625, the unpublished oracle-probe record FS-03-pages: at 60, 100 and 150 % in Calibri, Calibri bold, Arial, Aptos Narrow, Times New Roman and Tahoma, in Calibri at 43 more scales (at 78 % alone Excel's digit is a pixel wider than its width in the font rounds to, and the band five), and on 68 sheets that are fitted to pages, every one at Excel's scale. A sheet with `@draft` prints its letters alone in Excel; here it prints both, as `@draft` is ignored (§5.5, `W3018`). The warning `W3007`, which stood for headings that did not print, is no longer raised.
+Measured 2026-12-30 and 2026-12-31, Excel 16.0.20625, the unpublished oracle-probe record FS-03-pages: at 60, 100 and 150 % in Calibri, Calibri bold, Arial, Aptos Narrow, Times New Roman and Tahoma, in Calibri at 43 more scales (at 78 % alone Excel's digit is a pixel wider than its width in the font rounds to, and the band five), and on 68 sheets that are fitted to pages, every one at Excel's scale. A sheet with `@draft` prints its letters alone (§5.5). The warning `W3007`, which stood for headings that did not print, is no longer raised.
 
 ## 8. Cell content layout
 
@@ -1486,7 +1509,7 @@ All ids live in `spec/features.yaml` before implementation (CONTRIBUTING.md rule
 | F-LAY-hf-picture | `&G` header/footer pictures | M1 |
 | F-LAY-hf-path | `&Z` path field | M4 |
 | F-LAY-print-errors | `pageSetup/@errors` display | M1 |
-| F-LAY-bw-draft | blackAndWhite / draft options | M5 |
+| F-LAY-bw-draft | blackAndWhite / draft options | M1 |
 | F-LAY-comments-print | Notes at the end of the sheet and as displayed | M1 |
 | F-LAY-background | Sheet background image (detected, never printed) | M1 |
 | F-LAY-chartsheet | Chartsheet single-page print | M1 |
@@ -1520,7 +1543,7 @@ All ids live in `spec/features.yaml` before implementation (CONTRIBUTING.md rule
 | W3015 | info | `Sheet background image not printed (matches Excel)` | §10 |
 | W3016 | warn | `cellComments='{value}': not every note is printed as in Excel` | §5.5, §16 |
 | W3017 | info | `Rotated text emitted as outlines; not text-extractable; runs: {count}` | §8.6 step 5, once per sheet |
-| W3018 | info | `The print option {option} is not supported yet and is ignored` | §5.5 blackAndWhite/draft |
+| W3018 | info | `The print option {option} is not supported yet and is ignored` | **no longer emitted since 2026-12-31** (RE-1950): §5.5 has what prints. Allocated, not reused |
 | W3019 | warn | `Unparseable header/footer sequence '{seq}' rendered literally` | **no longer emitted since 2026-12-30** (RE-1939): §11.1 rule 6 has what Excel does with one. Allocated, not reused |
 | W3020 | warn | `The &Z field (the folder of the workbook) prints nothing` | §11.2 |
 | W3021 | info | `Sheet '{name}' has no printable content; skipped` | §4.2, and §4.1 when every whole-axis member of a print area intersects to nothing |
@@ -1657,7 +1680,7 @@ All under `spec/fixtures/LAY/<id>/` with `input.xlsx`, `README.md`, and golden `
 | OPEN-16 | §5.1's override is stated for `@paperWidth`/`@paperHeight` **both present**, and the section gives no rule for a pair that is half-stated, or whose value is not a readable `ST_PositiveUniversalMeasure` (unknown suffix, no suffix, a sign or exponent, or a magnitude of zero). Implemented: such a pair reads as **not stated**, so `@paperSize` governs and its own unknown-code rule (Letter + `W3001`) still decides the outcome. No new warning code, because the sheet is then in exactly the state §5.1's "unknown code without explicit dimensions" branch already describes. | Author one workbook per shape (`210xx`, `210`, `-5mm`, `1e2mm`, `0mm`, a width with no height) directly in the XML; open each in Excel and print to PDF; measure the page box against Letter and against the stated `@paperSize`. If Excel refuses a shape outright, the row closes as "out of contract, the code governs" and the fixture declares the refusal per `spec/fixtures/README.md` §1. |
 | OPEN-17 | An enumerated print attribute carrying a value outside its declared set — `pageSetup/@orientation` (§5.2), `@errors` (§5.5), `@pageOrder` (§6.4). FS-01 §4.10 carries all three as raw strings precisely because "FS-03 §5.2 owns the value set … and therefore what a value outside the set means", and this document states no rule. Implemented: the schema's own default for each — `portrait`, `displayed`, `downThenOver` — with no report entry, because the value names no behaviour to approximate and the W3xxx table has no code for it (adding one would be an FS change, not an implementation choice). | Author each attribute with an out-of-set value; observe whether Excel opens the file, and if it does, which member it prints as. Then either state the defaults in §5.2/§5.5/§6.4, or add a code to the table if the silence turns out to hide a real deviation. |
 | OPEN-18 | §5.4's Normal preset is keyed on the **element** ("if the element is absent"), and the section states nothing for a `pageMargins` that is present with only some of its six attributes. Implemented: the preset is applied **per attribute**, so a `pageMargins` stating only `@left` takes the preset for the other five. | Not a probe: the shape is out of contract in both directions — each of the six attributes is individually required, measured in the unpublished oracle-probe record FS-01-merged-overlap-and-print-settings-refusals §3, and Excel refuses such a file. So the discovery is a wording change agreed with the FS-03 owner: state the per-attribute reading in §5.4, or state the whole-element fallback instead. |
-| OPEN-19 | The feature status a `pageSetup/@blackAndWhite`/`@draft` occurrence carries. §5.5 names one explicitly for the row above it ("feature `F-LAY-comments-print` `unsupported`") and names none here, giving only "ignored with `W3018` info". Implemented: **`approximated`** on `F-LAY-bw-draft` — FS-09 §3's definition fits ("rendered, but a documented deviation applies": the page is drawn in colour, with its drawings, where the file asked for grayscale or a draft), and it is the reading the row's `info` severity implies beside the `warn` the comments row takes. FS-01 **OPEN-25** is the same question answered for the sibling id. | Decide with the FS-03 owner and state the status in §5.5's row, as the `cellComments` row already does. The exit code turns on it and severity does not: FS-09 §4 makes any `unsupported` occurrence exit 2 whatever the warning's severity, while `approximated` is exit 1. |
+| ~~OPEN-19~~ **RESOLVED** (RE-1950) | The feature status a `pageSetup/@blackAndWhite`/`@draft` occurrence carries. | `rendered`, since both are followed (§5.5, measured 2026-12-31). What still prints otherwise has an entry of its own: the patterns of a chart's series in FS-05 §7.1. |
 | ~~OPEN-20~~ **RESOLVED** (RE-1890) | Does a gradient-filled cell with no value extend the used range? | Yes: a gradient alone in `D4` prints four columns and four rows (the unpublished oracle-probe record FS-03-range-start). §4.2(b). |
 | ~~OPEN-21~~ **RESOLVED** (RE-1908) | A stored `_xlnm.Print_Area` whose rectangle is on another sheet than the one `@localSheetId` names. | It is no print area, and neither is a name that has one such rectangle among others: Excel prints the automatic range (measured 2026-12-30, Excel 16.0.20625, the unpublished oracle-probe record FS-03-pages). §4.1 says so now. Before, the qualifier was ignored and the rectangle applied to the sheet. |
 | ~~OPEN-22~~ **RESOLVED** (RE-1890) | Does a cached empty string extend the used range? | Yes: the empty result of a formula in `D4`, and an inline text without characters, print four columns and four rows, and the text of a cell before one stops at it (the unpublished oracle-probe record FS-03-range-start). §4.2(a) and §8.8. |

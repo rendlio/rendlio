@@ -42,7 +42,8 @@ public sealed class FramePicture
 /// </summary>
 /// <param name="sources">What the layout run draws pictures from.</param>
 /// <param name="report">The run's accumulator, for a picture that turns out not to decode.</param>
-internal sealed class ChartPictures(PictureSources sources, ReportBuilder report)
+/// <param name="isGrey">Whether the sheet prints in black and white (FS-03 §5.5), where every picture is grey.</param>
+internal sealed class ChartPictures(PictureSources sources, ReportBuilder report, bool isGrey = false)
 {
     /// <summary>What a picture is taken to have that states nothing (FS-05 §7.1, measured).</summary>
     private const double DefaultDotsPerInch = 96.0;
@@ -72,7 +73,7 @@ internal sealed class ChartPictures(PictureSources sources, ReportBuilder report
         var whole = new IrRect(0.0, 0.0, 1.0, 1.0);
         var box = new PictureBox(whole, ShapeTransform.Identity);
         PictureRecolour? recolour = alpha is null ? null : new PictureRecolour(Alpha: alpha);
-        if (PictureFramePainter.Lay(box, cut, recolour, image, sources, report) is not { } plan)
+        if (PictureFramePainter.Lay(box, cut, recolour, isGrey, image, sources, report) is not { } plan)
         {
             return null;
         }

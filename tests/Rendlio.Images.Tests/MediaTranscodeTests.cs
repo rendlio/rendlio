@@ -452,19 +452,18 @@ public sealed class MediaTranscodeTests
     /// bytes would be W4103 if opened, so the silence proves the part was not — and the decoder
     /// count proves the same from the other side.
     /// </summary>
-    /// <param name="hidden">Whether the frame is hidden rather than marked not to print.</param>
+    /// <param name="why">The frame is hidden, or marked not to print, or its sheet is a draft (FS-03 §5.5).</param>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void A_raster_only_frames_that_do_not_print_embed_is_never_opened_and_owes_no_entry(bool hidden)
+    [InlineData("hidden")]
+    [InlineData("unprinted")]
+    [InlineData("draft")]
+    public void A_raster_only_frames_that_do_not_print_embed_is_never_opened_and_owes_no_entry(string why)
     {
         var log = new List<string>();
-        PictureFrame frame = hidden
-            ? new PictureFrame("Hidden Bitmap", MediaPart.EmbedId(0)) { Hidden = true }
-            : new PictureFrame("Unprinted Bitmap", MediaPart.EmbedId(0)) { PrintsWithSheet = false };
+        PictureFrame frame = new("Bitmap", MediaPart.EmbedId(0)) { Hidden = why == "hidden", PrintsWithSheet = why != "unprinted" };
 
         MediaRunResult run = MediaRun.Of(
-            MediaPackages.Build(Sheet, [new MediaPart("xl/media/image1.bmp", "bmp", "image/bmp", [0x42, 0x4D])], [frame]),
+            MediaPackages.Build(Sheet, [new MediaPart("xl/media/image1.bmp", "bmp", "image/bmp", [0x42, 0x4D])], [frame], draft: why == "draft"),
             seams: governor => Watched(governor, log));
 
         log.ShouldBeEmpty();

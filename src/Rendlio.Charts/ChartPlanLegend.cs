@@ -538,12 +538,17 @@ internal sealed partial class ChartPlanBuilder
 
             if (look.Marker is { } marker)
             {
+                if (marker.SampleFill is { } sample && sample != Rgba.Black && sample != Rgba.White)
+                {
+                    Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, BlackPatternDetail);
+                }
+
                 MarkerGeometry.Draw(
                     marker.Symbol,
                     left + (width / 2.0),
                     centre,
                     Math.Min(marker.SizePt, Math.Max(ChartDefaults.LegendMarkerCapPt, ChartDefaults.LegendMarkerCapFactor * legend.SizePt)),
-                    marker.Paint,
+                    marker.SampleFill is { } fill ? marker.Paint with { Fill = fill } : marker.Paint,
                     _ops,
                     Filled(marker));
             }

@@ -388,7 +388,8 @@ public sealed class LayoutEngine : ILayoutEngine
                                 images,
                                 new SvgPictureTranslations(_inputs.Theme, _inputs.Governor, SvgLimits.Defaults),
                                 _inputs.Governor),
-                            report),
+                            report,
+                            chartsheetSetup.BlackAndWhite),
                         sheet,
                         chartsheet,
                         chartsheetSetup,
@@ -444,16 +445,17 @@ public sealed class LayoutEngine : ILayoutEngine
             // F-LAY-merge and W3013 — are once per merged range however many pages draw it, and one
             // MergeIndex then serves the cell walk and §7's interior-edge rule.
             var merges = new MergeLayout(sheet.Sheet, sheet.Areas);
-            var borders = new BorderLayer(sheet.Sheet, _inputs.Styles, merges.Index, facets);
+            var borders = new BorderLayer(sheet.Sheet, _inputs.Styles, merges.Index, facets, setup.BlackAndWhite);
             var gridlines = new GridlineLayer(
                 sheet.Sheet,
                 _inputs.Styles,
-                setup.PrintGridlines,
+                setup.PrintGridlines && !setup.Draft,
                 merges.Index,
-                facets);
+                facets,
+                setup.PrintsCellFills);
 
             // §7's other half. The headings bring the outline of the page with them.
-            HeadingLayer? headings = setup.PrintHeadings ? new HeadingLayer(_inputs, fonts, sheet.Sheet) : null;
+            HeadingLayer? headings = setup.PrintHeadings ? new HeadingLayer(_inputs, fonts, sheet.Sheet, setup.Draft) : null;
 
             // §12's layer 3. Per sheet like the three above, and for the plainest of their reasons:
             // FS-01 §6.2's ladder memoises the covering `cols` span per column, which is the same
@@ -503,7 +505,7 @@ public sealed class LayoutEngine : ILayoutEngine
                     // layer 2 is collected by the walk that emits layer 5 — which is also what keeps
                     // the two layers' strokes on the same lines.
                     GridlinePage grid = gridlines.Page(frame);
-                    IReadOnlyList<IrOp> strokes = borders.Page(placement, frame, grid, over);
+                    IReadOnlyList<IrOp> strokes = setup.Draft ? [] : borders.Page(placement, frame, grid, over);
                     IReadOnlyList<IrOp> drawn = drawings?.Page(placement.ForDrawings, area, titleWidthPt, titleHeightPt, setup) ?? [];
 
                     // §11.4: where a note is written after the cells, it is not black whatever they are in.
@@ -519,8 +521,8 @@ public sealed class LayoutEngine : ILayoutEngine
                         placement,
                         header,
                         grid.Ops,
-                        fills.Page(placement, frame),
-                        formats.Page(placement, frame),
+                        setup.PrintsCellFills ? fills.Page(placement, frame) : [],
+                        setup.PrintsCellFills ? formats.Page(placement, frame) : [],
                         [.. grid.SeamOps, .. strokes, .. headings?.Page(placement, frame) ?? grid.Outline(placement)],
                         cells,
                         drawn,
@@ -638,8 +640,9 @@ public sealed class LayoutEngine : ILayoutEngine
         IrRect body = PageGeometry.BodyRect(setup);
         IReadOnlyList<IrOp> drawing = [];
 
-        if (page is { Frame: { } frame, SheetRect: { } rect } && _inputs.ChartPainter is { } painter)
+        if (page is { Frame: { } stated, SheetRect: { } rect } && _inputs.ChartPainter is { } painter)
         {
+            DrawingFrame frame = setup.BlackAndWhite ? PrintedDrawings.InBlackAndWhite(stated) : stated;
             IChartFramePlan? plan = painter.Plan(
                 new ChartFramePlanRequest(sheet.Sheet, frame, rect, DrawingFrames.Locate(sheet.Sheet, frame))
                 {

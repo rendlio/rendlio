@@ -78,8 +78,8 @@ public static class DrawingFrames
         + "as a drawing by hand, and nothing is drawn in its place.";
 
     private const string HiddenDetail =
-        "The frame is hidden (xdr:cNvPr/@hidden) or set not to print (xdr:clientData/@fPrintsWithSheet), so "
-        + "Excel does not print it, and nothing is missing.";
+        "The frame is hidden (xdr:cNvPr/@hidden) or set not to print (xdr:clientData/@fPrintsWithSheet), or its "
+        + "sheet prints in draft quality, so Excel does not print it, and nothing is missing.";
 
     /// <summary>
     /// Reports every anchored frame on every sheet of a finished model.
@@ -115,7 +115,8 @@ public static class DrawingFrames
     private static void Record(Sheet sheet, DrawingFrame frame, ReportBuilder report)
     {
         ReportLocation where = Locate(sheet, frame);
-        FeatureStatus status = IsAbsent(frame) ? FeatureStatus.Skipped : FeatureStatus.Unsupported;
+        bool absent = frame.Hidden || !frame.PrintsWithSheet || !sheet.PrintsDrawings;
+        FeatureStatus status = absent ? FeatureStatus.Skipped : FeatureStatus.Unsupported;
 
         // Twenty rows would be one lookup table if the registry allowed it: analyzer RENDLIO003
         // (FS-00 §9) accepts only a literal Features.* constant at a ReportBuilder.Add call site,
@@ -148,7 +149,7 @@ public static class DrawingFrames
                 break;
 
             case DrawingFrameKind.GraphicFrame when frame.Graphic == GraphicFrameContent.SmartArt:
-                report.Add(Features.F_LAY_Smartart, status, where, Detail(frame));
+                report.Add(Features.F_LAY_Smartart, status, where, absent ? HiddenDetail : SmartArtDetail);
                 break;
 
             case DrawingFrameKind.GraphicFrame
@@ -158,7 +159,7 @@ public static class DrawingFrames
 
             case DrawingFrameKind.GraphicFrame when frame.Graphic == GraphicFrameContent.Other:
             case DrawingFrameKind.ContentPart:
-                report.Add(Features.F_LAY_Shape, status, where, IsAbsent(frame) ? HiddenDetail : OtherDetail);
+                report.Add(Features.F_LAY_Shape, status, where, absent ? HiddenDetail : OtherDetail);
                 break;
 
             case DrawingFrameKind.GraphicFrame:
@@ -172,19 +173,6 @@ public static class DrawingFrames
                 break;
         }
     }
-
-    /// <summary>Whether Excel does not print the frame either.</summary>
-    private static bool IsAbsent(DrawingFrame frame) => frame.Hidden || !frame.PrintsWithSheet;
-
-    private static string Detail(DrawingFrame frame) => IsAbsent(frame) ? HiddenDetail : frame.Kind switch
-    {
-        // No arm for Shape, TextBox, Connector, GroupShape or Picture, and none is reachable: the
-        // switch in `Record` publishes no detail for the five kinds layer 7 draws (FS-19 §11), so
-        // this is called only where its result is spent. Their strings went with the rows — a
-        // picture's three byte-source wordings to Rendlio.Layout.PictureFramePainter, which chooses
-        // between them off the same DrawingFrame.Source.
-        _ => SmartArtDetail,
-    };
 
     /// <summary>
     /// Every picture one anchored frame puts on the page: the frame itself when it is an
