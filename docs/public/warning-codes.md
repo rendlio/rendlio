@@ -24,8 +24,8 @@ The container, its parts, the cells and the sheets.
 | W1006 | error | `Binary .xlsb workbook: {part}; not supported — save as .xlsx and retry.` |
 | W1008 | error | `Strict Open XML workbook; not supported — save as Excel Workbook (.xlsx) and retry.` |
 | W1009 | warn | `Unknown part ignored: {part}.` |
-| W1010 | warn | `VBA project present; macros are never executed.` |
-| W1011 | warn | `External links present; not refreshed; cached values rendered.` |
+| W1010 | info | `VBA project present; macros are never executed.` |
+| W1011 | info | `External links present; not refreshed; cached values rendered.` |
 | W1012 | warn | `{kind} present; ignored.` |
 | W1013 | info | `Comments/notes present; not printed.` |
 | W1015 | warn | `{count} data-validation rules skipped.` |
@@ -37,7 +37,7 @@ The container, its parts, the cells and the sheets.
 | W1021 | warn | `Embedded object '{name}' not rendered.` |
 | W1022 | warn | `ISO date outside date-system range; rendered as text.` |
 | W1023 | warn | `Defined name '{name}' is not a literal reference union; ignored for print.` |
-| W1024 | warn | `Sheet '{name}' ({kind}) not rendered.` |
+| W1024 | info or warn | `Sheet '{name}' ({kind}) not rendered.` |
 | W1025 | info or warn | `Phonetic guide text present{, displayed but not rendered}.` |
 | W1026 | warn | `Table formatting on '{name}' not applied.` |
 | W1027 | info | `Workbook/sheet protection present; no rendering effect.` |
@@ -56,7 +56,7 @@ Colours, fills and style records.
 | W2004 | info | `Gradient fill approximated as midpoint solid.` |
 | W2005 | warn | `Indexed colour {i} out of palette; default used.` |
 | W2006 | warn | `dxf index {i} out of range; differential format ignored.` |
-| W2007 | warn | `xfId {i} out of range; named-style membership unresolved (no effect on formatting).` |
+| W2007 | info | `xfId {i} out of range; named-style membership unresolved (no effect on formatting).` |
 | W2009 | info | `Legacy run properties (outline/shadow/condense/extend) ignored.` |
 | W2010 | warn | `Unknown enum value '{v}' on {attr}; default used.` |
 | W2011 | warn | `A cell format states {attribute} {i}, which names no record; the default was used.` |
@@ -123,7 +123,7 @@ Pages, breaks, scaling, headers and footers.
 | W3014 | warn | `Fit-to-page target {fw}x{fh} unreachable at 10%; emitting {nx}x{ny} pages` |
 | W3015 | info | `Sheet background image not printed (matches Excel)` |
 | W3016 | warn | `cellComments='{value}' is not supported yet; the comments are not printed` |
-| W3017 | info | `{count} rotated text runs emitted as outlines; not text-extractable` |
+| W3017 | info | `Rotated text emitted as outlines; not text-extractable; runs: {count}` |
 | W3018 | info | `The print option {option} is not supported yet and is ignored` |
 | W3019 | warn | `Unparseable header/footer sequence '{seq}' rendered literally` |
 | W3020 | warn | `The &Z field (the folder of the workbook) prints nothing` |
@@ -179,17 +179,17 @@ Outlines, fills, lines and text in shapes.
 | Code | Severity | Message |
 |---|---|---|
 | W4201 | warn | `Shape preset '{preset}' not implemented; outline not drawn` |
-| W4202 | info | `Gradient fill banded into {count} strips` |
+| W4202 | info | `Gradient fill banded into strips; strips: {count}` |
 | W4203 | info | `Pattern '{pattern}' blended flat at its measured coverage of {coverage}; the texture is not drawn` |
 | W4204 | warn | `Picture fill not rendered; shape drawn without it` |
 | W4205 | info | `Shape effects and 3-D not rendered` |
 | W4206 | info | `Dash preset '{preset}' is not a known one; line drawn continuous` |
 | W4207 | info | `Arrowhead '{type}' approximated: {detail}` |
-| W4208 | info | `{count} shape text runs emitted as outlines; not text-extractable` |
+| W4208 | info | `Text of shapes emitted as outlines; not text-extractable; runs: {count}` |
 | W4209 | info | `Text in '{objectId}' approximated: {detail}` |
 | W4210 | warn | `Custom geometry in '{objectId}' could not be evaluated: {detail}` |
 | W4211 | warn | `Drawing frame '{objectId}' skipped: {detail}` |
-| W4212 | info | `{count} drawing frames cut by a page break; drawn clipped per page` |
+| W4212 | info | `Drawing frames cut by a page break; drawn clipped per page; frames: {count}` |
 | W4213 | info | `Drawing frame '{objectId}' repeated with its title band; drawn once per page it reaches` |
 | W4214 | info | `Drawing frame '{objectId}' past the print area drawn clipped to the page's content block` |
 | W4215 | info | `Line of '{objectId}' approximated: {detail}` |

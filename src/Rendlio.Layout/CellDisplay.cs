@@ -155,6 +155,14 @@ internal sealed class CellDisplayFormatter
         + "Gregorian date is printed, and a system date or time is an en-US machine's unless a regional profile "
         + "brings its own.";
 
+    /// <summary>
+    /// The detail of a cell whose TRUE or FALSE Excel shows as a check box. Measured in Excel 16.0.20625 on 1 January
+    /// 2027: an empty cell of the same format shows nothing, and a number, a text or an error prints as ever.
+    /// </summary>
+    internal const string CheckBoxDetail =
+        "The cell holds a check box. Excel prints the box, ticked or empty. The PDF shows the value behind it, TRUE "
+        + "or FALSE.";
+
     private readonly INumberFormatEngine _engine;
     private readonly StyleTable _styles;
     private readonly CultureSpec _culture;
@@ -233,6 +241,10 @@ internal sealed class CellDisplayFormatter
     /// The format code a conditional-formatting rule gives the cell (FS-04 §6 step 3), or
     /// <see langword="null"/> for the code its own <c>@numFmtId</c> names.
     /// </param>
+    /// <param name="first">
+    /// Whether the cell is drawn for the first time. What its value has to say is said then: a cell of a repeated row
+    /// or of a merged range that runs over several pages is one cell.
+    /// </param>
     /// <returns>
     /// The display; <see cref="CellDisplay.Nothing"/> for a blank, a blanked error and a hidden zero.
     /// </returns>
@@ -249,7 +261,8 @@ internal sealed class CellDisplayFormatter
         ErrorDisplay errors,
         ReportLocation location,
         bool showZeros = true,
-        string? code = null)
+        string? code = null,
+        bool first = true)
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(format);
@@ -278,7 +291,14 @@ internal sealed class CellDisplayFormatter
             return CellDisplay.Nothing;
         }
 
-        Publish(result.Diagnostics, location);
+        if (first)
+        {
+            Publish(result.Diagnostics, location);
+            if (value is ModelValue.Boolean && format.IsCheckBox)
+            {
+                _report.Add(Features.F_PARSE_RichValues, FeatureStatus.Unsupported, location, CheckBoxDetail);
+            }
+        }
 
         IReadOnlyList<OutSegment> segments = value is ModelValue.Error
             ? ApplyErrorDisplay(result.Segments, errors)

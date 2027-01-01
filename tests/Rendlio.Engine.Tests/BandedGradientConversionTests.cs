@@ -109,7 +109,7 @@ public sealed class BandedGradientConversionTests
         // The selection is what the frame drew: one op per band that reached the outline, the
         // number W4202 states.
         string banded = run.Report.Warnings.Single(static warning => warning.Code == ShapeWarnings.GradientBanded).Message;
-        banded.ShouldBe(string.Create(CultureInfo.InvariantCulture, $"Gradient fill banded into {bands.Length} strips"));
+        banded.ShouldBe(string.Create(CultureInfo.InvariantCulture, $"Gradient fill banded into strips; strips: {bands.Length}"));
         bands.Length.ShouldBeGreaterThanOrEqualTo(63);
 
         using SKSurface surface = PngRasteriser.RasterisePage(first with { Ops = [.. bands] }, dpi);

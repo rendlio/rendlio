@@ -769,7 +769,8 @@ internal sealed class CellContentLayout
             site.Errors,
             location,
             site.Sheet.ShowZeros,
-            site.Look is { ClaimsCode: true } coded ? coded.Format.NumberFormatCode : null);
+            site.Look is { ClaimsCode: true } coded ? coded.Format.NumberFormatCode : null,
+            record.Occasion == CellOccasion.First);
 
         // A rule's colour outranks FS-02 §14's section colour, which outranks the cell's own: a
         // negative under `0.0;[Red]-0.0` is green in Excel's export where a rule says green.

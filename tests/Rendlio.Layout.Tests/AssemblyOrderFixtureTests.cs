@@ -353,7 +353,7 @@ public sealed class AssemblyOrderFixtureTests
     {
         LayoutEngineRunResult run = Run();
 
-        run.Warning(LayoutWarnings.RotatedRunsOutlined).Message.ShouldContain("1 rotated text runs");
+        run.Warning(LayoutWarnings.RotatedRunsOutlined).Message.ShouldEndWith("; runs: 1");
         run.LayoutWarnings.Count.ShouldBe(1);
     }
 

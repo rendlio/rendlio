@@ -355,10 +355,9 @@ internal static class RotatedRuns
 /// applies: a cell is counted once for the sheet, by its reference, however many pages draw it.
 /// </para>
 /// <para>
-/// <b>A cell is the key and a run is the unit.</b> W3017's text is "{count} rotated text runs emitted
-/// as outlines", and a run is what FS-06 §6 hands back and §8.10 calls "the cell's text runs" — one
-/// <c>text</c> op, one colour, one <c>fillPath</c> after step 5. So a two-line angled cell counts
-/// two and a cell of one line counts one, while the same cell drawn on three pages still counts what
+/// <b>A cell is the key and a run is the unit.</b> W3017 counts runs, and a run is what FS-06 §6
+/// hands back and §8.10 calls "the cell's text runs" — one <c>text</c> op, one colour, one
+/// <c>fillPath</c> after step 5. So a two-line angled cell counts two and a cell of one line counts one, while the same cell drawn on three pages still counts what
 /// it counted on the first. That also makes the number a reading of the page rather than a second
 /// spelling of <c>F-LAY-rotation</c>'s occurrence count, which is per cell and is recorded beside it.
 /// </para>

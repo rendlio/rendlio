@@ -29,8 +29,8 @@ hold one construct without disturbing this one.
 
 | part | relationship type | warning | status |
 |---|---|---|---|
-| `xl/vbaProject.bin` | `…microsoft.com/office/2006/relationships/vbaProject` | W1010 warn | `F-PARSE-macros` skipped |
-| `xl/externalLinks/externalLink1.xml` | `externalLink` | W1011 warn | `F-PARSE-external-links-detect` + `F-PARSE-external-links-refresh` skipped |
+| `xl/vbaProject.bin` | `…microsoft.com/office/2006/relationships/vbaProject` | W1010 info | `F-PARSE-macros` skipped |
+| `xl/externalLinks/externalLink1.xml` | `externalLink` | W1011 info | `F-PARSE-external-links-detect` + `F-PARSE-external-links-refresh` skipped |
 | `xl/connections.xml` | `connections` | **none** | `F-PARSE-pivot-refresh` skipped |
 | `xl/pivotCache/pivotCacheDefinition1.xml` | `pivotCacheDefinition` | **none** | `F-PARSE-pivot-refresh` skipped |
 | `customXml/item1.xml` | `customXml` (package rels) | **none** | `F-PARSE-pivot-refresh` skipped |
@@ -155,7 +155,7 @@ fixture, and it is not taken here.
 2. Each of the eight `skipped` feature ids is present with `count ≥ 1`, a non-empty `detail` and
    at least one location — G1 criterion 2 in one assertion.
 3. No occurrence is `unsupported` or `approximated`; the run is `warnings` / **exit 1** — which
-   since RE-1148 is W1010/W1011/W1016's doing, the three `warn` codes left. W1025 and W1027 are
+   is W1016's doing, the one `warn` code left. W1025 and W1027 are
    `info` and no longer reach the verdict (FS-09 §4's floor), and the detections that lost their
    warnings contribute nothing to it at all.
 4. The three parts W1012 used to name are one `F-PARSE-pivot-refresh` occurrence of count 3, and

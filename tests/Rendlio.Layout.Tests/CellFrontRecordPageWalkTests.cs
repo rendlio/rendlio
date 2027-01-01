@@ -1,5 +1,6 @@
 using Rendlio.Ir;
 using Rendlio.Model;
+using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 using Rendlio.Text;
@@ -47,6 +48,12 @@ public sealed class CellFrontRecordPageWalkTests
 
     /// <summary>The <c>cellXfs</c> index of the one rotation-255 format these models declare.</summary>
     private const int VerticalXf = 1;
+
+    /// <summary>The <c>cellXfs</c> index of a date's format.</summary>
+    private const int DateXf = 2;
+
+    /// <summary>The <c>cellXfs</c> index of a format whose truth values are check boxes.</summary>
+    private const int CheckBoxXf = 3;
 
     /// <summary>Two Hebrew letters — strong right-to-left, which is all §6.3's M1 detection reads.</summary>
     private const string Hebrew = "\u05D0\u05D1";
@@ -98,6 +105,70 @@ public sealed class CellFrontRecordPageWalkTests
         run.WarningsOf(TextWarnings.MissingGlyphs).Count.ShouldBe(1);
         run.WarningsOf(TextWarnings.RightToLeftDetected).Count.ShouldBe(1);
         run.WarningsOf(TextWarnings.CjkTextDetected).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_header_says_what_its_text_has_to_say_once_for_each_section_and_not_for_each_page()
+    {
+        // Two sections of the header and one of the footer hold Han that no bundled face covers, and both pages print
+        // all three.
+        Sheet sheet = Titles(TestSheets.Text("A1", "body"));
+        PrintSettings print = sheet.Print!;
+        Run run = Lay(sheet with
+        {
+            Print = print with
+            {
+                HeaderFooter = new HeaderFooter(
+                    DifferentFirst: null,
+                    DifferentOddEven: null,
+                    ScaleWithDoc: null,
+                    AlignWithMargins: null,
+                    OddHeader: $"&L{Han}&C&U{Han}",
+                    OddFooter: $"{Han} &P",
+                    EvenHeader: null,
+                    EvenFooter: null,
+                    FirstHeader: null,
+                    FirstFooter: null),
+            },
+        });
+
+        run.Pages.ShouldBe(2);
+        run.TextsAt(0, Han).Count.ShouldBe(3);
+        run.TextsAt(1, Han).Count.ShouldBe(3);
+        run.WarningsOf(TextWarnings.MissingGlyphs).Count.ShouldBe(3);
+        run.Count(Features.F_TXT_Cjk, FeatureStatus.Unsupported).ShouldBe(3);
+        run.Count(Features.F_TXT_Underline, FeatureStatus.Rendered).ShouldBe(1);
+    }
+
+    [Fact]
+    public void What_a_repeated_cells_value_has_to_say_is_said_once()
+    {
+        // A date before the first one under a date's code: W2106 belongs to the value, and the cell stands on both pages.
+        Run run = Lay(Titles(TestSheets.Number("A1", -1.0, DateXf)));
+
+        run.Pages.ShouldBe(2);
+        run.WarningsOf(NumberFormatWarnings.NegativeDateUnder1900).Count.ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 1)]
+    [InlineData(null, 0)]
+    public void A_check_box_in_a_cell_is_named_once_where_a_truth_value_stands(bool? ticked, int reported)
+    {
+        // Excel prints the box for TRUE and for FALSE. A number in a cell of the same format prints as ever.
+        Run run = Lay(Titles(new Cell(
+            TestSheets.Ref("A1"),
+            ticked is bool value ? new ModelValue.Boolean(value) : new ModelValue.Number(1.0),
+            XfIndex: CheckBoxXf,
+            Formula: null)));
+
+        run.Pages.ShouldBe(2);
+        run.Count(Features.F_PARSE_RichValues, FeatureStatus.Unsupported).ShouldBe(reported);
+        if (reported > 0)
+        {
+            run.Locations(Features.F_PARSE_RichValues, FeatureStatus.Unsupported).ShouldBe(["Sheet1!A1"]);
+        }
     }
 
     [Fact]
@@ -411,7 +482,14 @@ public sealed class CellFrontRecordPageWalkTests
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create(builder);
         LayoutResult result = new LayoutEngine(new LayoutInputs(
-            TestSheets.Styles([TestSheets.Xf(), Vertical()], fonts: [FontRecord.Default, Ruled()]),
+            TestSheets.Styles(
+                [
+                    TestSheets.Xf(),
+                    Vertical(),
+                    CellFormat.Default with { NumberFormatId = 14 },
+                    CellFormat.Default with { IsCheckBox = true },
+                ],
+                fonts: [FontRecord.Default, Ruled()]),
             LayoutEngineRun.NormalFace,
             LayoutEngineRun.NormalSizePt,
             text.Fonts,

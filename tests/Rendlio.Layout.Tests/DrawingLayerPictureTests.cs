@@ -150,7 +150,7 @@ public sealed class DrawingLayerPictureTests
 
         laid.Result.Ir.Images.ShouldHaveSingleItem();
         laid.Report.Feature(Features.F_IMG_Picture, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
-        laid.Report.Warnings(ShapeWarnings.FrameCutByPageBreak).ShouldHaveSingleItem().Message.ShouldStartWith("1 ");
+        laid.Report.Warnings(ShapeWarnings.FrameCutByPageBreak).ShouldHaveSingleItem().Message.ShouldEndWith("; frames: 1");
     }
 
     /// <summary>

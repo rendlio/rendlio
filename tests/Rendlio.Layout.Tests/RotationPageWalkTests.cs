@@ -81,7 +81,7 @@ public sealed class RotationPageWalkTests
         // The claim. Two runs, not the three that were drawn: A1 is one cell of this sheet however
         // many pages repeat it, and §16 words the row over the sheet.
         ReportWarning outlined = run.Report.Warnings(LayoutWarnings.RotatedRunsOutlined).ShouldHaveSingleItem();
-        outlined.Message.ShouldBe("2 rotated text runs emitted as outlines; not text-extractable");
+        outlined.Message.ShouldBe("Rotated text emitted as outlines; not text-extractable; runs: 2");
         outlined.Location!.Sheet.ShouldBe("Sheet1");
         outlined.Location.Ref.ShouldBeNull();
 
@@ -125,7 +125,7 @@ public sealed class RotationPageWalkTests
 
         // One run for the sheet, not one per page that drew it.
         ReportWarning outlined = run.Report.Warnings(LayoutWarnings.RotatedRunsOutlined).ShouldHaveSingleItem();
-        outlined.Message.ShouldBe("1 rotated text runs emitted as outlines; not text-extractable");
+        outlined.Message.ShouldBe("Rotated text emitted as outlines; not text-extractable; runs: 1");
 
         // The range really did cross, which is what made the second drawing happen at all (§8.9).
         run.Report.Warnings(LayoutWarnings.MergeCrossesPageBreak).ShouldHaveSingleItem();
@@ -156,10 +156,10 @@ public sealed class RotationPageWalkTests
         outlined.Count.ShouldBe(2);
 
         outlined[0].Location!.Sheet.ShouldBe("Sheet1");
-        outlined[0].Message.ShouldBe("2 rotated text runs emitted as outlines; not text-extractable");
+        outlined[0].Message.ShouldBe("Rotated text emitted as outlines; not text-extractable; runs: 2");
 
         outlined[1].Location!.Sheet.ShouldBe("Sheet2");
-        outlined[1].Message.ShouldBe("1 rotated text runs emitted as outlines; not text-extractable");
+        outlined[1].Message.ShouldBe("Rotated text emitted as outlines; not text-extractable; runs: 1");
     }
 
     [Fact]
@@ -187,7 +187,7 @@ public sealed class RotationPageWalkTests
 
         ReportWarning outlined = run.Report.Warnings(LayoutWarnings.RotatedRunsOutlined).ShouldHaveSingleItem();
         outlined.Location!.Sheet.ShouldBe("Sheet1");
-        outlined.Message.ShouldBe("1 rotated text runs emitted as outlines; not text-extractable");
+        outlined.Message.ShouldBe("Rotated text emitted as outlines; not text-extractable; runs: 1");
     }
 
     /// <summary>One laid-out hand-built workbook: the document, its pages' ops and the stage's report.</summary>

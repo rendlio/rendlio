@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Globalization;
 using Rendlio.Model;
 using Rendlio.Report;
@@ -211,6 +212,51 @@ public sealed class DifferentialFormatTests
     }
 
     [Fact]
+    public void A_value_no_enum_has_in_a_dxf_names_the_dxf_and_not_a_table_record()
+    {
+        // The same elements stand in the tables and in a cell format, so a path that did not begin with the dxf
+        // would send a reader to the wrong record. The third is a record of the table, and keeps its path.
+        StyleRunResult run = StyleRun.Build(StylePackage.With(
+            """<fonts count="1"><font><u val="wavy"/></font></fonts>"""
+            + """<dxfs count="2"><dxf/><dxf><font><u val="wavy"/><sz val="big"/></font>"""
+            + """<fill><patternFill patternType="checkered"/></fill><alignment horizontal="middle" indent="far"/>"""
+            + """<border><left style="wavy"/></border></dxf></dxfs>"""));
+
+        run.Warnings
+            .Where(static warning => string.Equals(warning.Code, ParseWarnings.UnknownEnumValue, StringComparison.Ordinal))
+            .Select(static warning => Regex.Match(warning.Message, "' on (.+);").Groups[1].Value)
+            .ShouldBe(
+                [
+                    "font/u/@val",
+                    "dxfs/dxf[2]/font/u/@val",
+                    "dxfs/dxf[2]/font/sz/@val",
+                    "dxfs/dxf[2]/fill/patternFill/@patternType",
+                    "dxfs/dxf[2]/alignment/@horizontal",
+                    "dxfs/dxf[2]/alignment/@indent",
+                    "dxfs/dxf[2]/border/left/@style",
+                ],
+                ignoreOrder: true);
+    }
+
+    [Theory]
+    [InlineData("""<extLst><ext uri="{C7286773-470A-42A8-94C5-96B5CB345126}" xmlns:b="http://schemas.microsoft.com/office/spreadsheetml/2022/featurepropertybag"><b:xfComplement i="0"/></ext></extLst>""", true)]
+    [InlineData("""<alignment horizontal="left"/><extLst><ext uri="{C7286773-470A-42A8-94C5-96B5CB345126}" xmlns:b="http://schemas.microsoft.com/office/spreadsheetml/2022/featurepropertybag"><b:xfComplement i="7"/></ext></extLst>""", true)]
+    [InlineData("""<extLst><ext uri="{C7286773-470A-42A8-94C5-96B5CB345126}" xmlns:b="urn:another"><b:xfComplement i="0"/></ext></extLst>""", false)]
+    [InlineData("<extLst/>", false)]
+    [InlineData("", false)]
+    public void A_cell_format_says_whether_its_cells_are_check_boxes(string children, bool checkBox)
+    {
+        // The markup Excel 16.0.20625 writes, and the format after it, which must be read as if nothing had been there.
+        StyleTable table = Read(MinimalTables + StylePackage.CellFormats(
+            """<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0">""" + children + "</xf>",
+            """<xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0"/>"""));
+
+        table.Resolve(0).IsCheckBox.ShouldBe(checkBox);
+        table.Resolve(1).IsCheckBox.ShouldBeFalse();
+        table.Resolve(1).NumberFormatId.ShouldBe(14);
+    }
+
+    [Fact]
     public void A_malformed_border_colour_in_a_dxf_names_the_dxf_and_not_the_borders_table()
     {
         // The same claim for the third `colorPathPrefix` call site. Two sides, because the path is
@@ -290,7 +336,7 @@ public sealed class DifferentialFormatTests
         ];
 
         refused.Count.ShouldBe(2);
-        refused.ShouldAllBe(static message => message.Contains("dxf/numFmt/@numFmtId", StringComparison.Ordinal));
+        refused.ShouldAllBe(static message => message.Contains("/numFmt/@numFmtId", StringComparison.Ordinal));
         refused.ShouldContain(static message => message.Contains("not-a-number", StringComparison.Ordinal));
         refused.ShouldContain(static message => message.Contains("-1", StringComparison.Ordinal));
 

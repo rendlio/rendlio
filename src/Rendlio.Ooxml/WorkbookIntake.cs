@@ -181,6 +181,12 @@ public static class WorkbookIntakeReader
             });
         }
 
+        if (strings.HasPhoneticGuides && !sheets.Exists(static sheet => sheet.Detections.Phonetic))
+        {
+            string part = graph.OfRole(PartRole.SharedStrings).FirstOrDefault()?.Target ?? workbookPart;
+            DetectOnlyContent.ReportPhoneticStrings(report, ReportLocation.ForObject(null, part));
+        }
+
         return new WorkbookIntake(
             SlicerReader.Read(
                 package,

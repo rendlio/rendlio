@@ -125,6 +125,9 @@ public sealed class RichTextReader
         };
     }
 
+    /// <summary>Whether a string read so far carries phonetic guide text (<c>rPh</c>, FS-01 §4.9).</summary>
+    internal bool HasPhoneticGuides { get; private set; }
+
     /// <summary>
     /// Reads the element the reader is positioned on, leaving the reader on that element's end tag
     /// so the caller's own <see cref="XmlReader.Read"/> continues with the next sibling.
@@ -232,6 +235,11 @@ public sealed class RichTextReader
                     }
 
                     Append(run);
+                    break;
+
+                // §5: how the text is read aloud, which no page shows unless the sheet asks for it.
+                case "rPh":
+                    HasPhoneticGuides = true;
                     break;
 
                 default:

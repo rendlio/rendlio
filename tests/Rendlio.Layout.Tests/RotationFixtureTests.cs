@@ -237,7 +237,7 @@ public sealed class RotationFixtureTests
         // W3017's cadence is the SHEET, and its count is the runs: one a cell here, and two in A2.
         ReportWarning outlined = run.Warning(Rendlio.Layout.LayoutWarnings.RotatedRunsOutlined);
         outlined.Severity.ShouldBe(WarningSeverity.Info);
-        outlined.Message.ShouldBe("6 rotated text runs emitted as outlines; not text-extractable");
+        outlined.Message.ShouldBe("Rotated text emitted as outlines; not text-extractable; runs: 6");
 
         // The sheet and not a cell: §16 words the row over the sheet, so its location names one.
         outlined.Location.ShouldNotBeNull();
@@ -284,7 +284,7 @@ public sealed class RotationFixtureTests
         // can carry, and the arm that separates "count the runs" from "count the cells" nowhere but
         // on `rotation-45`.
         run.Warning(Rendlio.Layout.LayoutWarnings.RotatedRunsOutlined).Message
-            .ShouldBe("1 rotated text runs emitted as outlines; not text-extractable");
+            .ShouldBe("Rotated text emitted as outlines; not text-extractable; runs: 1");
 
         // §8.5 step 2 is a faithful rendering that owes no code, so W3017 is the only one raised.
         run.LayoutWarnings.Select(static warning => warning.Code)

@@ -31,7 +31,7 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
         + "screen-only — Excel prints none of them — so the printed output is unaffected.";
 
     private const string PhoneticPresentDetail =
-        "Phonetic (furigana) guide text is present and not rendered. No cell in this sheet asks for it to be "
+        "Phonetic (furigana) guide text is present and not rendered. No cell asks for it to be "
         + "displayed, so nothing that would have printed is missing.";
 
     private const string PhoneticDisplayedDetail =
@@ -225,6 +225,18 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
     {
         _phonetic = true;
         _phoneticDisplayed |= displayed;
+    }
+
+    /// <summary>
+    /// Says once for the workbook that its strings carry phonetic guide text, where no sheet has said so of its own
+    /// cells and columns (§4.9). The strings belong to no sheet, and nothing of theirs is missing from a page.
+    /// </summary>
+    /// <param name="report">The run accumulator.</param>
+    /// <param name="location">The part the strings stand in.</param>
+    internal static void ReportPhoneticStrings(ReportBuilder report, ReportLocation location)
+    {
+        report.Warn(ParseWarnings.PhoneticGuidePresent, WarningSeverity.Info, [string.Empty], location);
+        report.Add(Features.F_PARSE_Phonetic, FeatureStatus.Skipped, location, PhoneticPresentDetail);
     }
 
     /// <summary>

@@ -70,21 +70,14 @@ public sealed class WorkbookFixtureTests
     }
 
     [Fact]
-    public void The_dialog_and_macro_sheet_relationship_types_are_W1009()
+    public void A_dialog_sheet_and_a_macro_sheet_are_no_unknown_parts()
     {
         WorkbookRunResult result = Sheets();
 
-        // Pinned, not endorsed. FS-01 §2.1/§2.2 list no row for the dialogsheet or xlMacrosheet
-        // relationship types, so the part graph classifies both as unknown and warns — while the
-        // sheet's *kind* still resolves, from the part's content type. This is the same shape as
-        // OPEN-14's housekeeping parts and is recorded as FS-01 OPEN-17; the assertion exists so that
-        // resolving it has to change this test on purpose.
-        result.Count(ParseWarnings.UnknownPart).ShouldBe(2);
-        result.Warnings
-            .Where(static warning => string.Equals(warning.Code, ParseWarnings.UnknownPart, StringComparison.Ordinal))
-            .ShouldAllBe(static warning => !warning.Message.Contains("chartsheets/", StringComparison.Ordinal));
-        result.ExitCode.ShouldBe(1);
-        result.Status.ShouldBe(ReportStatus.Warnings);
+        // What says that the two are not printed is W1024, and not the relationship they hang by.
+        result.Count(ParseWarnings.UnknownPart).ShouldBe(0);
+        result.ExitCode.ShouldBe(0);
+        result.Status.ShouldBe(ReportStatus.Success);
     }
 
     [Fact]

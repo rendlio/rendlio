@@ -162,7 +162,7 @@ public static class ShapeWarnings
         new(
             GradientBanded,
             WarningSeverity.Info,
-            "Gradient fill banded into {0} strips",
+            "Gradient fill banded into strips; strips: {0}",
             ShapeWarningCadence.PerFrame),
         new(
             PatternTextureNotDrawn,
@@ -192,7 +192,7 @@ public static class ShapeWarnings
         new(
             ShapeRunsOutlined,
             WarningSeverity.Info,
-            "{0} shape text runs emitted as outlines; not text-extractable",
+            "Text of shapes emitted as outlines; not text-extractable; runs: {0}",
             ShapeWarningCadence.PerSheet),
         new(
             TextApproximated,
@@ -212,7 +212,7 @@ public static class ShapeWarnings
         new(
             FrameCutByPageBreak,
             WarningSeverity.Info,
-            "{0} drawing frames cut by a page break; drawn clipped per page",
+            "Drawing frames cut by a page break; drawn clipped per page; frames: {0}",
             ShapeWarningCadence.PerSheet),
         new(
             FrameOverTitleBand,

@@ -165,7 +165,7 @@ public static class LayoutWarnings
         new(
             RotatedRunsOutlined,
             WarningSeverity.Info,
-            "{0} rotated text runs emitted as outlines; not text-extractable"),
+            "Rotated text emitted as outlines; not text-extractable; runs: {0}"),
         new(PrintOptionIgnored, WarningSeverity.Info, "The print option {0} is not supported yet and is ignored"),
         new(
             UnparseableHeaderFooterSequence,

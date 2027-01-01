@@ -89,13 +89,31 @@ public sealed class IndexedPaletteTests
     }
 
     [Theory]
+    [InlineData(77, 0x00_0000u)]
+    [InlineData(78, 0xFF_FFFFu)]
+    [InlineData(79, 0x00_0000u)]
+    [InlineData(80, 0xFF_FFE1u)]
+    [InlineData(81, 0x00_0000u)]
+    public void The_colours_of_charts_and_comments_stand_above_the_palette(int index, uint colour)
+    {
+        // Excel's own prints of 1 January 2027, as the colour of a text and of a fill. 81 stands in styles.xml
+        // for the text of every comment.
+        foreach (ColorContext context in Enum.GetValues<ColorContext>())
+        {
+            IndexedPalette.WithOverride([Rgba.White]).TryGetColor(index, context, out Rgba resolved).ShouldBeTrue();
+            resolved.ShouldBe(Rgba.FromRgb(colour), context.ToString());
+        }
+    }
+
+    [Theory]
     [InlineData(-1)]
     [InlineData(66)]
-    [InlineData(67)]
+    [InlineData(76)]
+    [InlineData(82)]
     [InlineData(int.MaxValue)]
-    public void An_index_outside_the_sixty_six_addresses_nothing(int index)
+    public void An_index_that_is_no_colour_addresses_nothing(int index)
     {
-        // "Index out of 0-65 → W2005 + context default." The palette reports the miss; the
+        // "Any other index above 65 → W2005 + context default." The palette reports the miss; the
         // substitution and the warning are the resolver's and the reader's.
         IndexedPalette.Default.TryGetColor(index, ColorContext.TextOrBorder, out Rgba color).ShouldBeFalse();
 

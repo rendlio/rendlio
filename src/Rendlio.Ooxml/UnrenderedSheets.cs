@@ -78,7 +78,7 @@ public static class UnrenderedSheets
 
             report.Warn(
                 ParseWarnings.SheetNotRendered,
-                WarningSeverity.Warn,
+                selected ? WarningSeverity.Warn : WarningSeverity.Info,
                 [sheet.Name, KindOf(sheet.Kind)],
                 location);
 

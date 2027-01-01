@@ -24,10 +24,10 @@ public sealed class DetectOnlyFixtureTests
     {
         // vbaProject.bin. One warning: W1010's template has no hole, so a second would be the
         // same sentence twice.
-        { ParseWarnings.VbaProjectPresent, WarningSeverity.Warn, 1 },
+        { ParseWarnings.VbaProjectPresent, WarningSeverity.Info, 1 },
 
         // externalLinks/externalLink1.xml.
-        { ParseWarnings.ExternalLinksPresent, WarningSeverity.Warn, 1 },
+        { ParseWarnings.ExternalLinksPresent, WarningSeverity.Info, 1 },
 
         // comments1.xml + threadedComments/threadedComment1.xml + drawings/vmlDrawing1.vml.
         { ParseWarnings.CommentsPresent, WarningSeverity.Info, 1 },

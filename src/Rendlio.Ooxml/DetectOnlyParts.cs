@@ -188,7 +188,7 @@ public static class DetectOnlyParts
         switch (part.Role)
         {
             case PartRole.VbaProject:
-                Once(report, said, ParseWarnings.VbaProjectPresent, WarningSeverity.Warn);
+                Once(report, said, ParseWarnings.VbaProjectPresent, WarningSeverity.Info);
                 report.Add(Features.F_PARSE_Macros, FeatureStatus.Skipped, where, MacrosDetail);
                 break;
 
@@ -199,7 +199,7 @@ public static class DetectOnlyParts
                     where,
                     ExternalLinksDetail);
 
-                if (Once(report, said, ParseWarnings.ExternalLinksPresent, WarningSeverity.Warn))
+                if (Once(report, said, ParseWarnings.ExternalLinksPresent, WarningSeverity.Info))
                 {
                     // FS-01 §7's status policy names "external-link refresh" among the
                     // no-visual-impact detections, so the OUT feature is reported here rather

@@ -274,7 +274,7 @@ public sealed class FillReaderTests
 
         Pattern(run, 0).M1Solid.ShouldBe(Rgba.Black);
         run.Warning(ParseWarnings.InvalidColour).Message.ShouldBe(
-            "Invalid colour on patternFill/fgColor; default substituted.");
+            "Invalid colour on fills/fill[1]/patternFill/fgColor; default substituted.");
         run.HasFeature(Features.F_STY_ColorsTheme, FeatureStatus.Approximated).ShouldBeTrue();
     }
 

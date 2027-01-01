@@ -32,7 +32,7 @@ public sealed class DetectOnlyPartsTests
             VbaProjectType,
             "xl/vbaProject.bin",
             ParseWarnings.VbaProjectPresent,
-            WarningSeverity.Warn,
+            WarningSeverity.Info,
             Features.F_PARSE_Macros,
             FeatureStatus.Skipped
         },
@@ -40,7 +40,7 @@ public sealed class DetectOnlyPartsTests
             Office("externalLink"),
             "xl/externalLinks/externalLink1.xml",
             ParseWarnings.ExternalLinksPresent,
-            WarningSeverity.Warn,
+            WarningSeverity.Info,
             Features.F_PARSE_ExternalLinksDetect,
             FeatureStatus.Skipped
         },

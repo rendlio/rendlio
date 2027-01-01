@@ -61,7 +61,7 @@ public sealed class ShapeFrameGradientTests
 
         ReportWarning w4202 = sealed_.Warnings.ShouldHaveSingleItem();
         w4202.Code.ShouldBe(ShapeWarnings.GradientBanded);
-        w4202.Message.ShouldBe("Gradient fill banded into 64 strips");
+        w4202.Message.ShouldBe("Gradient fill banded into strips; strips: 64");
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class ShapeFrameGradientTests
         int drawn = ops.OfType<IrFillPathOp>().Count();
         drawn.ShouldBe(52);
         LayoutReport.Seal(report).Warnings.ShouldHaveSingleItem().Message
-            .ShouldBe("Gradient fill banded into 52 strips");
+            .ShouldBe("Gradient fill banded into strips; strips: 52");
 
         IrProbe.Validate(ops).ShouldBeEmpty();
     }
@@ -112,7 +112,7 @@ public sealed class ShapeFrameGradientTests
             .Detail
             .ShouldNotBeNull()
             .ShouldContain("fewer than two usable stops");
-        sealed_.Warnings.ShouldHaveSingleItem().Message.ShouldBe("Gradient fill banded into 1 strips");
+        sealed_.Warnings.ShouldHaveSingleItem().Message.ShouldBe("Gradient fill banded into strips; strips: 1");
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public sealed class ShapeFrameGradientTests
 
         CompatibilityReport sealed_ = LayoutReport.Seal(report);
         sealed_.Feature(Features.F_LAY_Shape, FeatureStatus.Approximated).ShouldNotBeNull();
-        sealed_.Warnings.ShouldHaveSingleItem().Message.ShouldBe("Gradient fill banded into 0 strips");
+        sealed_.Warnings.ShouldHaveSingleItem().Message.ShouldBe("Gradient fill banded into strips; strips: 0");
     }
 
     [Fact]
@@ -731,7 +731,7 @@ public sealed class ShapeFrameGradientTests
         }
 
         LayoutReport.Seal(report).Warnings.ShouldHaveSingleItem().Message
-            .ShouldBe("Gradient fill banded into 64 strips");
+            .ShouldBe("Gradient fill banded into strips; strips: 64");
     }
 
     [Fact]
@@ -756,7 +756,7 @@ public sealed class ShapeFrameGradientTests
         ]);
 
         LayoutReport.Seal(report).Warnings.ShouldHaveSingleItem().Message
-            .ShouldBe("Gradient fill banded into 1 strips");
+            .ShouldBe("Gradient fill banded into strips; strips: 1");
     }
 
     [Fact]
@@ -848,7 +848,7 @@ public sealed class ShapeFrameGradientTests
         outset[^1].Rgba.ShouldBe(GradientBands.ColourAt(Stops(), 53.5 / 64.0).Value, "band 53 is the last");
 
         CompatibilityReport outsetSealed = LayoutReport.Seal(outsetReport);
-        outsetSealed.Warnings.ShouldHaveSingleItem().Message.ShouldBe("Gradient fill banded into 44 strips");
+        outsetSealed.Warnings.ShouldHaveSingleItem().Message.ShouldBe("Gradient fill banded into strips; strips: 44");
         outsetSealed.Feature(Features.F_LAY_Shape, FeatureStatus.Approximated)
             .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldNotContain("a:tileRect");
 
@@ -866,7 +866,7 @@ public sealed class ShapeFrameGradientTests
         Left(empty[1]).ShouldBe(100.0 / 64.0, 1e-9);
 
         CompatibilityReport emptySealed = LayoutReport.Seal(emptyReport);
-        emptySealed.Warnings.ShouldHaveSingleItem().Message.ShouldBe("Gradient fill banded into 64 strips");
+        emptySealed.Warnings.ShouldHaveSingleItem().Message.ShouldBe("Gradient fill banded into strips; strips: 64");
         emptySealed.Feature(Features.F_LAY_Shape, FeatureStatus.Approximated)
             .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldContain("a:tileRect");
     }
@@ -944,7 +944,7 @@ public sealed class ShapeFrameGradientTests
 
         ReportWarning w4202 = LayoutReport.Seal(report).Warnings.ShouldHaveSingleItem();
         w4202.Code.ShouldBe(ShapeWarnings.GradientBanded);
-        w4202.Message.ShouldBe($"Gradient fill banded into {reported} strips");
+        w4202.Message.ShouldBe($"Gradient fill banded into strips; strips: {reported}");
 
         static GroupMember Member(string preset, ModelShapeFill fill) => new(
             DrawingFrameKind.Shape,

@@ -1840,11 +1840,11 @@ FS-01 W4101–W4199). That row is edited in the same change as this table.
 | W4205 | info | `Shape effects or 3-D not rendered in full` | §6, per frame |
 | W4206 | info | `Dash preset '{preset}' is not a known one; line drawn continuous` | §5, per frame |
 | W4207 | info | `Arrowhead '{type}' approximated: {detail}` | §5.2, per frame |
-| W4208 | info | `{count} shape text runs emitted as outlines; not text-extractable` | §7.5, once per sheet |
+| W4208 | info | `Text of shapes emitted as outlines; not text-extractable; runs: {count}` | §7.5, once per sheet |
 | W4209 | info | `Text in '{objectId}' approximated: {detail}` | §7.1, §7.2, §7.3, §7.4, §7.5 |
 | W4210 | warn | `Custom geometry in '{objectId}' could not be evaluated: {detail}` | §2.3 rule 7 |
 | W4211 | warn | `Drawing frame '{objectId}' skipped: {detail}` | §9.1 |
-| W4212 | info | `{count} drawing frames cut by a page break; drawn clipped per page` | §10.1, once per sheet |
+| W4212 | info | `Drawing frames cut by a page break; drawn clipped per page; frames: {count}` | §10.1, once per sheet |
 | W4213 | info | `Drawing frame '{objectId}' repeated with its title band; drawn once per page it reaches` | §10.1, per frame |
 | W4214 | info | `Drawing frame '{objectId}' past the print area drawn clipped to the page's content block` | §10.1, per frame |
 | W4215 | info | `Line of '{objectId}' approximated: {detail}` | §5 |

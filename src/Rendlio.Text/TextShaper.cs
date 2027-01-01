@@ -255,12 +255,9 @@ public sealed class TextShaper : IDisposable
     /// nothing.
     /// </para>
     /// <para>
-    /// <b>And it takes no <see cref="CellOccasion"/>, which its two siblings do.</b> This overload's
-    /// only caller in the engine is FS-03 §11's header and footer composer, whose subject is not a
-    /// cell: a header is drawn once per page <em>by definition</em>, so the cadence
-    /// <see cref="ShapeCell"/> is gated on has nothing to say about it, and a gate here would be
-    /// this module deciding a question FS-03 §11 owns. A caller shaping a cell through this rather
-    /// than through <see cref="ShapeCell"/> has one segment and can pass its occasion there.
+    /// <b>And it takes no <see cref="CellOccasion"/>, which its two siblings do.</b> A caller that
+    /// draws one text on several pages has one segment and passes its occasion to
+    /// <see cref="ShapeCell"/>, as FS-03 §8's cells and §11's headers and footers do.
     /// </para>
     /// </remarks>
     /// <param name="runs">The segment's styled runs, in logical order. May be empty.</param>

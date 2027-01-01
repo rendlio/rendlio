@@ -33,6 +33,10 @@ public static class OoxmlNamespaces
     /// <summary>The <c>xr</c> revision namespace, understood per §2.3.</summary>
     public const string SpreadsheetMlRevision = "http://schemas.microsoft.com/office/spreadsheetml/2014/revision";
 
+    /// <summary>What a cell format says beyond the format itself: a check box in its cells.</summary>
+    public const string FeaturePropertyBag =
+        "http://schemas.microsoft.com/office/spreadsheetml/2022/featurepropertybag";
+
     /// <summary>
     /// The <c>x14</c> extension namespace — where FS-04 §1's <c>x14:conditionalFormattings</c>
     /// lives, inside the <c>extLst/ext</c> whose <c>@uri</c> the section names.

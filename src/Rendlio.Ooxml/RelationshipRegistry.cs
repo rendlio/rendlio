@@ -65,7 +65,7 @@ public static class RelationshipRegistry
 
         // The type Excel's own save writes for a chartsheet. Its .rels is walked as a worksheet's is,
         // which is what puts its drawing and the chart behind it in the graph. The other two
-        // non-worksheet types, `dialogsheet` and `xlMacrosheet`, have no row (FS-01 OPEN-17).
+        // non-worksheet types are below, among those another reader speaks of.
         Office("chartsheet", PartRole.Chartsheet, PartReadMode.Streamed, PartRequirement.RequiredWhenReferenced),
         Office(
             "sharedStrings",
@@ -227,6 +227,17 @@ public static class RelationshipRegistry
             PartReadMode.Detected,
             PartRequirement.Optional),
 
+        // Written by a workbook that several people edit at once, by Excel for a sheet that carries
+        // properties of its own, and by Google Sheets for itself. Read off public workbooks.
+        Office("revisionHeaders", PartRole.Housekeeping, PartReadMode.Detected, PartRequirement.Optional),
+        Office("usernames", PartRole.Housekeeping, PartReadMode.Detected, PartRequirement.Optional),
+        Office("customProperty", PartRole.Housekeeping, PartReadMode.Detected, PartRequirement.Optional),
+        new(
+            "http://customschemas.google.com/relationships/workbookmetadata",
+            PartRole.Housekeeping,
+            PartReadMode.Detected,
+            PartRequirement.Optional),
+
         // §2.4 — recorded and handed on. Not housekeeping: each of these changes what prints, and
         // the module that will render it owns the report entry. W1009 would say "FS-01 has never
         // seen this" about a construct FS-01 has a milestone for.
@@ -256,6 +267,30 @@ public static class RelationshipRegistry
             PartRequirement.Optional),
         new(
             MicrosoftOfficePrefix + "2011/relationships/chartColorStyle",
+            PartRole.DeferredToModule,
+            PartReadMode.Detected,
+            PartRequirement.Optional),
+
+        // The shapes drawn inside a chart: the chart says that it has some, and its report names them.
+        Office("chartUserShapes", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),
+
+        // What a cell shows in place of its value: a picture, or a check box. The cell is reported, by its
+        // address (F-PARSE-rich-values).
+        new(
+            MicrosoftOfficePrefix + "2022/10/relationships/richValueRel",
+            PartRole.DeferredToModule,
+            PartReadMode.Detected,
+            PartRequirement.Optional),
+        new(
+            MicrosoftOfficePrefix + "2022/11/relationships/FeaturePropertyBag",
+            PartRole.DeferredToModule,
+            PartReadMode.Detected,
+            PartRequirement.Optional),
+
+        // Dialog sheets and Excel 4.0 macro sheets: W1024 names the sheet, which its content type tells.
+        Office("dialogsheet", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),
+        new(
+            MicrosoftOfficePrefix + "2006/relationships/xlMacrosheet",
             PartRole.DeferredToModule,
             PartReadMode.Detected,
             PartRequirement.Optional),

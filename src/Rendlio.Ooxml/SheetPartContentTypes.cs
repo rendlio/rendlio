@@ -6,17 +6,9 @@ namespace Rendlio.Ooxml;
 /// The part content types that tell one <see cref="SheetKind"/> from another.
 /// </summary>
 /// <remarks>
-/// <para><b>FS-01 states no rule for this.</b> §4.1 declares all four kinds and §4.9 gives each
-/// its rendering rule, but §2.1's part table listed only the <c>worksheet</c> relationship type —
-/// so how a <c>sheet</c> entry becomes a chartsheet, a dialog sheet or a macro sheet was a gap, and
-/// for a dialog or macro sheet still is.
-/// The rule implemented here is the target part's declared content type, the only
-/// mechanism that distinguishes all four. FS-01 <b>OPEN-17</b> records
-/// the gap, the fallback below, and the discovery task.</para>
-/// <para>Consequence worth stating plainly: because §2.1/§2.2 list no row for the
-/// <c>dialogsheet</c> or <c>xlMacrosheet</c> relationship types, a package containing one also
-/// takes W1009 for it from the part graph — the same shape as FS-01 OPEN-14's housekeeping parts,
-/// and left as the FS literally reads. The <c>chartsheet</c> type has had a row since RE-1941.</para>
+/// The rule is the target part's declared content type (FS-01 §4.1). The four were read off workbooks that Excel
+/// 16.0.20625 saved on 1 January 2027 with a dialog sheet and an Excel 4.0 macro sheet, and off public ones with a
+/// chart sheet.
 /// </remarks>
 public static class SheetPartContentTypes
 {
@@ -42,8 +34,8 @@ public static class SheetPartContentTypes
     /// </param>
     /// <returns>The kind.</returns>
     /// <remarks>
-    /// An unrecognised or absent content type reads as <see cref="SheetKind.Worksheet"/>. That is
-    /// the documented fallback of OPEN-17, and it is the safe direction: a package whose
+    /// An unrecognised or absent content type reads as <see cref="SheetKind.Worksheet"/>, which
+    /// is the safe direction: a package whose
     /// <c>[Content_Types].xml</c> declares only its extension defaults still converts, whereas
     /// refusing the sheet would turn an incomplete content-types stream into a failed conversion.
     /// Media types fold case-insensitively (RFC 2045 §5.1) and these are pure ASCII, the same

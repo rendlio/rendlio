@@ -35,7 +35,7 @@ public static class ColorReader
 
     /// <summary>The deviation wording for <c>F-STY-colors-indexed</c>, for the same reason.</summary>
     internal const string IndexedColorSubstituted =
-        "An indexed colour did not resolve as written: an @indexed value outside 0 to 65, or one that is not an "
+        "An indexed colour did not resolve as written: an @indexed value that names no colour, or one that is not an "
         + "index at all. The default colour of its place is used. The warning beside this entry names the value.";
 
     /// <summary>

@@ -29,14 +29,13 @@ public sealed class UnrenderedSheetsFixtureTests
         // The default, and the baseline the others move from: §4.9's reporter takes a resolved print
         // selection, so a run that resolves none does not call it. Pinned so that giving WorksheetRun
         // a default selection — which would silently re-verdict every fixture that carries a dialog
-        // or macro sheet — has to be a deliberate act. Two W1009s: the dialog-sheet and macro-sheet
-        // relationship types (OPEN-17); the chartsheet type has a §2.1 row of its own.
+        // or macro sheet — has to be a deliberate act.
         WorksheetRunResult result = Run(selection: null);
 
         result.Has(ParseWarnings.SheetNotRendered).ShouldBeFalse();
-        result.Count(ParseWarnings.UnknownPart).ShouldBe(2);
-        result.ExitCode.ShouldBe(1);
-        result.Status.ShouldBe(ReportStatus.Warnings);
+        result.Count(ParseWarnings.UnknownPart).ShouldBe(0);
+        result.ExitCode.ShouldBe(0);
+        result.Status.ShouldBe(ReportStatus.Success);
     }
 
     [Fact]
@@ -63,17 +62,20 @@ public sealed class UnrenderedSheetsFixtureTests
     }
 
     [Fact]
-    public void An_empty_selection_leaves_both_skipped_and_the_run_at_exit_1()
+    public void An_empty_selection_leaves_both_skipped_and_the_run_at_exit_0()
     {
         // The two sheets are still reported, because §4.9 says silence is a defect, but nothing was
         // asked of them.
         WorksheetRunResult result = Run(new HashSet<int>());
 
         result.Count(ParseWarnings.SheetNotRendered).ShouldBe(2);
+        result.Warnings
+            .Where(static one => string.Equals(one.Code, ParseWarnings.SheetNotRendered, StringComparison.Ordinal))
+            .ShouldAllBe(static one => one.Severity == WarningSeverity.Info);
         result.Feature(Features.F_PARSE_Workbook, FeatureStatus.Skipped).Count.ShouldBe(2);
         result.Features.ShouldNotContain(static entry => entry.Status == FeatureStatus.Unsupported);
         result.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_Chartsheet);
-        result.ExitCode.ShouldBe(1);
+        result.ExitCode.ShouldBe(0);
     }
 
     [Fact]
@@ -88,7 +90,7 @@ public sealed class UnrenderedSheetsFixtureTests
             .Locations.Select(static location => location.Sheet).ShouldBe(["Dialog", "Macro4"]);
         result.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_Chartsheet);
         result.Features.ShouldNotContain(static entry => entry.Status == FeatureStatus.Unsupported);
-        result.ExitCode.ShouldBe(1);
+        result.ExitCode.ShouldBe(0);
     }
 
     [Fact]

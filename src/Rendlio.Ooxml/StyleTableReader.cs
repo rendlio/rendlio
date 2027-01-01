@@ -287,6 +287,12 @@ public static partial class StyleTableReader
 
         private readonly ReportLocation _location = ReportLocation.ForObject(null, partName);
 
+        /// <summary>
+        /// The path of the <c>dxf</c> being read, which its W2010s begin with: the same elements stand in the tables,
+        /// and a message names the place. Empty outside a <c>dxf</c>.
+        /// </summary>
+        private string _within = string.Empty;
+
         private string? _openChild;
         private readonly List<TableStyleDraft> _tableStyles = [];
         private int _alignmentCount;
@@ -367,7 +373,7 @@ public static partial class StyleTableReader
             // final ordering ties on code and location for all of them.
             foreach (int xfId in _outOfRangeStyleXfIds)
             {
-                report.Warn(ParseWarnings.XfIdOutOfRange, WarningSeverity.Warn, [xfId], _location);
+                report.Warn(ParseWarnings.XfIdOutOfRange, WarningSeverity.Info, [xfId], _location);
             }
 
             // The three ids a cell is drawn by. The layout stage looks the record up, and one that is not
@@ -426,14 +432,12 @@ public static partial class StyleTableReader
             List<Fill> fills = [];
             for (int fillId = 0; fillId < _fills.Count; fillId++)
             {
-                // No path prefix: a `fills` entry's colours report under FillReader's own paths,
-                // which is what they have always done and what this pass's fixtures quote.
                 fills.Add(_fills[fillId].Resolve(
                     theme,
                     palette,
                     report,
                     _location,
-                    colorPathPrefix: string.Empty,
+                    FormattableString.Invariant($"fills/fill[{fillId + 1}]/"),
                     selectable.Contains(fillId)));
             }
 
@@ -869,7 +873,9 @@ public static partial class StyleTableReader
                 // the walk below, which leaves the reader on the `dxf` end tag.
                 case DifferentialFormatElement when Inside(DifferentialFormatsElement):
                     Admit(_differentialFormats.Count / DifferentialFormatsPerStyle);
+                    _within = DifferentialFormatPath(DifferentialFormatsElement, _differentialFormats.Count) + "/";
                     _differentialFormats.Add(ReadDifferentialFormat(reader));
+                    _within = string.Empty;
                     return;
 
                 // §6.9. The dxfs it names are looked up in Complete, once their colours are resolved.
@@ -1028,7 +1034,7 @@ public static partial class StyleTableReader
                         break;
 
                     case FillElement:
-                        fill ??= FillReader.Read(reader, report, _location);
+                        fill ??= FillReader.Read(reader, report, _location, _within + "fill/");
                         break;
 
                     case BorderElement:
@@ -1070,7 +1076,7 @@ public static partial class StyleTableReader
         private DxfNumberFormat ReadDifferentialNumberFormat(XmlReader reader) => new(
             XmlAttributes.ReadIndex(
                 reader.GetAttribute("numFmtId"),
-                "dxf/numFmt/@numFmtId",
+                _within + "numFmt/@numFmtId",
                 report,
                 _location),
             reader.GetAttribute("formatCode"));
@@ -1309,13 +1315,13 @@ public static partial class StyleTableReader
         private CellAlignment ReadAlignment(XmlReader reader) => new(
             Horizontal(reader.GetAttribute("horizontal")),
             Vertical(reader.GetAttribute("vertical")),
-            XmlAttributes.ReadBoolean(reader.GetAttribute("wrapText"), "alignment/@wrapText", report, _location),
+            XmlAttributes.ReadBoolean(reader.GetAttribute("wrapText"), _within + "alignment/@wrapText", report, _location),
             XmlAttributes.ReadBoolean(
                 reader.GetAttribute("shrinkToFit"),
-                "alignment/@shrinkToFit",
+                _within + "alignment/@shrinkToFit",
                 report,
                 _location),
-            XmlAttributes.ReadIndex(reader.GetAttribute("indent"), "alignment/@indent", report, _location) ?? 0,
+            XmlAttributes.ReadIndex(reader.GetAttribute("indent"), _within + "alignment/@indent", report, _location) ?? 0,
             ReadingOrder(reader.GetAttribute("readingOrder")),
             Rotation(reader.GetAttribute("textRotation")));
 
@@ -1323,13 +1329,13 @@ public static partial class StyleTableReader
         private CellProtection ReadProtection(XmlReader reader) => new(
             XmlAttributes.ReadBoolean(
                 reader.GetAttribute("locked"),
-                "protection/@locked",
+                _within + "protection/@locked",
                 report,
                 _location,
                 CellProtection.Default.Locked),
             XmlAttributes.ReadBoolean(
                 reader.GetAttribute("hidden"),
-                "protection/@hidden",
+                _within + "protection/@hidden",
                 report,
                 _location,
                 CellProtection.Default.Hidden));
@@ -1674,7 +1680,7 @@ public static partial class StyleTableReader
         /// both of which §6.4 keeps uninterpreted.
         /// </summary>
         private int? Value(XmlReader reader, string attribute) =>
-            XmlAttributes.ReadIndex(reader.GetAttribute(ValueAttribute), attribute, report, _location);
+            XmlAttributes.ReadIndex(reader.GetAttribute(ValueAttribute), _within + attribute, report, _location);
 
         /// <summary>
         /// The local names of the element's own SpreadsheetML children, in document order, with
@@ -1988,7 +1994,7 @@ public static partial class StyleTableReader
         /// </summary>
         private T OutOfSet<T>(string value, string attribute, T fallback)
         {
-            report.Warn(ParseWarnings.UnknownEnumValue, WarningSeverity.Warn, [value, attribute], _location);
+            report.Warn(ParseWarnings.UnknownEnumValue, WarningSeverity.Warn, [value, _within + attribute], _location);
             return fallback;
         }
 

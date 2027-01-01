@@ -10,8 +10,9 @@ namespace Rendlio.Model;
 /// <remarks>
 /// <para>Sixty-six indices are addressable. Indices 0–63 come from the table below; 64 is the
 /// system foreground and 65 the system background, and neither is a palette entry — an override
-/// list cannot reach them. An index outside 0–65 addresses no colour at all: <b>W2005</b> and the
-/// context default.</para>
+/// list cannot reach them. Five more, 77 to 81, are the colours Excel gives to charts and to the
+/// boxes of comments; 81 is the text of every comment it writes. Any other index addresses no colour
+/// at all: <b>W2005</b> and the context default.</para>
 /// <para>Immutable and shared. <see cref="Default"/> is one instance for the whole process, and
 /// <see cref="WithOverride(System.Collections.Generic.IReadOnlyList{Rgba})"/> returns a new one —
 /// a workbook's palette is fixed the moment <c>styles.xml</c> is read, and a mutable palette
@@ -28,7 +29,10 @@ public sealed class IndexedPalette
     /// <summary>Palette index 65: system background (§6.7.1).</summary>
     public const int SystemBackgroundIndex = 65;
 
-    /// <summary>The highest index §6.7.1 addresses. Anything above it is <b>W2005</b>.</summary>
+    /// <summary>
+    /// The highest index of §6.7.1's table and its two system colours. Above it only 77 to 81 are colours;
+    /// anything else is <b>W2005</b>.
+    /// </summary>
     public const int MaxIndex = SystemBackgroundIndex;
 
     /// <summary>
@@ -139,7 +143,7 @@ public sealed class IndexedPalette
     /// </param>
     /// <param name="color">The colour, or <see langword="default"/> when the index addresses nothing.</param>
     /// <returns>
-    /// Whether the index is one of the 66 §6.7.1 addresses. <see langword="false"/> is the
+    /// Whether the index is one of those §6.7.1 addresses. <see langword="false"/> is the
     /// <b>W2005</b> path.
     /// </returns>
     public bool TryGetColor(int index, ColorContext context, out Rgba color)
@@ -158,6 +162,21 @@ public sealed class IndexedPalette
 
             case SystemBackgroundIndex:
                 color = Rgba.White;
+                return true;
+
+            // Measured in Excel 16.0.20625 on 1 January 2027, as the colour of a text and of a fill:
+            // 77, 78 and 79 are the line, the ground and the neutral colour of a chart, 80 and 81 the
+            // ground and the text of a comment.
+            case 77 or 79 or 81:
+                color = Rgba.Black;
+                return true;
+
+            case 78:
+                color = Rgba.White;
+                return true;
+
+            case 80:
+                color = Rgba.FromRgb(0xFF_FFE1u);
                 return true;
 
             default:

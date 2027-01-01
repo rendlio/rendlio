@@ -48,8 +48,7 @@ the chartsheet part is the one of them FS-01 §2.1 has a relationship row for, a
 it — a stub with no `drawing`, so there is no drawing to follow and no chart frame on it.
 
 No Excel ground truth is claimed. Every value asserted below is stated by FS-01 or by the
-package's own markup — except the content-type-to-`SheetKind` mapping, which FS-01 does not
-state at all. That gap, its fallback and its discovery task are **FS-01 OPEN-17**.
+package's own markup.
 
 ### Desktop Excel refuses this workbook, by design
 
@@ -79,22 +78,17 @@ declaration. `PARSE/worksheet-stream` is the precedent for the shape of this sec
 3. All three `SheetVisibility` values round-trip, with the absent `@state` reading `Visible`.
 4. `date1904="1"` gives `DateSystem.Date1904`.
 5. `calcMode="manual"` and `fullCalcOnLoad="1"` both land on `WorkbookDetections`.
-6. **Exactly two W1009s, and exit 1.** FS-01 §2.1/§2.2 list no relationship-type row for
-   `dialogsheet` or `xlMacrosheet` (`chartsheet` has one), so the part graph classifies both as
-   unrecognised and warns — while the sheet's *kind* still resolves from the content type. This
-   is pinned, not endorsed: it is the same shape as OPEN-14's housekeeping parts and is recorded
-   as **OPEN-17**, and the assertion exists so that resolving it has to change this test on
-   purpose.
+6. **No W1009, and exit 0.** The relationship types of a dialog sheet and of a macro sheet have
+   their rows (FS-01 §2.4); what says that the two are not printed is W1024 alone.
 
 `tests/Rendlio.Ooxml.Tests/UnrenderedSheetsFixtureTests.cs` — §4.9 over the same bytes, with a
 print selection supplied:
 
 7. **W1024 twice whatever the selection**, once per dialog or macro sheet, naming the sheet and
-   the word its `SheetKind` takes — §4.9's warning is unconditional and only the *status* turns on
-   selection.
+   the word its `SheetKind` takes — the severity and the *status* turn on the selection.
 8. **Selected → `unsupported`, exit 2**: `F-PARSE-workbook` for `Dialog` and `Macro4`, aggregated
    into one entry of two (FS-01 OPEN-26).
-9. **Unselected → `skipped`, exit 1**, including the empty selection, which is what FS-03 §4.3
+9. **Unselected → `info` and `skipped`, exit 0**, including the empty selection, which is what FS-03 §4.3
    resolves to for a workbook with no print content.
 10. **The selection is matched on `Sheet.Index`**: selecting only index 3 — the chartsheet — leaves
     the other two `skipped`, which a reporter keyed on list position would get wrong here — the
@@ -116,7 +110,7 @@ chartsheet took a W1024 of its own, beside `F-LAY-chartsheet` `unsupported`; FS-
 chartsheet, and this one prints nothing because it has no chart (FS-03 OPEN-64).
 
 That last run is the shape every *other* test in this repo reads this fixture through, which is why
-assertion 6 above still says exit 1: `WorksheetRun`'s §4.9 stage is opt-in, and only a caller that
+assertion 6 above says exit 0: `WorksheetRun`'s §4.9 stage is opt-in, and only a caller that
 resolved a selection may ask for it. Before RE-214 the stage was not in the composition at all, so
 `UnrenderedSheets.Report` was reachable only from a hand-built `ReportBuilder` and no fixture-driven
 run could reach §7's exit 2 from a workbook. The engine will call it once, unconditionally, with

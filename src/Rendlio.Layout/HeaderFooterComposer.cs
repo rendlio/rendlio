@@ -14,6 +14,7 @@ namespace Rendlio.Layout;
 internal sealed class HeaderFooterSheetState
 {
     private readonly TokenizedHeaderFooter?[] _tokens = new TokenizedHeaderFooter?[6];
+    private readonly HashSet<(HeaderFooterVariant Variant, bool Header, HeaderFooterSection Section)> _printed = [];
 
     internal HeaderFooterSheetState(Sheet sheet, ResolvedPageSetup setup)
     {
@@ -33,6 +34,13 @@ internal sealed class HeaderFooterSheetState
 
     /// <summary>Whether a page of the sheet selected a non-empty header or footer string.</summary>
     internal bool Used { get; set; }
+
+    /// <summary>
+    /// Whether a section of the sheet's headers and footers is printed for the first time. What its text has to say of
+    /// fonts and signs is said then, and not once for each page that repeats it.
+    /// </summary>
+    internal CellOccasion Occasion(HeaderFooterVariant variant, bool header, HeaderFooterSection section) =>
+        _printed.Add((variant, header, section)) ? CellOccasion.First : CellOccasion.Repeat;
 
     /// <summary>The tokens of one variant's header or footer, tokenised and resolved on first use.</summary>
     /// <param name="variant">The variant §11.3 selected.</param>
@@ -197,13 +205,13 @@ internal sealed class HeaderFooterComposer
         if (HeaderFooterVariants.Header(spec, variant).Length > 0)
         {
             sheet.Used = true;
-            Block(sheet, sheet.Tokens(variant, footer: false, _resolution, _report), page, header: true, header);
+            Block(sheet, sheet.Tokens(variant, footer: false, _resolution, _report), page, variant, header: true, header);
         }
 
         if (HeaderFooterVariants.Footer(spec, variant).Length > 0)
         {
             sheet.Used = true;
-            Block(sheet, sheet.Tokens(variant, footer: true, _resolution, _report), page, header: false, footer);
+            Block(sheet, sheet.Tokens(variant, footer: true, _resolution, _report), page, variant, header: false, footer);
         }
 
         return (header, footer);
@@ -229,7 +237,13 @@ internal sealed class HeaderFooterComposer
     }
 
     /// <summary>One header or footer block: its three sections, each laid out per §11.4 and appended in L, C, R order.</summary>
-    private void Block(HeaderFooterSheetState sheet, TokenizedHeaderFooter tokens, HeaderFooterPage page, bool header, List<IrOp> ops)
+    private void Block(
+        HeaderFooterSheetState sheet,
+        TokenizedHeaderFooter tokens,
+        HeaderFooterPage page,
+        HeaderFooterVariant variant,
+        bool header,
+        List<IrOp> ops)
     {
         ResolvedPageSetup setup = sheet.Setup;
         double factor = setup.Hf.ScaleWithDoc ? setup.ScalePercent / 100.0 : 1.0;
@@ -245,6 +259,7 @@ internal sealed class HeaderFooterComposer
                 continue;
             }
 
+            CellOccasion occasion = sheet.Occasion(variant, header, section);
             List<HeaderFooterLine> lines =
             [
                 .. Lines(stream, page, out HeaderFooterRunStyle end).SelectMany(line => HeaderFooterLines.Divide(
@@ -272,7 +287,7 @@ internal sealed class HeaderFooterComposer
                 double bottom = y + ((above + below) * pixelPt);
                 if (bottom > 0.0 && y < setup.PaperHPt)
                 {
-                    PlacedLine line = Shape(lines[index], factor, plain, sheet.Location);
+                    PlacedLine line = Shape(lines[index], factor, plain, sheet.Location, occasion);
                     double x = section switch
                     {
                         HeaderFooterSection.Left => spanStart + inset,
@@ -401,7 +416,7 @@ internal sealed class HeaderFooterComposer
     }
 
     /// <summary>FS-06 §6, §7 and §8 over each text of a line, and where each piece starts in it.</summary>
-    private PlacedLine Shape(HeaderFooterLine line, double factor, bool plain, ReportLocation location)
+    private PlacedLine Shape(HeaderFooterLine line, double factor, bool plain, ReportLocation location, CellOccasion occasion)
     {
         List<PlacedPiece> placed = [];
         double x = 0.0;
@@ -437,10 +452,10 @@ internal sealed class HeaderFooterComposer
                 decorations[run] = new RunDecoration(style.Underline, style.Strike);
             }
 
-            ShapedLine segment = _shaper.Shape(runs, location);
+            ShapedLine segment = _shaper.ShapeCell([runs], location, occasion).Lines[0];
             placed.Add(new PlacedPiece(
                 x,
-                _decorator.Decorate(new DecoratedSegment(segment, decorations, CellContentSpan.Unavailable), location)));
+                _decorator.DecorateCell([new DecoratedSegment(segment, decorations, CellContentSpan.Unavailable)], location, occasion)[0]));
             x += segment.AdvancePt;
         }
 

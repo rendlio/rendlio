@@ -58,9 +58,9 @@ public sealed class Fs01OrderingContractTests
 
         warnings.Select(static warning => warning.Code).ShouldBe(
             [
-                ParseWarnings.VbaProjectPresent,        // W1010 warn
-                ParseWarnings.ExternalLinksPresent,     // W1011 warn
                 ParseWarnings.CellOutsideSheetLimits,   // W1016 warn
+                ParseWarnings.VbaProjectPresent,        // W1010 info
+                ParseWarnings.ExternalLinksPresent,     // W1011 info
                 ParseWarnings.CommentsPresent,          // W1013 info
                 ParseWarnings.PhoneticGuidePresent,     // W1025 info
                 ParseWarnings.ProtectionPresent,        // W1027 info
@@ -220,12 +220,11 @@ public sealed class Fs01OrderingContractTests
     [Fact]
     public void The_multi_sheet_input_emits_its_warnings_in_this_exact_order()
     {
-        // Two W1009 (FS-01's fixture table: "exactly two W1009 (OPEN-17)") and FS-11 §2.3's
-        // W6002 for the workbook's @fullCalcOnLoad, in code order within the warn band. The W1024
+        // FS-11 §2.3's W6002 for the workbook's @fullCalcOnLoad. The W1024
         // occurrences this fixture's sheet kinds also earn are UnrenderedSheets' and are pinned by
         // UnrenderedSheetsTests — no stage of this run calls that reporter (see
         // Fs01HonestFlaggingTests, which asserts the same thing on purpose).
-        Codes(MultiSheet).ShouldBe(["W1009", "W1009", "W6002"]);
+        Codes(MultiSheet).ShouldBe(["W6002"]);
     }
 
     [Theory]

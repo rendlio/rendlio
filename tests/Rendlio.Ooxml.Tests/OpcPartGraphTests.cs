@@ -151,6 +151,9 @@ public sealed class OpcPartGraphTests
     [InlineData("printerSettings", "xl/printerSettings/printerSettings1.bin")]
     [InlineData("custom-properties", "docProps/custom.xml")]
     [InlineData("xmlMaps", "xl/xmlMaps.xml")]
+    [InlineData("customProperty", "xl/customProperty1.bin")]
+    [InlineData("revisionHeaders", "xl/revisions/revisionHeaders.xml")]
+    [InlineData("usernames", "xl/revisions/userNames.xml")]
     public void A_housekeeping_relationship_is_recorded_and_never_warned_about(string suffix, string target) =>
         HousekeepingIsSilent(RelationshipRegistry.OfficeDocumentPrefix + suffix, target);
 
@@ -158,6 +161,7 @@ public sealed class OpcPartGraphTests
     [InlineData("http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail", "docProps/thumbnail.jpeg")]
     [InlineData("http://schemas.microsoft.com/office/2020/02/relationships/classificationlabels", "docMetadata/LabelInfo.xml")]
     [InlineData("http://schemas.microsoft.com/office/2017/10/relationships/person", "xl/persons/person.xml")]
+    [InlineData("http://customschemas.google.com/relationships/workbookmetadata", "xl/metadata")]
     [InlineData("http://schemas.microsoft.com/office/2017/06/relationships/rdRichValueTypes", "xl/richData/rdRichValueTypes.xml")]
     public void A_non_office_prefixed_housekeeping_relationship_is_recorded_and_never_warned_about(
         string type,
@@ -173,11 +177,18 @@ public sealed class OpcPartGraphTests
     [InlineData("diagramLayout", "xl/diagrams/layout1.xml")]
     [InlineData("diagramColors", "xl/diagrams/colors1.xml")]
     [InlineData("diagramQuickStyle", "xl/diagrams/quickStyle1.xml")]
+    [InlineData("chartUserShapes", "xl/drawings/drawing2.xml")]
+    [InlineData("dialogsheet", "xl/dialogsheets/sheet1.xml")]
+    [InlineData("http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet", "xl/macrosheets/sheet1.xml")]
+    [InlineData("http://schemas.microsoft.com/office/2022/10/relationships/richValueRel", "xl/richData/richValueRel.xml")]
+    [InlineData("http://schemas.microsoft.com/office/2022/11/relationships/FeaturePropertyBag", "xl/featurePropertyBag/featurePropertyBag.xml")]
     public void A_deferred_relationship_is_recorded_under_its_own_role_rather_than_warned_about(
         string suffix,
         string target)
     {
-        GraphRunResult result = ReadFromWorkbook(RelationshipRegistry.OfficeDocumentPrefix + suffix, target);
+        GraphRunResult result = ReadFromWorkbook(
+            suffix.Contains(':', StringComparison.Ordinal) ? suffix : RelationshipRegistry.OfficeDocumentPrefix + suffix,
+            target);
 
         result.Fault.ShouldBeNull();
         result.Warnings.ShouldBeEmpty();
@@ -212,16 +223,7 @@ public sealed class OpcPartGraphTests
     // Without this, a change that dropped W1009 outright would pass them all.
     [InlineData("http://schemas.example.invalid/2026/relationships/nothing-has-this", "xl/mystery.xml")]
 
-    // And a type §2.4 measured, could reach, and deliberately did NOT classify — FS-01 OPEN-39. Its
-    // W1009 is a decision rather than an oversight: `richValueRel` backs images placed *in cells*,
-    // which do print, so it is neither housekeeping nor any landed module's. A real URI rather than a
-    // synthetic one, because what the row asserts is that this type is still unclassified; answering
-    // OPEN-39 reddens exactly this list.
-    [InlineData("http://schemas.microsoft.com/office/2022/10/relationships/richValueRel", "xl/richData/richValueRel.xml")]
-
-    // The two OPEN-14's ruling named that neither measurement produced. No row was written for a
-    // URI nobody observed, so the documented fallback stands — and this is where that shows.
-    [InlineData("http://schemas.openxmlformats.org/officeDocument/2006/relationships/revisionHeaders", "xl/revisions/revisionHeaders.xml")]
+    // And one the standard names that no workbook we have carries (FS-01 OPEN-39).
     [InlineData("http://schemas.openxmlformats.org/officeDocument/2006/relationships/volatileDependencies", "xl/volatileDependencies.xml")]
     public void A_type_the_registry_does_not_list_is_still_W1009(string type, string target)
     {

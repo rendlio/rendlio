@@ -452,7 +452,7 @@ public static class Features
     /// <summary>rich-run rendering properties on cells (FS-01, milestone M1).</summary>
     public const string F_PARSE_RichText = "F-PARSE-rich-text";
 
-    /// <summary>pictures and linked records in cells (FS-01, milestone M5).</summary>
+    /// <summary>pictures, check boxes and linked records in cells (FS-01, milestone M5).</summary>
     public const string F_PARSE_RichValues = "F-PARSE-rich-values";
 
     /// <summary>shared strings incl. rich runs and _xHHHH_ escapes (FS-01, milestone M1).</summary>

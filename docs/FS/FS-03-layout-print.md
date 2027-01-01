@@ -728,6 +728,8 @@ Parse each string with this tokenizer (single pass, case-insensitive on the code
 8. Any other `&x` → drop the `&`, keep `x` (lenient, matches observed Excel tolerance).
 9. Literal LF or CR inside a section = line break (multi-line sections), each for itself: CR LF are two (measured 2026-12-31, Excel 16.0.20625, `tools/oracle-probe/fs03-headers.py`). A CR reaches a header as `_x000D_` (FS-01 §4.10).
 
+**What a section has to say of its text** (a sign no font has, a text from right to left, a line under it: FS-06's entries) is said once for the sheet, on the first page that prints it, and not once for each page that repeats it.
+
 ### 11.2 Field codes
 
 | Code | Expands to | Milestone |

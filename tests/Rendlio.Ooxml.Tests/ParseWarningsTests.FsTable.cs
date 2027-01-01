@@ -156,7 +156,7 @@ public sealed partial class ParseWarningsTests
     [Fact]
     public void The_severity_column_uses_only_the_names_FS_09_defines()
     {
-        // Three names plus W1025's documented dual reading. A fourth spelling would be a new
+        // Three names, and the two codes whose severity turns on what the sheet asks for. A fourth spelling would be a new
         // severity concept, and Severity() below maps it to nothing.
         foreach ((string code, string severity, string _) in WarningTable())
         {
@@ -164,8 +164,9 @@ public sealed partial class ParseWarningsTests
         }
 
         WarningTable()
-            .Single(static row => string.Equals(row.Severity, "info/warn", StringComparison.Ordinal))
-            .Code.ShouldBe(ParseWarnings.PhoneticGuidePresent);
+            .Where(static row => string.Equals(row.Severity, "info/warn", StringComparison.Ordinal))
+            .Select(static row => row.Code)
+            .ShouldBe([ParseWarnings.SheetNotRendered, ParseWarnings.PhoneticGuidePresent], ignoreOrder: true);
     }
 
     /// <summary>

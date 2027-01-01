@@ -66,7 +66,7 @@ public sealed class PictureCropConversionTests
         report.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Picture);
         report.Warnings.ShouldNotContain(static warning => warning.Code == LayoutWarnings.PictureConstructNotApplied);
         report.Warnings.Single(static warning => warning.Code == ShapeWarnings.FrameCutByPageBreak)
-            .Message.ShouldStartWith("1 ");
+            .Message.ShouldEndWith("; frames: 1");
     }
 
     /// <summary>

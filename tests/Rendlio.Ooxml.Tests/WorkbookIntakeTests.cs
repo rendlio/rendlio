@@ -293,6 +293,25 @@ public sealed class WorkbookIntakeTests
     }
 
     [Fact]
+    public void Phonetic_guides_of_the_strings_are_said_once_and_take_nothing_from_a_page()
+    {
+        // The guides stand in the strings of the workbook, and no cell or column of a sheet asks for them.
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var package = GuardedPackage.Open(RepoPaths.FixtureInput("PARSE/rich-text-escapes"), governor);
+        var report = new ReportBuilder(IntakeMessages.Messages);
+
+        WorkbookIntakeReader.Read(package, OpcPartGraph.Build(package, governor, report), governor, report);
+
+        CompatibilityReport sealedReport = GraphRun.Seal(report);
+        ReportWarning warning = sealedReport.Warnings.Single(
+            static one => string.Equals(one.Code, ParseWarnings.PhoneticGuidePresent, StringComparison.Ordinal));
+        warning.Severity.ShouldBe(WarningSeverity.Info);
+        warning.Message.ShouldBe("Phonetic guide text present.");
+        sealedReport.Features.Single(static one => string.Equals(one.Id, Features.F_PARSE_Phonetic, StringComparison.Ordinal))
+            .Status.ShouldBe(FeatureStatus.Skipped);
+    }
+
+    [Fact]
     public void Both_forms_guard_their_arguments()
     {
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);

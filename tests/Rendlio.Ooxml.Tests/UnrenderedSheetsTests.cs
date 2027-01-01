@@ -23,9 +23,9 @@ public sealed class UnrenderedSheetsTests
         // otherwise skipped". FS-01 names no feature id for either, so both take the id that
         // produced the sheet list (FS-01 OPEN-26).
         { SheetKind.DialogSheet, true, Features.F_PARSE_Workbook, FeatureStatus.Unsupported, 2 },
-        { SheetKind.DialogSheet, false, Features.F_PARSE_Workbook, FeatureStatus.Skipped, 1 },
+        { SheetKind.DialogSheet, false, Features.F_PARSE_Workbook, FeatureStatus.Skipped, 0 },
         { SheetKind.MacroSheet, true, Features.F_PARSE_Workbook, FeatureStatus.Unsupported, 2 },
-        { SheetKind.MacroSheet, false, Features.F_PARSE_Workbook, FeatureStatus.Skipped, 1 },
+        { SheetKind.MacroSheet, false, Features.F_PARSE_Workbook, FeatureStatus.Skipped, 0 },
     };
 
     [Theory]
@@ -50,7 +50,7 @@ public sealed class UnrenderedSheetsTests
         // unconditionally, and "Sheet 'X' (kind) not rendered." is true of an unselected one too.
         ReportWarning warning = report.Warnings.ShouldHaveSingleItem();
         warning.Code.ShouldBe(ParseWarnings.SheetNotRendered);
-        warning.Severity.ShouldBe(WarningSeverity.Warn);
+        warning.Severity.ShouldBe(selected ? WarningSeverity.Warn : WarningSeverity.Info);
         warning.Message.ShouldBe($"Sheet 'Target' ({UnrenderedSheets.KindOf(kind)}) not rendered.");
         warning.Location.ShouldNotBeNull().Sheet.ShouldBe("Target");
 
@@ -118,8 +118,8 @@ public sealed class UnrenderedSheetsTests
     public void An_empty_selection_is_a_meaningful_answer_and_not_a_mistake()
     {
         // "Nothing was selected" is what FS-03 §4.3 resolves to for a workbook with no print
-        // content, and §4.9 makes that `skipped` — the run stays at exit 1 rather than claiming
-        // content it was never asked to render.
+        // content, and §4.9 makes that `skipped` — nothing is missing that was asked for, and
+        // the run ends with 0.
         var builder = new ReportBuilder(GuardedRun.Messages);
 
         UnrenderedSheets.Report(
@@ -130,7 +130,7 @@ public sealed class UnrenderedSheetsTests
         CompatibilityReport report = GraphRun.Seal(builder);
         report.Warnings.Count.ShouldBe(2);
         report.Features.ShouldAllBe(entry => entry.Status == FeatureStatus.Skipped);
-        report.Result.ExitCode.ShouldBe(1);
+        report.Result.ExitCode.ShouldBe(0);
     }
 
     [Fact]

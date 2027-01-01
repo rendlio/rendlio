@@ -69,6 +69,7 @@ internal static class FillReader
     /// <param name="reader">A reader positioned on a <c>fills/fill</c> element.</param>
     /// <param name="report">The run accumulator; the markup's own W2010s land here.</param>
     /// <param name="location">Where the record was — the style part (FS-01 OPEN-12's spelling).</param>
+    /// <param name="within">The path of a fill that is no record of the <c>fills</c> table, for the W2010s.</param>
     /// <returns>The draft, with colours still unresolved.</returns>
     /// <remarks>
     /// <para>A <c>fill</c> with <b>no child</b> states no pattern and no gradient, and reads as
@@ -84,7 +85,8 @@ internal static class FillReader
     internal static FillDraft Read(
         XmlReader reader,
         ReportBuilder report,
-        ReportLocation location)
+        ReportLocation location,
+        string within = "")
     {
         FillDraft? draft = null;
 
@@ -107,13 +109,13 @@ internal static class FillReader
                 // consumed whole rather than adopted — §2.3, the reading FS-01 OPEN-23 (f) records.
                 if (draft is null && Ours(reader) && reader.LocalName is PatternFillElement)
                 {
-                    draft = ReadPattern(reader, report, location);
+                    draft = ReadPattern(reader, report, location, within);
                     continue;
                 }
 
                 if (draft is null && Ours(reader) && reader.LocalName is GradientFillElement)
                 {
-                    draft = ReadGradient(reader, report, location);
+                    draft = ReadGradient(reader, report, location, within);
                     continue;
                 }
 
@@ -137,10 +139,11 @@ internal static class FillReader
     private static FillDraft.Pattern ReadPattern(
         XmlReader reader,
         ReportBuilder report,
-        ReportLocation location)
+        ReportLocation location,
+        string within)
     {
         string? stated = reader.GetAttribute(PatternTypeAttribute);
-        PatternType pattern = PatternTypeOf(stated, report, location);
+        PatternType pattern = PatternTypeOf(stated, report, location, within);
         ColorAttributes? foreground = null;
         ColorAttributes? background = null;
 
@@ -191,14 +194,14 @@ internal static class FillReader
     }
 
     /// <summary>One <c>gradientFill</c>, left on its end tag.</summary>
-    private static FillDraft.Gradient ReadGradient(XmlReader reader, ReportBuilder report, ReportLocation location)
+    private static FillDraft.Gradient ReadGradient(XmlReader reader, ReportBuilder report, ReportLocation location, string within)
     {
-        GradientType type = GradientTypeOf(reader.GetAttribute(TypeAttribute), report, location);
-        double degree = Numeric(reader, "degree", report, location);
-        double left = Numeric(reader, "left", report, location);
-        double right = Numeric(reader, "right", report, location);
-        double top = Numeric(reader, "top", report, location);
-        double bottom = Numeric(reader, "bottom", report, location);
+        GradientType type = GradientTypeOf(reader.GetAttribute(TypeAttribute), report, location, within);
+        double degree = Numeric(reader, "degree", report, location, within);
+        double left = Numeric(reader, "left", report, location, within);
+        double right = Numeric(reader, "right", report, location, within);
+        double top = Numeric(reader, "top", report, location, within);
+        double bottom = Numeric(reader, "bottom", report, location, within);
 
         List<StopDraft> stops = [];
 
@@ -222,7 +225,7 @@ internal static class FillReader
                     // ReadStop consumes the stop's own subtree and leaves the reader on its end
                     // tag, so this arm must not skip afterwards — the loop's Read() moves straight
                     // to the next sibling.
-                    if (ReadStop(reader, report, location) is StopDraft stop)
+                    if (ReadStop(reader, report, location, within) is StopDraft stop)
                     {
                         stops.Add(stop);
                     }
@@ -257,13 +260,13 @@ internal static class FillReader
     /// <c>@ref</c>.</description></item>
     /// </list>
     /// </remarks>
-    private static StopDraft? ReadStop(XmlReader reader, ReportBuilder report, ReportLocation location)
+    private static StopDraft? ReadStop(XmlReader reader, ReportBuilder report, ReportLocation location, string within)
     {
         string? raw = reader.GetAttribute(PositionAttribute);
 
         // ReadDouble raises the W2010 for the present-but-unreadable arm and refuses NaN and the
         // infinities, so `position` below is finite whenever it is non-null.
-        double? position = XmlAttributes.ReadDouble(raw, StopPositionPath, report, location);
+        double? position = XmlAttributes.ReadDouble(raw, within + StopPositionPath, report, location);
 
         ColorAttributes? color = null;
         if (!reader.IsEmptyElement)
@@ -304,7 +307,7 @@ internal static class FillReader
             report.Warn(
                 ParseWarnings.UnknownEnumValue,
                 WarningSeverity.Warn,
-                [raw, StopPositionPath],
+                [raw, within + StopPositionPath],
                 location);
             return null;
         }
@@ -325,10 +328,10 @@ internal static class FillReader
     /// established reading. None of the five is read at M1 — the midpoint solid does not need
     /// geometry — so nothing renders differently either way; they are parsed for the M4 bands.
     /// </remarks>
-    private static double Numeric(XmlReader reader, string attribute, ReportBuilder report, ReportLocation location) =>
+    private static double Numeric(XmlReader reader, string attribute, ReportBuilder report, ReportLocation location, string within) =>
         XmlAttributes.ReadDouble(
             reader.GetAttribute(attribute),
-            "gradientFill/@" + attribute,
+            within + "gradientFill/@" + attribute,
             report,
             location) ?? 0.0;
 
@@ -343,7 +346,7 @@ internal static class FillReader
     /// default and no other value can be inferred from a name ST_PatternType does not contain
     /// (FS-01 <b>OPEN-29</b>).
     /// </remarks>
-    private static PatternType PatternTypeOf(string? value, ReportBuilder report, ReportLocation location) =>
+    private static PatternType PatternTypeOf(string? value, ReportBuilder report, ReportLocation location, string within) =>
         value switch
         {
             null => PatternType.None,
@@ -366,7 +369,7 @@ internal static class FillReader
             "darkUp" => PatternType.DarkUp,
             "darkGrid" => PatternType.DarkGrid,
             "darkTrellis" => PatternType.DarkTrellis,
-            _ => OutOfSet(value, PatternTypePath, report, location, PatternType.None),
+            _ => OutOfSet(value, within + PatternTypePath, report, location, PatternType.None),
         };
 
     /// <summary>
@@ -410,13 +413,13 @@ internal static class FillReader
     /// reads as <see cref="GradientType.Linear"/> — §6.5 states the default, and the unknown case is
     /// OPEN-19's reading of it (FS-01 <b>OPEN-29</b>).
     /// </summary>
-    private static GradientType GradientTypeOf(string? value, ReportBuilder report, ReportLocation location) =>
+    private static GradientType GradientTypeOf(string? value, ReportBuilder report, ReportLocation location, string within) =>
         value switch
         {
             null => GradientType.Linear,
             "linear" => GradientType.Linear,
             "path" => GradientType.Path,
-            _ => OutOfSet(value, GradientTypePath, report, location, GradientType.Linear),
+            _ => OutOfSet(value, within + GradientTypePath, report, location, GradientType.Linear),
         };
 
     /// <summary>W2010 and the attribute's default — FS-01 OPEN-19's established reading.</summary>

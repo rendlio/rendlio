@@ -157,7 +157,7 @@ public sealed class ShapeRenderFixtureTests
         run.Report.Warnings
             .Single(static warning => string.Equals(warning.Code, ShapeWarnings.GradientBanded, StringComparison.Ordinal))
             .Message
-            .ShouldBe("Gradient fill banded into 64 strips");
+            .ShouldBe("Gradient fill banded into strips; strips: 64");
 
         run.Report.Features
             .Single(static entry => string.Equals(entry.Id, Features.F_LAY_Shape, StringComparison.Ordinal)
@@ -420,7 +420,7 @@ public sealed class ShapeRenderFixtureTests
 
         ReportWarning outlined = run.Warning(ShapeWarnings.ShapeRunsOutlined);
         outlined.Severity.ShouldBe(WarningSeverity.Info);
-        outlined.Message.ShouldBe("4 shape text runs emitted as outlines; not text-extractable");
+        outlined.Message.ShouldBe("Text of shapes emitted as outlines; not text-extractable; runs: 4");
 
         // The sheet and not a frame, as W3017 names the sheet and not a cell.
         outlined.Location.ShouldNotBeNull().Sheet.ShouldBe("Rotation");
@@ -732,7 +732,7 @@ public sealed class ShapeRenderFixtureTests
             raised.Single(static warning =>
                     string.Equals(warning.Code, ShapeWarnings.FrameCutByPageBreak, StringComparison.Ordinal))
                 .Message
-                .ShouldContain($"{cutByABreak} drawing frames cut by a page break");
+                .ShouldContain($"Drawing frames cut by a page break; drawn clipped per page; frames: {cutByABreak}");
         }
     }
 

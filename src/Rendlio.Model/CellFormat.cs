@@ -51,6 +51,12 @@ public sealed record CellFormat(
     int? StyleXfId)
 {
     /// <summary>
+    /// Whether Excel shows a TRUE or a FALSE in a cell of this format as a check box. Anything else the cell holds
+    /// is shown as in any other cell.
+    /// </summary>
+    public bool IsCheckBox { get; init; }
+
+    /// <summary>
     /// The format every group's schema default composes to: <c>numFmtId</c> 0 (<c>General</c>),
     /// <c>fontId</c> 0, <c>fillId</c> 0, <c>borderId</c> 0, default alignment and default
     /// protection (FS-01 §6.2).
