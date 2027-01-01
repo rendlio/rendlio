@@ -695,7 +695,7 @@ def more_pages():
     pages.append(page)
 
     # Which page has the text of a shape that a break cuts: read from the texts of the PDF, the ones behind the clip included. The
-    # same shapes in a group and by themselves over a break of the rows, and by themselves over one of the columns, at 240 pt.
+    # same shapes in a group and by themselves over a break of the rows, and by themselves over one of the columns, at 279.6 pt.
     words = lambda name, count=1, more="", properties="": body("".join(
         para(name + (str(n) if count > 1 else ""), ' sz="900"><a:latin typeface="Arial"/>', more) for n in range(count)), 'wrap="none" ' + properties)
     pale, edge = dict(fill=rgb("DDEBF7")), line(1)
@@ -715,12 +715,23 @@ def more_pages():
     page = Page("Texts over columns", rows, after='<colBreaks count="1" manualBreakCount="1"><brk id="5" max="1048575" man="1"/></colBreaks>')
     left, right = "", '<a:pPr algn="r"/>'
     for at, (name, start, wide, look, side) in enumerate((
-            ("over", 180, 120, pale, left), ("bare over", 180, 120, dict(fill=NO_FILL), left), ("over, right", 180, 120, pale, right),
-            ("bare over, right", 180, 120, dict(fill=NO_FILL), right), ("ends there", 180, 60, pale, left),
-            ("line ends there", 180, 60, dict(pale, line=edge), left), ("begins there", 240, 100, pale, left),
-            ("line begins there", 240, 100, dict(pale, line=edge), left))):
+            ("over", 219.6, 120, pale, left), ("bare over", 219.6, 120, dict(fill=NO_FILL), left), ("over, right", 219.6, 120, pale, right),
+            ("bare over, right", 219.6, 120, dict(fill=NO_FILL), right), ("ends there", 219.6, 60, pale, left),
+            ("line ends there", 219.6, 60, dict(pale, line=edge), left), ("begins there", 279.6, 100, pale, left),
+            ("line begins there", 279.6, 100, dict(pale, line=edge), left))):
         box = (start, 10 + 24 * at, wide, 20)
         page.absolute(box, page.shape(name, box, text=words("C " + name, 1, side, 'tIns="0" bIns="0"'), **look))
+    pages.append(page)
+
+    # The same break, and shapes across it whose text begins behind it, or ends before it, by so many points: how near is near enough
+    # to stand on the other page too.
+    page = Page("Texts beside columns", rows, after='<colBreaks count="1" manualBreakCount="1"><brk id="5" max="1048575" man="1"/></colBreaks>')
+    cases = [(way, size, gap) for way in "LR" for size, gaps in ((28, (-2, 5, 15, 22, 30)), (9, (-2, 2, 5, 9, 15))) for gap in gaps]
+    for at, (way, size, gap) in enumerate(cases):
+        box, name, inset = (219.6, 4 + 34 * at, 120, 30), "%s %d %d" % (way, size, gap), "lIns" if way == "L" else "rIns"
+        page.absolute(box, page.shape(name, box, **pale, text=body(
+            para(name, ' sz="%d"><a:latin typeface="Arial"/>' % (size * 100), left if way == "L" else right),
+            'wrap="none" tIns="0" bIns="0" %s="%d"' % (inset, (60 + gap) * 12700))))
     pages.append(page)
 
     # Frames on the edge of a cell: how far the printed range goes is read off a grid that is printed too.

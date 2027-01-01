@@ -1621,9 +1621,14 @@ block. Layer 7 sits **inside** FS-03 §12's body clip, so a frame never draws in
 **A page has the texts whose letters reach it, and no others.** A shape with its text at the top that a break cuts below
 it has the text on the first page alone, whether the shape stands by itself, in a group or in a diagram, and whether it is
 filled or not. A text that itself runs over the break is on both: the first page has its lines down to the one that the
-foot of the page cuts, the second all of them, those before the break behind the clip. A turned text is outlines (§7.5)
-and stands on every page its frame reaches (measured, 2026-12-31, Excel 16.0 build 20625, the same script, sheets "Texts
-in a group", "Texts over a break" and "Texts over columns": the texts of our six pages are the texts of Excel's).
+foot of the page cuts, the second all of them, those before the break behind the clip. Beside a page a text is near enough
+to be written on it at 0.7 of its size: at 28 pt one that begins, or ends, 15 pt beside the page is written and one 22 pt
+beside it is not, at 11 pt one at 7.3 pt is (`LAY/textbox-rich`), and at 9 pt one at 5 pt and not one at 9 pt. A turned text
+is outlines (§7.5) and stands on every page its frame reaches (measured, 2026-12-31, Excel 16.0 build 20625, the same script,
+sheets "Texts in a group", "Texts over a break", "Texts over columns" and "Texts beside columns"). What is written behind the
+clip nobody sees, and there three cases are not Excel's: Excel writes the text on a page that the shape touches with its edge
+alone, and on a page whose top the text ends above, by up to 15 pt at 9 pt and 22 pt at 20 pt, and Rendlio does not;
+Rendlio writes a text that is near enough also on a page that only the shadow of its shape reaches, and Excel does not.
 
 **A frame without height or width has an outline.** That is how Excel stores a level or an upright line:
 two corners in one row at one offset, or an `xdr:ext` side of zero. Its line is drawn, at its width and

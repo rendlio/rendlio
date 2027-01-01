@@ -314,8 +314,9 @@ internal sealed class ShapeFramePlan : IChartFramePlan
                 return true;
             }
 
-            // Letters that lean or have a tail reach out of their line. None reaches out by its own size.
-            IrRect at = transform.Map(line with { X = line.X - run.SizePt, W = line.W + (2.0 * run.SizePt) });
+            // Letters that lean or have a tail reach out of their line.
+            double beside = Beside * run.SizePt;
+            IrRect at = transform.Map(line with { X = line.X - beside, W = line.W + (2.0 * beside) });
             if (at.X < region.X + region.W && region.X < at.X + at.W && at.Y < region.Y + region.H && region.Y < at.Y + at.H)
             {
                 return true;
@@ -324,6 +325,12 @@ internal sealed class ShapeFramePlan : IChartFramePlan
 
         return false;
     }
+
+    /// <summary>
+    /// How far beside a page a text may begin or end and still be written on it, as a share of the size. Measured: 15 pt
+    /// are near enough at 28 pt and 22 are not, at 11 pt 7.3 are, and at 9 pt 5 are and 9 are not.
+    /// </summary>
+    private const double Beside = 0.7;
 
     /// <summary>How far a letter with a mark on its mark stands over the line, as a share of the size.</summary>
     private const double TallestLetter = 1.25;
