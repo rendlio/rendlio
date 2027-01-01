@@ -117,7 +117,7 @@ public sealed class StrictFormConversionTests
     /// conditional formats with their extensions, shapes, groups, pictures, charts, a sheet that is only a
     /// chart, slicers and timelines, whose names come from the branch that is not taken, embedded objects and
     /// controls, whose shapes stand in a legacy drawing, diagrams, whose shapes stand in a part of their own,
-    /// shadows and reflections, and formulas in a text box.
+    /// shadows and reflections, formulas in a text box, and notes.
     /// </summary>
     /// <param name="fixture">The workbook.</param>
     [Theory]
@@ -133,6 +133,8 @@ public sealed class StrictFormConversionTests
     [InlineData("IMG/grouped-pictures")]
     [InlineData("IMG/svg-icons")]
     [InlineData("LAY/connectors")]
+    [InlineData("LAY/notes-as-displayed")]
+    [InlineData("LAY/notes-at-end")]
     [InlineData("LAY/shape-looks")]
     [InlineData("LAY/shape-rules")]
     [InlineData("LAY/shapes-basic")]

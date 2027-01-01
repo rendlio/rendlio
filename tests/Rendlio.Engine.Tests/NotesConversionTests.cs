@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using Rendlio.Ir;
@@ -9,7 +10,8 @@ namespace Rendlio.Engine.Tests;
 
 /// <summary>
 /// The notes of a workbook (FS-03 §16), converted whole: what the report says of the printed ones and of the others,
-/// <c>diagnose</c> as well as <c>convert</c>, and texts that are long or stand in boxes over a thousand pages.
+/// <c>diagnose</c> as well as <c>convert</c>, which header and which number their pages have, what a choice of pages,
+/// sheets and cells does with them, and texts that are long or stand in boxes over a thousand pages.
 /// </summary>
 /// <remarks>Where every word and every box stands is asked in <c>Rendlio.Layout.Tests/NotesFixtureTests.cs</c>.</remarks>
 public sealed class NotesConversionTests
@@ -63,6 +65,80 @@ public sealed class NotesConversionTests
     }
 
     /// <summary>
+    /// A page of notes is a page of the document like any other. It has the first header where it is the first one printed,
+    /// else the odd or the even one by its place among all pages, whatever number it bears; and the numbers of a sheet that
+    /// states its first one go on over its notes and behind them (31 pages of Excel 16.0.20625, 1 January 2027).
+    /// </summary>
+    [Fact]
+    public void A_page_of_notes_has_the_header_and_the_number_of_its_place()
+    {
+        const string header = "<headerFooter><oddHeader>&amp;L&amp;A &amp;P/&amp;N</oddHeader></headerFooter>";
+        const string three = """<headerFooter differentOddEven="1" differentFirst="1"><oddHeader>&amp;L&amp;A &amp;P/&amp;N odd</oddHeader>"""
+            + "<evenHeader>&amp;L&amp;A &amp;P/&amp;N even</evenHeader><firstHeader>&amp;L&amp;A &amp;P/&amp;N first</firstHeader></headerFooter>";
+        using var scratch = new OutputDirectory();
+
+        // The second sheet has one page of cells and three of notes.
+        string path = Changed(scratch, AtEnd, static text => text
+            .Replace(header, three, StringComparison.Ordinal)
+            .Replace("scale=\"80\"", """scale="80" firstPageNumber="7" useFirstPageNumber="1" """, StringComparison.Ordinal));
+
+        Headers(ConversionRun.Options(), path)[..8].ShouldBe(
+        [
+            "list 1/32 first", "list 2/32 even",
+            "pages 7/32 odd", "pages 8/32 even", "pages 9/32 odd", "pages 10/32 even",
+            "area 11/32 odd", "area 12/32 even",
+        ]);
+        Headers(ConversionRun.Options(sheets: ["notes only"]), path).ShouldBe(["notes only 1/1 first"]);
+    }
+
+    /// <summary>The pages of notes are chosen by number and with their sheet, and cells in the place of the print area choose the notes too.</summary>
+    [Fact]
+    public void A_choice_of_pages_sheets_and_cells_is_one_of_notes()
+    {
+        string path = InputPath(AtEnd);
+        ConvertOptions list = ConversionRun.Options(sheets: ["list"]);
+
+        Headers(ConversionRun.Options(pages: "2,6"), path).ShouldBe(["list 2/32", "pages 6/32"]);
+        Headers(list, path).ShouldBe(["list 1/2", "list 2/2"]);
+        Cells(list).ShouldBe(["A1", "C1", "B2", "A3", "B3", "C3", "A4", "H60"]);
+        Cells(list with { Ranges = ["list!A1:B2"] }).ShouldBe(["A1", "B2"]);
+        Cells(list with { Ranges = ["list!D1:E9"] }).ShouldBeEmpty();
+
+        // What stands behind "Cell:", line by line.
+        string[] Cells(ConvertOptions options) =>
+        [
+            .. Pages(options, path).Select(static page => page.Ops.OfType<IrTextOp>().ToArray())
+                .SelectMany(static texts => texts.Zip(texts.Skip(1)))
+                .Where(static pair => pair.First.Unicode == "Cell:").Select(static pair => pair.Second.Unicode),
+        ];
+    }
+
+    /// <summary>
+    /// The lengths and shares of a box are read, and its text is measured, without asking the culture of the computer: a
+    /// comma for the point, an <c>i</c> that has another capital, a minus that is another sign.
+    /// </summary>
+    [Theory]
+    [InlineData(AtEnd, OutputFormat.Pdf, "de-DE")]
+    [InlineData(AsDisplayed, OutputFormat.Pdf, "tr-TR")]
+    [InlineData(AsDisplayed, OutputFormat.PdfA, "sv-SE")]
+    public void Every_run_writes_the_same_bytes(string fixture, OutputFormat format, string culture)
+    {
+        using ConversionRunResult first = ConversionRun.Run(ConversionRun.Options(format: format), path: InputPath(fixture));
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+            using ConversionRunResult second = ConversionRun.Run(ConversionRun.Options(format: format), path: InputPath(fixture));
+
+            second.Pdf.SequenceEqual(first.Pdf).ShouldBeTrue(culture);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    /// <summary>
     /// A box may lie over every column or a hundred thousand rows, and is painted on each page it reaches. A page holds
     /// what of the text stands on it or near it, and a word is not measured with ten thousand before it: each of the
     /// files took minutes and gigabytes otherwise.
@@ -97,6 +173,20 @@ public sealed class NotesConversionTests
         path: path,
         emitIr: emitIr,
         limits: ResourceLimits.Defaults with { Timeout = TimeSpan.FromMinutes(1), MaxMemoryBytes = 4L << 30 });
+
+    private static IrPage[] Pages(ConvertOptions options, string path)
+    {
+        using ConversionRunResult run = ConversionRun.Run(options, emitIr: true, path: path);
+        run.Outcome.Failure.ShouldBeNull();
+        return [.. IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName))).Pages];
+    }
+
+    /// <summary>What stands above the upper margin of each page.</summary>
+    private static string[] Headers(ConvertOptions options, string path) =>
+    [
+        .. Pages(options, path).Select(static page => string.Concat(page.Ops.OfType<IrTextOp>()
+            .Where(static text => text.YBaselinePt < 45.0).OrderBy(static text => text.XPt).Select(static text => text.Unicode))),
+    ];
 
     private static CompatibilityReport Diagnose(string path)
     {

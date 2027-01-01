@@ -301,6 +301,33 @@ public sealed class NoteReaderTests
             .ShouldBe(expected is null ? [] : [expected]);
     }
 
+    /// <summary>A length with a fraction or a sign is the same one on a computer that writes the point or the minus otherwise.</summary>
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("sv-SE")]
+    [InlineData("fa-IR")]
+    public void The_numbers_of_a_box_do_not_go_by_the_culture(string culture)
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+            NoteBox box = Only(Shape(
+                style: "z-index:-3",
+                attributes: """strokeweight="2.25pt" """,
+                inner: """<v:stroke dashstyle="1.5 .5"/><v:shadow on="t" color="red" offset="-1.5pt,2.5pt" opacity=".5"/><v:textbox inset="-5.5pt,1.5pt"/>"""));
+
+            box.Order.ShouldBe(-3);
+            Written(box.Line).ShouldBe("2.25 #000000ff 1.5,0.5");
+            box.Shadow.ShouldBe(new NoteBoxShadow(new Rgba(0xFF00_0080u), -1.5, 2.5, IsObscured: false));
+            box.Margins.ShouldBe(new NoteBoxMargins(-5.5, 1.5, 7.2, 3.6));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
     /// <summary>The numbers of an anchor and of an order are whatever a file states; none of them ends the run.</summary>
     [Theory]
     [InlineData("1, 2, 3")]
