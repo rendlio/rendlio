@@ -54,10 +54,12 @@ These are the rows worth having a fixture for:
 
 ## Ground truth
 
-**What desktop Excel prints of these bytes** (measured 2026-12-31, build 16.0.20625). One page:
+**What desktop Excel prints of these bytes** (measured 2026-12-31, build 16.0.20625):
 `CELL1.5` on red in `A1`, `1.5` without a fill in `B1`, `C1`, `A2`, `A3`,
 `A4` and `G3`; row 1 green from `D1` to the last printed column, `B2:D3` in the column's blue, and row 4
-without a fill. The page of this engine shows the same.
+without a fill. The sheet names no paper. On the A4 that Excel took for it, column `G` stands on a second
+page; with `--default-paper a4` this engine prints the same two pages, and on Letter, which it takes by
+itself, everything stands on one.
 
 ## Assertions
 
