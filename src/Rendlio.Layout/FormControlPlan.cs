@@ -43,7 +43,6 @@ internal sealed class FormControlPlan(IrRect rect, FormControlKind kind, LegacyB
     private const double BoldLinePt = 8 * Dot;
 
     // A list.
-    private const double RowPt = 11.52;
     private const double RowsTopPt = 0.2;
     private const double EntryLeftPt = 1.8;
     private const double EntryBaselinePt = 8.6;
@@ -72,11 +71,8 @@ internal sealed class FormControlPlan(IrRect rect, FormControlKind kind, LegacyB
     /// <summary>How many entries a list has.</summary>
     internal int Count { get; init; }
 
-    /// <summary>How many rows a list of one height has.</summary>
-    /// <param name="heightPt">Its height.</param>
-    /// <returns>At least one; Excel makes them a little lower or higher so that they fill it.</returns>
-    internal static int RowsOf(double heightPt) =>
-        (int)Math.Clamp(Math.Round((heightPt - 0.5) / RowPt), 1.0, int.MaxValue);
+    /// <summary>How many rows a list has. They are as high as it takes to fill it, and with 0 there is a bold line around none.</summary>
+    internal int Rows { get; init; }
 
     /// <summary>How wide a text is.</summary>
     /// <param name="ops">Its ops.</param>
@@ -290,9 +286,18 @@ internal sealed class FormControlPlan(IrRect rect, FormControlKind kind, LegacyB
     private void List(Drawing drawing, double scale)
     {
         double right = rect.W - ListRightPt;
-        int rows = RowsOf(rect.H);
-        double pitch = (rect.H - 0.5) / rows;
+        double bar = ListBarPt * scale;
         drawing.Frame(rect.W, rect.H);
+        if (Rows == 0)
+        {
+            drawing.Fill(0.0, 0.0, rect.W - bar, BoldLinePt, Black);
+            drawing.Fill(0.0, rect.H - BoldLinePt, rect.W - bar, BoldLinePt, Black);
+            drawing.Fill(0.0, 0.0, BoldLinePt, rect.H, Black);
+            ListBar(drawing, bar);
+            return;
+        }
+
+        double pitch = (rect.H - 0.5) / Rows;
 
         // Only what this page can show of a list that is higher than a page.
         int from = (int)Math.Clamp(Math.Floor(drawing.Region.Y / pitch) - 1.0, 0.0, Entries.Count);
@@ -304,7 +309,7 @@ internal sealed class FormControlPlan(IrRect rect, FormControlKind kind, LegacyB
             if (entry.IsChosen)
             {
                 drawing.Fill(0.0, top, right, BoldLinePt, Black);
-                drawing.Fill(0.0, top + pitch - BoldLinePt, right, BoldLinePt, Black);
+                drawing.Fill(0.0, Math.Max(top, top + pitch - BoldLinePt), right, BoldLinePt, Black);
                 drawing.Fill(0.0, top, BoldLinePt, pitch, Black);
                 drawing.Fill(right - BoldLinePt, top, BoldLinePt, pitch, Black);
 
@@ -320,13 +325,12 @@ internal sealed class FormControlPlan(IrRect rect, FormControlKind kind, LegacyB
 
         // On a page that is made smaller a strip is left between the rows and the bar, with a bold line at the top and at
         // the bottom; on a larger one the bar covers the rows.
-        double bar = ListBarPt * scale;
         drawing.Fill(right, 0.0, ListRightPt - bar, BoldLinePt, Black);
         drawing.Fill(right, rect.H - BoldLinePt, ListRightPt - bar, BoldLinePt, Black);
-        ListBar(drawing, bar, rows);
+        ListBar(drawing, bar);
     }
 
-    private void ListBar(Drawing drawing, double bar, int rows)
+    private void ListBar(Drawing drawing, double bar)
     {
         double left = rect.W - bar;
         if (rect.H < bar)
@@ -349,14 +353,14 @@ internal sealed class FormControlPlan(IrRect rect, FormControlKind kind, LegacyB
         double track = rect.H - (2.0 * bar);
         drawing.Fill(left, 0.0, bar, bar, Face);
         drawing.Fill(left, rect.H - bar, bar, bar, Face);
-        if (Count <= rows)
+        if (Count <= Rows)
         {
             drawing.Fill(left, bar, bar - Dot, track, White);
             return;
         }
 
         // The thumb is a little longer than its share, and so past the end of the track in a list scrolled to its last entry.
-        double thumb = Math.Min(track, (track * rows / Count) + 0.96);
+        double thumb = Math.Min(track, Math.Max(8 * Dot, track * Rows / Count) + (8 * Dot));
         double before = track * First / Count;
         drawing.Fill(left, bar, bar, before, ListTrack);
         drawing.Fill(left, bar + before, bar, thumb, Face);

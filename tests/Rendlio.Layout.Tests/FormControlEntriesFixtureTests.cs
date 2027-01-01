@@ -32,6 +32,9 @@ public sealed class FormControlEntriesFixtureTests
         ["Odd words"] = ["  two blanks before", "lineend", "A & B \"c\"", string.Join(' ', Enumerable.Repeat("long", 40))],
         ["Past the end"] = ["Fir"],
         ["An empty one"] = [],
+        ["Twelve rows"] = Trees,
+        ["Five rows"] = Trees[..5],
+        ["No rows"] = [],
     };
 
     [Theory]
@@ -90,7 +93,7 @@ public sealed class FormControlEntriesFixtureTests
         CompatibilityReport built = LayoutReport.Seal(Laid(fixture).Report);
         FeatureEntry entry = built.Features.Where(static entry => entry.Id == Features.F_LAY_FormControl).ShouldHaveSingleItem();
 
-        (entry.Status, entry.Count).ShouldBe((FeatureStatus.Rendered, 16));
+        (entry.Status, entry.Count).ShouldBe((FeatureStatus.Rendered, 19));
         built.Features.ShouldNotContain(static other => other.Status == FeatureStatus.Unsupported);
         built.Warnings.ShouldNotContain(static warning => warning.Code == "W3023");
     }

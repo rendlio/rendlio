@@ -340,6 +340,7 @@ internal static class LegacyDrawingReader
         private IReadOnlyList<int>? _allChosen;
         private bool _several;
         private int _value;
+        private int _rows;
         private int _minimum;
         private int _maximum;
         private bool _horizontal;
@@ -427,6 +428,7 @@ internal static class LegacyDrawingReader
                         Chosen = _chosen,
                         AllChosen = _several ? _allChosen ?? [] : null,
                         Value = _value,
+                        Rows = kind == FormControlKind.ListBox ? _rows : 0,
                         Minimum = _minimum,
                         Maximum = _maximum,
                         Horizontal = _horizontal,
@@ -661,6 +663,11 @@ internal static class LegacyDrawingReader
 
                     case "Val":
                         _value = Whole(reader);
+                        return true;
+
+                    case "Page":
+                        // A list has 32,767 rows at most, and none where more are stated.
+                        _rows = Whole(reader) is var rows and <= short.MaxValue ? rows : 0;
                         return true;
 
                     case "Min":

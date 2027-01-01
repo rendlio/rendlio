@@ -21,7 +21,7 @@ public enum FormControlKind
     /// <summary>A drop-down, which shows the chosen entry.</summary>
     DropDown,
 
-    /// <summary>A list, which shows as many entries as it has room for.</summary>
+    /// <summary>A list, which shows as many entries as it has rows.</summary>
     ListBox,
 
     /// <summary>A scroll bar.</summary>
@@ -73,6 +73,9 @@ public sealed record FormControl(FormControlKind Kind)
     /// <summary>The value of a scroll bar, or how many entries stand above the first that a list shows.</summary>
     public int Value { get; init; }
 
+    /// <summary>How many rows a list has, whatever its height. With 0 it shows no entry.</summary>
+    public int Rows { get; init; }
+
     /// <summary>The smallest value of a scroll bar.</summary>
     public int Minimum { get; init; }
 
@@ -96,6 +99,7 @@ public sealed record FormControl(FormControlKind Kind)
         && Chosen == other.Chosen
         && ModelSequence.Equal(AllChosen, other.AllChosen)
         && Value == other.Value
+        && Rows == other.Rows
         && Minimum == other.Minimum
         && Maximum == other.Maximum
         && Horizontal == other.Horizontal
@@ -104,5 +108,5 @@ public sealed record FormControl(FormControlKind Kind)
     /// <inheritdoc/>
     public override int GetHashCode() => HashCode.Combine(
         HashCode.Combine(Kind, State, LinkedCell, Entries, ModelSequence.Hash(OwnEntries), Chosen, ModelSequence.Hash(AllChosen)),
-        HashCode.Combine(Value, Minimum, Maximum, Horizontal, Text));
+        HashCode.Combine(Value, Rows, Minimum, Maximum, Horizontal, Text));
 }

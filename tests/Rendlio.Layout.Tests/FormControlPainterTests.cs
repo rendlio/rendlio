@@ -103,7 +103,7 @@ public sealed class FormControlPainterTests
     [InlineData("NoSuchName", "", "unsupported")]
     public void A_list_takes_its_entries_from_the_cells_it_names(string? reference, string expected, string status)
     {
-        (IReadOnlyList<IrOp> ops, FormControlPlan plan, FeatureEntry entry) = Laid(new FormControl(FormControlKind.ListBox) { Entries = reference });
+        (IReadOnlyList<IrOp> ops, FormControlPlan plan, FeatureEntry entry) = Laid(new FormControl(FormControlKind.ListBox) { Rows = 6, Entries = reference });
 
         string.Join('|', plan.Entries.Select(static one => string.Concat(one.Ops.OfType<IrTextOp>().Select(static op => op.Unicode)))).ShouldBe(expected);
         entry.Status.ToString().ToLowerInvariant().ShouldBe(status);
@@ -122,7 +122,7 @@ public sealed class FormControlPainterTests
     public void A_list_shows_the_entries_that_stand_in_the_file(string? reference, string expected, string status)
     {
         (_, FormControlPlan plan, FeatureEntry entry) = Laid(
-            new FormControl(FormControlKind.ListBox) { Entries = reference, OwnEntries = ["Fir", "", " A = 1 ", "two\r\nlines"] });
+            new FormControl(FormControlKind.ListBox) { Rows = 6, Entries = reference, OwnEntries = ["Fir", "", " A = 1 ", "two\r\nlines"] });
 
         string.Join('|', plan.Entries.Select(static one => Words(one.Ops))).ShouldBe(expected);
         plan.Entries.ShouldAllBe(static one => one.Ops.OfType<IrTextOp>().Select(static op => op.YBaselinePt).Distinct().Count() < 2, "an entry is one line");
@@ -139,7 +139,7 @@ public sealed class FormControlPainterTests
         Words(Drawn(new FormControl(FormControlKind.DropDown) { OwnEntries = own, Chosen = 7, LinkedCell = "$A$11" })).ShouldBe("own 3");
         Words(Drawn(new FormControl(FormControlKind.DropDown) { OwnEntries = own, Chosen = 7, LinkedCell = "$A$6" })).ShouldBe("own 40", "a number past the end");
         Words(Drawn(new FormControl(FormControlKind.DropDown) { OwnEntries = own })).ShouldBeEmpty();
-        FormControlPlan list = Laid(new FormControl(FormControlKind.ListBox) { OwnEntries = own, Value = 12, AllChosen = [14] }).Plan;
+        FormControlPlan list = Laid(new FormControl(FormControlKind.ListBox) { Rows = 6, OwnEntries = own, Value = 12, AllChosen = [14] }).Plan;
         (list.First, list.Count, list.Entries.Count, Words(list.Entries[1].Ops), list.Entries[1].IsChosen).ShouldBe((12, 40, 6, "own 14", true));
     }
 
@@ -200,10 +200,10 @@ public sealed class FormControlPainterTests
     [Fact]
     public void A_list_frames_the_entries_that_are_chosen()
     {
-        Chosen(new FormControl(FormControlKind.ListBox) { Entries = "$C$1:$C$6", Chosen = 2 }).ShouldBe([2]);
-        Chosen(new FormControl(FormControlKind.ListBox) { Entries = "$C$1:$C$6", Chosen = 2, LinkedCell = "$A$11" }).ShouldBe([3]);
-        Chosen(new FormControl(FormControlKind.ListBox) { Entries = "$C$1:$C$6" }).ShouldBeEmpty();
-        Chosen(new FormControl(FormControlKind.ListBox) { Entries = "$C$1:$C$6", Chosen = 1, LinkedCell = "$A$11", AllChosen = [2, 5, 99] }).ShouldBe([2, 5]);
+        Chosen(new FormControl(FormControlKind.ListBox) { Rows = 6, Entries = "$C$1:$C$6", Chosen = 2 }).ShouldBe([2]);
+        Chosen(new FormControl(FormControlKind.ListBox) { Rows = 6, Entries = "$C$1:$C$6", Chosen = 2, LinkedCell = "$A$11" }).ShouldBe([3]);
+        Chosen(new FormControl(FormControlKind.ListBox) { Rows = 6, Entries = "$C$1:$C$6" }).ShouldBeEmpty();
+        Chosen(new FormControl(FormControlKind.ListBox) { Rows = 6, Entries = "$C$1:$C$6", Chosen = 1, LinkedCell = "$A$11", AllChosen = [2, 5, 99] }).ShouldBe([2, 5]);
 
         static int[] Chosen(FormControl control) =>
             [.. Laid(control).Plan.Entries.Select(static (entry, at) => entry.IsChosen ? at + 1 : 0).Where(static at => at > 0)];
@@ -219,11 +219,84 @@ public sealed class FormControlPainterTests
     [InlineData(-3, 0)]
     public void A_list_is_scrolled_as_far_as_it_goes(int value, int first)
     {
-        FormControlPlan plan = Laid(new FormControl(FormControlKind.ListBox) { Entries = "Lists!$E$1:$E$100", Value = value }).Plan;
+        FormControlPlan plan = Laid(new FormControl(FormControlKind.ListBox) { Rows = 6, Entries = "Lists!$E$1:$E$100", Value = value }).Plan;
 
         plan.First.ShouldBe(first);
         plan.Entries.Count.ShouldBe(6);
         Words(plan.Entries[0].Ops).ShouldBe((first + 1).ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// A list has the rows that the file states and not those its height has room for: they fill it, and the chosen one
+    /// is framed, also the last (Excel 16.0, 31 December 2026).
+    /// </summary>
+    [Theory]
+    [InlineData(5)]
+    [InlineData(11)]
+    [InlineData(12)]
+    [InlineData(90)]
+    public void A_list_has_as_many_rows_as_the_file_states(int rows)
+    {
+        const double height = 130.3;
+        (IReadOnlyList<IrOp> ops, FormControlPlan plan, _) = Laid(
+            new FormControl(FormControlKind.ListBox) { Rows = rows, Entries = "Lists!$E$1:$E$100", Chosen = rows }, height: height);
+        double[] baselines = [.. ops.OfType<IrTextOp>().Select(static op => op.YBaselinePt).Distinct()];
+        double[] lines = [.. ops.Where(static op => Colour(op) == 0x000000FFu && Edges(op)[0] == 0.0 && Edges(op)[2] > 100.0).Select(static op => Edges(op)[1])];
+
+        (plan.Entries.Count, plan.Entries[^1].IsChosen, baselines.Length).ShouldBe((rows, true, rows));
+        double pitch = (height - 0.5) / rows;
+        for (int at = 1; at < rows; at++)
+        {
+            (baselines[at] - baselines[at - 1]).ShouldBe(pitch, 1e-6);
+        }
+
+        // The last row begins one row above the end of the list, and its frame ends there.
+        lines.ShouldContain(at => Math.Abs(at - (0.2 + ((rows - 1) * pitch))) < 1e-6);
+        lines.Max().ShouldBe(0.2 + ((rows - 1) * pitch) + Math.Max(0.0, pitch - 0.96), 0.3);
+    }
+
+    /// <summary>
+    /// A list of no rows is a bold line, open on the side of its bar. It has no entry, and its thumb has the smallest size
+    /// there is, where the first entry would be (Excel 16.0, 31 December 2026).
+    /// </summary>
+    [Theory]
+    [InlineData(0, 15.0)]
+    [InlineData(3, 40.0)]
+    [InlineData(int.MaxValue, 115.4)]
+    public void A_list_of_no_rows_is_a_bold_line(int value, double thumb)
+    {
+        (IReadOnlyList<IrOp> ops, FormControlPlan plan, FeatureEntry entry) = Laid(
+            new FormControl(FormControlKind.ListBox) { OwnEntries = [.. Enumerable.Repeat("Oak", 12)], Chosen = 2, Value = value }, height: 130.3);
+        double[][] bold = [.. ops.Where(static op => Colour(op) == 0x000000FFu).Select(Edges)
+            .Where(static edges => Math.Min(edges[2] - edges[0], edges[3] - edges[1]) is > 0.9 and < 1.0)];
+
+        plan.Entries.ShouldBeEmpty();
+        ops.OfType<IrTextOp>().ShouldBeEmpty();
+        string.Join(" | ", bold.Select(static edges => string.Join(' ', edges.Select(static edge => edge.ToString("0.##", CultureInfo.InvariantCulture)))))
+            .ShouldBe("0 0 185.1 0.96 | 0 129.34 185.1 130.3 | 0 0 0.96 130.3");
+        double[] shade = Edges(ops.Single(static op => Colour(op) == 0xA0A0A0FFu));
+        shade[1].ShouldBe(thumb + 0.84, 0.3);
+        entry.Status.ShouldBe(FeatureStatus.Rendered);
+    }
+
+    /// <summary>Of a list of more rows than there are dots every row is a line, and the thumb of a long list keeps its smallest size.</summary>
+    [Theory]
+    [InlineData(short.MaxValue, 12)]
+    [InlineData(6, 1000)]
+    [InlineData(6, 10_000)]
+    public void A_long_list_and_a_list_of_many_rows_stay_in_their_box(int rows, int entries)
+    {
+        IReadOnlyList<IrOp> ops = Drawn(
+            new FormControl(FormControlKind.ListBox) { Rows = rows, OwnEntries = [.. Enumerable.Repeat("Oak", entries)], Chosen = entries, Value = entries });
+        double[][] shade = [.. ops.Where(static op => Colour(op) == 0xA0A0A0FFu).Select(Edges)];
+
+        ops.Where(static op => Colour(op) is not null).Select(Edges).ShouldAllBe(static edges => edges[1] >= 0.0 && edges[3] <= 72.0 + 1e-9);
+        shade.Length.ShouldBe(rows < entries ? 1 : 0);
+        if (rows < entries)
+        {
+            double top = 14.9 + (42.2 * (entries - rows) / entries);
+            (shade[0][3] - top).ShouldBe(1.8, 0.01);
+        }
     }
 
     /// <summary>A gap in the upper line as wide as the words, and none without words. It goes by the square of the scale.</summary>
@@ -305,6 +378,7 @@ public sealed class FormControlPainterTests
             State = FormControlState.On,
             Chosen = 2,
             Entries = kind == FormControlKind.ListBox ? "Lists!$E$1:$E$11" : null,
+            Rows = 6,
             Horizontal = true,
             Value = 1,
             Maximum = 4,
@@ -335,7 +409,7 @@ public sealed class FormControlPainterTests
 
         static (double Width, bool HasThumb) Bar(string? entries, double scale)
         {
-            IReadOnlyList<IrOp> ops = Drawn(new FormControl(FormControlKind.ListBox) { Entries = entries }, scale: scale);
+            IReadOnlyList<IrOp> ops = Drawn(new FormControl(FormControlKind.ListBox) { Rows = 6, Entries = entries }, scale: scale);
             double[] end = Edges(ops.First(static op => Colour(op) == 0xF0F0F0FFu));
             return (Math.Round(end[2] - end[0], 6), ops.Any(static op => Colour(op) == 0xA0A0A0FFu));
         }
@@ -352,7 +426,7 @@ public sealed class FormControlPainterTests
     public void The_track_of_a_list_is_grey_on_both_sides_of_its_thumb(int above, double from, double to, double end)
     {
         IReadOnlyList<IrOp> ops = Drawn(
-            new FormControl(FormControlKind.ListBox) { OwnEntries = [.. Enumerable.Repeat("Oak", 12)], Value = above }, height: 80.46);
+            new FormControl(FormControlKind.ListBox) { Rows = 7, OwnEntries = [.. Enumerable.Repeat("Oak", 12)], Value = above }, height: 80.46);
         double[][] grey = [.. ops.Where(static op => Colour(op) == 0xC8C8C8FFu).Select(Edges)];
         double[] shade = Edges(ops.Single(static op => Colour(op) == 0xA0A0A0FFu));
 
@@ -402,7 +476,7 @@ public sealed class FormControlPainterTests
     public void The_white_behind_a_chosen_entry_lies_over_its_frame()
     {
         // Seven rows in 76 points, 10.79 each; the entry is "two lines".
-        IReadOnlyList<IrOp> ops = Drawn(new FormControl(FormControlKind.ListBox) { Entries = "$C$1:$C$6", Chosen = 5 }, 30.0, 76.0);
+        IReadOnlyList<IrOp> ops = Drawn(new FormControl(FormControlKind.ListBox) { Rows = 7, Entries = "$C$1:$C$6", Chosen = 5 }, 30.0, 76.0);
         double[] line = Edges(ops.Last(static op => Colour(op) == 0x000000FFu && Edges(op)[3] - Edges(op)[1] > 10.0));
         double[] white = Edges(ops.Last(static op => Colour(op) == 0xFFFFFFFFu && Edges(op)[0] > 1.0 && Edges(op)[0] < 2.0));
 
@@ -466,7 +540,7 @@ public sealed class FormControlPainterTests
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var stage = ShapeTextStage.Create(report);
         FormControlSheet sheet = Sheet(stage);
-        DrawingFrame list = Frame(new FormControl(FormControlKind.ListBox) { Entries = "Lists!$E$1:$E$100" });
+        DrawingFrame list = Frame(new FormControl(FormControlKind.ListBox) { Rows = 6, Entries = "Lists!$E$1:$E$100" });
         DrawingFrame drop = Frame(new FormControl(FormControlKind.DropDown) { Entries = "Lists!$E$1:$E$100", Chosen = 1 });
         sheet.Cells.Take(FormControlCells.MostRows - 7).ShouldBe(FormControlCells.MostRows - 7);
 
@@ -489,10 +563,11 @@ public sealed class FormControlPainterTests
     {
         foreach (FormControlKind kind in Enum.GetValues<FormControlKind>())
         {
-            foreach (double scale in (double[])[0.1, 1.0, 4.0])
+            foreach ((double scale, int rows) in ((double, int)[])[(0.1, 6), (1.0, 6), (4.0, 6), (1.0, 0), (1.0, short.MaxValue)])
             {
                 var control = new FormControl(kind)
                 {
+                    Rows = rows,
                     State = FormControlState.On,
                     Entries = "Lists!$E$1:$E$9",
                     Chosen = 1,
@@ -504,8 +579,8 @@ public sealed class FormControlPainterTests
                 foreach (IrOp op in Drawn(control, width, height, scale).Where(static op => Colour(op) is not null))
                 {
                     double[] edges = Edges(op);
-                    edges.ShouldAllBe(static edge => double.IsFinite(edge), $"{kind} {scale}");
-                    (edges[2] > edges[0] && edges[3] > edges[1]).ShouldBeTrue($"{kind} {scale}: {op}");
+                    edges.ShouldAllBe(static edge => double.IsFinite(edge), $"{kind} {scale} {rows}");
+                    (edges[2] > edges[0] && edges[3] > edges[1]).ShouldBeTrue($"{kind} {scale} {rows}: {op}");
                 }
             }
         }

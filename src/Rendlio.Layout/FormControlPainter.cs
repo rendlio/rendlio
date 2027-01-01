@@ -332,13 +332,12 @@ internal static class FormControlPainter
     {
         cut = false;
         int count = entries?.Count ?? 0;
-        int rows = FormControlPlan.RowsOf(rect.H);
-        int first = Math.Clamp(control.Value, 0, Math.Max(0, count - rows));
+        int first = Math.Clamp(control.Value, 0, Math.Max(0, count - control.Rows));
         var shown = new List<FormControlEntry>();
         if (entries is not null && sheet is not null)
         {
             HashSet<int> chosen = control.AllChosen is { } several ? sheet.Cells.Several(several) : [ChosenEntry(control, sheet, entries)];
-            int asked = Math.Min(rows, count);
+            int asked = Math.Min(control.Rows, count);
             int taken = sheet.Cells.Take(asked);
             cut = taken < asked;
             for (int at = 1; at <= taken; at++)
@@ -347,7 +346,13 @@ internal static class FormControlPainter
             }
         }
 
-        return new FormControlPlan(rect, FormControlKind.ListBox, box: null, words: null) { Entries = shown, First = first, Count = count };
+        return new FormControlPlan(rect, FormControlKind.ListBox, box: null, words: null)
+        {
+            Entries = shown,
+            First = first,
+            Count = count,
+            Rows = control.Rows,
+        };
     }
 
     /// <summary>One entry on a line of its own, its baseline at the height nought.</summary>

@@ -851,7 +851,7 @@
     },
     {
       "path": "spec/fixtures/LAY/form-control-entries-legacy/input.xlsx",
-      "sha256": "67c88b923101eaef8770cb9ad1e90ecf8db4565ecd17d85be17331552c7c7e50",
+      "sha256": "414c12cc350611087163ea28abbff361628d85c4e6ebb34f8cee6e10ec92d48b",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/form-control-entries-legacy/README.md #Excel verdict -- the workbook of LAY/form-control-entries with its controls in the legacy drawing alone. The build named below opened the committed bytes and exported the answers of excel.json from them.",
@@ -859,7 +859,7 @@
     },
     {
       "path": "spec/fixtures/LAY/form-control-entries/input.xlsx",
-      "sha256": "0a4c8679942b28eae03425081d5da6dd02e646aaa66dbbfaec8741a13f8cf02b",
+      "sha256": "902fb1f70495c3b126fc6004d1ac3c7e86c8ee3e8a7ede9d3db72506c67a99c1",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/form-control-entries/README.md #Excel verdict -- made by Excel over COM: lists and drop-downs filled with AddItem, check boxes and option buttons with half a fill and half a line. The same build opened the committed bytes and exported the answers of excel.json from them.",

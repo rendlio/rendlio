@@ -230,6 +230,12 @@ function Write-Stored($excel) {
     Add-List List 'Odd words' 'A10:C14' $odd 3 | Out-Null
     $past = Add-List Drop 'Past the end' 'E10:G10' $words[0..4] 0; $past.ControlFormat.LinkedCell = 'K2'
     Add-List Drop 'An empty one' 'E12:G12' $odd 1 | Out-Null
+    $twelve = At 'A23:B29'; $twelve[3] = 130.3
+    $rows = Add-Control $sheet List 'Twelve rows' $twelve
+    foreach ($entry in $words) { $rows.ControlFormat.AddItem($entry) }
+    $rows.ControlFormat.Value = 12
+    Add-List List 'Five rows' 'D23:E29' $words 4 | Out-Null
+    Add-List List 'No rows' 'G23:H29' $words 6 | Out-Null
     Put $sheet 'K1' 3; Put $sheet 'K2' 99
 
     $looks = [ordered]@{
@@ -248,15 +254,21 @@ function Write-Stored($excel) {
     }
 
     Page $sheet 100
-    $sheet.PageSetup.PrintArea = 'A1:I22'
+    $sheet.PageSetup.PrintArea = 'A1:I31'
     Save-Workbook $book 'stored'
 
-    # Excel has no property for how far a list is scrolled.
+    # Excel has no property for how far a list is scrolled, and none for how many rows it has.
+    $rowsOf = @{ '4' = '5'; '6' = '0' }
     Edit-Package "$Directory/stored.xlsx" "$Directory/stored.xlsx" {
         param([string] $name, [string] $text)
         if ($name -like 'xl/ctrlProps/ctrlProp*' -and $text -match 'objectType="List"' -and $text -match ' sel="5"') { return $text -replace ' val="0"', ' val="3"' }
         if ($name -like '*.vml') {
-            return [regex]::Replace($text, '(?s)<x:ClientData ObjectType="List">.*?</x:ClientData>', { param($one) $one.Value -match '<x:Sel>5<' ? ($one.Value -replace '<x:Val>0<', '<x:Val>3<') : $one.Value })
+            return [regex]::Replace($text, '(?s)<x:ClientData ObjectType="List">.*?</x:ClientData>', {
+                    param($one)
+                    if ($one.Value -match '<x:Sel>5<') { return $one.Value -replace '<x:Val>0<', '<x:Val>3<' }
+                    if ($one.Value -match '<x:Sel>([46])<') { return $one.Value -replace '<x:Page>\d+<', "<x:Page>$($rowsOf[$Matches[1]])<" }
+                    $one.Value
+                })
         }
         $text
     }

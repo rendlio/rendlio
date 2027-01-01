@@ -59,6 +59,39 @@ public sealed class FormControlReaderTests
             shape: Shape(kind: "List", client: "<x:Sel>9</x:Sel><x:ListItem>of the legacy drawing</x:ListItem>"),
             properties: $"""<formControlPr xmlns="{X14}" objectType="List" sel="1">{inner}</formControlPr>""").Control).ShouldBe(expected);
 
+    /// <summary>
+    /// How many rows a list has is written in the legacy drawing alone, also where there is a part, and is 32,767 at most.
+    /// Of several numbers the last one counts (Excel 16.0, 31 December 2026).
+    /// </summary>
+    [Theory]
+    [InlineData("<x:Page>12</x:Page>", 12)]
+    [InlineData("<x:Page>8</x:Page><x:Page>5</x:Page>", 5)]
+    [InlineData("<x:Page> 5 </x:Page>", 5)]
+    [InlineData("<x:Page>05</x:Page>", 5)]
+    [InlineData("<x:Page>32767</x:Page>", 32767)]
+    [InlineData("<x:Page>32768</x:Page>", 0)]
+    [InlineData("<x:Page>2147483647</x:Page>", 0)]
+    [InlineData("<x:Page>2147483648</x:Page>", 0)]
+    [InlineData("<x:Page>0</x:Page>", 0)]
+    [InlineData("<x:Page>-1</x:Page>", 0)]
+    [InlineData("<x:Page>+5</x:Page>", 0)]
+    [InlineData("<x:Page>8.5</x:Page>", 0)]
+    [InlineData("<x:Page>abc</x:Page>", 0)]
+    [InlineData("<x:Page/>", 0)]
+    [InlineData("", 0)]
+    public void The_rows_of_a_list_are_those_of_the_legacy_drawing(string client, int rows)
+    {
+        string shape = Shape(kind: "List", client: client);
+
+        Only(controls: string.Empty, shape: shape).Control.ShouldNotBeNull().Rows.ShouldBe(rows, "no part");
+        Only(shape: shape, properties: $"""<formControlPr xmlns="{X14}" objectType="List" page="7"/>""").Control.ShouldNotBeNull().Rows.ShouldBe(rows, "a part");
+    }
+
+    /// <summary>In a scroll bar the same number is the step of a click beside its thumb, and nobody sees it.</summary>
+    [Fact]
+    public void Only_a_list_has_rows() =>
+        Only(controls: string.Empty, shape: Shape(kind: "Scroll", client: "<x:Max>9</x:Max><x:Page>12</x:Page>")).Control.ShouldNotBeNull().Rows.ShouldBe(0);
+
     /// <summary>One entry is a string like any other, and one that is too long stops the run.</summary>
     [Theory]
     [InlineData(true)]

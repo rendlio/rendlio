@@ -340,7 +340,8 @@ internal static class SheetObjects
 
         /// <summary>
         /// A form control (§4.14). Its shape in the legacy drawing has to be there, whatever else says that it is; the
-        /// worksheet says where it stands and whether it prints, and its own part what it shows.
+        /// worksheet says where it stands and whether it prints, and its own part what it shows. How many rows a list has
+        /// only that shape says.
         /// </summary>
         /// <param name="id">The id of its shape.</param>
         /// <param name="standIn">The name of its stand-in, or <see langword="null"/> without one.</param>
@@ -369,7 +370,9 @@ internal static class SheetObjects
                 Constructs: box is null ? null : Named(constructs))
             {
                 Box = box,
-                Control = _legacyRead && control is not null ? control with { Text = words ?? form?.Control?.Text } : null,
+                Control = _legacyRead && control is not null
+                    ? control with { Text = words ?? form?.Control?.Text, Rows = form?.Control?.Rows ?? 0 }
+                    : null,
             };
         }
 
