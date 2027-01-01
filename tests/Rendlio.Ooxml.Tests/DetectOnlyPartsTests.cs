@@ -319,6 +319,16 @@ public sealed class DetectOnlyPartsTests
     }
 
     [Fact]
+    public void An_embedded_object_whose_link_is_empty_is_named_by_the_link()
+    {
+        WorksheetRunResult run = Read([new Rel("rId9", Office("oleObject"), string.Empty)], extra: []);
+
+        run.Warning(ParseWarnings.EmbeddedObjectNotRendered)
+            .Message
+            .ShouldBe("Embedded object 'xl/workbook.xml#rId9' not rendered.");
+    }
+
+    [Fact]
     public void A_detect_only_part_whose_payload_cannot_be_decompressed_is_still_only_detected()
     {
         // "Never executed, never followed" (§2.2) plus FS-01 §1.2 rule 3: an embedded object's

@@ -176,9 +176,7 @@ public static class DetectOnlyParts
         }
     }
 
-    /// <summary>A relationship may state no target, and then its own name is what the report can give.</summary>
-    private static ReportLocation Where(GraphPart part) => ReportLocation.ForObject(
-        null, part.Target.Length > 0 ? part.Target : $"{part.Source}#{part.RelationshipId}");
+    private static ReportLocation Where(GraphPart part) => ReportLocation.ForObject(null, part.ReportName);
 
     private static void Detect(GraphPart part, ReportBuilder report, HashSet<string> said)
     {
@@ -229,7 +227,7 @@ public static class DetectOnlyParts
                 report.Warn(
                     ParseWarnings.EmbeddedObjectNotRendered,
                     WarningSeverity.Warn,
-                    [part.Target],
+                    [part.ReportName],
                     where);
                 report.Add(
                     Features.F_PARSE_EmbeddedObjects,

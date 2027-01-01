@@ -48,6 +48,12 @@ public sealed record GraphPart(
 {
     /// <summary>A relationship inside the package whose target the container does not hold.</summary>
     public bool IsMissing => !External && Part is null;
+
+    /// <summary>
+    /// What the report calls it: its target or, where that is empty, the relationship itself, as in
+    /// <c>xl/worksheets/sheet1.xml#rId2</c>. Never empty.
+    /// </summary>
+    internal string ReportName => Target.Length > 0 ? Target : $"{Source}#{RelationshipId}";
 }
 
 /// <summary>

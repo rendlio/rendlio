@@ -245,6 +245,38 @@ public sealed class TableReaderTests
         run.HasFeature(Features.F_PARSE_Tables, FeatureStatus.Rendered).ShouldBeFalse();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_table_whose_link_is_empty_is_reported_by_the_link_and_the_cells_are_read(bool external)
+    {
+        WorksheetRunResult run = Run(
+            """<sheetData><row r="1"><c r="A1"><v>7</v></c></row></sheetData><tableParts count="1"><tablePart r:id="rId1"/></tableParts>""",
+            [Rel.Office("rId1", "table", string.Empty) with { External = external }],
+            ("xl/tables/table1.xml", Part(string.Empty, Info)));
+
+        run.Fault.ShouldBeNull();
+        run.ExitCode.ShouldBe(2);
+        run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem();
+        run.Only.Sheet.Tables.ShouldBeEmpty();
+        NotApplied(run, "xl/worksheets/sheet1.xml#rId1");
+    }
+
+    [Fact]
+    public void Two_empty_links_are_two_tables_that_cannot_be_read()
+    {
+        WorksheetRunResult run = Run(
+            """<sheetData/><tableParts count="3"><tablePart r:id="rId1"/><tablePart r:id="rId2"/><tablePart r:id="rId1"/></tableParts>""",
+            [Rel.Office("rId1", "table", string.Empty), Rel.Office("rId2", "table", string.Empty)]);
+
+        string[] links = ["xl/worksheets/sheet1.xml#rId1", "xl/worksheets/sheet1.xml#rId2"];
+        run.Fault.ShouldBeNull();
+        run.Feature(Features.F_PARSE_Tables, FeatureStatus.Unsupported).Locations
+            .Select(static where => where.ObjectId).ShouldBe(links);
+        run.Warnings.Select(static warning => warning.Message)
+            .ShouldBe(links.Select(static link => $"Table formatting on '{link}' not applied."));
+    }
+
     [Fact]
     public void The_format_of_a_tables_border_is_read_and_one_that_is_no_index_is_none()
     {

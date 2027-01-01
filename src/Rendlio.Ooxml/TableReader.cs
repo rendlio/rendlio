@@ -20,8 +20,9 @@ internal static class TableReader
     private const string AutoFilterElement = "autoFilter";
 
     private const string UnreadableDetail =
-        "A table cannot be read: its part is not in the file, or does not say which cells the table has. The "
-        + "cells print with their values and their own formats, and without the look of the table's style.";
+        "A table cannot be read: the sheet's link leads to no table in the file, or the table's part does not say which "
+        + "cells it has. The cells print with their values and their own formats, and without the look of the table's "
+        + "style.";
 
     /// <summary>Reads the tables one worksheet names in its <c>tableParts</c>.</summary>
     /// <param name="package">The container.</param>
@@ -58,7 +59,7 @@ internal static class TableReader
         var read = new HashSet<string>(OpcPartName.Comparer);
         foreach (string id in relationshipIds)
         {
-            if (parts.TryGetValue(id, out GraphPart? one) && read.Add(one.Target))
+            if (parts.TryGetValue(id, out GraphPart? one) && read.Add(one.ReportName))
             {
                 int before = tables.Count;
                 if (one.Part is { } part)
@@ -75,23 +76,23 @@ internal static class TableReader
                     });
                 }
 
-                Report(report, one.Target, isRead: tables.Count > before);
+                Report(report, one.ReportName, isRead: tables.Count > before);
             }
         }
 
         return tables;
     }
 
-    private static void Report(ReportBuilder report, string partName, bool isRead)
+    private static void Report(ReportBuilder report, string name, bool isRead)
     {
-        var where = ReportLocation.ForObject(null, partName);
+        var where = ReportLocation.ForObject(null, name);
         if (isRead)
         {
             report.Add(Features.F_PARSE_Tables, FeatureStatus.Rendered, where);
             return;
         }
 
-        report.Warn(ParseWarnings.TableFormattingNotApplied, WarningSeverity.Warn, [partName], where);
+        report.Warn(ParseWarnings.TableFormattingNotApplied, WarningSeverity.Warn, [name], where);
         report.Add(Features.F_PARSE_Tables, FeatureStatus.Unsupported, where, UnreadableDetail);
     }
 
