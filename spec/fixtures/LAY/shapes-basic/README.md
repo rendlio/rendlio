@@ -171,7 +171,7 @@ say, and FS-19's Open-decisions table names the probe for each rule that turns o
 (FS-08 §6) of these committed bytes, that it is its own canonical form, that `IrValidator` passes it,
 and that two runs serialize alike.
 
-`tests/Rendlio.Engine.Tests/WorkbookInspectionTests.cs` runs both verbs over these bytes (RE-1434):
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` runs both verbs over these bytes:
 `diagnose` and `convert` grade every frame alike, and both exit **1**, for the gradient.
 
 ## Expectation at this milestone

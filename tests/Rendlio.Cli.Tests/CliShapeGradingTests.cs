@@ -13,24 +13,8 @@ namespace Rendlio.Cli.Tests;
 /// <c>xdr:grpSp</c> (RE-1434).
 /// </summary>
 /// <remarks>
-/// <para><b>Why here rather than beside the pass.</b> <c>Rendlio.Layout.Tests</c>'
-/// <c>DrawingLayerClassifyTests</c> asks <c>DrawingLayer.Classify</c> directly and
-/// <c>Rendlio.Engine.Tests</c>' <c>WorkbookInspectionTests</c> drives the pipeline through
-/// <c>ConversionEngine</c>; neither is the binary a user runs, and RE-1434's defect was a property of
-/// that binary — <c>LAY/unknown-preset</c>, whose only unsupported construct is an autoshape of no known preset,
-/// diagnosed at exit 0 and converted at exit 2. This class is that sentence's two commands end to
-/// end: CLI → <c>ConversionEngine</c> → <c>WorkbookInspection</c> → <c>DrawingLayer.Classify</c>,
-/// and the report file each one wrote. <c>CliImageFlaggingTests</c> and
-/// <c>CliChartFlaggingTests</c> are the same assertion for the other two drawing fronts, and the
-/// shape this file follows.</para>
-/// <para><b>And the two properties the grade has to keep now that a diagnose reaches a drawing
-/// part.</b> FS-09 §5 says which strings it publishes — fixed details, the frame's
-/// <c>xdr:cNvPr/@name</c>, the markup its W42xx templates quote — and that "a text box's body is
-/// on the model and the grade never reads it". A text box's body is text a user typed, so that
-/// sentence is a privacy claim of the same kind as the cell rule beside it, and
-/// <see cref="No_text_box_body_reaches_the_diagnose_report_or_its_summary"/> holds it. FS-00 §3 R4's
-/// determinism is the other: <c>CliDiagnoseFixtureTests</c> asserts it over a package with no
-/// drawing part, which this pass never reaches.</para>
+/// A text box's body is text a user typed, so it is under the same rule as a cell's:
+/// <see cref="No_text_box_body_reaches_the_diagnose_report_or_its_summary"/>.
 /// </remarks>
 public sealed class CliShapeGradingTests : IDisposable
 {

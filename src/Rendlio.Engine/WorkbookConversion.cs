@@ -339,22 +339,19 @@ public static class WorkbookConversion
         // ---- FS-00 §3 stages 1-2, and the one other thing R3 lets PARSE do: read. ----
         (LoadedWorkbook loaded, byte[]? contentId) = governor.RunStage(PipelineStage.Parse, () =>
         {
+            // strict-v1 refuses to write a document (FS-11 §3.3), and a run that writes none has nothing to refuse.
+            RecalcMode mode = destination.IsNowhere && options.EffectiveRecalculate == RecalcMode.StrictV1
+                ? RecalcMode.Auto
+                : options.EffectiveRecalculate;
             LoadedWorkbook workbook;
             using (GuardedPackage package = open(governor))
             {
-                // FS-05 §12's sentence is deferred: this pipeline composes a chart painter
-                // below, so which charts are drawn is not settled until LAYOUT has run. The text
-                // is named at the deferral rather than only at the call after LAYOUT, because a
-                // load that throws publishes the ledger itself and that call is never reached —
-                // and for this verb the two are the same sentence, which is §12's own.
                 workbook = WorkbookLoading.Load(
                     package,
                     governor,
                     report,
                     regional,
-                    deferredChartDetail: ChartParts.NotRenderedDetail,
-                    calculation: new WorkbookCalculationRequest(
-                        options.EffectiveRecalculate, cfReferenceDate, engineFactory, culture));
+                    calculation: new WorkbookCalculationRequest(mode, cfReferenceDate, engineFactory, culture));
             }
 
             // After the container handle is closed, so the two reads of one file never overlap, and

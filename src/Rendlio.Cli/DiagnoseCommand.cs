@@ -194,19 +194,12 @@ public static class DiagnoseCommand
                 Input = identity,
                 Mode = ReportMode.Diagnose,
                 Limits = limits,
-                // All three §7 rows this build resolves, not only those §3 gives a flag. FS-10 §7.1
-                // decides membership "per option row, once … Membership is a property of the row,
-                // not of the value", and settles the inert case outright — `--dpi` under
-                // `--format pdf` still enters. So "a diagnose resolves no font" is not a reason to
-                // echo `[]` at a host that set the variable; it is the same shape as the `dpi` this object already carries at its
-                // default for a command with no `--dpi`. The FS-12 §5 rows settle it from inside
-                // this very object: `limits` below carries RENDLIO_TIMEOUT and RENDLIO_MAX_MEMORY
-                // into the echo although §3 gives this command neither flag, so two §7 variables
-                // already reach it by the environment alone.
+                // All three §7 rows this build resolves, not only those §3 gives a flag: a
+                // conversion in this environment would read them, and FS-10 §7.1 puts each into the
+                // echo whatever its value.
                 //
-                // No refusal comes with them, and that is deliberate: `strict-v1` refuses to write a
-                // document, and a diagnose writes none. It says what a conversion would do with the
-                // formulas, whatever the mode is.
+                // RENDLIO_RECALCULATE=strict-v1 is no refusal here: the mode refuses to write a
+                // document, and a diagnose writes none.
                 Options = new ConvertOptions
                 {
                     Culture = commandLine.ValueOf(CliGrammar.CultureOption)

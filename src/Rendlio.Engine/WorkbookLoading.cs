@@ -125,26 +125,6 @@ public static class WorkbookLoading
     /// when the command line passed none. Handed to FS-01 §3.1's read, whose style pass is where a
     /// machine-composed built-in id is either composed from it or left on §16's pin.
     /// </param>
-    /// <param name="deferredChartDetail">
-    /// <para>
-    /// <see langword="null"/> — the default, and every caller that draws no chart — reports FS-05
-    /// §12's sentence for every chart part before returning, under
-    /// <see cref="ChartParts.NotRenderedDetail"/>, which is what this stage did before a family
-    /// rendered. A non-null value holds it: the caller takes
-    /// <see cref="LoadedWorkbook.ChartDetections"/>, lets a painter consume the parts it draws, and
-    /// reports the rest after LAYOUT. Either way a failure below reports the whole ledger before the
-    /// exception travels on, so FS-05 Open 14's ordering property does not depend on the caller.
-    /// </para>
-    /// <para>
-    /// <b>Why the text and not a flag.</b> A caller that defers owns the sentence as well as the
-    /// timing, and its own call is below the throw: a failure here means the deferring caller never
-    /// runs, so what it <em>would</em> have published is what this stage publishes on its behalf.
-    /// A <see langword="bool"/> could only publish §12's own generic sentence, which is false of a
-    /// <c>diagnose</c> run — FS-05 OPEN-32(l) gives that verb a detail naming it and pointing at
-    /// <c>convert --report</c>, and a workbook whose sheets do not parse is a diagnose run like any
-    /// other. So this stage is told the payload rather than asked to guess it.
-    /// </para>
-    /// </param>
     /// <param name="calculation">
     /// What is wanted of the formulas (FS-11 §3.1), or <see langword="null"/> for the results they were
     /// saved with.
@@ -165,7 +145,6 @@ public static class WorkbookLoading
         ResourceGovernor governor,
         ReportBuilder report,
         RegionalComposition? regional = null,
-        string? deferredChartDetail = null,
         WorkbookCalculationRequest? calculation = null)
     {
         ArgumentNullException.ThrowIfNull(package);
@@ -201,7 +180,7 @@ public static class WorkbookLoading
 
         try
         {
-            return Read(package, graph, governor, report, regional, detections, deferredChartDetail, calculation);
+            return Read(package, graph, governor, report, regional, detections, calculation);
         }
         catch
         {
@@ -226,7 +205,6 @@ public static class WorkbookLoading
         ReportBuilder report,
         RegionalComposition? regional,
         ChartDetectionLedger detections,
-        string? deferredChartDetail,
         WorkbookCalculationRequest? calculation)
     {
         // FS-01 §3.1's read: the workbook part, the theme, the styles, the shared strings, the

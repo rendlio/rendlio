@@ -47,8 +47,6 @@ the sheet is `Controls`, it carries **one shape**, and Excel reports its type as
 - `F-LAY-form-control` `skipped`, count 1, located `(Controls, B2, "Button 1")`: the place and the name of the
   stand-in;
 - no `F-LAY-shape`: the stand-in is the control;
-- exit **0**;
+- exit **3**, from either command: nothing on the sheet prints, and a workbook without a page is refused by
+  FS-10 §2's pre-flight (`invalid-input`). Excel has no page for it either;
 - no W1009 anywhere.
-
-A conversion answers **exit 3**: the sheet holds nothing that prints, and a workbook without printable content is
-refused by FS-10 §2's pre-flight (`invalid-input`). Excel has no page for it either.

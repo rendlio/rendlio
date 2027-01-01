@@ -146,9 +146,12 @@ public sealed class DrawingFlaggingFixtureTests
     /// </remarks>
     public static TheoryData<string, ReportStatus, int> ExitCodes => new()
     {
-        { AnchoredPicture, ReportStatus.Success, 0 },
-        { ShapesFlagged, ReportStatus.Success, 0 },
-        { FormControlFlagged, ReportStatus.Success, 0 },
+        // Everything is drawn; the font of the cells is one the engine has only a stand-in for.
+        { AnchoredPicture, ReportStatus.Warnings, 1 },
+        { ShapesFlagged, ReportStatus.Warnings, 1 },
+
+        // The control is all there is on the sheet, so there is no page at all.
+        { FormControlFlagged, ReportStatus.InvalidInput, 3 },
         { SmartArtFlagged, ReportStatus.UnsupportedContent, 2 },
     };
 

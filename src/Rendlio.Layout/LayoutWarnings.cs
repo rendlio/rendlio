@@ -176,8 +176,7 @@ public static class LayoutWarnings
         new(
             PictureConstructNotApplied,
             WarningSeverity.Info,
-            "Picture '{0}': {1} not applied; the rest of the picture is drawn "
-                + "(FS-03 §14.1)"),
+            "Picture '{0}': {1} not applied; the rest of the picture is drawn"),
     ];
 
     /// <summary>The FS-03 warning-code table (W3xxx), built from the rows FS-03 publishes.</summary>

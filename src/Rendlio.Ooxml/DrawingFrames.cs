@@ -69,10 +69,9 @@ namespace Rendlio.Ooxml;
 public static class DrawingFrames
 {
     private const string SmartArtDetail =
-        "A SmartArt diagram is present and the file brings no finished drawing of it (FS-19 §9.4): its data "
-        + "names none, or names one the package does not hold or that has no shape. Excel lays such a "
-        + "diagram out from its data and its layout, which this release does not, so nothing is drawn in "
-        + "its anchor rectangle.";
+        "A SmartArt diagram stands on the sheet and the file brings no finished drawing of it: its data names none, "
+        + "or names one the file does not hold or that has no shape. Excel lays such a diagram out from its data and "
+        + "its layout, which is not done here, so nothing is drawn in its place.";
 
     private const string OtherDetail =
         "A frame is present whose content is neither a picture, a shape, a chart, a diagram nor a slicer, such "

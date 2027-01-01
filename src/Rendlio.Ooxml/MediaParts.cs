@@ -139,10 +139,10 @@ public static class MediaParts
     /// constant, held where both can reach it, and it names both cases.
     /// </remarks>
     public const string SvgNotDrawnDetail =
-        "An SVG picture is present and nothing is drawn for it (FS-01 §2.1.1): its SVG carries a "
-        + "construct this release does not carry and it has no usable PNG fallback blip to draw "
-        + "instead, or nothing places it, or it hangs on something of the drawing that is neither a picture "
-        + "nor a shape's fill. W4104 names the picture, or the SVG part when no picture embeds it.";
+        "An SVG picture is present and nothing is drawn for it: its SVG carries a construct this release does "
+        + "not carry and it has no usable PNG fallback blip to draw instead, or nothing places it, or it "
+        + "hangs on something of the drawing that is neither a picture nor a shape's fill. W4104 names the picture, or the SVG part "
+        + "when no picture embeds it.";
 
     /// <summary>
     /// The content types the formats §2.1 names are declared with. The five in the committed

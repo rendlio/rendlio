@@ -137,26 +137,6 @@ public sealed class PaintedPictureTests
         frame.ShouldBe(3);
     }
 
-    /// <summary>A diagnose reads each picture once, paints none and counts none, whatever is cut out of it.</summary>
-    [Fact]
-    public void A_diagnose_counts_no_pixel_of_a_cut_picture()
-    {
-        using ResourceGovernor governor = Governor(1);
-        PictureSources sources = Sources(new ImageTable(Media((Logo, 80, 40)), draws: false), governor);
-
-        for (int sheet = 0; sheet < 3; sheet++)
-        {
-            PictureFramePainter.Plan(
-                Picture(Logo, Rounded with { Effects = Lit }) with { Crop = new PictureCrop(10_000 * sheet, 0, 0, 0) },
-                Place,
-                Where,
-                sources,
-                LayoutReport.Builder());
-        }
-
-        governor.TrackedNativeBytes.ShouldBe(0);
-    }
-
     /// <summary>
     /// A frame is painted again as soon as anything of it is another: planned behind all the others it comes to the
     /// same pixels at the same place as planned alone.

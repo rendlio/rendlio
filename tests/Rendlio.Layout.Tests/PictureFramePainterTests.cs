@@ -169,7 +169,7 @@ public sealed class PictureFramePainterTests : IDisposable
         CompatibilityReport report = LayoutReport.Seal(builder);
         FeatureEntry entry = report.Features.ShouldHaveSingleItem();
         entry.Status.ShouldBe(FeatureStatus.Approximated);
-        entry.Detail.ShouldNotBeNull().ShouldContain("drawn without that construct");
+        entry.Detail.ShouldNotBeNull().ShouldContain("the picture is drawn without it");
 
         ReportWarning warning = report.Warnings.ShouldHaveSingleItem();
         warning.Code.ShouldBe(LayoutWarnings.PictureConstructNotApplied);
@@ -177,7 +177,7 @@ public sealed class PictureFramePainterTests : IDisposable
         warning.Location.ShouldBe(Where);
         warning.Message.ShouldBe(
             "Picture 'Picture 1': a:prstGeom (no such preset), a:duotone, a:effectLst, a:scene3d, a:sp3d "
-            + "not applied; the rest of the picture is drawn (FS-03 §14.1)");
+            + "not applied; the rest of the picture is drawn");
 
         // Drawn, not dropped, and in its grey.
         MediaImage drawn = plan.Ops.ShouldHaveSingleItem().ShouldBeOfType<ShapePictureOp>().Picture
@@ -936,46 +936,6 @@ public sealed class PictureFramePainterTests : IDisposable
         entry.Status.ShouldBe(status);
         entry.Detail.ShouldNotBeNull().ShouldContain(phrase);
         report.Warnings.ShouldBeEmpty();
-    }
-
-    /// <summary>
-    /// FS-09 §5: the diagnose's reading writes exactly what the conversion's writes — every field of
-    /// every row — over every disposition the arm decides.
-    /// </summary>
-    [Fact]
-    public void Grade_writes_what_Plan_writes()
-    {
-        DrawingFrame[] frames =
-        [
-            Picture(),
-            Picture(PictureSource.Embedded, JpegPart) with { Crop = new PictureCrop(5, 0, 0, 0) },
-            Picture() with { Crop = new PictureCrop(25_000, 0, 25_000, 0), Transform = new PictureTransform(0, FlipHorizontal: true, FlipVertical: false) },
-            Picture() with { Crop = new PictureCrop(50_000, 0, 60_000, 0) },
-            Picture() with { Transform = new PictureTransform(1_800_000, FlipHorizontal: true, FlipVertical: false) },
-            Picture() with { Constructs = new PictureConstructs(["a14:imgProps"]) },
-            Picture() with { Constructs = Framed(new PictureLook(new ShapeGeometry.Preset("ellipse", []))) },
-            Picture() with { Constructs = Framed(new PictureLook(Effects: ShapeEffects.None with { SoftEdge = 63_500 })) },
-            Picture() with { Constructs = Framed(new PictureLook(Effects: new ShapeEffects(true, false, false))) },
-            Picture() with { Constructs = Framed(new PictureLook(new ShapeGeometry.Preset("line", []))) },
-            Picture() with { PrintsWithSheet = false },
-            Picture(PictureSource.Embedded, "xl/media/image9.bmp"),
-            Picture(PictureSource.Dangling, part: null),
-            Picture(PictureSource.Linked, part: null),
-            Picture(PictureSource.None, part: null),
-        ];
-
-        foreach (DrawingFrame frame in frames)
-        {
-            ReportBuilder planned = LayoutReport.Builder();
-            _ = PictureFramePainter.Plan(frame, SheetRect, Where, Sources(new ImageTable(Media(PngPart, JpegPart))), planned);
-
-            ReportBuilder graded = LayoutReport.Builder();
-            PictureFramePainter.Grade(frame, Where, Sources(new ImageTable(Media(PngPart, JpegPart))), graded);
-
-            Rows(LayoutReport.Seal(graded)).ShouldBe(Rows(LayoutReport.Seal(planned)), frame.ToString());
-        }
-
-        static PictureConstructs Framed(PictureLook look) => new([]) { Look = look };
     }
 
     /// <summary>

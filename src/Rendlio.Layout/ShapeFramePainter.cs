@@ -132,22 +132,12 @@ internal sealed partial class ShapeFramePainter
     /// <summary>What the drawing of the diagram being walked is scaled by, 1 outside of one (§9.4).</summary>
     private double _diagramScale = 1.0;
 
-    /// <summary>
-    /// Whether the box the walk was given has the frame's own proportions: always for a conversion, and
-    /// for a diagnose wherever the markup states an extent (FS-09 §5).
-    /// </summary>
-    private readonly bool _extentKnown;
-
-    /// <summary>Whether pixels are made for what the IR has no operator for: not in a diagnose.</summary>
-    private readonly bool _draws;
-
     private ShapeFramePainter(
         ReportBuilder report,
         DrawingFrame frame,
         ReportLocation where,
         ShapeTextLayout? text,
         PictureSources? pictures,
-        bool extentKnown,
         GroupedCharts? charts = null,
         FormControlSheet? controls = null)
     {
@@ -158,8 +148,6 @@ internal sealed partial class ShapeFramePainter
         _where = where;
         _text = text;
         _pictures = pictures;
-        _extentKnown = extentKnown;
-        _draws = pictures?.Images.Edits.Draws ?? false;
     }
 
     /// <summary>
@@ -244,153 +232,8 @@ internal sealed partial class ShapeFramePainter
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(pictures);
 
-        var painter = new ShapeFramePainter(report, frame, where, text, pictures, extentKnown: true, charts, controls);
+        var painter = new ShapeFramePainter(report, frame, where, text, pictures, charts, controls);
         return painter.Run(TurnedBox.Unturned(rect, KeptTurn(frame)));
-    }
-
-    /// <summary>
-    /// FS-09 §5's diagnose reading of <see cref="Plan"/>: one frame graded by §2–§6 over the box its
-    /// own markup states, with no rectangle, no page and no plan.
-    /// </summary>
-    /// <param name="frame">
-    /// The frame — not hidden, and anchored by a rectangle its markup does not collapse.
-    /// <see cref="DrawingLayer.Classify"/> settles both first, as <see cref="DrawingLayer"/>'s
-    /// <c>Plan</c> settles them before it calls <see cref="Plan"/>.
-    /// </param>
-    /// <param name="where">FS-09 §2's location for the frame (<c>DrawingFrames.Locate</c>).</param>
-    /// <param name="pictures">Where the pictures standing in a group get their payloads (FS-03 §14.1).</param>
-    /// <param name="report">The run accumulator.</param>
-    /// <param name="controls">What the form controls standing in a group ask the workbook (FS-03 §14.4).</param>
-    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
-    /// <remarks>
-    /// <para>
-    /// <b>The same walk, so the same entries.</b> This is <see cref="Plan"/>'s walk over the same
-    /// frame, writing the same occurrences and the same W42xx rows at the same cadence, and dropping
-    /// the ops: a run that cuts no page has nowhere to put them. Every rule of §2–§6 reads the frame
-    /// and not the place it landed — the preset's tier, the fill and line elements, the effect flags,
-    /// the flip beside a rotation, a group's child space — which is what lets a diagnose state them at
-    /// all (RE-1434). §10.1's three page-assembly codes are not here because they are facts about a
-    /// pagination, and this is the one call that never has one.
-    /// </para>
-    /// <para>
-    /// <b>A text body is graded from its markup and not laid out.</b> §7's approximations are all
-    /// facts about the body's own attributes (<see cref="ShapeTextRules"/>), so this gives a diagnose
-    /// the <c>F-LAY-textbox</c> grade and the W4209 rows a conversion gives. Two things need the
-    /// shaping a diagnose does not run, and FS-09 §5 states both as that mode's narrowing: §7.5's
-    /// <c>unsupported</c> for a turned body whose face has no outline, which needs FS-06 §1 to resolve
-    /// the face; and <b>W4208</b>, whose count is of runs that were emitted.
-    /// </para>
-    /// <para>
-    /// <b>Which box, and the two things that read it.</b> §2.3 evaluates a geometry's guides against
-    /// the box's two sides, so a guide whose divisor, root or <c>at2</c> turns on the box's shape can
-    /// refuse in one box and evaluate in another — rule 7's value refusals. And §4's gradient bands
-    /// are laid over the box, so how many of them a non-rectangular outline reaches at an angle that
-    /// is not a multiple of 90°, or under <c>@scaled</c>, turns on its proportions too — W4202's
-    /// count. Nothing else of §2–§6 reads a size. A conversion evaluates in FS-03 §14's
-    /// <c>frameRect</c>, which is resolved through column widths and row heights a run that measures
-    /// no grid does not have. So the box here is the size the file states for the frame
-    /// (<see cref="StatedBox"/>), which for a one-cell or an absolute anchor is <c>frameRect</c>'s
-    /// own size and for a two-cell anchor is the extent the frame was authored at. Where the two
-    /// boxes differ, the two verbs can differ only in a refusal of that kind — and in the fill and
-    /// line rows it stops short of, because a refused outline ends that shape's walk — and in the
-    /// number W4202 carries, and FS-09 §5 says so.
-    /// </para>
-    /// </remarks>
-    internal static void Grade(
-        DrawingFrame frame, ReportLocation where, PictureSources pictures, ReportBuilder report, FormControlSheet? controls = null)
-    {
-        ArgumentNullException.ThrowIfNull(frame);
-        ArgumentNullException.ThrowIfNull(where);
-        ArgumentNullException.ThrowIfNull(pictures);
-        ArgumentNullException.ThrowIfNull(report);
-
-        IrRect? stated = StatedBox(frame);
-        IrRect box = stated ?? UnstatedBox;
-        (bool flatWidth, bool flatHeight) = AnchorGeometry.FlatSides(frame.Anchor);
-        if (flatWidth || flatHeight)
-        {
-            // The anchor of a line has no height, or no width, under any grid. A frame that lies across is
-            // anchored by the box a quarter turn makes of its own, so there the sides change places.
-            if (TurnedBox.LiesAcross(KeptTurn(frame)))
-            {
-                (flatWidth, flatHeight) = (flatHeight, flatWidth);
-            }
-
-            box = new IrRect(0.0, 0.0, flatWidth ? 0.0 : box.W, flatHeight ? 0.0 : box.H);
-        }
-
-        _ = new ShapeFramePainter(report, frame, where, text: null, pictures, stated is not null, charts: null, controls).Run(box);
-    }
-
-    /// <summary>
-    /// FS-09 §5's box: the size a frame's own markup states, in points, at the sheet origin — the box
-    /// <see cref="Grade"/> evaluates a frame in, and the one <see cref="PictureFramePainter.Grade"/>
-    /// translates an SVG picture into (FS-01 §2.1.1).
-    /// </summary>
-    /// <param name="frame">The frame.</param>
-    /// <returns>
-    /// The box, or <see langword="null"/> when the markup states no size with an area — a frame each
-    /// caller grades in <see cref="UnstatedBox"/>.
-    /// </returns>
-    /// <remarks>
-    /// <para>
-    /// <b>A one-cell or an absolute anchor states its size outright</b> — <c>xdr:ext</c> — and FS-03
-    /// §14 takes that size for <c>frameRect</c> whatever the grid is, so for those two kinds this
-    /// is the box a conversion evaluates in, exactly. Only the origin differs, and no rule of §2–§6
-    /// reads an origin.
-    /// </para>
-    /// <para>
-    /// <b>A two-cell anchor's size is the grid's</b>, so it is taken from the frame's own
-    /// <c>a:xfrm/a:ext</c> instead: the extent the frame was authored at, which FS-19 §3 reads for
-    /// placement nowhere (OPEN-1 measured the anchor winning) and which is the nearest statement of
-    /// <c>frameRect</c>'s proportions the markup holds without a grid. A shape's, a connector's and a
-    /// group's is on its content; a picture's is on <see cref="DrawingFrame.Transform"/>, which FS-03
-    /// §14.1 places nothing by either and which is read for this box alone (RE-1254).
-    /// </para>
-    /// <para>
-    /// <b>A frame that states neither has no box here</b>, and is graded in <see cref="UnstatedBox"/>
-    /// — a one-point square — because nothing in the file gives it a size or a proportion, and
-    /// inventing one from the cells its corners name would be inventing a grid. No rule of §2–§6 reads
-    /// the box's size but a guide's evaluation and §4's banding, so the choice reaches only rule 7's
-    /// value refusals and W4202's count, which <see cref="Grade"/>'s remarks bound.
-    /// </para>
-    /// </remarks>
-    internal static IrRect? StatedBox(DrawingFrame frame)
-    {
-        if (frame.Anchor is { Kind: DrawingAnchorKind.OneCell or DrawingAnchorKind.Absolute, Extent: { } anchored }
-            && Sized(anchored) is IrRect box)
-        {
-            return TurnedBox.Unturned(box, KeptTurn(frame));
-        }
-
-        EmuVector? authored = frame.Content switch
-        {
-            ShapeContent shape => shape.Transform?.Extent,
-            ConnectorContent connector => connector.Transform?.Extent,
-            GroupContent group => group.Transform?.Extent,
-            _ when frame.Kind == DrawingFrameKind.Picture => frame.Transform?.Extent,
-            _ => null,
-        };
-
-        return authored is EmuVector extent ? Sized(extent) : null;
-    }
-
-    /// <summary>
-    /// One stated extent as a box at the origin, or <see langword="null"/> where it has no area.
-    /// </summary>
-    /// <remarks>
-    /// Divided before the sign is dropped, so the one <see cref="long"/> with no positive twin is a
-    /// <see cref="double"/> by the time <see cref="Math.Abs(double)"/> sees it: a hostile
-    /// <c>@cx</c> of <see cref="long.MinValue"/> would otherwise throw from the integer overload, on a
-    /// path FS-12 §4 keeps exception-free. The magnitude, because <see cref="AnchorGeometry"/>
-    /// normalises a negative extent to its bounding box for <c>frameRect</c> too.
-    /// </remarks>
-    private static IrRect? Sized(EmuVector extent)
-    {
-        double width = Math.Abs(extent.XEmu / EmuPerPoint);
-        double height = Math.Abs(extent.YEmu / EmuPerPoint);
-
-        return width > 0.0 && height > 0.0 ? new IrRect(0.0, 0.0, width, height) : null;
     }
 
     /// <summary>The <see cref="TurnedBox.Turn"/> of a frame's own transform, or 0 when it states none.</summary>
@@ -1002,7 +845,7 @@ internal sealed partial class ShapeFramePainter
             x += (box.W - (scale * (left + right))) / 2.0;
             y += (box.H - (scale * (top + bottom))) / 2.0;
         }
-        else if (_extentKnown && (right > box.W * (1.0 + DiagramSlack) || bottom > box.H * (1.0 + DiagramSlack)))
+        else if (right > box.W * (1.0 + DiagramSlack) || bottom > box.H * (1.0 + DiagramSlack))
         {
             Note(Rule.DiagramSize, FeatureStatus.Approximated);
         }
@@ -1237,7 +1080,7 @@ internal sealed partial class ShapeFramePainter
         IChartFramePlan? plan = EmbeddedObjectPainter.Draws(picture.Kind)
             ? EmbeddedObjectPainter.Plan(picture, placed.Map(placed.Local), where, sources, _report)
             : FormControlPainter.Draws(picture.Kind) ? Control(picture, placed.Map(placed.Local), where)
-            : PictureFramePainter.PlanIn(picture, placed, _extentKnown, where, sources, _report);
+            : PictureFramePainter.PlanIn(picture, placed, where, sources, _report);
         if (plan is not null)
         {
             if ((plan is ShapeFramePlan looks ? looks.Ink : PictureBox.Of(box, transform, turned).Bounds) is { } ink)
@@ -1327,7 +1170,7 @@ internal sealed partial class ShapeFramePainter
         {
             Warn(
                 ShapeWarnings.FrameSkipped,
-                [where.ObjectId ?? string.Empty, "it states no xdr:xfrm/a:off and a:ext, so §9.1 gives it no box in the group's child space"],
+                [where.ObjectId ?? string.Empty, "it states no xdr:xfrm/a:off and a:ext, so its place in the group is not known"],
                 where);
             EmitDiagram(FeatureStatus.Skipped, where, NoMemberBoxDetail);
             return;
@@ -1353,8 +1196,8 @@ internal sealed partial class ShapeFramePainter
         "A member of a group is hidden (xdr:cNvPr/@hidden) and is not drawn.";
 
     private const string UndrawnMemberDetail =
-        "§9: a member of the group is a diagram without a finished drawing in the file, a slicer or ink, and "
-        + "layer 7 draws none of these inside a group, so nothing is drawn for it.";
+        "A member of the group is a diagram without a finished drawing in the file, a slicer or ink, and none of "
+        + "these is drawn inside a group, so nothing is drawn for it.";
 
     private const string NoMemberBoxDetail =
         "The member states no a:xfrm/a:off and a:ext, so its place in the group is not known and nothing is "
@@ -2126,8 +1969,8 @@ internal sealed partial class ShapeFramePainter
     private static string Sentence(Rule rule) => rule switch
     {
         Rule.GeometryOther =>
-            "§2.1: the a:prstGeom/@prst names no preset of ECMA-376's ST_ShapeType, so nothing is drawn "
-            + "in the outline; the preset is named in W4201 and the frame's text body is unaffected.",
+            "The a:prstGeom/@prst names no preset shape of the format, so nothing is drawn in the outline; W4201 "
+            + "names it. The text in it is drawn.",
         Rule.GeometryRefused =>
             "A guide of this shape's geometry could not be evaluated, so the whole outline is left out rather "
             + "than half of it; W4210 names the cause.",
@@ -2135,56 +1978,52 @@ internal sealed partial class ShapeFramePainter
             "The group's a:chExt gives no finite scale or takes its members out of reach of any page, so neither "
             + "the group nor its members are drawn.",
         Rule.NoChildSpace =>
-            "§9.1: the group does not state both a:chOff and a:chExt, and §9.1 states its members' "
-            + "mapping over those two together, so no member of it is placed and none is drawn "
-            + "(OPEN-37).",
+            "The group does not state both a:chOff and a:chExt, so the place of its members is not known and "
+            + "none is drawn.",
         Rule.DiagramSize =>
-            "§9.4: the finished drawing of the diagram reaches far out of its frame, so it was made for a frame "
-            + "of another size. It is drawn as it stands, where Excel lays the diagram out anew for the frame.",
+            "The finished drawing of the diagram reaches far out of its frame, so it was made for a frame of "
+            + "another size. It is drawn as it stands, where Excel lays the diagram out anew for the frame.",
         Rule.PictureFill =>
-            "§4.2: the picture of an a:blipFill cannot be read — its a:blip names no part of the file, or one "
-            + "whose bytes are no picture this release draws — so the shape is drawn without its fill.",
+            "The picture of an a:blipFill cannot be read: its a:blip names no part of the file, or one whose bytes "
+            + "are no picture that can be drawn. So the shape is drawn without its fill.",
         Rule.PictureEffect =>
-            "§4.2: the a:blip of the picture fill carries an effect with no stated rule, such as a duotone, so "
-            + "the picture is drawn in its own colours.",
+            "The a:blip of the picture that fills the shape carries an effect with no known rule, such as a duotone, "
+            + "so the picture is drawn in its own colours.",
         Rule.GradientStops =>
-            "§4: the a:gradFill states fewer than two usable stops, so there is no ramp to band — one "
-            + "stop is drawn as its own solid colour and none as no fill, FS-01 OPEN-29 (f)'s reading "
-            + "(OPEN-39).",
+            "The a:gradFill states fewer than two usable stops, so there is no gradient: one stop is drawn as "
+            + "its own solid colour and none as no fill.",
         Rule.GroupSpan =>
-            "§9.1: the groups of this drawing hold so many members one in another that a group's own gradient or "
-            + "picture is laid over the group's box, and not over what its members cover.",
+            "The groups of this drawing hold so many members one in another that a group's own gradient or picture "
+            + "is laid over the group's box, and not over what its members cover.",
         Rule.GroupPattern =>
-            "§9.1: a member that is turned or mirrored inside its group shows the group's pattern upright, where Excel "
+            "A member that is turned or mirrored inside its group shows the group's pattern upright, where Excel "
             + "turns the pattern the other way.",
         Rule.GradientLid =>
-            "§4: a gradient along the outline of a can colours the lid like the body's edge, where Excel runs it "
-            + "over the lid too (OPEN-39).",
+            "A gradient along the outline of a can colours the lid like the edge of the body, where Excel runs it "
+            + "over the lid too.",
         Rule.GradientTile =>
-            "§4: the a:tileRect of the gradient has no area, so the gradient is laid over the bounds of the "
-            + "outline in its place (OPEN-39).",
+            "The a:tileRect of the gradient has no area, so the gradient is laid over the bounds of the outline in "
+            + "its place.",
         Rule.Gradient => GradientSentence,
         Rule.Pattern =>
-            "§4.1: the a:pattFill names a pattern the format does not have, so its foreground colour is painted "
-            + "flat.",
+            "The a:pattFill names a pattern the format does not have, so its foreground colour is painted flat.",
         Rule.LineWidthRefused =>
             "The a:ln states a @w below zero, so there is no width to draw at and no outline is drawn; the shape "
             + "keeps its fill.",
         Rule.DashRefused =>
-            "§5: an a:custDash stop states a @d or @sp outside ST_PositivePercentage's range, so "
-            + "the dash is dropped and the stroke is drawn continuous at its stated width (OPEN-38).",
+            "An a:custDash stop states a @d or @sp below zero, so the dash is dropped and the line is drawn "
+            + "unbroken at its stated width.",
         Rule.Arrowhead =>
             "The line end is drawn from a table of outlines; W4207 says whether its size was measured in Excel.",
         Rule.DashPreset =>
             "The a:prstDash/@val is none of the eleven the schema lists, so the line is drawn unbroken.",
         Rule.CompoundLine =>
-            "§5: @cmpd other than sng, or @algn=\"in\", is drawn as one centred stroke at the "
-            + "stated width.",
+            "@cmpd other than sng, or @algn=\"in\", is drawn as one centred line at the stated width.",
         Rule.Effects =>
-            "§6: the shape carries an effect that is not drawn — a blur, a fill overlay, a preset shadow, a "
-            + "reflection that is not mirrored straight down, a:scene3d, a:sp3d, an effect of a whole group, the "
-            + "reflection of a text, or any effect of one without a shape around it — and keeps its fill, its "
-            + "line, its text and the other effects.",
+            "The shape carries an effect that is not drawn: a blur, a fill overlay, a preset shadow, a reflection "
+            + "that is not mirrored straight down, a:scene3d, a:sp3d, an effect of a whole group, the reflection of a "
+            + "text, or any effect of a text without a shape around it. The fill, the line, the text and the "
+            + "other effects are drawn.",
         Rule.Placeholder =>
             "A style of the theme asks for the colour of the shape's own a:fillRef or a:lnRef, and that states "
             + "none. The element names no colour and nothing is painted for it.",
@@ -2192,12 +2031,12 @@ internal sealed partial class ShapeFramePainter
             "A colour of this frame carries a transform with no value or one that is not reproduced, so the "
             + "colour is the one the other transforms give.",
         Rule.Adjust =>
-            "§2.3 rule 2: an a:avLst entry states a formula rather than a literal, so the preset's "
-            + "own default adjust value is drawn.",
+            "An a:avLst entry states a formula rather than a number, so the preset's own default adjust value is "
+            + "drawn.",
         Rule.Diagram =>
-            "§9.4: the diagram is drawn from the finished drawing the file brings, scaled to its frame. Excel "
-            + "lays a diagram out anew for the size it prints at, so a text of it can be a point or two larger "
-            + "or smaller there and break elsewhere, and a shape stand a little apart.",
+            "The diagram is drawn from the finished drawing the file brings, scaled to its frame. Excel lays a "
+            + "diagram out anew for the size it prints at, so a text of it can be a point or two larger or smaller "
+            + "there and break elsewhere, and a shape stand a little apart.",
         _ => string.Empty,
     };
 
@@ -2242,8 +2081,8 @@ internal sealed partial class ShapeFramePainter
         Features.F_LAY_ShapeGeometryOther,
         FeatureStatus.Unsupported,
         _where,
-        "§2.1: the a:prstGeom/@prst names no preset of ECMA-376's ST_ShapeType. Nothing is drawn in its outline "
-            + $"and W4201 names it. Preset: {preset}.");
+        "The a:prstGeom/@prst names no preset shape of the format. Nothing is drawn in its outline and W4201 names "
+            + $"it. Preset: {preset}.");
 
     /// <summary>§11's occurrence for this frame, under the id its kind earns.</summary>
     /// <remarks>

@@ -82,7 +82,7 @@ internal sealed partial class ShapeFramePainter
         ReportLocation where,
         ReportBuilder report)
     {
-        var painter = new ShapeFramePainter(report, frame, where, text: null, sources, extentKnown: true);
+        var painter = new ShapeFramePainter(report, frame, where, text: null, sources);
         bool decodes = painter.Framed(frame.Constructs?.Look ?? new PictureLook(), box, image, out string? geometry);
         return (
             decodes && painter._ops.Count > 0 ? new ShapeFramePlan(painter._ops.ToImmutable()) : null,
@@ -470,11 +470,6 @@ internal sealed partial class ShapeFramePainter
         uint? shadow = effects.Shadow is null ? null : Colour(effects.Shadow.Color, where);
         uint? inner = effects.InnerShadow is null ? null : Colour(effects.InnerShadow.Color, where);
         uint? glow = effects.Glow is null ? null : Colour(effects.Glow.Color, where);
-        if (!_draws)
-        {
-            return;
-        }
-
         List<ShapePaintOp> framed = [.. _ops.Skip(first)];
         _ops.RemoveRange(first, framed.Count);
 

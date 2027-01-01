@@ -1006,7 +1006,7 @@ every preset but `textNoShape`, the one that states no warp (§7.6).
 `ShapeFramePainter.Looks` paints an effect as pixels (`InkCanvas`) and gives it to the page as an `image` op, a PNG with
 an alpha channel: between 72 and 200 pixels to the inch, fewer the wider the blur, because a blurred edge has no detail.
 A shadow without a blur, thrown by one plain colour, stays a path. Pixels count against `RENDLIO_MAX_EDITED_PIXELS` (FS-12 §5,
-W8115) before they are painted, and a diagnose paints none. The arithmetic is this engine's own and the same on
+W8115) before they are painted. The arithmetic is this engine's own and the same on
 every platform (FS-00 §3 R4).
 
 **The page an effect reaches.** Excel counts an effect to the ink that decides how many pages a sheet has. Ours does
@@ -1758,10 +1758,7 @@ unchanged, and RE-1162 phase 4a raises it in that wording (§10.3).
   first detail describes every occurrence under it.
 - **`rendered` entries appear in `diagnose` mode only** (FS-09 §3). The `detail` on a `rendered`
   occurrence — `@fPrintsWithSheet="0"` above is the one this module states — is read there and
-  nowhere else. **A diagnose reaches them because it grades every frame this module draws without
-  a page** (FS-09 §5, RE-1434): the one mode whose report keeps a `rendered` row is a mode that runs
-  no LAYOUT stage, so without that grade this bullet would have no subject for any of the four ids
-  layer 7 writes for the kinds it draws.
+  nowhere else.
 - **A name that is no preset is never silent.** `F-LAY-shape-geometry-other` `unsupported` + **W4201**,
   the name in both.
 - **A frame this module skips entirely** — a hidden frame, a point — records `skipped`, and `skipped` does not reach exit 2 (FS-09 §4). **Drawing nothing is not by
@@ -1834,7 +1831,7 @@ FS-01 W4101–W4199). That row is edited in the same change as this table.
 | Code | Severity | Message template | When |
 |---|---|---|---|
 | W4201 | warn | `Shape preset '{preset}' not implemented; outline not drawn` | §2.1, per frame |
-| W4202 | info | `Gradient fill banded into {count} strips` | §4, per frame |
+| W4202 | info | `Gradient fill banded into strips; strips: {count}` | §4, per frame |
 | W4203 | info | `Pattern '{pattern}' is none of the format; its foreground colour is painted flat` | §4.1, per frame |
 | W4204 | warn | `Picture fill not rendered; shape drawn without it` | §4, per frame |
 | W4205 | info | `Shape effects or 3-D not rendered in full` | §6, per frame |

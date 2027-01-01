@@ -49,12 +49,11 @@ internal static class SvgPictureArm
         "The SVG picture is drawn as vectors inside its rectangle, everything it carries drawn exactly.";
 
     internal const string ApproximatedDetail =
-        "§2.1.1: the SVG picture is drawn with a documented deviation — a construct approximated in "
-        + "place while the picture stays vector, or the whole picture replaced by the package's own "
-        + "PNG fallback blip because its SVG carries a construct this release does not carry or is "
-        + "not in the package or its frame is cropped, cut or turned, or a shape is filled with it — or another construct of its "
-        + "frame that layer 7 does not reproduce yet (FS-03 §14.5). W4105 names each SVG construct and the rule that "
-        + "fired; W3023 names each frame construct.";
+        "The SVG picture is drawn with a difference: something in it is approximated while the picture stays "
+        + "vectors, or the PNG that the workbook keeps beside it is drawn in its place, because the SVG carries "
+        + "something that is not read, is not in the workbook, is cropped, cut or turned, or fills a shape, or "
+        + "something of its frame is not reproduced yet. W4105 names each part of the SVG and the rule that was "
+        + "used; W3023 names each part of the frame.";
 
     internal const string SkippedDetail =
         "The SVG picture does not print, in Excel as here: it is hidden (xdr:cNvPr/@hidden) or set not to print "
@@ -81,7 +80,7 @@ internal static class SvgPictureArm
     internal const string FramedConstruct = "xdr:spPr";
 
     internal const string FramedReason =
-        "the picture has an outline, a line, a fill or an effect of its own, which FS-03 §14.5 draws round pixels";
+        "the picture has an outline, a line, a fill or an effect of its own, which is drawn round pixels and not round paths";
 
     /// <summary>The construct a W4105 names when the picture is turned and something of it is clipped.</summary>
     internal const string TurnedConstruct = "a:xfrm/@rot";
@@ -192,13 +191,7 @@ internal static class SvgPictureArm
             ops = whole;
         }
 
-        // The square stands in for a size the file does not give, so it says nothing about how far apart
-        // the two scales of a stroke are.
-        SvgFinding[] findings = extentKnown
-            ? [.. translation.Findings]
-            : [.. translation.Findings.Where(static finding => finding.Construct != SvgConstructs.StrokeWidth)];
-
-        foreach (SvgFinding finding in findings)
+        foreach (SvgFinding finding in translation.Findings)
         {
             report.Warn(
                 ParseWarnings.SvgConstructNotCarried,

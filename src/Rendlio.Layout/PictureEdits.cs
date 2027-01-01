@@ -171,13 +171,7 @@ internal sealed record EditedPicture(MediaImage Image, int Left = 0, int Top = 0
 /// are held: one logo or one texture stands in hundreds of frames.
 /// </para>
 /// </remarks>
-/// <param name="writes">
-/// Whether the payloads are drawn. <see langword="false"/> is a diagnose: a picture is refused for the same
-/// reasons and counted in the same way, and what is handed back for an edit is the part itself. Two things
-/// it does not find out: that a photograph does not fit in a baseline file and would be counted as a PNG, and
-/// how many pixels a turned or cut picture and an effect are painted with (<see cref="Working"/>), or read again for it.
-/// </param>
-internal sealed class PictureEdits(bool writes = true)
+internal sealed class PictureEdits
 {
     /// <summary>
     /// What a kept pixel costs beyond the source's decode: the cut raster, the recoloured one and
@@ -220,9 +214,6 @@ internal sealed class PictureEdits(bool writes = true)
     private readonly HashSet<string> _photographs = new(StringComparer.OrdinalIgnoreCase);
 
     private EditBudget? _budget;
-
-    /// <summary>Whether anything is drawn: not in a diagnose.</summary>
-    internal bool Draws => writes;
 
     /// <summary>The payload that holds only what a page shows of a part.</summary>
     /// <param name="source">A <c>jpeg</c> or <c>png</c> payload.</param>
@@ -324,15 +315,6 @@ internal sealed class PictureEdits(bool writes = true)
     {
         try
         {
-            if (!writes && TryHeader(source, out ImageHeader header) && header.Codec == ImageCodec.Jpeg)
-            {
-                _read.Add(source.PartName);
-                using Registration verified = new(governor, header.PeakVerifyBytes, 0L);
-                (int width, int height) = JpegDecoder.Verify(source.Bytes.Span, MaxPixels(source, governor));
-                governor.Checkpoint(PipelineStage.Layout);
-                return width == source.Width && height == source.Height;
-            }
-
             return Whole(source, governor) is not null;
         }
         catch (InvalidDataException)
@@ -370,10 +352,7 @@ internal sealed class PictureEdits(bool writes = true)
             return null;
         }
 
-        if (writes)
-        {
-            _parts.Keep(source.PartName, decoded);
-        }
+        _parts.Keep(source.PartName, decoded);
 
         return decoded;
     }

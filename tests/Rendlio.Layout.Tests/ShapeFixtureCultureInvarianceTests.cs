@@ -7,8 +7,7 @@ namespace Rendlio.Layout.Tests;
 
 /// <summary>
 /// FS-19's five fixtures under a hostile ambient culture — the generator that writes them, the parse
-/// that reads them back, the layout that turns them into canonical IR, the report that flags them,
-/// and the grade a diagnose gives them without a page.
+/// that reads them back, the layout that turns them into canonical IR, and the report that flags them.
 /// </summary>
 /// <remarks>
 /// <para>

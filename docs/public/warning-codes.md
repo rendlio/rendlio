@@ -128,7 +128,7 @@ Pages, breaks, scaling, headers and footers.
 | W3019 | warn | `Unparseable header/footer sequence '{seq}' rendered literally` |
 | W3020 | warn | `The &Z field (the folder of the workbook) prints nothing` |
 | W3021 | info | `Sheet '{name}' has no printable content; skipped` |
-| W3023 | info | `Picture '{name}': {constructs} not applied; the picture is drawn stretched to its rectangle` |
+| W3023 | info | `Picture '{name}': {constructs} not applied; the rest of the picture is drawn` |
 
 ## W40xx: charts
 
@@ -180,9 +180,9 @@ Outlines, fills, lines and text in shapes.
 |---|---|---|
 | W4201 | warn | `Shape preset '{preset}' not implemented; outline not drawn` |
 | W4202 | info | `Gradient fill banded into strips; strips: {count}` |
-| W4203 | info | `Pattern '{pattern}' blended flat at its measured coverage of {coverage}; the texture is not drawn` |
+| W4203 | info | `Pattern '{pattern}' is none of the format; its foreground colour is painted flat` |
 | W4204 | warn | `Picture fill not rendered; shape drawn without it` |
-| W4205 | info | `Shape effects and 3-D not rendered` |
+| W4205 | info | `Shape effects or 3-D not rendered in full` |
 | W4206 | info | `Dash preset '{preset}' is not a known one; line drawn continuous` |
 | W4207 | info | `Arrowhead '{type}' approximated: {detail}` |
 | W4208 | info | `Text of shapes emitted as outlines; not text-extractable; runs: {count}` |
@@ -276,4 +276,4 @@ A limit that was hit, or a container that was refused.
 | W8112 | error | `Option '{option}' is disabled in sandbox mode` |
 | W8113 | error | `Pagination reached {n} pages; limit is {max} (RENDLIO_MAX_PAGES)` |
 | W8114 | error | `Print-area grids total {n} rows and columns; limit is {max} (RENDLIO_MAX_GRID_ENTRIES)` |
-| W8115 | error | `Cropped, turned and recoloured pictures total {n} pixels; limit is {max} (RENDLIO_MAX_EDITED_PIXELS)` |
+| W8115 | error | `Edited pictures and painted effects total {n} pixels; limit is {max} (RENDLIO_MAX_EDITED_PIXELS)` |

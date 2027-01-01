@@ -57,27 +57,26 @@ namespace Rendlio.Layout;
 internal static class PictureFramePainter
 {
     private const string RenderedDetail =
-        "§14.1 and §14.5: the picture is drawn on every page it reaches, each time whole and clipped to that "
-        + "page's own part of the sheet; a cropped one is the window its a:srcRect leaves, a recoloured one has "
-        + "the colours and the transparency its blip's effects give it, and a turned or framed one has the turn, "
-        + "the outline, the fill, the line and the effects its xdr:spPr and its xdr:style state.";
+        "The picture is drawn on every page it reaches; a cropped one shows the part its a:srcRect leaves, a "
+        + "recoloured one has the colours and the transparency its effects give it, and a turned or framed one has "
+        + "the turn, the outline, the fill, the line and the effects its xdr:spPr and its xdr:style state.";
 
     private const string FallbackDetail =
-        "§14.1 and §14.5: the picture carries a construct layer 7 does not reproduce exactly — an a:blip effect "
-        + "with no stated rule, such as a duotone, an effect of its xdr:spPr with none, such as a blur or "
-        + "a bevel, an outline that cannot be evaluated, or a fill or a line that a shape approximates too — so "
-        + "the picture is drawn without that construct, or with the shape's approximation of it. W3023 names "
-        + "the constructs a picture is drawn without; a W42xx names a rule of the shapes.";
+        "The picture carries something that is not reproduced exactly: an effect of a:blip with no known rule, such "
+        + "as a duotone, an effect of its xdr:spPr with none, such as a blur or a bevel, an outline that cannot be "
+        + "evaluated, or a fill or a line that is approximated in a shape too. So the picture is drawn without it, or "
+        + "with what a shape has in its place. W3023 names what a picture is drawn without; a W42xx names a rule of "
+        + "the shapes.";
 
     /// <summary>
     /// The one sentence of every picture that does not print. FS-09 §6 keeps the first <c>detail</c> an id
     /// and a status get and lists the rest under it, so the sentence speaks for all of them.
     /// </summary>
     private const string AbsentDetail =
-        "§14.1: the picture does not print, so nothing is drawn for it: it carries xdr:cNvPr/@hidden or "
-        + "xdr:clientData/@fPrintsWithSheet=\"0\", or its a:srcRect leaves less than one pixel of its source "
-        + "visible, or its rectangle has no area, or the outline of its xdr:spPr encloses none and it has no "
-        + "line. A faithful absence, so this is skipped rather than approximated.";
+        "The picture does not print, in Excel as here: it is hidden (xdr:cNvPr/@hidden) or set not to print "
+        + "(xdr:clientData/@fPrintsWithSheet=\"0\"), or its a:srcRect leaves less than one pixel visible, or its "
+        + "rectangle has no area, or the outline of its xdr:spPr encloses none and it has no line. So nothing is "
+        + "missing.";
 
     /// <summary>The one sentence of every picture that is in the file and not on the page.</summary>
     private const string LostDetail =
