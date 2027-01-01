@@ -75,6 +75,9 @@ itself, everything stands on one.
    cells are written in ascending order, so §3's normalisation never runs and cannot be what the
    selection is reading.
 
+`tests/Rendlio.Engine.Tests/UnnumberedCellConversionTests.cs` converts the workbook: on the page the seven
+cells keep their own fill or none, and the row's and the column's stand beside them.
+
 The case table itself lives in `StyleFixtures.PrecedenceCases`; the generator writes the sheet beside it,
 and the first assertion fails for a cell the workbook does not contain as well as for a place that has one.
 
