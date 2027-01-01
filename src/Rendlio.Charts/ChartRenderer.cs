@@ -382,7 +382,7 @@ internal sealed partial class ChartPlanBuilder
         // In black and white such a series is patterned whatever the look.
         if (_style.IsSimplified
             && !_isBlackAndWhite
-            && _chart.PlotArea.Plots.Any(static plot => plot.Series.Any(static one => one.Fill is null && one.Line is null)))
+            && _chart.PlotArea.Plots.Any(static plot => plot.Series.Any(one => IsOfStyle(plot, one))))
         {
             Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, StyleSimplifiedDetail);
         }
@@ -983,6 +983,7 @@ internal sealed partial class ChartPlanBuilder
     /// <param name="plotted">Every number its series have for it; where there is none at all, §5 step 1 answers.</param>
     /// <param name="scatter">Whether it is one of a scatter's two.</param>
     /// <param name="shares">Whether what is plotted are shares of a whole, which end at the whole.</param>
+    /// <param name="radar">Whether it is a radar's.</param>
     /// <remarks>
     /// The scale steps 1–8 produce is held to what the frame can draw: see <see cref="DrawableTicks"/>, and FS-05
     /// <c>OPEN-32</c>(m) for why §5 needed a bound it does not state.
@@ -992,7 +993,8 @@ internal sealed partial class ChartPlanBuilder
         (int Most, double Digits) room,
         IEnumerable<double> plotted,
         bool scatter = false,
-        bool shares = false)
+        bool shares = false,
+        bool radar = false)
     {
         (ValueScale scale, bool spanNotFinite) = ValueScaleFactory.Create(
             ValueRange.Of(plotted),

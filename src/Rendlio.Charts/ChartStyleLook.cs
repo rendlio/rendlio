@@ -136,6 +136,28 @@ internal sealed class ChartStyleLook
         _ => null,
     };
 
+    /// <summary>The fill of an up bar when it states none (§3.9).</summary>
+    internal Rgba UpBar => _look == 4 ? _light : UpDown(greys: 25_000, accents: 5_000, accent => DrawingMlColorTransforms.Tint(accent, 25_000));
+
+    /// <summary>The fill of a down bar when it states none (§3.9).</summary>
+    internal Rgba DownBar => UpDown(greys: 85_000, accents: 95_000, accent => DrawingMlColorTransforms.Shade(accent, 50_000));
+
+    /// <summary>The colour of an up or a down bar's outline when it states none, or <see langword="null"/> for no outline (§3.9).</summary>
+    internal Rgba? UpDownOutline => _look switch
+    {
+        0 or 1 => _dark,
+        4 => _colouring < 2 ? _dark : DrawingMlColorTransforms.Shade(SeriesPalette.Accent(_colouring - 2, _theme), 50_000),
+        _ => null,
+    };
+
+    /// <summary>The theme's dark colour in one of two tints for the first two colourings, and the accent for the others.</summary>
+    private Rgba UpDown(int greys, int accents, Func<Rgba, Rgba> one) => _colouring switch
+    {
+        0 => DrawingMlColorTransforms.Tint(_dark, greys),
+        1 => DrawingMlColorTransforms.Tint(_dark, accents),
+        _ => one(SeriesPalette.Accent(_colouring - 2, _theme)),
+    };
+
     /// <summary>Whether the look itself has that outline, which is then as wide as the theme's first line style.</summary>
     internal bool OutlinesByTheme => _look is 1 or 4;
 

@@ -93,7 +93,11 @@ internal sealed partial class ChartPlanBuilder
         return new PlottedSeries(
             index,
             one.Name ?? PlottedData.FallbackName(index),
-            PlottedData.Values(one.Values, categoryCount, Blanks == DisplayBlanks.Gap ? DisplayBlanks.Gap : DisplayBlanks.Zero),
+            PlottedData.Values(
+                one.Values,
+                categoryCount,
+                blanks,
+                passOver: member.Plot.Element is RadarElement && Blanks == DisplayBlanks.Zero && !_chart.NotAvailableAsBlank),
             SeriesColor(index, one.Fill),
             OutlineOf(one.Line, index),
             hasCache)

@@ -371,7 +371,11 @@ internal sealed partial class ChartPlanBuilder
                         one,
                         index,
                         categoryCount,
-                        member.Plot.Element is RadarElement && Blanks == DisplayBlanks.Gap ? DisplayBlanks.Zero : Blanks),
+                        (member.Plot.Element is RadarElement, Blanks) switch
+                        {
+                            (true, DisplayBlanks.Gap) or (false, DisplayBlanks.Span) => DisplayBlanks.Zero,
+                            _ => Blanks,
+                        }),
                     PlotFamily.Scatter => ReadOneScatterSeries(member, one, index, ordinalAxis: false, onCategories: true),
                     _ => ReadBarSeries(member, one, index, categoryCount),
                 };
@@ -562,9 +566,10 @@ internal sealed partial class ChartPlanBuilder
 
         ValueScale ScaleOf(AxisGroup axis, IReadOnlyList<AxisGroup> plotted) => BuildScale(
             axis.Axes.Value,
-            DivisionsIn(body, axis.Value, axis.Category, axis.Plots.Transposed),
-            plotted.SelectMany(static group => group.All).SelectMany(OnValueAxis),
-            shares: plotted.All(static group => group.Plots.Percent));
+            axis.Radar ? DivisionsRound(body, axis.Value) : DivisionsIn(body, axis.Value, axis.Category, axis.Plots.Transposed),
+            plotted.SelectMany(static group => group.All).SelectMany((one, at) => axis.Radar ? OnRadarAxis(one.Drawn, at == 0) : OnValueAxis(one)),
+            shares: plotted.All(static group => group.Plots.Percent),
+            radar: axis.Radar);
     }
 
     /// <summary>Both pairs can name the same category axis: it is one then, with one line and one row of names (measured).</summary>

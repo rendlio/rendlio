@@ -164,40 +164,67 @@ internal sealed class CategoryLabels
     /// <summary>A plot with no categories.</summary>
     internal static CategoryLabels None { get; } = new([], 0, 0, hasOuterLevels: false);
 
-    /// <summary>
-    /// Whether the chart names cells for its categories and every one of them is empty: no label is written then, and no
-    /// line is kept for one (measured).
-    /// </summary>
-    internal bool AllBlank { get; private init; }
-
     /// <summary>Whether these are the innermost of several levels of names, and the others are left out (§2).</summary>
     internal bool HasOuterLevels { get; }
 
     /// <summary>§2's <c>n</c>.</summary>
     internal int Count { get; }
 
-    /// <summary>The label for one slot: the cache's, nothing for an empty cell, or §2's <c>"1".."n"</c> without a <c>c:cat</c>.</summary>
+    /// <summary>How many of them have a name.</summary>
+    internal int Named => Math.Max(_named, _stated.Values.Count(static name => name.Length > 0));
+
+    /// <summary>
+    /// How many names every n-th makes, and how many of those are there. A cell that is empty, or whose formula returns
+    /// nothing, has none; one with a blank has one (measured).
+    /// </summary>
+    /// <param name="step">Every how many-th is drawn.</param>
+    internal (int All, int There) Counted(int step)
+    {
+        int all = Math.Max(1, ((Count - 1) / step) + 1);
+        return (all, _named > 0 ? all : Math.Clamp(_stated.Keys.Count(slot => slot % step == 0), 1, all));
+    }
+
+    /// <summary>The first and the last of every n-th that are there, or of all slots where none is.</summary>
+    /// <param name="step">Every how many-th is drawn.</param>
+    internal (int First, int Last) Ends(int step)
+    {
+        (int first, int last) = (int.MaxValue, -1);
+        if (_named == 0)
+        {
+            foreach (int slot in _stated.Keys.Where(slot => slot % step == 0))
+            {
+                (first, last) = (Math.Min(first, slot), Math.Max(last, slot));
+            }
+        }
+
+        return last < 0 ? (0, (Count - 1) / step * step) : (first, last);
+    }
+
+    /// <summary>Whether there are categories and the file names none of them.</summary>
+    internal bool AreEmpty => Count > 0 && Named == 0;
+
+    /// <summary>
+    /// The label for one slot: the cache's, nothing for an empty cell, and §2's <c>"1".."n"</c> where no cells are named for
+    /// the categories (measured).
+    /// </summary>
     /// <param name="slot">The slot, 0-based.</param>
     /// <returns>The label.</returns>
     internal string this[int slot] =>
         _stated.TryGetValue(slot, out string? stated) ? stated : slot < _named ? Ordinal(slot) : string.Empty;
 
-    /// <summary>The first or the last label with a text, or an empty one where no category has a name.</summary>
-    /// <param name="last">Whether the last is asked for.</param>
-    internal string Outermost(bool last)
-    {
-        if (_named > 0)
-        {
-            return this[last ? Count - 1 : 0];
-        }
-
-        IEnumerable<KeyValuePair<int, string>> there = _stated.Where(static label => label.Value.Length > 0).DefaultIfEmpty(new(0, string.Empty));
-        return (last ? there.MaxBy(static label => label.Key) : there.MinBy(static label => label.Key)).Value;
-    }
+    /// <summary>Of every n-th label alone: those between them take no part in how these are set (measured).</summary>
+    /// <param name="step">Every how many-th is drawn.</param>
+    internal CategoryLabels Drawn(int step) => step <= 1
+        ? this
+        : new CategoryLabels(
+            _stated.Where(one => one.Key % step == 0).ToDictionary(),
+            Count,
+            _named == 0 ? 0 : ((_named - 1) / step * step) + 1,
+            HasOuterLevels);
 
     /// <summary>The same labels on an axis that goes on past the last category, for a scatter's points: nothing is written there (measured).</summary>
     /// <param name="count">How many slots the axis has to have.</param>
-    internal CategoryLabels Extended(int count) => count <= Count ? this : new CategoryLabels(_stated, count, _named, HasOuterLevels) { AllBlank = AllBlank };
+    internal CategoryLabels Extended(int count) => count <= Count ? this : new CategoryLabels(_stated, count, _named, HasOuterLevels);
 
     /// <summary>
     /// §2's category labels: strings from a <c>strCache</c>, numbers formatted per their
@@ -251,11 +278,7 @@ internal sealed class CategoryLabels
             }
         }
 
-        bool named = series.Any(PlottedData.NamesCells);
-        return new CategoryLabels(labels, count, named ? 0 : count, categories?.MultiLevel == true)
-        {
-            AllBlank = named && labels.Values.All(static label => label.Length == 0),
-        };
+        return new CategoryLabels(labels, count, series.Any(PlottedData.NamesCells) ? 0 : count, categories?.MultiLevel == true);
     }
 
     /// <summary>
@@ -609,8 +632,9 @@ internal static class PlottedData
     internal static bool NamesCells(ChartSeries series) => series is { Categories.HasCache: true } or { Categories: not null, Values.HasCache: true };
 
     /// <summary>
-    /// §2's category count: <c>n = max over series of ptCount(cat/val)</c>, clamped to what a
-    /// <c>c:numRef</c> range can address.
+    /// §2's category count: as many as the longest series has values — a name beyond those makes none
+    /// (measured) — clamped to what a <c>c:numRef</c> range can address. Only where no series has a cache of its
+    /// values do the names count.
     /// </summary>
     /// <param name="series">The plot's series, in document order.</param>
     /// <returns>The count and whether the clamp bit.</returns>
@@ -628,8 +652,7 @@ internal static class PlottedData
         if (count == 0)
         {
             // Names are of one cell at least, so an axis over an empty one has a slot, and its two marks (measured).
-            count = Math.Max(count, NamesCells(one) ? Math.Max(1, Length(one.Categories)) : 0);
-            count = Math.Max(count, Length(one.Values));
+            count = series.Select(static one => NamesCells(one) ? Math.Max(1, Length(one.Categories)) : 0).DefaultIfEmpty().Max();
         }
 
         return count > ChartDefaults.MaxCategorySlots

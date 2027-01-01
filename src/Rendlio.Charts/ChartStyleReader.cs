@@ -57,7 +57,8 @@ internal static class ChartStyleReader
         XmlReader reader,
         ResolvedTheme? theme,
         Action<bool>? onEffects = null,
-        Func<string, string?>? resolve = null)
+        Func<string, string?>? resolve = null,
+        Action? onEffectList = null)
     {
         FillStyle? fill = null;
         LineStyle? line = null;

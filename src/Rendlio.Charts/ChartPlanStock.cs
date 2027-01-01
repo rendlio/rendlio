@@ -133,7 +133,9 @@ internal sealed partial class ChartPlanBuilder
             };
             foreach ((int slot, SlotReach all) in values)
             {
-                if (all.First is not { } open || all.Last is not { } close || close >= open != up)
+                // #N/A is a zero for the lines between the series where blanks are, and for these bars it is nothing (measured).
+                if (all.First is not { } open || all.Last is not { } close || close >= open != up
+                    || series[0].Drawn.Passed.Has(slot) || series[^1].Drawn.Passed.Has(slot))
                 {
                     continue;
                 }

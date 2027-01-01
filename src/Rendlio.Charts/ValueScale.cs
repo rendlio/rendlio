@@ -168,7 +168,7 @@ internal static class ValueScaleFactory
         double? statedMax = scaling?.Max is { } high && double.IsFinite(high) ? high : null;
         double? statedUnit = majorUnit is { } unit && double.IsFinite(unit) && unit > 0.0 ? unit : null;
 
-        // Step 1. Without a number the axis is that of 0 … 1; under a greatest value the file states that of the one below
+        // Step 1. Without a number the axis is that of 0 … 1, padded on a radar too; under a greatest value the file states that of the one below
         // it, padded as 0 … 1 is; and over a least one there is nothing, as over zeros (measured).
         ValueRange range = data ?? (statedMin, statedMax) switch
         {
@@ -192,7 +192,7 @@ internal static class ValueScaleFactory
         }
         else
         {
-            computed = Computed(range, scaling, maxDivisions, scatter, shares, digits, out spanNotFinite, out padded);
+            computed = Computed(range, scaling, maxDivisions, scatter, shares, radar && data is not null, digits, out spanNotFinite, out padded);
         }
 
         ValueScale scale = Override(computed, padded, statedMin, statedMax, statedUnit, maxDivisions, digits);
@@ -301,7 +301,7 @@ internal static class ValueScaleFactory
             // snapping 0 to 0 for a scale with no extent at all.
             if (min == 0.0)
             {
-                return empty;
+                return Empty(maxMin);
             }
 
             min = statedMin ?? Math.Min(0.0, min);
@@ -652,7 +652,7 @@ internal static class ValueScaleFactory
         {
             // 1.2 less six times 0.2 is not nothing in this arithmetic, and the page would say so.
             double snapped = from + (round(Round((bound - from) / unit)) * unit);
-            return !double.IsFinite(snapped) ? fallback : Math.Abs(snapped) < unit * ChartDefaults.NoUnit ? 0.0 : snapped;
+            return !double.IsFinite(snapped) ? fallback : Math.Abs(snapped) < unit * ChartDefaults.ZeroTickTolerance ? 0.0 : snapped;
         }
     }
 

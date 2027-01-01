@@ -418,20 +418,20 @@ public static class ChartReader
         /// One <c>c:spPr</c>, remembering whether any of them states an effect, and whether any leaves one of the three out
         /// that Excel writes (§7.2, measured): the line, the effects, and the fill of what is not itself a line.
         /// </summary>
-        private (FillStyle? Fill, LineStyle? Line) Shape(XmlReader reader, bool isLine = false, bool isDrawn = true)
+        private (FillStyle? Fill, LineStyle? Line) Shape(XmlReader reader, bool isLine = false, bool isDrawn = true, Action? onEffectList = null)
         {
             bool whole = false;
             (FillStyle? fill, LineStyle? line) = ChartStyleReader.ReadShapeProperties(reader, theme, any =>
             {
                 whole = true;
                 _effects |= any;
-            }, isDrawn ? PictureOf : null);
+            }, isDrawn ? PictureOf : null, onEffectList);
             _bare |= !whole || line is null || (fill is null && !isLine);
             return (fill, line);
         }
 
         /// <summary>
-        /// What is recorded by name alone and drawn by nothing here, a trendline, error bars, drop lines, up and down bars:
+        /// What is recorded by name alone and drawn by nothing here, a trendline, error bars:
         /// a shape in it that is not whole counts for the chart as any other does (§7.2, measured), and an effect of it is
         /// none that the chart owes, nor a picture one that it asks for.
         /// </summary>
@@ -450,8 +450,6 @@ public static class ChartReader
                     Look(reader, isLine);
                     return true;
 
-                case "upBars":
-                case "downBars":
                 case "trendlineLbl":
                     Looks(reader, isLine: false);
                     return true;
@@ -871,8 +869,26 @@ public static class ChartReader
 
                     case "dropLines":
                         decorations.Add(reader.LocalName);
-                        Looks(reader);
+                        dropLine = ReadLine(reader);
                         return true;
+
+                    case "hiLowLines":
+                        decorations.Add(reader.LocalName);
+                        highLowLine = ReadLine(reader);
+                        return true;
+
+                    case "upDownBars":
+                        decorations.Add(reader.LocalName);
+                        upDownBars = ReadUpDownBars(reader);
+                        return true;
+
+                    case "holeSize":
+                        holeSize = ChartXml.Integer(reader);
+                        return false;
+
+                    case "radarStyle":
+                        radar = Radar(reader.GetAttribute("val"));
+                        return false;
 
                     case "barDir":
                         barDirection = Direction(reader.GetAttribute("val"));
@@ -971,6 +987,61 @@ public static class ChartReader
             };
         }
 
+        /// <summary>One <c>c:upDownBars</c>: how far apart its bars stand and what the two kinds are painted with.</summary>
+        private UpDownBars ReadUpDownBars(XmlReader reader)
+        {
+            UpDownBars bars = new(null, null, null, null, null);
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader))
+                {
+                    return false;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "gapWidth":
+                        bars = bars with { GapWidth = ChartXml.Integer(reader) };
+                        return false;
+
+                    case "upBars":
+                        bool upList = false;
+                        (FillStyle? upFill, LineStyle? upLine) = OwnShape(reader, () => upList = true);
+                        bars = bars with { UpFill = upFill, UpLine = upLine, UpStatesEffectList = upList };
+                        return true;
+
+                    case "downBars":
+                        bool downList = false;
+                        (FillStyle? downFill, LineStyle? downLine) = OwnShape(reader, () => downList = true);
+                        bars = bars with { DownFill = downFill, DownLine = downLine, DownStatesEffectList = downList };
+                        return true;
+
+                    default:
+                        return false;
+                }
+            });
+
+            return bars;
+        }
+
+        /// <summary>The <c>c:spPr</c> of an element that holds nothing else.</summary>
+        private (FillStyle? Fill, LineStyle? Line) OwnShape(XmlReader reader, Action? onEffectList = null)
+        {
+            (FillStyle? Fill, LineStyle? Line) shape = default;
+            ChartXml.Children(reader, () =>
+            {
+                if (!IsChart(reader) || !Is(reader, "spPr"))
+                {
+                    return false;
+                }
+
+                shape = Shape(reader, onEffectList: onEffectList);
+                return true;
+            });
+
+            return shape;
+        }
+
         /// <summary>
         /// §2's series. What Excel writes of a pie, a ring or bars coloured one by one states no look for the series, only
         /// for its points, and those count for it when each of them has one (§7.2, measured).
@@ -1036,7 +1107,7 @@ public static class ChartReader
                         return true;
 
                     case "spPr":
-                        (fill, line) = Shape(reader, isLine);
+                        (fill, line) = Shape(reader, isLine, onEffectList: () => effectList = true);
                         look = true;
                         return true;
 
@@ -1314,7 +1385,7 @@ public static class ChartReader
                         return false;
 
                     case "spPr":
-                        (fill, line) = Shape(reader, () => effectList = true);
+                        (fill, line) = Shape(reader, onEffectList: () => effectList = true);
                         return true;
 
                     default:

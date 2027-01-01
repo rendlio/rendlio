@@ -229,16 +229,15 @@ internal sealed partial class ChartPlanBuilder
                     ? FitDates(plan.Axis, text, dates, laid, body with { H = shared })
                     : FitLabels(plan.Axis, text, names, each, width, body with { H = shared });
                 plan.Fit = fit;
-                StandAlong(plan, names.AllBlank && slots.Dates is null ? 0.0 : fit.HeightPt);
+                StandAlong(plan, fit.HeightPt);
 
-                // The first and the last label that are there, in whatever slots, are kept inside the chart area as if they
-                // stood in the outermost ones (measured): where one reaches past the plot by more than the plot's own
-                // distance from the edge, the plot gives way.
+                // The first and the last label are kept inside the chart area: where one reaches past the plot
+                // by more than the plot's own distance from the edge, the plot gives way. The last is the last that is drawn
+                // (measured).
                 bool level = fit.TurnDeg == 0.0;
-                string first = slots.Dates is null ? names.Outermost(last: slots.Reversed) : fit.Marks[0].Label ?? string.Empty;
-                double leftmost = level
-                    ? _text.Measure(first, text.Font, text.SizePt)
-                    : SideLines(first, text, new SideFit(1, 1, fit.RoomPt))[0].WidthPt;
+                (int opening, int final) = fit.From > 0 ? (fit.From, fit.From) : names.Ends(fit.Skip);
+                string first = slots.Dates is null ? names[slots.Reversed ? final : opening] : fit.Marks[0].Label ?? string.Empty;
+                string last = slots.Dates is null ? names[slots.Reversed ? opening : final] : first;
                 double toLeft = 0.0;
                 double toRight = 0.0;
                 if (!level && Math.Abs(fit.TurnDeg) < 90.0)
@@ -260,7 +259,6 @@ internal sealed partial class ChartPlanBuilder
                 }
                 else if (level)
                 {
-                    string last = names.Outermost(last: !slots.Reversed);
                     toLeft = (Widest(first) / 2.0) - half;
                     toRight = (Widest(last) / 2.0) - (slots.OnTicks ? slots.Tail * slot : half);
 

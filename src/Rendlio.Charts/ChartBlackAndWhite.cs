@@ -139,7 +139,7 @@ internal static class ChartBlackAndWhite
 
     private static ChartSeries Unstyled(ChartPlot plot, ChartSeries one, ResolvedTheme theme)
     {
-        bool lines = plot.Element is "lineChart" or "scatterChart";
+        bool lines = plot.Element is "lineChart" or "scatterChart" or "stockChart" || plot is { Element: "radarChart", RadarStyle: not RadarStyle.Filled };
         Rgba own = SeriesPalette.Color(Math.Max(0, one.Idx), theme);
         return one with
         {

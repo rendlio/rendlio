@@ -238,7 +238,7 @@ internal static class ChartDefaults
     /// </remarks>
     internal const double EmptyAxisUnit = 0.1;
 
-    /// <summary>§5: which part of a unit a tick may miss zero by and still be it: 0.2 − 6 × 0.2 and five units up is −2E-16.</summary>
+    /// <summary>§5: which part of a unit a tick, or an end, may miss zero by and still be it: 0.2 − 6 × 0.2 and five units up is −2E-16.</summary>
     internal const double ZeroTickTolerance = 1e-9;
 
     /// <summary>§5 step 5: the smallest unit an axis is given; below it the powers of ten run out of digits.</summary>

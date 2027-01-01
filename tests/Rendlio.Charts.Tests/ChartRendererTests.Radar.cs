@@ -842,7 +842,7 @@ public sealed partial class ChartRendererTests
 
             IReadOnlyList<IrOp> ops = one.Paint(Chart(plot, RadarAxes()));
 
-            Spokes(ops).Length.ShouldBe(categories);
+            Spokes(ops).Length.ShouldBe(Math.Max(1, categories), "names are of one cell at least");
             Unbalanced(ops).ShouldBe(0);
             Status(one.Report(), Features.F_CHT_Radar).ShouldBe(FeatureStatus.Rendered);
         }

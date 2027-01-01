@@ -626,7 +626,7 @@ internal sealed partial class ChartPlanBuilder
     /// <remarks>
     /// Where blanks are gaps the line is broken at each, the way back to the first point included. Where they are spanned
     /// it runs over those between two points and those after the last one, and not over those before the first: a radar
-    /// whose first category is blank stays open (measured).
+    /// whose first category is blank stays open (measured). <c>#N/A</c> between two points is no blank, and passed over.
     /// </remarks>
     private void StrokeRadar(AxisGroup group, PlotSeries plot, List<IrOp> bare)
     {
@@ -644,7 +644,7 @@ internal sealed partial class ChartPlanBuilder
             foreach ((int slot, double value, _) in points)
             {
                 (double x, double y) = wheel.At(slot, Held(group.Scale, value));
-                if (runs.Count == 0 || !(span || one.Drawn.BlanksAreZero || slot == runs[^1][^1].Point + 1))
+                if (runs.Count == 0 || !(span || one.Drawn.BlanksAreZero || one.Drawn.Passed.Fill(runs[^1][^1].Point, slot)))
                 {
                     runs.Add([]);
                 }
@@ -652,7 +652,13 @@ internal sealed partial class ChartPlanBuilder
                 runs[^1].Add(new LineVertex(slot, x, y));
             }
 
-            if (points.Length > 2 && points[0].Slot == 0 && (span || one.Drawn.BlanksAreZero || points[^1].Slot == wheel.Count - 1))
+            if (points.Length > 2 && points[0].Slot == 0 && one.Drawn.BlanksAreZero && one.Drawn.Passed.Has(wheel.Count - 1))
+            {
+                // The line does not go to a last point of #N/A, and yet comes back from there, as from a zero (measured).
+                (double x, double y) = wheel.At(wheel.Count - 1, Held(group.Scale, 0.0));
+                runs.Add([new LineVertex(wheel.Count - 1, x, y), runs[0][0]]);
+            }
+            else if (points.Length > 2 && points[0].Slot == 0 && (span || one.Drawn.BlanksAreZero || points[^1].Slot == wheel.Count - 1))
             {
                 runs[^1].Add(runs[0][0]);
             }
