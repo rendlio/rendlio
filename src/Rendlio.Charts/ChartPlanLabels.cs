@@ -1180,7 +1180,7 @@ internal sealed class SeriesLabels
             Runs = runs,
             Shape = own.Shape ?? Stated.Shape,
             Size = own.Size,
-            Body = own.Body ?? Stated.Body,
+            Body = own.Body is { Overflow: null } body ? body with { Overflow = Stated.Body?.Overflow } : own.Body ?? Stated.Body,
         };
     }
 }

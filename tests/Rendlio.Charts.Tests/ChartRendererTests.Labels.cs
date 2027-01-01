@@ -226,6 +226,20 @@ public sealed partial class ChartRendererTests
         (drawn == text || text[drawn.Length] == ' ').ShouldBeTrue("whole words");
     }
 
+    /// <summary>A label whose own text says nothing about what leaves its box goes by its series (measured).</summary>
+    [Theory]
+    [InlineData(null, "clip", 9, false)]
+    [InlineData(null, "overflow", 30, false)]
+    [InlineData("ellipsis", "overflow", 9, true)]
+    public void What_leaves_a_label_goes_by_the_series_where_its_own_text_is_silent(string? own, string ofTheSeries, int expected, bool ends)
+    {
+        string text = string.Join(' ', Enumerable.Range(10, 60).Select(static at => $"word{at}"));
+        IrTextOp[] lines = LinesOf(text, new TextBody(null, null, NoWrap: false, own), new TextBody(0.0, null, NoWrap: false, ofTheSeries));
+
+        lines.Length.ShouldBe(expected);
+        lines[^1].Unicode.EndsWith('…').ShouldBe(ends);
+    }
+
     /// <summary>On its side a label is as wide and as high as any other, so that its lines are half the chart long.</summary>
     [Theory]
     [InlineData(-90.0, null, 5)]
@@ -758,10 +772,10 @@ public sealed partial class ChartRendererTests
         [.. texts.Select(static (text, at) => new CachePoint(at, null, text, null))]);
 
     /// <summary>The lines of one label with a text of its own, in a chart 360 pt wide and 240 pt high.</summary>
-    private IrTextOp[] LinesOf(string text, TextBody? body)
+    private IrTextOp[] LinesOf(string text, TextBody? body, TextBody? ofTheSeries = null)
     {
         DataLabels own = Off with { Link = Texts(text), Body = body, Position = "ctr" };
-        ChartSeries series = Series(0, "one", [10.0]) with { Labels = Off with { Points = [new PointLabel(0, own)] } };
+        ChartSeries series = Series(0, "one", [10.0]) with { Labels = Off with { Body = ofTheSeries, Points = [new PointLabel(0, own)] } };
 
         IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot() with { Series = [series] }, [Axes()[0], Axes()[1] with { Deleted = true }]));
 
