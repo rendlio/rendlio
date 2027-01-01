@@ -97,15 +97,15 @@ public sealed class BidiDetectionTests
         warning.Severity.ShouldBe(WarningSeverity.Warn);
         warning.Location.ShouldBe(TestLocations.Cell);
         warning.Message.ShouldBe(
-            "Right-to-left text detected in Fonts!A1; rendered left-to-right (RTL support arrives "
-            + "in a later release).");
+            "Right-to-left text detected in Fonts!A1; it is drawn from left to right, because "
+            + "its right order is not supported yet.");
 
         FeatureEntry entry = run.Feature(Features.F_TXT_Rtl, FeatureStatus.Unsupported).ShouldNotBeNull();
         entry.Count.ShouldBe(1);
         entry.Locations.ShouldBe([TestLocations.Cell]);
         entry.Detail.ShouldBe(
-            "Right-to-left text is rendered in logical order, left to right; bidi reordering "
-            + "arrives in a later release.");
+            "Right-to-left text is drawn in the order it is stored in, from left to right; its right "
+            + "order is not supported yet.");
     }
 
     [Fact]
@@ -214,7 +214,7 @@ public sealed class BidiDetectionTests
         // One wording for the whole conversion: ReportBuilder keeps the first non-null detail per
         // aggregate, so a stage that varied it per occurrence would publish whichever cell was
         // shaped first. The location is what varies.
-        entry.Detail.ShouldNotBeNull().ShouldContain("logical order");
+        entry.Detail.ShouldNotBeNull().ShouldContain("in the order it is stored in");
     }
 
     [Fact]

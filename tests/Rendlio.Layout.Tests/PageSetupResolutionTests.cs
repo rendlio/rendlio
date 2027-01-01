@@ -472,10 +472,10 @@ public sealed class PageSetupResolutionTests
 
         run.Count(LayoutWarnings.PrintOptionIgnored).ShouldBe(expected);
         run.Warnings.Select(static warning => warning.Message)
-            .Where(static message => message.EndsWith("print option ignored until M5", StringComparison.Ordinal))
+            .Where(static message => message.StartsWith("The print option ", StringComparison.Ordinal))
             .ShouldBe(
-                (blackAndWhite ? (string[])["blackAndWhite print option ignored until M5"] : [])
-                    .Concat(draft ? (string[])["draft print option ignored until M5"] : []),
+                (blackAndWhite ? (string[])["The print option blackAndWhite is not supported yet and is ignored"] : [])
+                    .Concat(draft ? (string[])["The print option draft is not supported yet and is ignored"] : []),
                 ignoreOrder: true);
 
         run.Warnings.ShouldAllBe(static warning => warning.Severity == WarningSeverity.Info);

@@ -209,7 +209,7 @@ public sealed class NativeRecalcEngine : IRecalcEngine
                     + info.AbiVersion.ToString(CultureInfo.InvariantCulture)
                     + " and this build imports rendlio_recalc_v"
                     + SupportedAbiVersion.ToString(CultureInfo.InvariantCulture)
-                    + "_* (FS-11 §4); rebuild it with `"
+                    + "_*; rebuild it with `"
                     + ShimLibrary.BuildCommand
                     + "`";
                 return false;
@@ -353,7 +353,7 @@ public sealed class NativeRecalcEngine : IRecalcEngine
                 "rendlio_recalc_v1_supported_functions answered with an empty registry — "
                 + info.Name + " " + info.Version
                 + " reports no functions at all, so every conditional-formatting rule would be "
-                + "refused as unsupported while the engine reported itself available (FS-11 §4); "
+                + "refused as unsupported while the engine reported itself available; "
                 + "rebuild the shim with `" + ShimLibrary.BuildCommand + "`");
         }
 
@@ -711,8 +711,8 @@ public sealed class NativeRecalcEngine : IRecalcEngine
         string cause = failure switch
         {
             EntryPointNotFoundException =>
-                "it loaded and does not export the rendlio_recalc_v1_* entry points this build "
-                + "imports (FS-11 §5.2), so it was built from sources that do not carry them",
+                "it loaded and does not export the rendlio_recalc_v1_* entry points this version imports, so it "
+                + "was built from sources that do not carry them",
             BadImageFormatException =>
                 "the file is not a library this process can load — a truncated artefact, or one "
                 + "built for another architecture",
@@ -721,7 +721,7 @@ public sealed class NativeRecalcEngine : IRecalcEngine
         };
 
         return "the native formula-engine shim (" + ShimLibrary.FileName() + ") is beside this "
-            + "build and could not be used: " + cause + " (" + failure.GetType().Name + "). "
+            + "program and could not be used: " + cause + " (" + failure.GetType().Name + "). "
             + "Rebuild it with `" + ShimLibrary.BuildCommand + "`.";
     }
 
@@ -737,7 +737,7 @@ public sealed class NativeRecalcEngine : IRecalcEngine
             throw new RecalcEngineException(
                 status,
                 "rendlio_recalc_v1_engine_info returned " + StatusName(status)
-                + "; a handle that cannot answer for itself is FS-11 §2.7 (g) case 1");
+                + ", so it cannot be used");
         }
 
         WireReader reader = new(payload, "engine identity");
@@ -1012,8 +1012,7 @@ public sealed class NativeRecalcEngine : IRecalcEngine
         {
             throw new RecalcEngineException(
                 "the shim answered " + count.ToString(CultureInfo.InvariantCulture) + " of "
-                + expected.ToString(CultureInfo.InvariantCulture) + " cells; FS-11 §4 rule 2 makes "
-                + "the results positional and exactly one per requested cell");
+                + expected.ToString(CultureInfo.InvariantCulture) + " cells, and it has to answer each of them");
         }
 
         byte[] kinds = reader.Bytes(count).ToArray();
@@ -1081,7 +1080,7 @@ public sealed class NativeRecalcEngine : IRecalcEngine
         _ => throw new RecalcEngineException(
             "the shim's value plane carries kind "
             + kind.ToString(CultureInfo.InvariantCulture)
-            + ", which FS-11 §5.2's format does not define"),
+            + ", which is not known"),
     };
 
     private static CellError ErrorKind(double code, string literal) => code switch
@@ -1101,11 +1100,8 @@ public sealed class NativeRecalcEngine : IRecalcEngine
         (double)CellError.Unknown => CellError.Value,
         _ => throw new RecalcEngineException(
             "the engine produced the error " + (literal.Length > 0 ? literal : "(no literal)")
-            + " (wire code " + code.ToString(CultureInfo.InvariantCulture) + "), which FS-01 §4.3 "
-            + "does not name — the engine's own set has four kinds outside §4.3's fourteen and the "
-            + "shim encodes them as ERR_OTHER. FS-11 §2.7 (g) case 2 refuses the rule; naming one "
-            + "of §4.3's literals in its place would decide FS-04 §5.1's comparison on a value "
-            + "nothing computed."),
+            + " (wire code " + code.ToString(CultureInfo.InvariantCulture) + "), which has "
+            + "no name in a workbook, so the rule is refused."),
     };
 
     /// <summary>

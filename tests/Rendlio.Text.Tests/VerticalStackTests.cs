@@ -355,7 +355,7 @@ public sealed class VerticalStackTests
             entry.Count.ShouldBe(1, $"U+{(int)sign:X4}");
             entry.Detail.ShouldBe(
                 "Excel turns some signs of stacked text by a quarter, among them round, square and curly brackets, "
-                + "the long vowel mark and most small kana; here they are not turned (FS-06 §9).");
+                + "the long vowel mark and most small kana; here they are not turned.");
             run.Feature(Features.F_TXT_Vertical, FeatureStatus.Rendered).ShouldBeNull($"U+{(int)sign:X4}");
         }
     }

@@ -1396,11 +1396,10 @@ public static class WorksheetReader
         /// was lost, which is why §7's status policy keeps them at exit 1.
         /// </remarks>
         private const string NotAddressableDetail =
-            "Markup naming a row, column or cell outside the addressable grid (FS-01 §4.2: rows "
-            + "1..1 048 576, columns 1..16 384), or a cell reference that is not a well-formed A1 "
-            + "reference, was skipped — including the remainder of a row whose implicit "
-            + "\"previous cell + 1\" counter ran past column 16 384. No workbook can address any "
-            + "of it, so nothing that would have printed is lost. Locations name each occurrence.";
+            "Markup naming a row, column or cell outside the addressable grid (rows 1..1 048 576, columns 1..16 "
+            + "384), or a cell reference that is not a well-formed A1 reference, was skipped — including the "
+            + "remainder of a row whose implicit \"previous cell + 1\" counter ran past column 16 384. No workbook "
+            + "can address any of it, so nothing that would have printed is lost. Locations name each occurrence.";
 
         /// <summary>The words for a sheet whose part is no worksheet (§1.4).</summary>
         private const string NotAWorksheetDetail =
@@ -1419,13 +1418,11 @@ public static class WorksheetReader
         /// declaration can apply.
         /// </remarks>
         private const string NotAsWrittenDetail =
-            "The sheet's markup is not in the form the model requires and was normalised (FS-01 "
-            + "§3, §4.2). Rows or cells emitted out of document order are recovered by a stable "
-            + "sort on their declared indices, so every value renders where its @r names but not "
-            + "in the order the file wrote them; and where the same row or cell is declared twice "
-            + "only one declaration is applied — the first row element's own height and style, "
-            + "and the last of two cells in a column (FS-01 OPEN-23 (d)). Every superseded "
-            + "declaration is one of the locations below.";
+            "The sheet's markup is not in the form the model requires and was normalised. Rows or cells emitted "
+            + "out of document order are recovered by a stable sort on their declared indices, so every value "
+            + "renders where its @r names but not in the order the file wrote them; and where the same row or cell "
+            + "is declared twice only one declaration is applied — the first row element's own height and style, "
+            + "and the last of two cells in a column. Every superseded declaration is one of the locations below.";
     }
 
     /// <summary>

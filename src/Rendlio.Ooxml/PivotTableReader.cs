@@ -20,8 +20,8 @@ internal static class PivotTableReader
     private const string StyleInfoElement = "pivotTableStyleInfo";
 
     private const string StyleDetail =
-        "The style of a pivot table is not applied (FS-01 §4.11). Its cells print with their values and their own "
-        + "formats, and without the lines, the fills and the bold that the style gives them.";
+        "The style of a pivot table is not applied. Its cells print with their values and their own formats, and "
+        + "without the lines, the fills and the bold that the style gives them.";
 
     /// <summary>Reads the pivot tables that hang off one worksheet part.</summary>
     /// <param name="package">The container.</param>

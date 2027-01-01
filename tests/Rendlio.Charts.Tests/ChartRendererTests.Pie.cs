@@ -176,7 +176,7 @@ public sealed partial class ChartRendererTests
             .ShouldHaveSingleItem();
         pie.Status.ShouldBe(FeatureStatus.Approximated);
         pie.Detail.ShouldNotBeNull();
-        pie.Detail.ShouldContain("OPEN-32");
+        pie.Detail.ShouldContain("more points than a range of a worksheet can hold");
     }
 
     /// <summary>
@@ -221,7 +221,7 @@ public sealed partial class ChartRendererTests
             .ShouldHaveSingleItem();
         pie.Status.ShouldBe(FeatureStatus.Approximated);
         pie.Detail.ShouldNotBeNull();
-        pie.Detail.ShouldContain("OPEN-38");
+        pie.Detail.ShouldContain("no slice to draw");
     }
 
     /// <summary>
@@ -245,7 +245,7 @@ public sealed partial class ChartRendererTests
             .ShouldHaveSingleItem();
         pie.Status.ShouldBe(FeatureStatus.Approximated);
         pie.Detail.ShouldNotBeNull();
-        pie.Detail.ShouldContain("OPEN-38");
+        pie.Detail.ShouldContain("no slice to draw");
     }
 
     /// <summary>

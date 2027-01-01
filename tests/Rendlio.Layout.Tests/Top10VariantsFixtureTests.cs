@@ -221,7 +221,7 @@ public sealed class Top10VariantsFixtureTests
 
         FeatureEntry refused = run.Feature(Features.F_CF_Top10, FeatureStatus.Unsupported);
         refused.Count.ShouldBe(1);
-        refused.Detail.ShouldNotBeNull().ShouldContain("OPEN-26");
+        refused.Detail.ShouldNotBeNull().ShouldContain("no usable @rank");
     }
 
     [Fact]

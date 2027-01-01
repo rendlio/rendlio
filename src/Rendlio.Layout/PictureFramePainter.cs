@@ -81,13 +81,11 @@ internal static class PictureFramePainter
 
     /// <summary>The one sentence of every picture that is in the file and not on the page.</summary>
     private const string LostDetail =
-        "§14.1 and FS-01 §2.1: the picture is in the file and nothing is drawn for it. The package does "
-        + "not hold its bytes — a:blip/@r:embed resolves to no image part (W4106), or a:blip states only "
-        + "@r:link, a file outside the package that is never read, or there is no a:blip — and no release "
-        + "can draw bytes the file does not carry. Or its bytes are not a payload layer 7 draws, or do not "
-        + "decode: W4102, W4103 or the guard's own entry names the media part. Or nothing places the "
-        + "picture: its anchor leaves out an element its kind is defined by, or inside a group its a:xfrm "
-        + "states no a:off or no a:ext.";
+        "The picture is in the file and nothing is drawn for it. The workbook does not hold its bytes (W4106, or "
+        + "a:blip states only a link to a file outside the workbook, which is never read, or there is no a:blip). "
+        + "Or its bytes are of a format that is not drawn, or cannot be decoded: W4102, W4103 or an entry of its "
+        + "own names the media part. Or nothing places the picture: its anchor leaves out an element it needs, or "
+        + "inside a group its a:xfrm states no a:off or no a:ext.";
 
     /// <summary>Whether this arm draws frames of one kind: an <c>xdr:pic</c>, and nothing else.</summary>
     /// <param name="kind">The frame's kind.</param>

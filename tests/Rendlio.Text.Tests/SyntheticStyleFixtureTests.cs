@@ -73,7 +73,7 @@ public sealed class SyntheticBoldFixtureTests
         FeatureEntry? entry = run.Feature(Features.F_TXT_SyntheticStyle, FeatureStatus.Approximated);
         entry.ShouldNotBeNull();
         entry.Detail.ShouldNotBeNull();
-        entry.Detail.ShouldContain("emboldening its outlines (FS-06 §14.1)");
+        entry.Detail.ShouldContain("emboldening its outlines");
 
         // And no other status for the same id — a second entry would mean the engine had recorded
         // the same decision twice with two answers.
@@ -138,7 +138,7 @@ public sealed class SyntheticObliqueFixtureTests
         FeatureEntry? entry = run.Feature(Features.F_TXT_SyntheticStyle, FeatureStatus.Approximated);
         entry.ShouldNotBeNull();
         entry.Detail.ShouldNotBeNull();
-        entry.Detail.ShouldContain("shearing its outlines (FS-06 §14.2)");
+        entry.Detail.ShouldContain("shearing its outlines");
     }
 
     [Fact]

@@ -26,21 +26,19 @@ internal sealed partial class ChartPlanBuilder
 {
     /// <summary>The detail §8's unknown-symbol arm carries.</summary>
     private const string UnknownSymbolDetail =
-        "A marker names a symbol outside FS-05 §8's vocabulary, so it is drawn as a circle "
-        + "(FS-05 §8, W4014).";
+        "A marker names a symbol that is not known, so it is drawn as a circle.";
 
     /// <summary>The detail the substituted-zero marker thinning carries — OPEN-35(h).</summary>
     private const string ZeroMarkersThinnedDetail =
-        "Blanks are shown as zero (FS-05 §6) on an axis with more category slots than it has "
-        + "points of length, so the markers of the substituted zeros are drawn at every n-th slot "
-        + "rather than at every one — two markers closer than a point are one. The cached points' "
-        + "own markers are all drawn (FS-05 OPEN-35).";
+        "Blanks are shown as zero on an axis with more category slots than it has points of length, so the "
+        + "markers of the substituted zeros are drawn at every n-th slot rather than at every one — two markers "
+        + "closer than a point are one. The cached points' own markers are all drawn.";
 
     /// <summary>The detail a clamped line vertex carries — OPEN-35(i).</summary>
     private const string VertexClampedDetail =
-        "A plotted value lies more than a million plot heights outside the value axis, so its "
-        + "vertex is held there rather than placed where y(v) puts it; the segments to it leave the "
-        + "plot within a ten-thousandth of a point of where they would have (FS-05 §3.2, OPEN-35).";
+        "A plotted value lies more than a million plot heights outside the value axis, so its vertex is held "
+        + "there rather than placed where y(v) puts it; the segments to it leave the plot within a ten-thousandth "
+        + "of a point of where they would have.";
 
     /// <summary>
     /// One line series: §2's values, §7's colour, §3.2's stroke and smooth arm, §8's markers.

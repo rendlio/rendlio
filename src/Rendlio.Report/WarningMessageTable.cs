@@ -83,6 +83,17 @@ public sealed partial class WarningMessageTable
                 .Concat(other._templates.Select(static p => new WarningMessageDefinition(p.Key, p.Value))));
     }
 
+    /// <summary>
+    /// Every code of this table with its template, in the order of the codes. The public list of warning
+    /// codes is made from it, so it names each code there is and no other.
+    /// </summary>
+    public IReadOnlyList<WarningMessageDefinition> Definitions =>
+    [
+        .. _templates
+            .Select(static pair => new WarningMessageDefinition(pair.Key, pair.Value))
+            .OrderBy(static definition => definition.Code, StringComparer.Ordinal),
+    ];
+
     /// <summary>True when the code has a template.</summary>
     /// <param name="code">The warning code.</param>
     /// <returns>Whether the code is known.</returns>

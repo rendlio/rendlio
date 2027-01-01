@@ -366,7 +366,7 @@ public static class OutputProtocol
             // `path: message` for a log line, and FS-08 §7's table is keyed by code — a producer
             // reads the code to find the row it broke.
             throw new InvalidOperationException(
-                "the layout IR fails FS-08 §7: "
+                "the layout IR is not valid: "
                 + string.Join(
                     "; ",
                     validation.Errors.Select(static error => $"{error.Code} at {error}")));

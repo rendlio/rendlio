@@ -111,11 +111,9 @@ public static class PdfWarnings
             "it is a JPEG whose component count names no colour model: not grayscale, YCbCr, RGB, "
             + "CMYK or YCCK",
         PdfImageFallback.JpegPrecision =>
-            "it is a JPEG whose samples are not 8-bit, which DCTDecode does not carry and this "
-            + "build does not decode",
+            "it is a JPEG whose samples are not 8-bit, which is not supported",
         PdfImageFallback.JpegProcess =>
-            "it is a JPEG whose coding process DCTDecode does not admit — arithmetic, lossless or "
-            + "hierarchical — and which this build does not decode",
+            "it is a JPEG with arithmetic, lossless or hierarchical coding, which a PDF cannot hold",
         PdfImageFallback.Undecodable => "its bytes could not be decoded",
         PdfImageFallback.DimensionsDisagree => "its header and its decoded samples disagree on its size",
         _ => throw new ArgumentOutOfRangeException(

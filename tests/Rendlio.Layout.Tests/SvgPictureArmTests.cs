@@ -190,8 +190,8 @@ public sealed class SvgPictureArmTests
     [InlineData("stroke-dashoffset", "drawn from phase 0")]
     [InlineData("stroke-miterlimit", "miter limit of 10 is drawn")]
     [InlineData("stroke-width", "geometric mean of the two axis scales")]
-    [InlineData("MsftOfcThm_Accent1_satMod_150_Fill", "OPEN-40")]
-    [InlineData("something-new", "FS-01 §2.1.1's table")]
+    [InlineData("MsftOfcThm_Accent1_satMod_150_Fill", "the colour the file declares is painted")]
+    [InlineData("something-new", "drawn approximately")]
     public void An_in_place_construct_names_its_rule(string construct, string phrase) =>
         SvgPictureArm.InPlaceRule(construct).ShouldContain(phrase);
 
@@ -207,7 +207,7 @@ public sealed class SvgPictureArmTests
     [InlineData("clip-path", "single axis-aligned rectangle")]
     [InlineData("limit:path-segments", "translator's limits")]
     [InlineData("value:non-finite", "out of range")]
-    [InlineData("text", "does not carry it")]
+    [InlineData("text", "it is not read")]
     public void A_not_carried_construct_names_why(string construct, string phrase) =>
         SvgPictureArm.NotCarriedReason(construct).ShouldContain(phrase);
 

@@ -792,7 +792,7 @@ public sealed class FormattingEvaluation : IDisposable
             {
                 return Faulted(expression.Rule, Fault(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"the engine answered {answered.Count} of {batch.Length} cells; FS-11 §4 rule 2 makes the results positional and exactly one per requested cell")));
+                    $"the engine answered {answered.Count} of {batch.Length} cells; it has to answer each")));
             }
 
             foreach (EngineValue value in answered)
@@ -896,7 +896,7 @@ public sealed class FormattingEvaluation : IDisposable
         {
             return Refused(expression.Rule, Fault(string.Create(
                 CultureInfo.InvariantCulture,
-                $"the engine answered {answered.Count} of 1 cells; FS-11 §4 rule 2 makes the results positional and exactly one per requested cell")));
+                $"the engine answered {answered.Count} of 1 cells; it has to answer each")));
         }
 
         return new ExpressionAnswer(answered[0].ToCellValue(), null);
@@ -943,10 +943,9 @@ public sealed class FormattingEvaluation : IDisposable
             // nothing here to prepare a rule against and nothing to report either. FS-12 §9's
             // answer is the same answer the first ask received.
             throw new OperationCanceledException(
-                "The run was cancelled while this conversion's formula engine was being loaded "
-                + "(FS-11 §2.7 (b), FS-12 §9). The engine and its workbook handle were released "
-                + "with that cancellation, so there is nothing left here to prepare a rule "
-                + "against.");
+                "The run was cancelled while this conversion's formula engine was being loaded. The engine and "
+                + "its workbook handle were released with that cancellation, so there is nothing left here to "
+                + "prepare a rule against.");
         }
 
         if (_loaded)
@@ -1179,7 +1178,8 @@ public sealed class FormattingEvaluation : IDisposable
                 return new ExpressionRefusal(
                     ExpressionRefusalKind.ExcludedByDesign,
                     function,
-                    "FS-11 §3.4 excludes it by definition; it can never be added to profile v1.x");
+                    "it is never evaluated: its value changes from one calculation to the next, or does not come "
+                    + "from the cells that the formula names");
             }
 
             if (!_formattingScope.Contains(function))
@@ -1238,8 +1238,8 @@ public sealed class FormattingEvaluation : IDisposable
 
         return construct is null
             ? null
-            : $"the engine reported {construct} and no refusal; FS-11 §4 rule 1 makes rows 3 to 5 a "
-                + "populated Refusal, so this answer states two different things about one expression";
+            : $"the engine reported {construct} and no refusal, so this answer states two different things "
+                + "about one expression";
     }
 
     /// <summary>The engine's identity, with a fault reading it treated as no identity at all.</summary>

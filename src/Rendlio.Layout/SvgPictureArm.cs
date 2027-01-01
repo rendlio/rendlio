@@ -46,8 +46,7 @@ namespace Rendlio.Layout;
 internal static class SvgPictureArm
 {
     internal const string RenderedDetail =
-        "§2.1.1: the SVG picture is translated to vector paths inside its anchor rectangle, every "
-        + "construct it carries drawn exactly.";
+        "The SVG picture is drawn as vectors inside its rectangle, everything it carries drawn exactly.";
 
     internal const string ApproximatedDetail =
         "§2.1.1: the SVG picture is drawn with a documented deviation — a construct approximated in "
@@ -58,9 +57,9 @@ internal static class SvgPictureArm
         + "fired; W3023 names each frame construct.";
 
     internal const string SkippedDetail =
-        "§2.1.1 with FS-03 §14.1: the SVG picture does not print — it carries xdr:cNvPr/@hidden or "
-        + "xdr:clientData/@fPrintsWithSheet=\"0\", its rectangle has no area, or its a:srcRect leaves no pixel — so "
-        + "nothing is drawn: a faithful absence rather than a loss.";
+        "The SVG picture does not print, in Excel as here: it is hidden (xdr:cNvPr/@hidden) or set not to print "
+        + "(xdr:clientData/@fPrintsWithSheet=\"0\"), its rectangle has no area, or its a:srcRect leaves no pixel. "
+        + "So nothing is missing.";
 
     /// <summary>The construct a W4105 names when the picture's <c>asvg:svgBlip</c> dangles.</summary>
     internal const string DanglingConstruct = "asvg:svgBlip/@r:embed";
@@ -352,14 +351,15 @@ internal static class SvgPictureArm
         SvgConstructs.Opacity =>
             "the group's opacity is folded into each child's own alpha, so overlapping children do not composite as one layer",
         SvgConstructs.StrokeDashOffset =>
-            "the dash is drawn from phase 0, because the IR's dash carries no phase",
+            "the dash is drawn from phase 0, its offset left out",
         SvgConstructs.StrokeMiterLimit =>
-            "the emitter's miter limit of 10 is drawn, because the IR's stroke carries none",
+            "a miter limit of 10 is drawn in the place of the stated one",
         SvgConstructs.StrokeWidth =>
             "one width is drawn under a non-uniform scale, the geometric mean of the two axis scales",
         _ when construct.StartsWith("MsftOfcThm_", StringComparison.Ordinal) =>
-            "the theme hook names a colour transform this release does not resolve, so the colour the file declares is painted (FS-01 OPEN-40)",
-        _ => "it is approximated as FS-01 §2.1.1's table states",
+            "the theme hook names a colour transform this release does not resolve, so the colour the file "
+            + "declares is painted",
+        _ => "it is drawn approximately",
     };
 
     /// <summary>
@@ -384,8 +384,8 @@ internal static class SvgPictureArm
         "fill" or "stroke" =>
             "its paint is not one the subset carries — a url() reference such as a gradient or a pattern, or a colour spelled outside the subset",
         _ when construct.StartsWith("limit:", StringComparison.Ordinal) =>
-            "the picture reaches one of the translator's limits (FS-01 §2.1.1)",
-        _ => "FS-01 §2.1.1 does not carry it",
+            "the picture reaches one of the translator's limits",
+        _ => "it is not read",
     };
 
     /// <summary>The construct and the reason when the translator never sees the picture's SVG.</summary>

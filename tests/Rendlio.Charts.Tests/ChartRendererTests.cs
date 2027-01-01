@@ -361,7 +361,7 @@ public sealed partial class ChartRendererTests : IDisposable
 
         axis.Status.ShouldBe(FeatureStatus.Approximated);
         axis.Detail.ShouldNotBeNull();
-        axis.Detail.ShouldContain("0 to 1 by 0.1");
+        axis.Detail.ShouldContain("0 to 1 in steps of 0.1");
     }
 
     /// <summary>
@@ -403,7 +403,7 @@ public sealed partial class ChartRendererTests : IDisposable
 
         category.Status.ShouldBe(FeatureStatus.Approximated);
         category.Detail.ShouldNotBeNull();
-        category.Detail.ShouldContain("slot boundary");
+        category.Detail.ShouldContain("every n-th category");
     }
 
     /// <summary>§6's <c>zero</c> does not reach a series that has no cache to hold a blank.</summary>
@@ -517,7 +517,7 @@ public sealed partial class ChartRendererTests : IDisposable
 
         legend.Status.ShouldBe(FeatureStatus.Approximated);
         legend.Detail.ShouldNotBeNull();
-        legend.Detail.ShouldContain("wraps it onto further lines");
+        legend.Detail.ShouldContain("wrapped onto further lines");
         legend.Detail.ShouldNotContain(
             "are not drawn",
             Case.Sensitive,

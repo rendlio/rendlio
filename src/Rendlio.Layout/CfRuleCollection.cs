@@ -77,9 +77,8 @@ internal static class CfRuleCollection
     /// location, which is where §5.11 puts it.
     /// </remarks>
     internal const string ExpressionDetail =
-        "the rule's condition was not evaluated: FS-11 §2.7's per-rule preflight refused the "
-        + "expression (FS-04 §5.11), and W2502 names the cause at the rule's own location; the "
-        + "rule is not applied";
+        "the rule's condition was not evaluated, and W2502 names the cause at the rule's own location; the rule "
+        + "is not applied";
 
     /// <summary>
     /// FS-09 §3 detail for a rule FS-11 §2.7 (g) case 2's engine fault refused <em>after</em>
@@ -104,10 +103,9 @@ internal static class CfRuleCollection
     /// causes differ only in the half of the sentence that names them.</para>
     /// </remarks>
     internal const string ExpressionFaultDetail =
-        "the external engine faulted while the rule was being evaluated (FS-04 "
-        + "§5.11, refusal after collection), which FS-11 §2.7 (g) case 2 makes a fact about the rule "
-        + "— none of its cells are painted, the ones an earlier ask had already answered for "
-        + "included — and W2502 names the cause at the rule's own location; the rule is not applied";
+        "the formula engine failed while the rule was being evaluated, so none of its cells are painted, also "
+        + "those it had already answered for; W2502 names the cause at the rule's own location; the rule is not "
+        + "applied";
 
     /// <summary>
     /// FS-09 §3 detail for an <c>expression</c> rule stating no single condition (FS-04 §5.11).
@@ -119,8 +117,8 @@ internal static class CfRuleCollection
     /// paragraph. No warning code: FS-04's table has none for the shape."
     /// </remarks>
     internal const string NoConditionDetail =
-        "an expression conditional-format rule states no single condition — no formula child, or "
-        + "two or more (FS-04 §5.11); the rule is not applied";
+        "an expression conditional-format rule states no single condition — no formula child, or two or more; "
+        + "the rule is not applied";
 
     /// <summary>
     /// FS-09 §3 detail for a rule whose <c>@sqref</c> names no usable range, so there is no address
@@ -139,24 +137,23 @@ internal static class CfRuleCollection
     /// to exit 2.</para>
     /// </remarks>
     internal const string NoAnchorDetail =
-        "a conditional-format rule states a formula but no usable @sqref range, and FS-04 §5.11 "
-        + "anchors a formula at the top-left cell of its ranges (FS-01 §4.2 drops a range "
-        + "token it cannot read); the rule is not applied";
+        "a conditional-format rule states a formula but no usable @sqref range, and a formula counts from the "
+        + "top-left cell of its ranges; the rule is not applied";
 
     /// <summary>FS-09 §3 detail for a custom icon that does not exist.</summary>
     internal const string UnknownCustomIconDetail =
-        "a custom icon of an icon set names a set or a place in it that does not exist (FS-04 §5.10); the icon "
-        + "the rule's own set has at that place is drawn";
+        "a custom icon of an icon set names a set or a place in it that does not exist; the icon the rule's own "
+        + "set has at that place is drawn";
 
     /// <summary>FS-09 §3 detail for a pivot-table conditional-formatting block.</summary>
     internal const string PivotDetail =
-        "pivot-table conditional formatting (conditionalFormatting/@pivot) is out of scope until M6 "
-        + "(FS-04 §Scope); the block's rules are skipped";
+        "the conditional formatting of a pivot table (conditionalFormatting/@pivot) is not drawn yet; the "
+        + "block's rules are skipped";
 
     /// <summary>FS-09 §3 detail for a <c>top10</c> rule that states no usable <c>@rank</c>.</summary>
     internal const string RankAbsentDetail =
-        "a top10 conditional-format rule states no usable @rank, and FS-04 §5.5 defines k as that "
-        + "attribute (OPEN-26); the rule is not applied";
+        "a top10 conditional-format rule states no usable @rank, so how many cells it marks is not known; the "
+        + "rule is not applied";
 
     /// <summary>
     /// FS-09 §3 detail for a <c>timePeriod</c> rule — §5.7's deviation, named at the moment it is
@@ -177,7 +174,7 @@ internal static class CfRuleCollection
 
         return "timePeriod conditional formatting was evaluated against reference date "
             + context.ReferenceDateText
-            + " (FS-04 §5.7), which is not in the file; Excel uses the day it opens the file on";
+            + ", which is not in the file; Excel uses the day it opens the file on";
     }
 
     /// <summary>

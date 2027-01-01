@@ -70,9 +70,8 @@ internal sealed class ConditionalFormattingReader
     /// admits nothing outside it in any workbook, so nothing that would have printed was lost.
     /// </summary>
     internal const string RangeNotAddressableDetail =
-        "A conditionalFormatting @sqref or xm:sqref token does not name an addressable A1 range "
-        + "(FS-01 §4.2), so that range was dropped. No workbook can address it, so no formatting "
-        + "that would have printed was lost.";
+        "A conditionalFormatting @sqref or xm:sqref token does not name an addressable A1 range, so that range "
+        + "was dropped. No workbook can address it, so no formatting that would have printed was lost.";
 
     /// <summary>
     /// The wording for CF markup this build had to drop. One string, because FS-09 aggregates by
@@ -80,11 +79,10 @@ internal sealed class ConditionalFormattingReader
     /// which one the report shows depend on read order.
     /// </summary>
     internal const string RuleDroppedDetail =
-        "A conditional-formatting rule or block could not be represented and was dropped: a "
-        + "cfRule with no @type in ST_CfType or no positive @priority (FS-04 §1 makes both "
-        + "required), a dataBar missing one of its two cfvo or its colour, or a "
-        + "conditionalFormatting block whose @sqref addresses no cells. Formatting the file "
-        + "states is therefore not applied.";
+        "A conditional-formatting rule or block could not be represented and was dropped: a cfRule with no @type "
+        + "in ST_CfType or no positive @priority, a dataBar missing one of its two cfvo or its colour, or a "
+        + "conditionalFormatting block whose @sqref addresses no cells. Formatting the file states is therefore "
+        + "not applied.";
 
     /// <summary>
     /// The wording for a value object that stated its threshold twice. FS-04 §1's Open 45 gives
@@ -102,10 +100,9 @@ internal sealed class ConditionalFormattingReader
     /// where the x14 direction's entry would otherwise be raised.</para>
     /// </summary>
     internal const string TwoCarrierCfvoDetail =
-        "A conditional-format value object states its threshold both in @val and in an xm:f child. "
-        + "FS-04 §1 gives no precedence (Open 45), so its documented fallback applies: each "
-        + "element's own carrier wins — @val on a cfvo, xm:f on an x14:cfvo — and the other is "
-        + "discarded. The rule is read from the carrier that won; what it sets is not drawn.";
+        "A conditional-format value object states its threshold both in @val and in an xm:f child, and which of "
+        + "the two Excel takes is not known. @val is taken on a cfvo, xm:f on an x14:cfvo, and the other is "
+        + "discarded. The rule is read from the one that was taken; what it sets is not drawn.";
 
     private const string SpreadsheetMl = OoxmlNamespaces.SpreadsheetMl;
 

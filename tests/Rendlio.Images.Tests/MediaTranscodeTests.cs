@@ -417,7 +417,7 @@ public sealed class MediaTranscodeTests
 
         run.Feature(Features.F_IMG_Transcode, FeatureStatus.Approximated).Detail
             .ShouldNotBeNull()
-            .ShouldContain("FS-01 OPEN-46");
+            .ShouldContain("prints there is unmeasured");
     }
 
     /// <summary>
@@ -444,7 +444,7 @@ public sealed class MediaTranscodeTests
 
         string detail = run.Feature(Features.F_IMG_Transcode, FeatureStatus.Approximated).Detail.ShouldNotBeNull();
         detail.ShouldContain("a TIFF of 3 pages");
-        detail.ShouldContain("FS-01 OPEN-47");
+        detail.ShouldContain("Excel prints is unmeasured");
     }
 
     /// <summary>
@@ -792,7 +792,7 @@ public sealed class MediaTranscodeTests
 
         string both = MediaNormalisation.ApproximatedDetail(3, frameSmallerThanScreen: true, 1).ShouldNotBeNull();
         both.IndexOf("an animated GIF of 3 frames", StringComparison.Ordinal)
-            .ShouldBeLessThan(both.IndexOf("OPEN-46", StringComparison.Ordinal));
+            .ShouldBeLessThan(both.IndexOf("prints there is unmeasured", StringComparison.Ordinal));
         both.ShouldContain("the other 2 are dropped");
     }
 

@@ -97,9 +97,8 @@ internal sealed class PdfEmbeddedFont
     /// damaged font of the user's never gets here: FS-06 §1 refuses it before it is used.
     /// </remarks>
     private const string OutlineProvenance =
-        "The bytes come from FS-07 §1's EmbedFont handoff, which FS-06 §11 fills with a subset it "
-        + "wrote itself, so this is a corrupt handoff or a wiring fault rather than anything the "
-        + "document contains.";
+        "The bytes are a subset that the engine wrote itself, so this is a fault of the engine rather than anything "
+        + "the document contains.";
 
     /// <summary>The <c>/CIDSystemInfo</c> a <c>ToUnicode</c> CMap names, and the <c>/CMapName</c> that goes with it.</summary>
     private const string CMapHeader =

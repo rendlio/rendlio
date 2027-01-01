@@ -142,8 +142,8 @@ public static class LayoutWarnings
         new(
             AlignWithMarginsTreatedAsTrue,
             WarningSeverity.Info,
-            "alignWithMargins=false treated as true (OPEN-6)"),
-        new(AlignmentApproximated, WarningSeverity.Warn, "Alignment '{0}' approximated as '{1}' until M4"),
+            "alignWithMargins=false treated as true"),
+        new(AlignmentApproximated, WarningSeverity.Warn, "Alignment '{0}' is not drawn yet; '{1}' is used"),
         new(ShrinkToFitFloorReached, WarningSeverity.Info, "Shrink-to-fit floor reached in {0}; text clipped"),
         new(InvalidPrintTitles, WarningSeverity.Warn, "Print titles '{0}' invalid; ignored"),
         new(
@@ -166,12 +166,12 @@ public static class LayoutWarnings
             RotatedRunsOutlined,
             WarningSeverity.Info,
             "{0} rotated text runs emitted as outlines; not text-extractable"),
-        new(PrintOptionIgnored, WarningSeverity.Info, "{0} print option ignored until M5"),
+        new(PrintOptionIgnored, WarningSeverity.Info, "The print option {0} is not supported yet and is ignored"),
         new(
             UnparseableHeaderFooterSequence,
             WarningSeverity.Warn,
             "Unparseable header/footer sequence '{0}' rendered literally"),
-        new(PathFieldEmpty, WarningSeverity.Warn, "&Z path field rendered empty until M4"),
+        new(PathFieldEmpty, WarningSeverity.Warn, "The &Z field (the folder of the workbook) prints nothing"),
         new(SheetHasNoPrintableContent, WarningSeverity.Info, "Sheet '{0}' has no printable content; skipped"),
         new(
             PictureConstructNotApplied,

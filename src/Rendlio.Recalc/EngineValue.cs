@@ -143,14 +143,11 @@ public sealed record EngineValue(
 
     /// <summary>Why a <see cref="EngineValueKind.Text"/> value with no text is refused.</summary>
     private const string MissingText =
-        "An EngineValueKind.Text value carries its characters in Text (FS-11 §4). A null there is a "
-        + "text result with nothing to render, which FS-01 §4.3 has no shape for — Empty is how the "
-        + "engine says it produced no value.";
+        "An EngineValueKind.Text value carries its characters in Text. A null there is a text result with nothing to "
+        + "render; Empty is how the engine says that it produced no value.";
 
     /// <summary>Why <see cref="CellError.Unknown"/> is refused.</summary>
     private const string UnknownError =
-        "FS-01 §4.3's Unknown kind carries the source text a FILE wrote and exists only for that "
-        + "text; an evaluated result has none. The shim maps the engine's error set onto §4.3's "
-        + "fourteen named literals, so an Unknown here is a value CellValue.Error would refuse to "
-        + "hold and FS-02 §13 would have nothing to print for.";
+        "The Unknown kind carries the text that a file wrote for an error and exists only for that text; an evaluated "
+        + "result has none. The engine's errors are mapped onto the named ones.";
 }

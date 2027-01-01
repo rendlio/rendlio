@@ -40,7 +40,7 @@ public sealed partial class ParseWarningsTests
         ("W1010", "VBA project present; macros are never executed."),
         ("W1011", "External links present; not refreshed; cached values rendered."),
         ("W1012", "{0} present; ignored."),
-        ("W1013", "Comments/notes present; not printed (cellComments=none)."),
+        ("W1013", "Comments/notes present; not printed."),
         ("W1015", "{0} data-validation rules skipped."),
         ("W1016", "Cell reference {0} outside sheet limits; cell skipped."),
         ("W1017", "Shared-string index out of range; blank used."),

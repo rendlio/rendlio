@@ -25,9 +25,8 @@ internal sealed class CfColorScaleRamp
 {
     /// <summary>FS-09 §3 detail for a <c>colorScale</c> §5.8 has no <c>m</c> for (FS-04 OPEN-30).</summary>
     internal const string ArityDetail =
-        "a colorScale states a cfvo/colour count outside FS-04 §1's 2-3, or counts that differ from "
-        + "each other, and FS-04 §5.8 defines its thresholds only for m = 2 or 3 (OPEN-30); the "
-        + "rule is not applied";
+        "a colour scale has two or three thresholds with a colour each, and this one states another number of "
+        + "them, or not as many colours as thresholds; the rule is not applied";
 
     private readonly double[] _thresholds;
     private readonly IReadOnlyList<Rgba> _colors;

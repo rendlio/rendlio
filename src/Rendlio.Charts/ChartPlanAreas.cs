@@ -27,22 +27,20 @@ internal sealed partial class ChartPlanBuilder
 {
     /// <summary>The detail a data point's own styling on an area series carries — OPEN-37(f).</summary>
     private const string AreaPointStyleDetail =
-        "A data point (c:dPt) on an area series states a fill or an outline of its own. FS-05 §3.4 "
-        + "draws one polygon per run of points and states no rule for what one point's styling "
-        + "colours, so the series is drawn in its own colour throughout (FS-05 OPEN-37).";
+        "A data point (c:dPt) on an area series states a fill or an outline of its own. An area is drawn as one "
+        + "polygon for each run of points, and no rule is known for what one point's styling colours, so the "
+        + "series is drawn in its own colour throughout.";
 
     /// <summary>The detail a held area vertex carries — OPEN-37(d).</summary>
     private const string AreaVertexHeldDetail =
-        "A plotted value lies more than a million plot heights outside the value axis, so its "
-        + "polygon vertex is held there rather than placed where y(v) puts it; the polygon's edges "
-        + "to it leave the plot within a ten-thousandth of a point of where they would have "
-        + "(FS-05 §3.4, OPEN-37).";
+        "A plotted value lies more than a million plot heights outside the value axis, so its polygon vertex is "
+        + "held there rather than placed where y(v) puts it; the polygon's edges to it leave the plot within a "
+        + "ten-thousandth of a point of where they would have.";
 
     /// <summary>The detail a marker, smoothing flag or explosion on an area series carries.</summary>
     private const string AreaForeignConstructDetail =
-        "An area series carries a marker, a smoothing flag or an explosion. FS-05 §3.4's area "
-        + "geometry draws none of them — an area series declares none in the schema — so it is not "
-        + "drawn; the series' polygons are.";
+        "An area series carries a marker, a smoothing flag or an explosion, which an area has no use for, so it "
+        + "is not drawn; the area is.";
 
     /// <summary>
     /// One area series: §2's values, §7's colour, and the entries §3.4's silences owe.

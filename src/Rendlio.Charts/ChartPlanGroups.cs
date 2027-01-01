@@ -16,33 +16,33 @@ internal sealed partial class ChartPlanBuilder
 {
     /// <summary>The detail a plot on a third pair of axes, or on a second one that fits the first in no way, carries.</summary>
     private const string SecondaryGroupDetail =
-        "This plot is bound to a pair of axes of its own that is not drawn: a chart has two pairs at most, and the "
-        + "second shares the categories of the first one and their direction (FS-05 §5.1, W4019). The plots on the "
-        + "other axes are drawn.";
+        "This plot is bound to a pair of axes of its own that is not drawn: a chart has two pairs at most, and "
+        + "the second shares the categories of the first one and their direction. The plots on the other axes are "
+        + "drawn.";
 
     /// <summary>The detail the axes of such a plot carry.</summary>
     private const string SecondaryAxisDetail =
-        "This chart has axes of a group that is not drawn (FS-05 §5.1); the other axes are.";
+        "This chart has axes of a group that is not drawn; the other axes are.";
 
     /// <summary>The detail a scatter plot and a category-axis plot on one pair of value axes carry — OPEN-39(h).</summary>
     private const string OtherFamilyDetail =
-        "This plot shares two value axes with a plot of the other kind — an XY scatter beside a bar, line or area "
-        + "plot, whose points need categories to stand in. The chart draws the kind of its first plot and "
-        + "this one is not drawn (FS-05 OPEN-39).";
+        "This plot shares two value axes with a plot of the other kind — an XY scatter beside a bar, line or "
+        + "area plot, whose points need categories to stand in. The chart draws the kind of its first plot and "
+        + "this one is not drawn.";
 
     /// <summary>The detail a line, area or scatter plot sharing a horizontal bar plot's axes carries — OPEN-35(m), OPEN-37(g).</summary>
     private const string OnBarAxesDetail =
-        "This plot shares its axes with horizontal bars, whose categories run up the plot; FS-05 states no rule "
-        + "for a line, an area or a scatter there, so it is not drawn (FS-05 OPEN-35, OPEN-37).";
+        "This plot shares its axes with horizontal bars, whose categories run up the plot. No rule is known for "
+        + "a line, an area or a scatter plot there, so it is not drawn.";
 
     /// <summary>The detail a stack of very many series and categories carries.</summary>
     private const string StackThinnedDetail =
         "This stacked plot has so many series and categories that a series is drawn past some of those it has no "
-        + "point at. Every point it has is drawn (FS-05 §3.2).";
+        + "point at. Every point it has is drawn.";
 
     /// <summary>The detail §5.2's fallback carries.</summary>
     private const string DateAxisDetail =
-        "This date axis's categories are not dates, so it is drawn as an ordinary category axis (FS-05 §5.2).";
+        "This date axis's categories are not dates, so it is drawn as an ordinary category axis.";
 
     // ------------------------------------------------------------- selection ---
 

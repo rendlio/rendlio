@@ -186,7 +186,7 @@ public static class FontsCommand
         FontResolverOptions options,
         IReadOnlyList<FontFaceListing> faces)
     {
-        diagnostics.WriteLine("font sources (FS-06 section 1, first hit wins):");
+        diagnostics.WriteLine("font sources, the first that has the font is used:");
 
         if (!options.Sandbox.AllowsUserFontDirectories)
         {
@@ -248,7 +248,7 @@ public static class FontsCommand
     private static void WriteSubstitutions(TextWriter diagnostics)
     {
         diagnostics.WriteLine();
-        diagnostics.WriteLine("metric substitutions (FS-06 section 3):");
+        diagnostics.WriteLine("fonts that stand for another one:");
 
         foreach (MetricSubstitutionRow row in MetricSubstitutionTable.Published)
         {

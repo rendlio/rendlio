@@ -19,13 +19,12 @@ internal sealed partial class ChartPlanBuilder
 {
     /// <summary>The detail an axis title of several looks carries.</summary>
     private const string AxisTitleRunsDetail =
-        "An axis title's runs state different text properties; the whole title is drawn in the first "
-        + "run's (FS-05 §7).";
+        "An axis title's runs state different text properties; the whole title is drawn in the first run's.";
 
     /// <summary>The detail an axis whose stated minor unit is too fine to draw carries.</summary>
     private const string MinorUnitTooFineDetail =
-        "This axis states a c:minorUnit that puts more minor marks on it than it has points of length; "
-        + "they are not drawn (FS-05 §5).";
+        "This axis states a c:minorUnit that puts more minor marks on it than it has points of length; they are "
+        + "not drawn.";
 
     /// <summary>How the category labels beside the plot of a <c>barDir="bar"</c> chart are set.</summary>
     private SideFit _sideFit = new(1, 1, 0.0);
@@ -843,13 +842,14 @@ internal sealed partial class ChartPlanBuilder
 
     /// <summary>The detail dates carry that are set over lines where Excel prints them over each other.</summary>
     private const string DatesWrappedDetail =
-        "In the face it is drawn in, a word of this axis's dates is longer than the dates are apart. Excel prints such dates over each "
-        + "other, each on one line; they are set over several lines instead, so that they can be read (FS-05 §5.2).";
+        "In the face it is drawn in, a word of this axis's dates is longer than the dates are apart. Excel "
+        + "prints such dates over each other, each on one line; they are set over several lines instead, so that "
+        + "they can be read.";
 
     /// <summary>The detail labels that are turned where Excel does not turn them carry.</summary>
     private const string LabelsTurnedDetail =
         "This axis's categories need more lines than half of the chart's height holds. Excel then prints them "
-        + "over each other; they are turned and cut instead, so that they can be read (FS-05 §5).";
+        + "over each other; they are turned and cut instead, so that they can be read.";
 
     /// <summary>How much wider than its slot a level label may be before it counts as not fitting, in points.</summary>
     private const double LabelSlack = 0.05;

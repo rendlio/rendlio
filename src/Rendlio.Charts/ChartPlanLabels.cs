@@ -25,31 +25,31 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>The detail a best-fit label outside its slice carries — Open 17.</summary>
     private const string BestFitOutsideDetail =
         "A pie's label does not fit into its slice, so it stands outside at the slice's middle. Excel then also "
-        + "moves such labels apart, by no rule found (FS-05 §4.8, Open 17); here they may stand on each other.";
+        + "moves such labels apart, by no rule found; here they may stand on each other.";
 
     /// <summary>The detail a best-fit label inside its slice carries — Open 17.</summary>
     private const string BestFitDetail =
-        "A pie's label that is placed by best fit stands on its slice's middle line. Excel moves a wide one off it by "
-        + "some points, by no rule found (FS-05 §4.8, Open 17).";
+        "A pie's label that is placed by best fit stands on its slice's middle line. Excel moves a wide one off "
+        + "it by some points, by no rule found.";
 
     /// <summary>The detail a stated place that this family has not carries.</summary>
     private const string LabelPlaceDetail =
-        "A data label states a place FS-05 §4.8 has no rule for on this family of chart; it stands where the "
-        + "family's labels stand by themselves.";
+        "A data label states a place that has no meaning for this family of chart; it stands where the family's "
+        + "labels stand by themselves.";
 
     /// <summary>The detail a label of a shape that is not drawn carries.</summary>
     private const string LabelShapeDetail =
-        "A data label's box has a shape FS-05 §4.8 has no rule for; it is drawn as a rectangle.";
+        "A data label's box has a shape that is not drawn; it is drawn as a rectangle.";
 
     /// <summary>The detail a label whose letters stand upright under each other carries.</summary>
     private const string LabelDirectionDetail =
-        "A data label sets its letters upright under each other, or turns further than a quarter; it is drawn without that "
-        + "(FS-05 §4.8, Open 17).";
+        "A data label sets its letters upright under each other, or turns further than a quarter; it is drawn "
+        + "without that.";
 
     /// <summary>The detail the labels of points that stand closer than a point of length carry.</summary>
     private const string DenseLabelsDetail =
-        "This chart has more points or slices than points of length to set them on, and only one of those closer to "
-        + "each other than that has its data label: two such labels are one (FS-05 §4.8).";
+        "This chart has more points or slices than points of length to set them on, and only one of those closer "
+        + "to each other than that has its data label: two such labels are one.";
 
     // ---------------------------------------------------------- what they say ---
 

@@ -61,10 +61,9 @@ public sealed class FontResolver
     /// sentences a workbook with both cases would show whichever came first.
     /// </remarks>
     private const string SubstitutionDetail =
-        "Text is drawn in another font family than the one requested, because that family was not "
-        + "available or lacks some of the characters; the metrics differ, so advances, and the text "
-        + "widths and breaks derived from them, move; fonts.substitutions[] names each requested/used "
-        + "pair and its reason (FS-06 §1, §3.1).";
+        "Text is drawn in another font family than the one requested, because that family was not available or "
+        + "lacks some of the characters; the metrics differ, so advances, and the text widths and breaks derived "
+        + "from them, move; fonts.substitutions[] names each requested/used pair and its reason.";
 
     /// <summary>
     /// The detail carried by every <c>F-TXT-resolution</c> <c>rendered</c> entry, from
@@ -103,13 +102,11 @@ public sealed class FontResolver
     /// </para>
     /// </remarks>
     private const string FaithfulResolutionDetail =
-        "Resolution delivered the requested family's geometry: either the family itself was found, "
-        + "or FS-06 §3 answered it with a metric-compatible substitute stating the same advances, "
-        + "so no width, break or page moved for want of the requested family and at most the "
-        + "outlines differ. The style face is a separate claim this one does not make: where the "
-        + "requested style was absent, FS-06 §1's preference order answered with another face of "
-        + "the same family and " + Features.F_TXT_SyntheticStyle + " carries that deviation. "
-        + "fonts.substitutions[] names any requested/used pair (FS-06 §1, §3.1).";
+        "The font the workbook asks for was found, or one whose letters are as wide stands in its "
+        + "place, so no width, line break or page moves for want of it and at most the shapes of "
+        + "the letters differ. Where the family has no bold or italic face of its own, another "
+        + "face of the family is used and " + Features.F_TXT_SyntheticStyle + " carries that "
+        + "deviation. fonts.substitutions[] names any requested/used pair.";
 
     /// <summary>
     /// The detail carried by every <c>F-TXT-metric-subst</c> <c>approximated</c> occurrence. Static
@@ -125,11 +122,10 @@ public sealed class FontResolver
     /// two are in FS-03 §2.1's table, and this module sees a family and not a sheet.
     /// </remarks>
     private const string MetricSubstitutionDetail =
-        "FS-06 §3's table mapped a requested family onto a bundled one that is not "
-        + "metric-compatible with it, so glyph shapes differ from Excel and line breaks may drift; "
-        + "column widths follow Excel's own metrics for the requested family where FS-03 §2.1's "
-        + "table has measured them. fonts.substitutions[] names each requested/used pair "
-        + "(FS-06 §3, §3.1).";
+        "A bundled font whose letters are not as wide stands in the place of the font the workbook "
+        + "asks for, so the letters differ from Excel's and lines may break elsewhere; "
+        + "column widths follow Excel's own metrics for the requested font where they are known. "
+        + "fonts.substitutions[] names each requested/used pair.";
 
     /// <summary>
     /// The detail carried by every <c>F-TXT-metric-subst</c> <c>rendered</c> entry — FS-06 §3's
@@ -145,28 +141,26 @@ public sealed class FontResolver
     /// not §3's table.
     /// </remarks>
     private const string MetricCompatibleSubstitutionDetail =
-        "FS-06 §3's table mapped a requested family onto its metric-compatible bundled substitute, "
-        + "which states the same advances, so the mapping moved no width, break or page and only "
-        + "the outlines differ. Where the substitute ships no face at the requested style, FS-06 "
-        + "§1's preference order answered with another of its own and "
+        "A bundled font whose letters are as wide stands in the place of the font the workbook "
+        + "asks for, so no width, line break or page moves and only the shapes of the letters "
+        + "differ. Where it has no bold or italic face, another face of its own is used and "
         + Features.F_TXT_SyntheticStyle + " carries that deviation. fonts.substitutions[] names "
-        + "each requested/used pair (FS-06 §3, §3.1).";
+        + "each requested/used pair.";
 
     /// <summary>
     /// The opening of every <c>F-TXT-synthetic-style</c> detail; <see cref="SyntheticStyleDetail"/>
     /// completes it with what was actually synthesised.
     /// </summary>
     private const string SyntheticStyleDetailPrefix =
-        "The requested style face was absent from a family that was otherwise matched, so the "
-        + "FS-06 §1 preference order's nearest available face was used and ";
+        "The font has no face of the requested style, so the nearest face it has was used and ";
 
     /// <summary>
     /// The tail of the detail for a downgrade with nothing to synthesise (FS-06 §14.3): the face
     /// carries an attribute the request did not ask for, and no renderer removes one.
     /// </summary>
     private const string SyntheticStyleNothingToSynthesise =
-        "nothing was synthesised — the face carries a weight or slant the request did not ask "
-        + "for, and neither is removable (FS-06 §14.3).";
+        "nothing was synthesised — the face carries a weight or slant the request did not ask for, and neither "
+        + "is removable.";
 
     /// <summary>
     /// FS-06 §1's style preference when the family matched but the exact face did not:
@@ -1345,11 +1339,10 @@ public sealed class FontResolver
     private static string SyntheticStyleDetail(SyntheticStyle synthetic) =>
         SyntheticStyleDetailPrefix + synthetic switch
         {
-            SyntheticStyle.Bold => "bold was synthesised by emboldening its outlines (FS-06 §14.1).",
-            SyntheticStyle.Oblique => "italic was synthesised by shearing its outlines (FS-06 §14.2).",
+            SyntheticStyle.Bold => "bold was synthesised by emboldening its outlines.",
+            SyntheticStyle.Oblique => "italic was synthesised by shearing its outlines.",
             SyntheticStyle.Bold | SyntheticStyle.Oblique =>
-                "bold and italic were synthesised by emboldening and shearing its outlines "
-                + "(FS-06 §14.1, §14.2).",
+                "bold and italic were synthesised by emboldening and shearing its outlines.",
             _ => SyntheticStyleNothingToSynthesise,
         };
 

@@ -59,8 +59,8 @@ public static class PngGeometry
             PngRequestErrorCode.DpiOutOfRange,
             string.Format(
                 CultureInfo.InvariantCulture,
-                "--dpi {0} is outside the supported range {1}-{2}; the value is refused rather "
-                + "than clamped (FS-07 §10.1). Pass a resolution within the range.",
+                "--dpi {0} is outside the supported range {1}-{2}; the value is refused rather than clamped. "
+                + "Pass a resolution within the range.",
                 dpi,
                 MinimumDpi,
                 MaximumDpi));

@@ -59,13 +59,12 @@ public sealed class CfTwinMerge : ICfTwinMerge
 {
     /// <summary>FS-09 §3 detail for a rule refused over x14 content §1 does not read.</summary>
     internal const string UnreadContentDetail =
-        "the rule's x14 twin carries content FS-04 §1's read list does not name, so the rule is not "
-        + "applied (§1 routes any other x14-only rule content to W2501)";
+        "the newer form of this rule (x14) carries content that is not read, so the rule is not applied";
 
     /// <summary>FS-09 §3 detail for a rule that only the newer part of the file holds and that is not applied.</summary>
     internal const string OwnRuleDetail =
         "the rule stands only in the newer part of the file (x14:cfRule with a priority of its own). Of those "
-        + "only an icon set with no other content is applied (FS-04 §1)";
+        + "only an icon set with no other content is applied";
 
     /// <summary>What W2501's <c>{formula}</c> hole opens with on §1's x14-content path — see <see cref="Subject"/>.</summary>
     internal const string UnreadContentSubject = "x14:cfRule content";

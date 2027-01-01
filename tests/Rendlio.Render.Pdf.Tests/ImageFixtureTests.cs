@@ -192,8 +192,8 @@ public class ImageFixtureTests
             row => string.Equals(row.Code, PdfWarnings.ImageNotDrawn, StringComparison.Ordinal));
         Assert.Equal(WarningSeverity.Warn, notDrawn.Severity);
         Assert.Equal(
-            "Image '2' not drawn: it is a JPEG whose samples are not 8-bit, which DCTDecode does "
-            + "not carry and this build does not decode.",
+            "Image '2' not drawn: it is a JPEG whose samples are not 8-bit, which is not "
+            + "supported.",
             notDrawn.Message);
     }
 

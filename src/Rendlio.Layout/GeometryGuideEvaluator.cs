@@ -354,7 +354,7 @@ internal sealed class GeometryGuideEvaluator
         {
             refusal = GeometryRefusal.Malformed(
                 formula,
-                $"'{op}' is not one of the seventeen operators §20.1.9.11 defines");
+                $"'{op}' is not one of the seventeen operators of a guide formula");
             return false;
         }
 

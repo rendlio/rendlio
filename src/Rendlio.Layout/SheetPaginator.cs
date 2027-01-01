@@ -152,13 +152,13 @@ internal static class SheetPaginator
 {
     /// <summary>The detail beside an <c>F-LAY-fit</c> occurrence for a target §5.3 step 7 could not reach.</summary>
     internal const string FitUnreachableDetail =
-        "The fit-to-page target is not reachable at FS-03 §5.3's 10% floor, which the search never "
-        + "goes below; the sheet is emitted at 10% on more pages than the file asked for.";
+        "The fit-to-page target is not reachable at 10 percent, the smallest scale there is; the sheet is printed at "
+        + "10 percent on more pages than the file asked for.";
 
     /// <summary>The detail where the titles of a fitted sheet leave no room beside them (§5.3, OPEN-65).</summary>
     internal const string TitlesFillThePageDetail =
-        "The repeated columns or rows are as large as the page or larger, and the sheet is fitted to two or more pages: how far "
-        + "Excel shrinks such a sheet is not known, and it often prints smaller there (FS-03 OPEN-65).";
+        "The repeated columns or rows are as large as the page or larger, and the sheet is fitted to two or more "
+        + "pages: how far Excel shrinks such a sheet is not known, and it often prints smaller there.";
 
     /// <summary>Paginates one sheet (FS-03 §4–§6).</summary>
     /// <param name="sheet">The sheet, as FS-10's selection handed it over.</param>

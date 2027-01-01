@@ -246,8 +246,8 @@ public sealed class DrawingLayerSvgPictureTests
         ReportWarning warning = laid.Report.Warnings(ParseWarnings.SvgConstructNotCarried).ShouldHaveSingleItem();
         warning.Severity.ShouldBe(WarningSeverity.Info);
         warning.Message.ShouldBe(
-            "SVG picture 'Outline': construct 'stroke-miterlimit' not carried as written; the emitter's miter "
-            + "limit of 10 is drawn, because the IR's stroke carries none.");
+            "SVG picture 'Outline': construct 'stroke-miterlimit' not carried as written; a miter limit of 10 is "
+            + "drawn in the place of the stated one.");
         OnlyOccurrence(laid.Report).ShouldBe(Features.F_IMG_Svg);
     }
 

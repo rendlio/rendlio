@@ -109,8 +109,8 @@ public static class TextWarnings
             "{0} character(s) in {1} have no glyph in any available font; rendered as placeholder."),
         new(
             RightToLeftDetected,
-            "Right-to-left text detected in {0}; rendered left-to-right (RTL support arrives in a "
-            + "later release)."),
+            "Right-to-left text detected in {0}; it is drawn from left to right, because its right order is not "
+            + "supported yet."),
         new(
             CjkTextDetected,
             "CJK text detected in {0} with no covering font; supply one via --fonts-dir (e.g. Noto "

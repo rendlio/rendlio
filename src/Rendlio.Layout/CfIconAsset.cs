@@ -330,7 +330,7 @@ internal sealed class CfIconAsset
         string text = RequiredString(layer, "fillRgba", origin, where);
         if (!IrColor.TryParse(text, out uint rgba))
         {
-            throw Malformed(origin, $"{where}.fillRgba is '{text}'; expected '#rrggbbaa' (FS-08 §4)");
+            throw Malformed(origin, $"{where}.fillRgba is '{text}'; expected '#rrggbbaa'");
         }
 
         string canonical = IrColor.ToHex(rgba);
@@ -338,8 +338,8 @@ internal sealed class CfIconAsset
             ? rgba
             : throw Malformed(
                 origin,
-                $"{where}.fillRgba is '{text}'; the canonical spelling of that colour is "
-                + $"'{canonical}' (FS-08 §4) and the asset states colours canonically");
+                $"{where}.fillRgba is '{text}'; the canonical spelling of that colour is '{canonical}' and the "
+                + "asset states colours canonically");
     }
 
     /// <summary>

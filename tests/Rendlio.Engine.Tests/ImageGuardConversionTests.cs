@@ -111,7 +111,7 @@ public sealed class ImageGuardConversionTests
         FeatureEntry lost = Entry(run.Report, Features.F_IMG_Picture, FeatureStatus.Unsupported);
         lost.Count.ShouldBe(2);
         lost.Locations.Select(static location => location.ObjectId).ShouldBe(["Bomb Left", "Bomb Right"]);
-        lost.Detail.ShouldNotBeNull().ShouldContain("the guard's own entry");
+        lost.Detail.ShouldNotBeNull().ShouldContain("an entry of its own names the media part");
 
         DocumentIr ir = IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)));
         ir.Images.ShouldBeEmpty();

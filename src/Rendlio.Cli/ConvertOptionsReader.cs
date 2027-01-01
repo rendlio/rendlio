@@ -920,7 +920,7 @@ public static class ConvertOptionsReader
         if (!EngineCultures.IsSupported(value))
         {
             why = "the engine cultures are " + string.Join(", ", EngineCultures.SupportedTags)
-                + ", matched exactly and case-sensitively (FS-02 §15.4)";
+                + ", matched exactly and case-sensitively";
             return false;
         }
 

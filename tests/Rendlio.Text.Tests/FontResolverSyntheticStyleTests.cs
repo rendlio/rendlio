@@ -174,7 +174,7 @@ public sealed class FontResolverSyntheticStyleTests
         entry.ShouldNotBeNull();
         entry.Detail.ShouldNotBeNull();
         entry.Detail.ShouldContain("nothing was synthesised");
-        entry.Detail.ShouldContain("FS-06 §14.3");
+        entry.Detail.ShouldContain("neither is removable");
     }
 
     [Fact]
@@ -184,18 +184,18 @@ public sealed class FontResolverSyntheticStyleTests
         // page does not match Excel exactly. Each names the attribute and cites the subsection that
         // defines the construction, so a reader can reach the `1/32` and the 12° — and, through
         // them, FS-06 OPEN-21's statement that both are provisional.
-        Detail(bold: true, italic: false).ShouldContain("bold was synthesised by emboldening its outlines (FS-06 §14.1).");
-        Detail(bold: false, italic: true).ShouldContain("italic was synthesised by shearing its outlines (FS-06 §14.2).");
+        Detail(bold: true, italic: false).ShouldContain("bold was synthesised by emboldening its outlines.");
+        Detail(bold: false, italic: true).ShouldContain("italic was synthesised by shearing its outlines.");
 
         string both = Detail(bold: true, italic: true);
         both.ShouldContain("bold and italic were synthesised by emboldening and shearing its outlines");
-        both.ShouldContain("(FS-06 §14.1, §14.2).");
+        both.ShouldContain("bold and italic were synthesised by emboldening and shearing its outlines.");
 
         // And all three open by saying which face was used instead, because a detail that named only
         // the synthesis would leave the substitution half of FS-06 §1 unreported.
         foreach (string detail in new[] { Detail(true, false), Detail(false, true), both })
         {
-            detail.ShouldStartWith("The requested style face was absent from a family that was otherwise matched");
+            detail.ShouldStartWith("The font has no face of the requested style");
         }
     }
 

@@ -41,9 +41,8 @@ internal static class CfCfvo
     /// — FS-04 §4's <b>Open 44</b> fallback, the one cfvo refusal this front still takes itself.
     /// </summary>
     internal const string FormulaDetail =
-        "a formula conditional-format value object carries a relative reference, and FS-04 §4 "
-        + "states no anchor for one in a threshold resolved once per rule (Open 44); the rule is "
-        + "not applied";
+        "a formula of a conditional-format value object carries a relative reference, and no rule is known for "
+        + "the cell it counts from; the rule is not applied";
 
     /// <summary>
     /// FS-09 §3 detail for a rule refused because FS-11 §2.7's preflight would not evaluate a
@@ -52,9 +51,8 @@ internal static class CfCfvo
     /// the wording per occurrence — vary the location instead".
     /// </summary>
     internal const string FormulaRefusedDetail =
-        "a formula conditional-format value object was not evaluated: FS-11 §2.7's per-rule "
-        + "preflight refused it (FS-04 §4), and W2502 names the cause at the rule's own location; "
-        + "the rule is not applied";
+        "a formula conditional-format value object was not evaluated, and W2502 names the cause at the rule's "
+        + "own location; the rule is not applied";
 
     /// <summary>
     /// FS-09 §3 detail for a rule refused because the engine <b>faulted</b> while it was resolving a
@@ -73,17 +71,16 @@ internal static class CfCfvo
     /// — the moment differs and nothing else does.</para>
     /// </remarks>
     internal const string FormulaFaultedDetail =
-        "a formula conditional-format value object was not evaluated: the external engine faulted "
-        + "while it was being resolved (FS-04 §4, FS-11 §2.7 (g) case 2), and W2502 names the cause "
-        + "at the rule's own location; the rule is not applied";
+        "a formula conditional-format value object was not evaluated: the formula engine failed while it was "
+        + "being resolved, and W2502 names the cause at the rule's own location; the rule is not applied";
 
     /// <summary>
     /// FS-09 §3 detail for a rule refused because a <c>formula</c> cfvo evaluated to something that
     /// is not a number (FS-04 §4, W2505).
     /// </summary>
     internal const string FormulaNotNumericDetail =
-        "a formula conditional-format value object evaluated to a value that is not a number, and "
-        + "FS-04 §4 resolves a threshold from a Number alone; the rule is not applied";
+        "a formula conditional-format value object gave a value that is not a number, and a threshold is a "
+        + "number; the rule is not applied";
 
     /// <summary>W2505's <c>{detail}</c> tail for a formula cfvo whose result is not a Number.</summary>
     /// <remarks>FS-04 §4, verbatim: "<c>{detail}</c> naming the cfvo as below and then
@@ -92,7 +89,7 @@ internal static class CfCfvo
 
     /// <summary>FS-09 §3 detail for a rule refused because a cfvo states no usable number.</summary>
     internal const string MalformedDetail =
-        "a conditional-format value object states no usable @val (FS-04 §4); the rule is not applied";
+        "a conditional-format value object states no usable @val; the rule is not applied";
 
     /// <summary>
     /// The <c>cfvo</c> a rule states, in document order — the order §5.8, §5.9 and §5.10 read them

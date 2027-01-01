@@ -64,8 +64,8 @@ internal sealed class CfCaps
     /// that warning carries the measured quantity and the variable that tunes it.
     /// </remarks>
     internal const string SkippedDetail =
-        "an FS-04 §8 hostile-file cap was exceeded on this sheet (W2512); this rule was not "
-        + "evaluated and the conversion continued";
+        "the conditional formatting of this sheet reached a limit (W2512); this rule was not evaluated and the "
+        + "conversion continued";
 
     /// <summary>How many look-ups a sheet has for each evaluation §8's third cap allows.</summary>
     /// <remarks>

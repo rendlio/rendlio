@@ -47,9 +47,9 @@ internal sealed class SparklineReader
     /// one the report shows depend on read order.
     /// </summary>
     internal const string SparklineDroppedDetail =
-        "A sparkline could not be represented and was dropped: its xm:sqref is absent, is not an "
-        + "A1 reference, or names more than one cell (FS-04 §9.1), so there is no host cell to "
-        + "draw it in or to report it against. The sparkline the file states is not drawn.";
+        "A sparkline could not be represented and was dropped: its xm:sqref is absent, is not an A1 reference, "
+        + "or names more than one cell, so there is no host cell to draw it in or to report it against. The "
+        + "sparkline the file states is not drawn.";
 
     private const string GroupsElement = "sparklineGroups";
     private const string GroupElement = "sparklineGroup";

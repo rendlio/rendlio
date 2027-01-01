@@ -91,18 +91,17 @@ internal static class PageSetupResolver
 
     /// <summary>The detail an <c>F-LAY-paper</c> occurrence carries when §5.1 substituted Letter.</summary>
     internal const string UnknownPaperSizeDetail =
-        "pageSetup/@paperSize names no size FS-03 §5.1 tabulates and the sheet states no explicit "
-        + "paperWidth/paperHeight; Letter substituted";
+        "pageSetup/@paperSize names no paper size that is known and the sheet states no paperWidth and "
+        + "paperHeight; Letter is used";
 
     /// <summary>The detail an <c>F-LAY-scale</c> occurrence carries when §5.3 step 1 clamped.</summary>
     internal const string ScaleClampedDetail =
-        "pageSetup/@scale is outside FS-03 §5.3's 10-400 range and was clamped; the sheet renders at "
-        + "the clamped percentage";
+        "pageSetup/@scale is outside 10 to 400 percent; the sheet is printed at the nearer of the two";
 
     /// <summary>The detail an <c>F-LAY-bw-draft</c> occurrence carries (§5.5, OPEN-19).</summary>
     internal const string BlackAndWhiteOrDraftDetail =
-        "pageSetup/@blackAndWhite and @draft are honoured from M5; the page is drawn in full colour "
-        + "with its drawings until then";
+        "pageSetup/@blackAndWhite and @draft are not supported yet; the page is drawn in full colour with its "
+        + "drawings";
 
     /// <summary>The detail of an <c>F-LAY-comments-print</c> occurrence for a value the schema does not have (§5.5).</summary>
     internal const string CellCommentsDetail =
@@ -122,9 +121,8 @@ internal static class PageSetupResolver
 
     /// <summary>The detail an <c>F-LAY-background</c> occurrence carries (§10).</summary>
     internal const string BackgroundImageDetail =
-        "The sheet declares a background image (the picture element, FS-01 §3). Excel never prints "
-        + "a sheet background, so nothing that would have printed is missing; the entry is here "
-        + "because FS-03 §10 asks for the detection to be visible rather than silent.";
+        "The sheet declares a background image. Excel never prints a sheet background, so nothing that would "
+        + "have printed is missing.";
 
     /// <summary><c>@orientation</c>'s one value §5.2 swaps for.</summary>
     private const string LandscapeOrientation = "landscape";

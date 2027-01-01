@@ -94,10 +94,9 @@ public sealed class TextShaper : IDisposable
     /// occurrence — how many characters, and where, is the W5004 beside it.
     /// </summary>
     private const string MissingGlyphDetail =
-        "Characters in this cell have no glyph in the resolved font or in any font of the FS-06 "
-        + "§6.4 fallback chain, and are drawn as the last-resort font's .notdef placeholder "
-        + "(FS-06 §6.7). A font that has them is used when it is in a folder given with --fonts-dir, "
-        + "or on this computer and allowed with --use-system-fonts.";
+        "Characters in this cell have no glyph in the chosen font or in any font that is tried after it, and are "
+        + "drawn as the sign that the last of them has for a missing character. A font that has them is used when "
+        + "it is in a folder given with --fonts-dir, or on this computer and allowed with --use-system-fonts.";
 
     /// <summary>
     /// The detail every <c>F-TXT-rtl</c> <c>unsupported</c> occurrence carries. One wording for the
@@ -113,8 +112,8 @@ public sealed class TextShaper : IDisposable
     /// happened rather than only that something did.
     /// </remarks>
     private const string RightToLeftDetail =
-        "Right-to-left text is rendered in logical order, left to right; bidi reordering arrives "
-        + "in a later release.";
+        "Right-to-left text is drawn in the order it is stored in, from left to right; its right order is not "
+        + "supported yet.";
 
     /// <summary>
     /// The detail every <c>F-TXT-cjk</c> <c>unsupported</c> occurrence carries (FS-06 §10).
@@ -141,8 +140,8 @@ public sealed class TextShaper : IDisposable
 
     /// <summary>The detail of a stacked cell that has a sign Excel turns (FS-06 §9).</summary>
     private const string TurnedSignDetail =
-        "Excel turns some signs of stacked text by a quarter, among them round, square and curly brackets, "
-        + "the long vowel mark and most small kana; here they are not turned (FS-06 §9).";
+        "Excel turns some signs of stacked text by a quarter, among them round, square and curly brackets, the "
+        + "long vowel mark and most small kana; here they are not turned.";
 
     /// <summary>
     /// The signs Excel turns by a quarter in stacked text (FS-06 §9): the 71 of the 360 that were measured,

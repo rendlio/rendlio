@@ -14,18 +14,18 @@ public sealed class SheetTables
 {
     /// <summary>The detail of a table's part whose fill is not one colour.</summary>
     internal const string FillDetail =
-        "A part of a table's style is filled with a pattern or a gradient. This release paints one colour in its place "
-        + "(FS-01 §6.5, §6.9).";
+        "A part of a table's style is filled with a pattern or a gradient. This release paints one colour in its "
+        + "place.";
 
     /// <summary>
     /// The detail of a table that asks for more than Excel's own dialogue for a style offers. A report keeps one
     /// sentence for all of them.
     /// </summary>
     internal const string TextDetail =
-        "The look of a table asks for more than Excel's own dialogue for a table style offers (FS-01 §6.9). A size of the "
-        + "text: Excel leaves the row as high as it was, where this release fits a row without a height of its own to the "
-        + "text. A number format or an alignment: not applied. A fill or a font of the table's own, beside its style: "
-        + "Excel lays them over those of the cells, this release under them.";
+        "The look of a table asks for more than Excel's own dialogue for a table style offers. A size of the "
+        + "text: Excel leaves the row as high as it was, where this release fits a row without a height of its own "
+        + "to the text. A number format or an alignment: not applied. A fill or a font of the table's own, beside "
+        + "its style: Excel lays them over those of the cells, this release under them.";
 
     private static readonly SheetTables None = new(MergeIndex.Empty, []);
 

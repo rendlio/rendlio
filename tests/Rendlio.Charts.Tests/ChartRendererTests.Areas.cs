@@ -159,7 +159,7 @@ public sealed partial class ChartRendererTests
         FeatureEntry area = report.Features.Single(static entry =>
             string.Equals(entry.Id, Features.F_CHT_Area, StringComparison.Ordinal));
         area.Status.ShouldBe(FeatureStatus.Unsupported);
-        area.Detail.ShouldNotBeNull().ShouldContain("OPEN-37");
+        area.Detail.ShouldNotBeNull().ShouldContain("shares its axes with horizontal bars");
     }
 
     /// <summary>§3.4: an area series' own outline goes round its whole polygon, down to the axis and along it.</summary>
@@ -335,7 +335,7 @@ public sealed partial class ChartRendererTests
             string.Equals(entry.Id, Features.F_CHT_Area, StringComparison.Ordinal));
         area.Status.ShouldBe(FeatureStatus.Approximated);
         area.Detail.ShouldNotBeNull().ShouldContain("drop lines");
-        area.Detail.ShouldContain("OPEN-35");
+        area.Detail.ShouldContain("drop lines");
         report.Warnings.Where(static warning => warning.Code.StartsWith("W40", StringComparison.Ordinal))
             .ShouldBeEmpty("FS-00 §15 rule 2: no code is invented for a construct FS-05's table has no row for");
     }
@@ -409,7 +409,7 @@ public sealed partial class ChartRendererTests
         FeatureEntry area = Report().Features.Single(static entry =>
             string.Equals(entry.Id, Features.F_CHT_Area, StringComparison.Ordinal));
         area.Status.ShouldBe(FeatureStatus.Approximated);
-        area.Detail.ShouldNotBeNull().ShouldContain("OPEN-37");
+        area.Detail.ShouldNotBeNull().ShouldContain("within a ten-thousandth");
     }
 
     /// <summary>

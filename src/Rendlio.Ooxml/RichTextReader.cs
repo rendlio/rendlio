@@ -35,9 +35,8 @@ public sealed class RichTextReader
     /// per-occurrence wording would make which one survives depend on read order.
     /// </summary>
     internal const string LegacyRunPropertiesIgnored =
-        "A rich-text run carries a legacy run property — outline, shadow, condense or extend. "
-        + "FS-01 §5 parses them and ignores them for rendering, so the run prints without the "
-        + "effect. The W2009 beside this entry records it once for the workbook.";
+        "A run of formatted text states outline, shadow, condense or extend, which is read and not drawn, so the "
+        + "run prints without the effect. The W2009 beside this entry records it once for the workbook.";
 
     private const string InlineStringElement = "is";
     private const string TextElement = "t";

@@ -43,9 +43,8 @@ public static class PdfImageReport
     /// under which rule.
     /// </summary>
     private const string NotDrawnDetail =
-        "An image was not drawn: FS-07 §6's table has no row this build can apply to its payload, "
-        + "so the space it would have covered is left as the ops beneath it painted it. W7006 names "
-        + "the image and the cause.";
+        "An image was not drawn: it is of a form that the PDF writer cannot carry, so the space it would have "
+        + "covered shows what lies beneath it. W7006 names the image and the cause.";
 
     /// <summary>
     /// Applies FS-07 §6's report half to one emitted document: an occurrence per decision, W7003

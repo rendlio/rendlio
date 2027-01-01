@@ -52,7 +52,7 @@ internal static class CfIconPathParser
         SkipSeparators(text, ref i);
         if (i == text.Length)
         {
-            error = "the path is empty; a path needs at least one segment (FS-08 §3.1)";
+            error = "the path is empty; a path needs at least one segment";
             return false;
         }
 
@@ -72,14 +72,14 @@ internal static class CfIconPathParser
             if (expected < 0)
             {
                 error = FormattableString.Invariant($"at offset {commandAt}: '{command}' is not a path command; ")
-                    + "the IR path language is M, L, C and Z, absolute and uppercase (FS-08 §3.1)";
+                    + "the IR path language is M, L, C and Z, absolute and uppercase";
                 return false;
             }
 
             if (segments.Count == 0 && command != 'M')
             {
                 error = FormattableString.Invariant($"at offset {commandAt}: a path starts with M, not '{command}': ")
-                    + "there is no current point otherwise (FS-08 §3.1)";
+                    + "there is no current point otherwise";
                 return false;
             }
 

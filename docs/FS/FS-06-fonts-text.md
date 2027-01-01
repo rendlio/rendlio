@@ -608,7 +608,7 @@ same characters it would have got without it.
 | W5002 | info | Font '{requested}' substituted by metric-compatible '{used}'. | metric-substitute rows |
 | W5003 | warn | Font '{requested}' not available; fell back to '{used}'. | fallback resolution (step 5/5b/6) |
 | W5004 | warn | {count} character(s) in {location} have no glyph in any available font; rendered as placeholder. | missing glyphs after full chain |
-| W5005 | warn | Right-to-left text detected in {location}; rendered left-to-right (RTL support arrives in a later release). | M1/M2 only; retired at M4 |
+| W5005 | warn | Right-to-left text detected in {location}; it is drawn from left to right, because its right order is not supported yet. | M1/M2 only; retired at M4 |
 | W5006 | warn | CJK text detected in {location} with no covering font; supply one via --fonts-dir (e.g. Noto Sans CJK), or allow the fonts of this computer with --use-system-fonts. | uncovered CJK runs |
 | W5007 | warn | Font file '{file}' in fonts directory could not be read; ignored. | unparseable or damaged file in step 1; `{file}` is `name.ttc#n` for one font of a collection |
 | W5008 | warn | Font '{family}' forbids embedding (fsType); not used. | restricted-embedding font rejected |

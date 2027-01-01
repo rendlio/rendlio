@@ -590,11 +590,11 @@ public sealed partial class ChartRendererTests
     /// series' family id (FS-05 OPEN-33, OPEN-34).
     /// </summary>
     [Theory]
-    [InlineData("errBars", "OPEN-33")]
-    [InlineData("trendline", "OPEN-34")]
+    [InlineData("errBars", "error bars (c:errBars)")]
+    [InlineData("trendline", "trendline (c:trendline)")]
     public void Error_bars_and_trendlines_are_reported_on_the_series_family_and_raise_no_code(
         string element,
-        string row)
+        string named)
     {
         Plan(Chart(LinePlot(Line(0, "decorated", [10.0, 20.0]) with { Decorations = [element] }), Axes()))
             .ShouldNotBeNull();
@@ -606,7 +606,7 @@ public sealed partial class ChartRendererTests
             .ShouldHaveSingleItem();
         line.Status.ShouldBe(FeatureStatus.Approximated);
         line.Detail.ShouldNotBeNull();
-        line.Detail.ShouldContain(row);
+        line.Detail.ShouldContain(named);
 
         report.Warnings.Where(static warning => warning.Code.StartsWith("W40", StringComparison.Ordinal))
             .ShouldBeEmpty("FS-00 §15 rule 2: no code is invented for a shape FS-05's table has no row for");
@@ -631,7 +631,7 @@ public sealed partial class ChartRendererTests
             .ShouldHaveSingleItem();
         area.Status.ShouldBe(FeatureStatus.Approximated);
         area.Detail.ShouldNotBeNull();
-        area.Detail.ShouldContain(row);
+        area.Detail.ShouldContain(named);
         areaReport.Warnings.Where(static warning => warning.Code.StartsWith("W40", StringComparison.Ordinal))
             .ShouldBeEmpty();
     }
@@ -667,7 +667,7 @@ public sealed partial class ChartRendererTests
             .ShouldHaveSingleItem();
         line.Status.ShouldBe(FeatureStatus.Approximated);
         line.Detail.ShouldNotBeNull();
-        line.Detail.ShouldContain("OPEN-33");
+        line.Detail.ShouldContain("error bars (c:errBars)");
 
         report.Warnings.Where(static warning => warning.Code.StartsWith("W40", StringComparison.Ordinal))
             .ShouldBeEmpty("FS-00 §15 rule 2: no code is invented for a construct FS-05's table has no row for");
@@ -1357,7 +1357,7 @@ public sealed partial class ChartRendererTests
                 .ShouldHaveSingleItem(id);
             entry.Status.ShouldBe(FeatureStatus.Approximated, id);
             entry.Detail.ShouldNotBeNull(id);
-            entry.Detail.ShouldContain("no rectangle for the plot", Case.Sensitive, id);
+            entry.Detail.ShouldContain("no room for the plot", Case.Sensitive, id);
         }
     }
 

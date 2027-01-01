@@ -127,18 +127,18 @@ internal static class CfDataBar
 
     /// <summary>FS-09 §3 detail for a gradient bar.</summary>
     internal const string GradientDetail =
-        "a gradient data bar is drawn as up to 64 strips of one colour each, because the IR has no "
-        + "gradient operator (FS-04 §5.9); its place, its length and its two end colours are exact";
+        "a gradient data bar is drawn as up to 64 strips of one colour each; its place, its length and its two "
+        + "end colours are exact";
 
     /// <summary>FS-09 §3 detail for a bar whose bounds are too far apart to be subtracted.</summary>
     internal const string SpanOverflowDetail =
-        "the data bar is not drawn: its lowest and its highest value are further apart than a number "
-        + "can hold, so no length can be computed (FS-04 §5.9)";
+        "the data bar is not drawn: its lowest and its highest value are further apart than a number can hold, "
+        + "so no length can be computed";
 
     /// <summary>FS-09 §3 detail for a bar in the middle whose shortest length is above its longest.</summary>
     internal const string LengthsOutOfOrderDetail =
-        "the data bar states a minLength above its maxLength beside an axis in the middle; its bars have "
-        + "the lengths FS-04 §5.9 computes, and Excel's follow no rule that could be measured";
+        "the data bar states a minLength above its maxLength beside an axis in the middle; its bars have the "
+        + "lengths computed from the two, and Excel's follow no rule that could be measured";
 
     /// <summary>§5.9's axis stroke width, in points.</summary>
     internal const double AxisWidthPt = 0.96;

@@ -627,8 +627,8 @@ internal sealed class PresetGeometryAsset
             // ShapeOutline nor IrValidator has to describe a path that cannot exist.
             throw Malformed(
                 origin,
-                $"{where}.cmds[0] is '{built[0].Command}'; a path begins with moveTo — there is no "
-                    + "current point otherwise (§20.1.9.14, FS-08 §3.1)");
+                $"{where}.cmds[0] is '{built[0].Command}'; a path begins with moveTo — there is no current point "
+                + "otherwise");
         }
 
         return built.ToImmutable();

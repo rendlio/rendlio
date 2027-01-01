@@ -77,7 +77,7 @@ public sealed class GlyphOutlineSource
 {
     /// <summary>The sentence the shared reader ends every message with.</summary>
     internal const string Provenance =
-        "The bytes are a font file FS-06 §1 resolved, so the file is damaged.";
+        "The bytes are a font file that the run had chosen, so the file is damaged.";
 
     private readonly SfntGlyphOutlines _outlines;
 

@@ -39,8 +39,8 @@ public static class PngImageReport
     /// image, which is also why the detail does not try to.
     /// </remarks>
     internal const string NotDrawnDetail =
-        "An image the display list draws was not drawn, and the space it covers is left as the ops "
-        + "beneath it painted it (FS-07 §6). W7005 names the image and the reason.";
+        "An image the display list draws was not drawn, and the space it covers is left as the ops beneath it "
+        + "painted it. W7005 names the image and the reason.";
 
     /// <summary>
     /// Applies FS-07 §6's report half to one document's rasterisation: one <c>F-PDF-images</c>

@@ -85,27 +85,23 @@ internal sealed class TypedCellValueReader : ICellValueReader
     /// be a lottery over which one the report shows. The per-cell specifics are in the warnings.
     /// </summary>
     internal const string ApproximatedDetail =
-        "A cell value could not be read as the type its @t declares and was rendered as the "
-        + "literal text the file carries instead: an unparseable number (W1019), an error literal "
-        + "outside FS-01 §4.3's fourteen (W1018), an ISO date the §4.4 inverse refuses (W1022), a "
-        + "boolean that is none of 0, 1, true and false, or a @t outside §4.3's table (both W2010).";
+        "A cell value could not be read as the type its @t declares and was printed as the literal text the file "
+        + "carries instead: an unparseable number (W1019), an unknown error literal (W1018), an ISO date that is "
+        + "no date (W1022), a boolean that is none of 0, 1, true and false, or an unknown @t (both W2010).";
 
     /// <summary>
     /// The wording for a §4.3 occurrence whose content is not rendered at all. Separate from
     /// <see cref="ApproximatedDetail"/> because the statuses are separate aggregates.
     /// </summary>
     internal const string SkippedDetail =
-        "A cell's t=\"s\" index does not address the shared-string table, so FS-01 §4.3 renders "
-        + "the cell blank (W1017). Classified skipped rather than unsupported: the string the "
-        + "file names is not there to render, which is an input-data deficiency and not an engine "
-        + "capability gap — the distinction FS-11 §2.2 draws for the same species of loss.";
+        "A cell's t=\"s\" index names no entry of the shared strings, so the cell is blank (W1017). This is "
+        + "skipped rather than unsupported: the string the file names is not there to print.";
 
     /// <summary>The wording for a <c>t="d"</c> value the §4.4 inverse refuses.</summary>
     internal const string DateApproximatedDetail =
-        "A t=\"d\" cell carries a value FS-01 §4.4's inverse does not map to a serial: a date before "
-        + "the workbook's epoch, one with a UTC offset, or no date, time or duration in a form that "
-        + "is read. FS-01 §4.3 keeps it as text (W1022), so the cell prints the stored characters "
-        + "rather than a formatted date.";
+        "A t=\"d\" cell carries a value that is no date of this workbook: a date before its first day, one with "
+        + "a UTC offset, or no date, time or duration in a form that is read. It is kept as text (W1022), so the "
+        + "cell prints the stored characters rather than a formatted date.";
 
     /// <summary>The wording for a cell whose rich value is no error (§4.3).</summary>
     internal const string RichValueDetail =

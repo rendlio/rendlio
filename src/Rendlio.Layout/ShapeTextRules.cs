@@ -810,68 +810,60 @@ internal static class ShapeTextRules
     internal static string Sentence(ShapeTextRule rule) => rule switch
     {
         ShapeTextRule.Formula =>
-            "§7.3: a mathematical formula is drawn as one line of text: its fractions with a slash, its "
-            + "exponents raised, an exponent of an exponent behind a ^, and brackets where the line would say "
-            + "something else. Excel sets it in two dimensions and in Cambria Math. A brace over or under a "
-            + "part, a frame, a strike, an arrow over a letter, an accent over more than one letter and a bar "
-            + "over more than one word are left out.",
+            "A mathematical formula is drawn as one line of text: its fractions with a slash, its exponents "
+            + "raised, an exponent of an exponent behind a ^, and brackets where the line would say something "
+            + "else. Excel sets it in two dimensions and in Cambria Math. A brace over or under a part, a frame, a "
+            + "strike, an arrow over a letter, an accent over more than one letter and a bar over more than one "
+            + "word are left out.",
         ShapeTextRule.BodyRectangle =>
-            "§7.1: the shape's text rectangle (a:rect) cannot be evaluated or lies out of reach of any page, "
-            + "so the text is laid out in the whole box of the shape, which is the standard's default.",
+            "The shape's text rectangle (a:rect) cannot be evaluated or lies out of reach of any page, so the "
+            + "text is laid out in the whole box of the shape, which is the standard's default.",
         ShapeTextRule.TextEffects =>
-            "§7: WordArt text effects — an a:prstTxWarp other than textNoShape, a run's a:effectLst "
-            + "or a:effectDag, or the body's a:scene3d or a:sp3d — are not applied, so the text is drawn "
-            + "flat, unwarped and without them; FS-19's scope table gives them §7's approximated.",
+            "WordArt text effects are not applied (an a:prstTxWarp other than textNoShape, a run's a:effectLst "
+            + "or a:effectDag, or the body's a:scene3d or a:sp3d), so the text is drawn flat, unbent and without "
+            + "them.",
         ShapeTextRule.LayoutProperty =>
-            "§7.2: the body or a paragraph asks for a layout this module does not do — @numCol "
-            + "columns, @compatLnSpc's line spacing, a paragraph's @fontAlgn of t, ctr or b, its "
-            + "right-to-left @rtl, an @eaLnBrk of 0 or an @hangingPunct of 1 — so the text is laid out "
-            + "by §7.6's rules as if it were absent (OPEN-53).",
+            "The body or a paragraph asks for a layout that is not done: @numCol columns, the line spacing of "
+            + "@compatLnSpc, a paragraph's @fontAlgn of t, ctr or b, its right-to-left @rtl, an @eaLnBrk of 0 or "
+            + "an @hangingPunct of 1. The text is laid out as if it were absent.",
         ShapeTextRule.Justified =>
-            "§7.2: a paragraph's @algn is just or dist, which is drawn left — the disposition FS-03 "
-            + "§8.2 gives justify and distributed at M1, reached for the same reason.",
+            "A paragraph's @algn is just or dist, which is not drawn yet; the paragraph is drawn left-aligned.",
         ShapeTextRule.Bullet =>
-            "§7.3: a bullet states a font, a colour or a size of its own and is drawn in the font, the "
-            + "colour and the size of the paragraph's first run (OPEN-46).",
+            "A bullet states a font, a colour or a size of its own and is drawn in the font, the colour and the "
+            + "size of the paragraph's first run.",
         ShapeTextRule.BulletUnnumbered =>
-            "§7.3: an a:buAutoNum's @type is outside the arabic, alphabetic and roman schemes this "
-            + "module numbers, or its number is outside the scheme's range, so no number is drawn for "
-            + "it (OPEN-46).",
+            "An a:buAutoNum's @type is not one of the arabic, alphabetic and roman numberings that are known, or "
+            + "its number is outside the numbering's range, so no number is drawn for it.",
         ShapeTextRule.Ellipsis =>
-            "§7.4: @vertOverflow=\"ellipsis\" leaves out the lines that do not fit, as clip does, and draws no "
+            "@vertOverflow=\"ellipsis\" leaves out the lines that do not fit, as clip does, and draws no "
             + "ellipsis behind the last one.",
         ShapeTextRule.TurnedClip =>
-            "§7.4: the body's rectangle is turned by an angle that is no quarter turn and a clipRect is "
-            + "axis-aligned, so letters that reach over its edge are not cut there; lines that do not fit "
-            + "are left out all the same.",
+            "The body's rectangle is turned by an angle that is no quarter turn, so letters that reach over its "
+            + "edge are not cut there; lines that do not fit are left out all the same.",
         ShapeTextRule.Uncounted =>
-            "§7.4: in the font that the file names, the text may be lower or narrower; lines that do not fit into the "
+            "In the font that the file names, the text may be lower or narrower; lines that do not fit into the "
             + "shape here are drawn, because Excel may have room for them.",
         ShapeTextRule.Korean =>
-            "§7.2: a line ends between two syllables of Korean; where the text states Korean as its language, Excel "
-            + "ends a line at a blank instead, and the stated language is not read (OPEN-53).",
+            "A line ends between two syllables of Korean; where the text states Korean as its language, Excel "
+            + "ends a line at a blank instead, and the stated language is not read.",
         ShapeTextRule.VerticalScript =>
-            "§7.5: @vert is eaVert, mongolianVert or wordArtVertRtl, which is drawn as vert; the "
-            + "script-specific arrangement each states is not implemented.",
+            "@vert is eaVert, mongolianVert or wordArtVertRtl, which is drawn as vert; the arrangement each of "
+            + "them states is not done.",
         ShapeTextRule.Stacked =>
-            "§7.5: a wordArtVert body is drawn as one stack in its first run's face, size, colour, "
-            + "shift and decoration; Excel begins another stack beside it where the body ends and at "
-            + "every paragraph (OPEN-47).",
+            "A wordArtVert body is drawn as one stack in its first run's face, size, colour, shift and "
+            + "decoration; Excel begins another stack beside it where the body ends and at every paragraph.",
         ShapeTextRule.Decoration =>
-            "§7.3: an @u other than sng or dbl, or @strike=\"dblStrike\", is drawn as FS-06 §8's "
-            + "single rule (OPEN-45).",
+            "An @u other than sng or dbl, or @strike=\"dblStrike\", is drawn as a single line.",
         ShapeTextRule.RunPaint =>
-            "§7.3: a run states a paint this module does not draw — a gradient, picture, pattern or "
-            + "group fill, an a:ln text outline, an a:highlight or an underline's own a:uLn or a:uFill — "
-            + "or an a:hlinkClick, whose colour the standard leaves to the application, so the run is "
-            + "drawn in §7.3's colour ladder alone (OPEN-52).",
+            "A run states a paint that is not drawn: a gradient, picture, pattern or group fill, an a:ln text "
+            + "outline, an a:highlight or an underline's own a:uLn or a:uFill, or an a:hlinkClick, whose colour "
+            + "the standard leaves to the application. The run is drawn in its plain colour alone.",
         ShapeTextRule.RunTypography =>
-            "§7.3: a run's @cap, @spc or @normalizeH, or its right-to-left a:rtl, is not applied, so its "
-            + "characters are drawn as stored, in the a:latin face at its own spacing and in FS-06 §6's "
-            + "direction (OPEN-52).",
+            "A run's @cap, @spc or @normalizeH, or its right-to-left a:rtl, is not applied, so its characters "
+            + "are drawn as stored, in the a:latin face at its own spacing and from left to right.",
         ShapeTextRule.ColorTransform =>
-            "§7.3: a run's colour carries a child transform with no value or no rule (FS-01 §6.7.2), so the "
-            + "colour is the one the remaining transforms produced.",
+            "A run's colour carries a transform with no value or one that is not reproduced, so the colour is "
+            + "the one the other transforms give.",
         _ => RenderedDetail,
     };
 
@@ -889,48 +881,55 @@ internal static class ShapeTextRules
     internal static string? Reading(ShapeTextRule rule) => rule switch
     {
         ShapeTextRule.Formula =>
-            "a mathematical formula drawn as one line of text (FS-19 §7.3)",
+            "a mathematical formula drawn as one line of text",
         ShapeTextRule.BodyRectangle =>
-            "the text rectangle (a:rect) cannot be evaluated or lies out of reach of any page; the whole box of the shape is used (FS-19 §7.1)",
+            "the text rectangle (a:rect) cannot be evaluated or lies out of reach of any page; the whole box of "
+            + "the shape is used",
         ShapeTextRule.TextEffects =>
-            "WordArt text effects (a:prstTxWarp, a run's a:effectLst or a:effectDag, 3-D) not applied; the text is drawn flat (FS-19 §7)",
+            "WordArt text effects (a:prstTxWarp, a run's a:effectLst or a:effectDag, 3-D) not applied; the text "
+            + "is drawn flat",
         ShapeTextRule.LayoutProperty =>
-            "@numCol, @compatLnSpc, @fontAlgn or a paragraph's @rtl, @eaLnBrk or @hangingPunct not applied; the text is laid out as if it were absent (FS-19 OPEN-53)",
+            "@numCol, @compatLnSpc, @fontAlgn or a paragraph's @rtl, @eaLnBrk or @hangingPunct not applied; the "
+            + "text is laid out as if it were absent",
         ShapeTextRule.RunPaint =>
-            "a run's fill, text outline, highlight or underline style not drawn, or its hyperlink drawn as plain text; the run takes §7.3's colour ladder (FS-19 OPEN-52)",
+            "a run's fill, text outline, highlight or underline style is not drawn, or its hyperlink is drawn as "
+            + "plain text; the run is drawn in its plain colour",
         ShapeTextRule.RunTypography =>
-            "a run's @cap, @spc, @normalizeH or a:rtl not applied (FS-19 OPEN-52)",
-        ShapeTextRule.Justified => "@algn just or dist drawn left (FS-19 §7.2)",
+            "a run's @cap, @spc, @normalizeH or a:rtl not applied",
+        ShapeTextRule.Justified => "@algn just or dist drawn left",
         ShapeTextRule.Bullet =>
-            "a bullet's own font, colour or size not applied; it is drawn like the paragraph's first run (FS-19 §7.3, OPEN-46)",
+            "a bullet's own font, colour or size not applied; it is drawn like the paragraph's first run",
         ShapeTextRule.BulletUnnumbered =>
-            "an a:buAutoNum scheme or number this module does not write; no number drawn (FS-19 OPEN-46)",
-        ShapeTextRule.Ellipsis => "the lines that do not fit under @vertOverflow=\"ellipsis\" left out with no ellipsis behind the last one (FS-19 §7.4)",
+            "an a:buAutoNum scheme or number that is not known; no number drawn",
+        ShapeTextRule.Ellipsis => "the lines that do not fit under @vertOverflow=\"ellipsis\" left out with no ellipsis behind the "
+            + "last one",
         ShapeTextRule.TurnedClip =>
-            "letters that reach over the edge of a turned body not cut, because clipRect is axis-aligned (FS-19 §7.4)",
+            "letters that reach over the edge of a turned body not cut, because clipRect is axis-aligned",
         ShapeTextRule.Uncounted =>
-            "in the font that the file names, the text may be lower or narrower; lines that do not fit into the shape here are drawn, because Excel may have room for them (FS-19 §7.4)",
+            "in the font that the file names, the text may be lower or narrower; lines that do not fit into the "
+            + "shape here are drawn, because Excel may have room for them",
         ShapeTextRule.Korean =>
-            "a line ends between two syllables of Korean, where Excel ends it at a blank if the text states Korean as its language (FS-19 OPEN-53)",
+            "a line ends between two syllables of Korean, where Excel ends it at a blank if the text states "
+            + "Korean as its language",
         ShapeTextRule.VerticalScript =>
-            "@vert drawn as vert; the script-specific arrangement is not implemented (FS-19 §7.5)",
+            "@vert drawn as vert; the script-specific arrangement is not implemented",
         ShapeTextRule.Stacked =>
-            "a wordArtVert body drawn as one stack in its first run's font, whatever its height, paragraphs and runs (FS-19 OPEN-47)",
-        ShapeTextRule.Decoration => "an underline or strike style drawn as FS-06 §8's single rule (FS-19 OPEN-45)",
+            "a wordArtVert body drawn as one stack in its first run's font, whatever its height, paragraphs and "
+            + "runs",
+        ShapeTextRule.Decoration => "an underline or strike style is drawn as a single line",
         _ => null,
     };
 
     /// <summary>The <c>F-LAY-textbox</c> <c>detail</c> of a body nothing approximated.</summary>
     internal const string RenderedDetail =
-        "§7: the text body is laid out by FS-19's own rules — its insets, its wrapping, its alignment "
-        + "and line pitch, and its runs' faces, sizes and colours — inside the shape's body rect, and "
-        + "nothing about it is approximated, reduced or unsupported.";
+        "The text body is laid out with its insets, its wrapping, its alignment and line pitch, and its runs' "
+        + "faces, sizes and colours, and nothing about it is approximated, reduced or unsupported.";
 
     /// <summary>
     /// The <c>F-LAY-textbox</c> <c>detail</c> of a frame whose bodies the walk never reached — every
     /// shape holding one is in a group member or a group this module does not draw.
     /// </summary>
     internal const string UnreachedDetail =
-        "§7: no text body of this frame is laid out, because the shape that holds it is not drawn "
-        + "(§9.1, §9.3); that shape's or its group's own occurrence says why.";
+        "No text of this frame is laid out, because the shape that holds it is not drawn; that shape's or its "
+        + "group's own entry says why.";
 }

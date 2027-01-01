@@ -1037,7 +1037,7 @@ public sealed class FontResolverTests
         foreach (string id in new[] { Features.F_TXT_MetricSubst, Features.F_TXT_Resolution })
         {
             run.Feature(id, grade).ShouldNotBeNull(id).Detail.ShouldNotBeNull(id)
-                .ShouldContain("§3.1", customMessage: id);
+                .ShouldContain("fonts.substitutions[]", customMessage: id);
         }
     }
 

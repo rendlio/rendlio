@@ -8,8 +8,8 @@ namespace Rendlio.Engine;
 internal static class DocumentTitle
 {
     private const string ChangedDetail =
-        "FS-07 §9: the title holds a character that the metadata of a PDF cannot hold, such as a control "
-        + "character of a file name, and a space stands in its place in the document's title.";
+        "The title holds a character that the metadata of a PDF cannot hold, such as a control character of a "
+        + "file name, and a space stands in its place in the document's title.";
 
     /// <summary>The Title to write, or <see langword="null"/> to omit the field entirely.</summary>
     /// <param name="irTitle">

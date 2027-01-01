@@ -290,7 +290,7 @@ public static class ParseWarnings
         new(VbaProjectPresent, "VBA project present; macros are never executed."),
         new(ExternalLinksPresent, "External links present; not refreshed; cached values rendered."),
         new(IgnoredPart, "{0} present; ignored."),
-        new(CommentsPresent, "Comments/notes present; not printed (cellComments=none)."),
+        new(CommentsPresent, "Comments/notes present; not printed."),
         new(DataValidationSkipped, "{0} data-validation rules skipped."),
         new(CellOutsideSheetLimits, "Cell reference {0} outside sheet limits; cell skipped."),
         new(SharedStringIndexOutOfRange, "Shared-string index out of range; blank used."),

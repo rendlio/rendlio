@@ -70,8 +70,8 @@ internal static class CfCellIs
 {
     /// <summary>FS-09 §3 detail for a rule §5.1 cannot evaluate at all (FS-04 Open 16).</summary>
     internal const string ArityDetail =
-        "a cellIs rule states no @operator, or a formula-operand count its operator does not take "
-        + "(FS-04 §5.1, Open 16); the rule is not applied";
+        "a cellIs rule states no @operator, or a formula-operand count its operator does not take; the rule is "
+        + "not applied";
 
     /// <summary>
     /// FS-09 §3 detail for a computed operand FS-11 §2.7's preflight would not evaluate. One wording
@@ -79,9 +79,8 @@ internal static class CfCellIs
     /// travels on W2502's <c>{reason}</c>, once per rule at that rule's own location.
     /// </summary>
     internal const string ExpressionOperandDetail =
-        "a cellIs operand is a function, arithmetic, or a sheet-qualified reference, and it was not "
-        + "evaluated: FS-11 §2.7's per-rule preflight refused it (FS-04 §5.1), and W2502 names the "
-        + "cause at the rule's own location; the rule is not applied";
+        "a cellIs operand is a function, arithmetic, or a reference to another sheet, and it was not evaluated; "
+        + "W2502 names the cause at the rule's own location; the rule is not applied";
 
     /// <summary>
     /// The first operand outside §5.1's literal grammar, in document order, or

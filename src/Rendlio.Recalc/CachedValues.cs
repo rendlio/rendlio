@@ -27,10 +27,10 @@ public static class CachedValues
     /// would be a lottery over which one the report shows; the per-cell facts are the locations.
     /// </summary>
     public const string MissingCacheDetail =
-        "A formula cell carries no cached result and no inline string, so there is no value to "
-        + "render and the cell prints empty (FS-11 §2.2). Fills and borders still render. Status "
-        + "skipped rather than unsupported: the result is missing from the input, which is a data "
-        + "deficiency and not an engine capability gap, so it never raises the exit code above 1.";
+        "A formula cell carries no cached result and no inline string, so there is no value to render and the "
+        + "cell prints empty. Fills and borders still render. Status skipped rather than unsupported: the result "
+        + "is missing from the input, which is a data deficiency and not an engine capability gap, so it never "
+        + "raises the exit code above 1.";
 
     /// <summary>
     /// Applies FS-11 §2.1–§2.2 to a parsed workbook and returns §2.6's report block.

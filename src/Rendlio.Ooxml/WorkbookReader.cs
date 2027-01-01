@@ -602,7 +602,7 @@ public static class WorkbookReader
                 Features.F_PARSE_DefinedNames,
                 FeatureStatus.Skipped,
                 location,
-                "A defined name is not a literal reference union (FS-01 §4.6); it is recorded and never used for print.");
+                "A defined name is not a literal reference union; it is recorded and never used for print.");
         }
 
         return names;
@@ -615,8 +615,8 @@ public static class WorkbookReader
             Features.F_PARSE_DefinedNames,
             FeatureStatus.Unsupported,
             location,
-            "A print defined name is not a literal reference union (FS-01 §4.6), nor a formula whose areas can be "
-                + "worked out; the print area or titles it declares are not applied.");
+            "A print defined name is not a literal reference union, nor a formula whose areas can be worked out; "
+            + "the print area or titles it declares are not applied.");
     }
 
     /// <summary>Whether a name is the print area of one sheet and not written as an area.</summary>

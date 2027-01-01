@@ -124,7 +124,7 @@ public sealed class LayoutWarningsTests
         LayoutWarnings.Messages.Format(LayoutWarnings.CellCommentsNotSupported, ["asDisplayed"])
             .ShouldBe("cellComments='asDisplayed': not every note is printed as in Excel");
         LayoutWarnings.Messages.Format(LayoutWarnings.PrintOptionIgnored, ["blackAndWhite"])
-            .ShouldBe("blackAndWhite print option ignored until M5");
+            .ShouldBe("The print option blackAndWhite is not supported yet and is ignored");
     }
 
     [Fact]

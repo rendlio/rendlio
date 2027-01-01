@@ -417,10 +417,9 @@ public sealed class PngNamePatternRefusedException : ConversionRefusedException
             $"Use only {PngNamePattern.StemToken}, {PngNamePattern.PageToken} and "
             + $"{PngNamePattern.PagesToken} in --png-pattern.",
 
-        // Not a `default` arm that guesses. A code this switch has not met is a rule FS-07 §10.4
-        // grew after this was written, and the honest remedy for one is the section itself rather
-        // than whichever sentence happened to be nearest.
-        _ => "Write a --png-pattern FS-07 §10.4 admits.",
+        // A code this switch has not met is a rule FS-07 §10.4 grew after this was written: the remedy
+        // is the one pattern that keeps every rule.
+        _ => $"Leave --png-pattern out, or write its default, {PngNamePattern.DefaultPattern}.",
     };
 }
 
@@ -713,8 +712,8 @@ public sealed class SplitSheetsRefusedException : ConversionRefusedException
         return new SplitSheetsRefusedException(
             string.Format(
                 CultureInfo.InvariantCulture,
-                "--split-sheets writes several documents and --pages '{0}' selects within one, and "
-                + "FS-10 §2 does not say which document its numbers would be of",
+                "--split-sheets writes several documents and --pages '{0}' selects pages within one, so the "
+                + "numbers could mean the pages of any of them",
                 pages),
             "Drop one of the two: --split-sheets for one document per sheet, or --pages for a page "
             + "selection over the whole workbook.");

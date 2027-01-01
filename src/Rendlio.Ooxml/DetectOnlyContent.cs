@@ -27,18 +27,16 @@ namespace Rendlio.Ooxml;
 internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
 {
     private const string ValidationsDetail =
-        "Data-validation rules are present and skipped (FS-01 §4.9). Dropdown arrows, input "
-        + "messages and error alerts are screen-only — Excel prints none of them — so the printed "
-        + "output is unaffected.";
+        "Data-validation rules are present and skipped. Dropdown arrows, input messages and error alerts are "
+        + "screen-only — Excel prints none of them — so the printed output is unaffected.";
 
     private const string PhoneticPresentDetail =
-        "Phonetic (furigana) guide text is present and not rendered (FS-01 §4.9). No cell in this "
-        + "sheet asks for it to be displayed, so nothing that would have printed is missing.";
+        "Phonetic (furigana) guide text is present and not rendered. No cell in this sheet asks for it to be "
+        + "displayed, so nothing that would have printed is missing.";
 
     private const string PhoneticDisplayedDetail =
-        "Phonetic (furigana) guide text is present and a rendered cell asks for it to be "
-        + "displayed (FS-01 §4.9, c/@ph). Rendlio Sheets does not lay out guide text until M5, so the "
-        + "cell renders its base text alone and the row is shorter than Excel would print it.";
+        "A cell asks for its phonetic guide text (furigana) to be displayed (c/@ph). Guide text is not laid out "
+        + "yet, so the cell prints its text alone and the row is shorter than Excel would print it.";
 
     private readonly List<Hyperlink> _hyperlinks = [];
     private readonly List<string> _tableRelationshipIds = [];

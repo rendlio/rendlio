@@ -111,14 +111,12 @@ public enum MediaFormat
 public static class MediaParts
 {
     private const string MetafileDetail =
-        "An EMF/WMF vector metafile is present, as a picture or as what an embedded object or a control "
-        + "shows, and it is not drawn (FS-01 §2.1). Vector metafile rendering "
-        + "is out of scope permanently, so this is the final reading rather than a milestone gap.";
+        "An EMF/WMF vector metafile is present, as a picture or as what an embedded object or a control shows, "
+        + "and it is not drawn. Metafiles are not supported.";
 
     private const string UnrecognisedDetail =
-        "An anchored picture's media part is declared as a format FS-01 §2.1 names neither as a "
-        + "pass-through (JPEG, PNG), a transcode (BMP, GIF, TIFF) nor a metafile, so no stage decodes "
-        + "it (FS-01 OPEN-38). The picture's own F-IMG-picture entry says whether anything is drawn "
+        "An anchored picture's media part is declared as a format that is not read: it is neither JPEG, PNG, "
+        + "BMP, GIF or TIFF nor a metafile. The picture's own F-IMG-picture entry says whether anything is drawn "
         + "in its anchor rectangle.";
 
     /// <summary>The codec token <b>W4102</b>/<b>W4103</b> name a part by when nothing else is known.</summary>

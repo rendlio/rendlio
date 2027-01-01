@@ -55,15 +55,13 @@ internal static class FillReader
     /// a per-occurrence wording would make which one survives depend on read order.
     /// </summary>
     internal const string PatternBlendDetail =
-        "A non-solid pattern fill was painted as FS-01 §6.5's M1 coverage blend of its foreground "
-        + "and background rather than as the pattern's own 8x8 tile, which is M4 "
-        + "(F-STY-fills-pattern-exact). The warning beside this entry names the patternType.";
+        "A pattern fill was painted as one flat colour, its foreground and background blended by the pattern's "
+        + "coverage, rather than as the pattern itself. The warning beside this entry names the patternType.";
 
     /// <summary>The deviation wording for <c>F-STY-fills-gradient</c>, for the same reason.</summary>
     internal const string GradientMidpointDetail =
-        "A gradient fill was painted as FS-01 §6.5's M1 midpoint solid - the sRGB interpolation of "
-        + "the two stops surrounding position 0.5 - rather than as bands, which is M4. The parsed "
-        + "gradient is kept in the model, so nothing is lost but the banding.";
+        "A gradient fill was painted as one flat colour, the one in the middle of the gradient, rather than as a "
+        + "gradient.";
 
     /// <summary>
     /// Lifts one <c>fill</c> element into a draft, leaving the reader on that element's end tag.

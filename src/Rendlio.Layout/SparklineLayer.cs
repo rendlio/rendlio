@@ -47,24 +47,23 @@ public static class SparklineLayer
     /// per-site wording would make which one the report shows depend on read order.
     /// </summary>
     internal const string ApproximatedDetail =
-        "Sparkline drawn as lines and shapes, where Excel prints a picture at 200 dots per inch "
-        + "(FS-04 §9.4): the marks are Excel's to within one of those dots, and their edges are sharper.";
+        "Sparkline drawn as lines and shapes, where Excel prints a picture at 200 dots per inch: the marks are "
+        + "Excel's to within one of those dots, and their edges are sharper.";
 
     /// <summary>The detail §9.6 gives a sparkline whose values are too far apart to be subtracted.</summary>
     internal const string SpanOverflowDetail =
-        "Sparkline not drawn: the two ends of its axis are further apart than a number can hold, so no mark "
-        + "can be placed (FS-04 §9.4).";
+        "Sparkline not drawn: the two ends of its axis are further apart than a number can hold, so no mark can "
+        + "be placed.";
 
     /// <summary>The detail §9.6 gives a sparkline whose <c>xm:f</c> does not resolve.</summary>
     internal const string UnresolvedRangeDetail =
-        "Sparkline not drawn: its xm:f is not a single optionally sheet-qualified rectangle, or "
-        + "names a sheet this workbook does not hold, so FS-04 §9.1 does not resolve it to a range. "
-        + "The formula is parsed as a reference and never evaluated (ADR-002).";
+        "Sparkline not drawn: its xm:f is not a single rectangle of cells, or names a sheet this workbook does "
+        + "not hold. The formula is read as a reference and never calculated.";
 
     /// <summary>The detail §9.6 gives a sparkline whose range is more than one row and one column.</summary>
     internal const string BlockRangeDetail =
-        "Sparkline not drawn: its data range is several rows and several columns. Excel does not open a "
-        + "workbook that states one (FS-04 §9.1).";
+        "Sparkline not drawn: its data range is several rows and several columns. Excel does not open a workbook "
+        + "that states one.";
 
     /// <summary>How many cells the sparklines of one sheet may name together: as many as one column has.</summary>
     /// <remarks>
@@ -75,23 +74,23 @@ public static class SparklineLayer
 
     /// <summary>The detail §9.6 gives a sparkline past <see cref="MaxCells"/>.</summary>
     internal const string TooManyCellsDetail =
-        "Sparkline not drawn: with its data range the sparklines of the sheet name more than 1,048,576 "
-        + "cells, which is as many as one column has (FS-04 §9.7).";
+        "Sparkline not drawn: with its data range the sparklines of the sheet name more than 1,048,576 cells, "
+        + "which is as many as one column has.";
 
     /// <summary>The detail §9.6 gives a sparkline whose dates are not one row or one column of this workbook.</summary>
     internal const string UnresolvedDatesDetail =
-        "Sparkline not drawn: its points stand at dates, and the range of the dates is not one row or one "
-        + "column of a sheet in this workbook (FS-04 §9.1).";
+        "Sparkline not drawn: its points stand at dates, and the range of the dates is not one row or one column "
+        + "of a sheet in this workbook.";
 
     /// <summary>The detail §9.6 gives a sparkline with a date past the calendar.</summary>
     internal const string DateRangeDetail =
-        "Sparkline not drawn: its points stand at dates, and one of them is before the year 1 or after the "
-        + "year 9999 (FS-04 §9.4).";
+        "Sparkline not drawn: its points stand at dates, and one of them is before the year 1 or after the year "
+        + "9999.";
 
     /// <summary>The detail §9.6 gives a sparkline whose shared axis is not known.</summary>
     internal const string SharedAxisDetail =
-        "Sparkline not drawn: the sparklines of its group share one axis, and the values of another one of "
-        + "them could not be read, so where the axis ends is not known (FS-04 §9.4).";
+        "Sparkline not drawn: the sparklines of its group share one axis, and the values of another one of them "
+        + "could not be read, so where the axis ends is not known.";
 
     /// <summary>
     /// Reports one sheet's sparklines and returns the ones that are drawn.

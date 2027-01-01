@@ -1681,7 +1681,7 @@ public static class WorkbookConversion
         if (!validation.IsValid)
         {
             throw new InvalidOperationException(
-                "the layout IR fails FS-08 §7: "
+                "the layout IR is not valid: "
                 + string.Join(
                     "; ",
                     validation.Errors.Select(static error => $"{error.Code} at {error}")));

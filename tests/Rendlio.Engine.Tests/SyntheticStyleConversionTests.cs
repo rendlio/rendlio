@@ -235,7 +235,7 @@ public sealed class SyntheticStyleConversionTests
             .ShouldHaveSingleItem();
         entry.Status.ShouldBe(FeatureStatus.Approximated);
         entry.Detail.ShouldNotBeNull();
-        entry.Detail.ShouldContain("emboldening its outlines (FS-06 §14.1)");
+        entry.Detail.ShouldContain("emboldening its outlines");
 
         ReportWarning warning = run.Report.Warnings
             .Where(w => w.Code == TextWarnings.StyleFaceMissing)

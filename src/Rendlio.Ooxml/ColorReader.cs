@@ -29,16 +29,14 @@ public static class ColorReader
     /// per-occurrence wording would make which one survives depend on read order.
     /// </summary>
     internal const string ThemeColorSubstituted =
-        "A theme colour did not resolve as written — an a:sysClr name outside FS-01 §6.7.2's table, "
-        + "a @theme index the section does not map, a slot the workbook's theme does not declare, or "
-        + "a @tint outside [-1, 1] — so §6.7's substitution applied. The warning beside this entry "
-        + "names the element.";
+        "A theme colour did not resolve as written: an unknown a:sysClr name, an unknown @theme index, a colour "
+        + "the workbook's theme does not declare, or a @tint outside [-1, 1]. A substitute is used. The warning "
+        + "beside this entry names the element.";
 
     /// <summary>The deviation wording for <c>F-STY-colors-indexed</c>, for the same reason.</summary>
     internal const string IndexedColorSubstituted =
-        "An indexed colour did not resolve as written — an @indexed value outside FS-01 §6.7.1's "
-        + "0-65, or one that is not an index at all — so §6.7's context default applied. The warning "
-        + "beside this entry names the value.";
+        "An indexed colour did not resolve as written: an @indexed value outside 0 to 65, or one that is not an "
+        + "index at all. The default colour of its place is used. The warning beside this entry names the value.";
 
     /// <summary>
     /// The deviations that reached the <em>resolved colour</em> — the ones FS-01 §7 calls "rendered

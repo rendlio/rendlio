@@ -486,7 +486,7 @@ public sealed partial class ChartRendererTests
         report.Warnings.Count(static warning => warning.Code == ChartWarnings.DataLabelsApproximated).ShouldBe(1, "once a chart");
         FeatureEntry entry = report.Features.Single(static one => one.Id == Features.F_CHT_DataLabels);
         entry.Status.ShouldBe(FeatureStatus.Approximated);
-        entry.Detail.ShouldNotBeNull().ShouldContain("Open 17");
+        entry.Detail.ShouldNotBeNull().ShouldContain("by no rule found");
     }
 
     /// <summary>

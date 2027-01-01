@@ -209,8 +209,8 @@ internal static class ShimLibrary
         }
 
         path = string.Empty;
-        detail = "the native formula-engine shim (" + file + ") is not beside this build. "
-            + "Looked under the application base for: " + string.Join("; ", tried)
+        detail = "the native formula-engine shim (" + file + ") is not beside this program. "
+            + "Looked in its folder for: " + string.Join("; ", tried)
             + ". Build it with `" + BuildCommand + "`.";
         return false;
     }

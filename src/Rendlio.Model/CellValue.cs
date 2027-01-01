@@ -132,14 +132,12 @@ public abstract record CellValue
 
         /// <summary>Why an <c>Unknown</c> without its text is refused.</summary>
         private const string MissingLiteral =
-            "FS-01 §4.3's Unknown kind carries the source text the file wrote, because FS-02 §13 "
-            + "renders that text rather than a literal of its own. A null here drops the one datum "
-            + "W1018 was reported for.";
+            "The Unknown kind carries the text that the file wrote for the error, because that text is printed. A null here "
+            + "drops the one fact that W1018 was reported for.";
 
         /// <summary>Why one of the fourteen named kinds is refused a text.</summary>
         private const string StrayLiteral =
-            "The fourteen literals FS-01 §4.3 names carry no Literal: their text is what FS-02 §13 "
-            + "renders for the kind, not data read from the file. Only Unknown takes one.";
+            "The named errors carry no Literal: their text is fixed and not read from the file. Only Unknown takes one.";
     }
 
     /// <summary>

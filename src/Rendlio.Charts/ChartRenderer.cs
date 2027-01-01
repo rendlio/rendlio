@@ -97,80 +97,72 @@ internal sealed partial class ChartPlanBuilder
 {
     /// <summary>The detail every occurrence a family this milestone does not draw carries.</summary>
     internal const string FamilyNotDrawnDetail =
-        "This chart type is not drawn at this milestone; the chart's frame, axes and legend are "
-        + "rendered and the plot this construct belongs to is omitted (FS-05 §1, W4002).";
+        "This chart type is not drawn yet; the chart's frame, axes and legend are drawn and the plot is missing.";
 
     /// <summary>The detail a plot's drop lines, high-low lines or up/down bars carry, and series lines between bars that do not stack.</summary>
     private const string PlotDecorationsDetail =
         "The plot carries drop lines, high-low lines, up/down bars, or series lines between bars that are not "
-        + "stacked. FS-05 states no geometry for them on this family, so they are not drawn and "
-        + "everything else in the plot is (FS-05 OPEN-35).";
+        + "stacked. They are not drawn for this type of chart; everything else in the plot is.";
 
     /// <summary>The detail a series' error bars carry — FS-05 OPEN-33.</summary>
     private const string ErrorBarsDetail =
-        "The series carries error bars (c:errBars), which FS-05 states no rule for, so they are not "
-        + "drawn; the series itself is (FS-05 OPEN-33).";
+        "The series carries error bars (c:errBars), which are not drawn; the series itself is.";
 
     /// <summary>The detail a series' trendline carries — FS-05 OPEN-34.</summary>
     private const string TrendlineDetail =
-        "The series carries a trendline (c:trendline), which FS-05 states no rule for, so it is not "
-        + "drawn; the series itself is (FS-05 OPEN-34).";
+        "The series carries a trendline (c:trendline), which is not drawn; the series itself is.";
 
     /// <summary>The detail a fill colour carrying a transform FS-01 §6.7 does not apply carries.</summary>
     private const string ColorTransformDetail =
-        "A fill or a line this chart states carries a "
-        + "DrawingML colour transform FS-01 §6.7 states no formula for (a:satMod, say), "
-        + "or a system colour FS-01 §6.7.2 substitutes; it is drawn in the colour without the "
-        + "transform (FS-05 §7).";
+        "A fill or a line of this chart carries a colour transform that is not reproduced (a:satMod, say), or a "
+        + "system colour that is replaced by a fixed one; it is drawn in the colour without the transform.";
 
     /// <summary>The detail §4.5's manual-layout arm carries.</summary>
     private const string ManualLayoutDetail =
-        "The plot area's c:manualLayout states no width or no height, and FS-05 §4.5 gives no rectangle for "
-        + "that; the automatic layout is used.";
+        "The plot area's c:manualLayout states no width or no height, so it gives no rectangle; the automatic "
+        + "layout is used.";
 
     /// <summary>The detail §7's gradient/pattern/picture arm carries.</summary>
     private const string SolidFillDetail =
-        "A gradient, pattern or picture fill is drawn as a solid of its first stop or foreground "
-        + "colour (FS-05 §7).";
+        "A gradient, pattern or picture fill is drawn as a solid of its first stop or foreground colour.";
 
     /// <summary>The detail a theme with no accents carries — FS-05 OPEN-32.</summary>
     private const string NoAccentsDetail =
-        "This workbook's theme declares no accent colours, so FS-05 §7's cycle has none to take a base "
-        + "from; the series are drawn in grey (FS-05 OPEN-32).";
+        "This workbook's theme declares no accent colours to take the series' colours from; the series are drawn "
+        + "in grey.";
 
     /// <summary>The detail a style of gradients and shadows carries.</summary>
     private const string StyleSimplifiedDetail =
         "This chart's c:style is one whose bars, slices and lines have gradients and shadows; they are drawn "
-        + "flat, in the colours the gradients are made from (FS-05 §7).";
+        + "flat, in the colours the gradients are made from.";
 
     /// <summary>The detail a line that states more than a colour, a width and a dash carries.</summary>
     private const string LineSimplifiedDetail =
-        "A line of this chart is a double one, is coloured by a gradient or a pattern, or ends in an arrow; it is "
-        + "drawn as one line of one colour without the arrow (FS-05 §7).";
+        "A line of this chart is a double one, is coloured by a gradient or a pattern, or ends in an arrow; it "
+        + "is drawn as one line of one colour without the arrow.";
 
     /// <summary>The detail a text that states more than a face, a size, a weight and a colour carries.</summary>
     private const string TextDecorationDetail =
         "Text of this chart is underlined, struck through, in capitals, raised, spaced out, outlined or filled "
-        + "with more than one colour; it is drawn without that (FS-05 §7).";
+        + "with more than one colour; it is drawn without that.";
 
     /// <summary>The detail a title turned otherwise than it is drawn carries.</summary>
     private const string TitleTurnDetail =
         "This title states a turn that is not drawn: a title over the chart or under it is level, and one beside "
-        + "an axis reads upwards (FS-05 §10).";
+        + "an axis reads upwards.";
 
     /// <summary>The detail a stated shadow, glow or bevel carries.</summary>
     private const string EffectsDetail =
-        "A shape of this chart states an effect — a shadow, a glow or a bevel — which is not drawn "
-        + "(FS-05 §7).";
+        "A shape of this chart states an effect — a shadow, a glow or a bevel — which is not drawn.";
 
     /// <summary>The detail a data table carries.</summary>
     private const string DataTableDetail =
-        "This chart has a data table under its plot (c:dTable), which is not drawn; the axis labels are in "
-        + "its place (FS-05 §4).";
+        "This chart has a data table under its plot (c:dTable), which is not drawn; the axis labels are in its "
+        + "place.";
 
     /// <summary>The detail shapes drawn inside the chart carry.</summary>
     private const string UserShapesDetail =
-        "This chart has shapes of its own drawn over it (c:userShapes), which are not drawn (FS-05 §4).";
+        "This chart has shapes of its own drawn over it (c:userShapes), which are not drawn.";
 
     /// <summary>The detail categories with several levels of names carry, on an axis and in a legend.</summary>
     private const string OuterLevelsDetail =
@@ -179,69 +171,61 @@ internal sealed partial class ChartPlanBuilder
 
     /// <summary>The detail §9's overflow arm carries.</summary>
     private const string LegendClippedDetail =
-        "The legend has more entries than the chart has room for, and the ones past it are not drawn "
-        + "(FS-05 §9).";
+        "The legend has more entries than the chart has room for, and the ones past it are not drawn.";
 
     /// <summary>The detail §9's wrapping arm carries — a name folded, not an entry dropped.</summary>
     private const string LegendWrappedDetail =
-        "A legend entry is wider than a side legend holds, so FS-05 §9 wraps it onto further lines. Every "
-        + "entry is drawn whole; a line may break a word away from where Excel breaks it (OPEN-40).";
+        "A legend entry is wider than a legend at the side holds, so it is wrapped onto further lines. Every "
+        + "entry is drawn whole; a line may break a word away from where Excel breaks it.";
 
     /// <summary>The detail §5's dense-category arm carries — FS-05 OPEN-32(p).</summary>
     private const string DenseCategoryAxisDetail =
-        "This axis has more category slots than it has points of length, so the tick marks and "
-        + "gridlines it asks for are drawn at every n-th slot boundary rather than at every one — "
-        + "two boundaries closer than a point are one boundary. §5 states the marks and no bound "
-        + "on how many (OPEN-32); the category labels are thinned by §5's own formula either way.";
+        "This axis has more categories than it has points of length, so the tick marks and gridlines it asks for "
+        + "are drawn at every n-th category rather than at every one: two lines closer than a point are one line. "
+        + "The category labels are thinned in any case.";
 
     /// <summary>The detail §10's upright-stack arm carries.</summary>
     private const string RotatedTextDetail =
-        "Turned chart text is drawn as outlines (FS-05 §10), and this text is not: its face has no "
-        + "outlines to turn, or it labels a vertical axis, whose labels are drawn level. A title is then "
-        + "an upright stack of glyphs and a label is horizontal.";
+        "Turned chart text is drawn as outlines, and this text is not: its face has no outlines to turn, or it "
+        + "labels a vertical axis, whose labels are drawn level. A title is then an upright stack of glyphs and a "
+        + "label is horizontal.";
 
     /// <summary>The detail §5 step 8's logarithmic arm carries.</summary>
     private const string LogarithmicDetail =
-        "A logarithmic value axis is not supported (FS-05 §5 step 8); a linear scale over the same "
-        + "bounds is used, so every plotted position is wrong.";
+        "A logarithmic value axis is not supported; a linear scale over the same bounds is used, so every "
+        + "plotted position is wrong.";
 
     /// <summary>The detail a construct on an axis outside the drawn pairs carries.</summary>
     private const string UnboundAxisDetail =
-        "This construct belongs to an axis no drawn chart-type element names in its c:axId pair, so it is part of a "
-        + "group of axes that is not drawn (FS-05 §5.1, W4019).";
+        "This construct belongs to an axis no drawn chart-type element names in its c:axId pair, so it is part "
+        + "of a group of axes that is not drawn.";
 
     /// <summary>The detail every construct a frame with no room for a plot carries.</summary>
     private const string NoPlotRoomDetail =
-        "§4 steps 1-4's bands — the title, the legend reserve and the axis label bands — leave this "
-        + "frame no rectangle for the plot, so the series, the axes and the gridlines are not drawn. "
-        + "The chart area, its border and its title are.";
+        "The title, the legend and the axis labels leave this frame no room for the plot, so the series, the "
+        + "axes and the gridlines are not drawn. The chart area, its border and its title are.";
 
     /// <summary>The detail §5's coarsened-unit arm carries — FS-05 OPEN-32(m).</summary>
     private const string MajorUnitCoarsenedDetail =
-        "§5 step 8's explicit c:min, c:max and c:majorUnit ask for more major ticks than this frame "
-        + "can draw apart — two ticks closer than a point are one tick. The unit was stepped up §5's "
-        + "own {1,2,5} ladder until the axis fits, so the gridlines and labels are coarser than the "
-        + "file asked for. FS-05 states no bound on these three (OPEN-32).";
+        "The c:min, c:max and c:majorUnit of this axis ask for more major ticks than this frame can draw apart: "
+        + "two ticks closer than a point are one tick. A larger unit (1, 2 or 5 times a power of ten) is used, so "
+        + "the gridlines and labels are coarser than the file asked for.";
 
     /// <summary>The detail §5's non-finite-span arm carries — FS-05 OPEN-32(q).</summary>
     private const string SpanNotFiniteDetail =
-        "The bounds FS-05 §5 arrived at for this axis are a pair whose difference is not a finite "
-        + "number — two cached values at opposite ends of the double range are enough, as is a "
-        + "c:min/c:max pair — and §3's mapping divides by that span. They were dropped and §5 step "
-        + "1's empty scale, 0 to 1 by 0.1, drawn in their place, so the axis is labelled 0 to 1 and "
-        + "every plotted value is clamped onto it. FS-05 states no rule for this (OPEN-32).";
+        "The lowest and the highest value of this axis lie so far apart that their difference is not a finite "
+        + "number. The axis is drawn from 0 to 1 in steps of 0.1 in their place, and every plotted value is held "
+        + "inside it.";
 
     /// <summary>The detail §2's clamped-count arm carries — FS-05 OPEN-32(n).</summary>
     private const string CategoryCountClampedDetail =
-        "A series cache declares more points than a c:numRef range can address — more than a "
-        + "worksheet column has rows — so the categories past that are not laid out. §2 states no "
-        + "bound on c:ptCount and FS-05 Open 15 records that FS-12 §5 caps no part of a chart's "
-        + "cached data; this is the documented fallback (OPEN-32).";
+        "A series declares more points than a range of a worksheet can hold (more than a column has rows), so "
+        + "the categories past that are not laid out.";
 
     /// <summary>The detail §2's no-cache arm carries.</summary>
     private const string NoCacheDetail =
-        "A series carries no cached values, so nothing could be plotted for it (FS-05 §2); it keeps "
-        + "its legend entry and its colour slot.";
+        "A series carries no cached values, so nothing could be plotted for it; it keeps its legend entry and "
+        + "its colour slot.";
 
     private readonly ChartSpace _chart;
     private readonly IrRect _frame;

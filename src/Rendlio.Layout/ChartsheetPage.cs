@@ -69,13 +69,13 @@ public static class Chartsheets
     /// detail of an (id, status) pair, so the cases are told apart by their locations.
     /// </summary>
     internal const string SkippedDetail =
-        "Excel prints nothing here either: an object of a chart sheet that is hidden, set not to print, "
-        + "tied to cells or without an area (FS-03 section 4.3).";
+        "Excel prints nothing here either: an object of a chart sheet that is hidden, set not to print, tied to "
+        + "cells or without an area.";
 
     /// <summary>The one wording for every <c>unsupported</c> occurrence, for the same reason.</summary>
     internal const string UnsupportedDetail =
-        "A chart sheet prints its chart and nothing else: another object on the sheet is not drawn, and a "
-        + "chart sheet in which no chart can be found prints no page (FS-03 section 4.3).";
+        "A chart sheet prints its chart and nothing else: another object on the sheet is not drawn, and a chart "
+        + "sheet in which no chart can be found prints no page.";
 
     /// <summary>
     /// §4.3 for one chartsheet the selection reaches: its page, or <see langword="null"/> when it prints

@@ -26,35 +26,29 @@ internal sealed partial class ChartPlanBuilder
 {
     /// <summary>The detail §3.5's ordinal fallback carries.</summary>
     private const string OrdinalXDetail =
-        "A scatter series' x values are not a numeric cache — a string cache, a multi-level one, a "
-        + "reference with no cache, or no c:xVal at all — so its points are placed at the ordinals "
-        + "1 to n instead (FS-05 §3.5, W4009).";
+        "A scatter series' x values are not a numeric cache — a string cache, a multi-level one, a reference "
+        + "with no cache, or no c:xVal at all — so its points are placed at the ordinals 1 to n instead.";
 
     /// <summary>The detail a scatter on a category or date x axis carries — OPEN-39(g).</summary>
     private const string CategoryXAxisDetail =
-        "This scatter plot's horizontal axis is a category or date axis, and FS-05 §3.5 scales a "
-        + "scatter's x on a value axis and states no rule for the pairing. Its points are placed at the "
-        + "ordinals 1 to n, by analogy with §3.5's rule for a string c:xVal, and the axis is drawn as "
-        + "a value axis over them (FS-05 OPEN-39).";
+        "This scatter plot's horizontal axis is a category or date axis, and no rule is known for that pairing. "
+        + "Its points are placed at 1, 2, 3 and so on, and the axis is drawn as a value axis over them.";
 
     /// <summary>The detail a scatter on a category or date y axis carries — OPEN-39(r).</summary>
     private const string CategoryYAxisDetail =
-        "This scatter plot's vertical axis is a category or date axis, and FS-05 §3.5 scales a "
-        + "scatter's y on a value axis and states no rule for the pairing. The y values are plotted on "
-        + "a value scale and the axis is drawn as a value axis (FS-05 OPEN-39).";
+        "This scatter plot's vertical axis is a category or date axis, and no rule is known for that pairing. "
+        + "The y values are plotted on a value scale and the axis is drawn as a value axis.";
 
     /// <summary>The detail a held scatter vertex carries — OPEN-39(j).</summary>
     private const string ScatterVertexClampedDetail =
-        "A plotted value lies more than a million plot extents outside its axis, so its point is held "
-        + "there rather than placed where §3's mapping puts it; the segments to it leave the plot "
-        + "within a millionth of the plot of where they would have (FS-05 §3.5, OPEN-39).";
+        "A plotted value lies more than a million times the plot's size outside its axis, so its point is held "
+        + "there; the lines to it leave the plot within a millionth of the plot of where they would have.";
 
     /// <summary>The detail the substituted-zero marker thinning carries — OPEN-39(l).</summary>
     private const string ScatterZeroMarkersThinnedDetail =
-        "Blanks are shown as zero (FS-05 §6) on a scatter whose x is the ordinal 1 to n, and more "
-        + "substituted points share the axis than it has points of length, so their markers are drawn "
-        + "at every n-th ordinal — two markers closer than a point are one. The cached points' own "
-        + "markers are all drawn (FS-05 OPEN-39).";
+        "Blanks are shown as zero on a scatter whose x is the ordinal 1 to n, and more substituted points share "
+        + "the axis than it has points of length, so their markers are drawn at every n-th ordinal — two markers "
+        + "closer than a point are one. The cached points' own markers are all drawn.";
 
     /// <summary>§4 steps 1–8 for §3.5's scatter plots, on one pair of value axes or on two.</summary>
     private void BuildScatter(PlotSelection selection)

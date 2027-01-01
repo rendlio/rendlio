@@ -641,7 +641,7 @@ public sealed class ShapeTextRulesTests
             };
 
             ShapeTextRules.StatusOf(rule).ShouldBe(expected, rule.ToString());
-            ShapeTextRules.Sentence(rule).StartsWith("§7", StringComparison.Ordinal).ShouldBeTrue(rule.ToString());
+            ShapeTextRules.Sentence(rule).ShouldNotBeNullOrWhiteSpace(rule.ToString());
 
             if (rule is ShapeTextRule.ColorTransform or ShapeTextRule.None)
             {

@@ -119,9 +119,8 @@ public static partial class StyleTableReader
     /// a per-occurrence wording would make which one survives depend on read order.
     /// </summary>
     internal const string UnknownNumberFormatDetail =
-        "A cell format names a numFmtId that neither the workbook's own numFmts nor FS-02 §16's "
-        + "built-in ids define, so FS-01 §6.3's General applied. The warning beside this entry "
-        + "names the id.";
+        "A cell format names a numFmtId that neither the workbook nor Excel's built-in formats define, so "
+        + "General is used. The warning beside this entry names the id.";
 
     /// <summary>
     /// The deviation wording for <c>F-NUM-builtin</c> when §6.3's second step landed on one of
@@ -129,10 +128,9 @@ public static partial class StyleTableReader
     /// <see cref="UnknownNumberFormatDetail"/>.
     /// </summary>
     internal const string ApproximatedNumberFormatDetail =
-        "A cell format names a built-in numFmtId that FS-02 §16 resolves by aliasing another "
-        + "built-in id rather than by pinning a code of its own — the reserved CJK/Thai blocks "
-        + "23–36 and 50–58. The warnings beside this entry name each id and the code substituted "
-        + "for it.";
+        "A cell format names a built-in numFmtId that depends on the language of Excel (23–36 and 50–58), and "
+        + "another built-in format stands for it. The warnings beside this entry name each id and the code "
+        + "substituted for it.";
 
     /// <summary>
     /// Reads the workbook's style part.

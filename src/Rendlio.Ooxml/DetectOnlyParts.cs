@@ -51,23 +51,20 @@ public static class DetectOnlyParts
     public const string CustomXmlKind = "Custom XML";
 
     private const string MacrosDetail =
-        "A VBA project is present (FS-01 §2.2). Rendlio Sheets never executes macros and never opens "
-        + "the project's bytes, so anything a macro would have produced at open time is absent "
-        + "from the rendered output.";
+        "A VBA project is present. Rendlio Sheets never executes macros and never opens the project's bytes, so "
+        + "anything a macro would have produced at open time is absent from the rendered output.";
 
     private const string ExternalLinksDetail =
-        "External-workbook links are present (FS-01 §2.2). The linked workbooks are never "
-        + "opened; the cached values the file already carries are what render.";
+        "External-workbook links are present. The linked workbooks are never opened; the cached values the file "
+        + "already carries are what render.";
 
     private const string ExternalRefreshDetail =
-        "Refreshing an external link is out of scope (FS-01 §2.2, §7). The link targets are "
-        + "never dereferenced, so a value that changed in a linked workbook since this file was "
-        + "last saved renders at its cached value.";
+        "Refreshing an external link is out of scope. The link targets are never dereferenced, so a value that "
+        + "changed in a linked workbook since this file was last saved renders at its cached value.";
 
     private const string IgnoredDetail =
-        "A connections, pivot-cache or custom-XML part is present and ignored (FS-01 §2.2). "
-        + "Rendlio Sheets refreshes none of them; pivot cells render from the cached values the sheet "
-        + "already carries.";
+        "A connections, pivot-cache or custom-XML part is present and ignored. Rendlio Sheets refreshes none of "
+        + "them; pivot cells render from the cached values the sheet already carries.";
 
     private const string CommentsDetail =
         "Comment, threaded-comment or legacy VML note parts are present and not printed "
@@ -75,9 +72,8 @@ public static class DetectOnlyParts
         + "(pageSetup/@cellComments), as in Excel.";
 
     private const string EmbeddedObjectsDetail =
-        "An embedded package, OLE object or ActiveX control is present and not rendered "
-        + "(FS-01 §2.2). Its bytes are never decompressed and never opened (FS-01 §1.2 rule 3), "
-        + "so the area it occupies is left as the sheet beneath it renders.";
+        "An embedded package, OLE object or ActiveX control is present and not rendered. Its bytes are never "
+        + "decompressed and never opened, so the area it occupies is left as the sheet beneath it renders.";
 
     /// <summary>
     /// Reports every §2.2 part the graph found.

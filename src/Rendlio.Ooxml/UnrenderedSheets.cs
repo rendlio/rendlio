@@ -38,13 +38,12 @@ public static class UnrenderedSheets
     public const string MacroSheetKind = "macro sheet";
 
     private const string SelectedDetail =
-        "A dialog or Excel 4.0 macro sheet is in the print selection (FS-01 §4.9). Neither is "
-        + "ever rendered — they are out of scope, not deferred — so the sheet contributes no "
-        + "page.";
+        "A dialog or Excel 4.0 macro sheet is in the print selection. Neither is ever rendered — they are out of "
+        + "scope, not deferred — so the sheet contributes no page.";
 
     private const string SkippedDetail =
-        "A dialog or Excel 4.0 macro sheet is present and outside the print selection "
-        + "(FS-01 §4.9). Neither is ever rendered; nothing was asked of this one.";
+        "A dialog or Excel 4.0 macro sheet is present and outside the print selection. Neither is ever rendered; "
+        + "nothing was asked of this one.";
 
     /// <summary>
     /// Reports every sheet in <paramref name="sheets"/> that is never rendered.

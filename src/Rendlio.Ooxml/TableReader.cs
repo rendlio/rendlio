@@ -20,8 +20,8 @@ internal static class TableReader
     private const string AutoFilterElement = "autoFilter";
 
     private const string UnreadableDetail =
-        "A table cannot be read: its part is not in the file, or does not say which cells the table has (FS-01 §4.11). "
-        + "The cells print with their values and their own formats, and without the look of the table's style.";
+        "A table cannot be read: its part is not in the file, or does not say which cells the table has. The "
+        + "cells print with their values and their own formats, and without the look of the table's style.";
 
     /// <summary>Reads the tables one worksheet names in its <c>tableParts</c>.</summary>
     /// <param name="package">The container.</param>

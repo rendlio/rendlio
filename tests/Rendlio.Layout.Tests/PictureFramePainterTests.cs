@@ -85,10 +85,10 @@ public sealed class PictureFramePainterTests : IDisposable
     /// <param name="part">The part it resolved to, if any.</param>
     /// <param name="phrase">The part of the sentence that is about it.</param>
     [Theory]
-    [InlineData(PictureSource.Embedded, "xl/media/image9.bmp", "not a payload layer 7 draws")]
-    [InlineData(PictureSource.Embedded, null, "not a payload layer 7 draws")]
-    [InlineData(PictureSource.Dangling, null, "resolves to no image part")]
-    [InlineData(PictureSource.Linked, null, "@r:link")]
+    [InlineData(PictureSource.Embedded, "xl/media/image9.bmp", "of a format that is not drawn")]
+    [InlineData(PictureSource.Embedded, null, "of a format that is not drawn")]
+    [InlineData(PictureSource.Dangling, null, "does not hold its bytes")]
+    [InlineData(PictureSource.Linked, null, "only a link to a file outside")]
     [InlineData(PictureSource.None, null, "there is no a:blip")]
     public void A_picture_with_no_usable_bytes_is_unsupported_and_its_cause_is_named(
         PictureSource source,
@@ -536,7 +536,7 @@ public sealed class PictureFramePainterTests : IDisposable
         CompatibilityReport report = LayoutReport.Seal(builder);
         FeatureEntry entry = report.Features.ShouldHaveSingleItem();
         (entry.Id, entry.Status, entry.Count).ShouldBe((Features.F_IMG_Picture, FeatureStatus.Unsupported, 2));
-        entry.Detail.ShouldNotBeNull().ShouldContain("do not decode");
+        entry.Detail.ShouldNotBeNull().ShouldContain("cannot be decoded");
 
         ReportWarning warning = report.Warnings.ShouldHaveSingleItem();
         (warning.Code, warning.Severity).ShouldBe((ParseWarnings.MediaNotRendered, WarningSeverity.Warn));
@@ -632,7 +632,7 @@ public sealed class PictureFramePainterTests : IDisposable
         CompatibilityReport report = LayoutReport.Seal(builder);
         FeatureEntry entry = report.Features.ShouldHaveSingleItem();
         entry.Status.ShouldBe(FeatureStatus.Skipped);
-        entry.Detail.ShouldNotBeNull().ShouldContain("less than one pixel of its source visible");
+        entry.Detail.ShouldNotBeNull().ShouldContain("less than one pixel visible");
         report.Warnings.ShouldBeEmpty();
         images.Images.ShouldBeEmpty();
     }
@@ -994,7 +994,7 @@ public sealed class PictureFramePainterTests : IDisposable
         entry.Status.ShouldBe(FeatureStatus.Unsupported);
         entry.Count.ShouldBe(2);
         entry.Locations.Select(static location => location.Ref).ShouldBe(["B2", "D2"]);
-        entry.Detail.ShouldNotBeNull().ShouldContain("not a payload layer 7 draws");
+        entry.Detail.ShouldNotBeNull().ShouldContain("of a format that is not drawn");
     }
 
     /// <summary>

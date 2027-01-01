@@ -114,7 +114,7 @@ public sealed class HfFieldCodesFixtureTests
         // §11.2's &Z — decided when the string was tokenised, once for the sheet, not once per page.
         run.LayoutWarnings.Select(static warning => (warning.Code, warning.Message, warning.Location)).ShouldBe(
         [
-            (LayoutWarnings.PathFieldEmpty, "&Z path field rendered empty until M4", codes),
+            (LayoutWarnings.PathFieldEmpty, "The &Z field (the folder of the workbook) prints nothing", codes),
         ]);
 
         FeatureEntry rendered = run.Feature(Features.F_LAY_Hf, FeatureStatus.Rendered);

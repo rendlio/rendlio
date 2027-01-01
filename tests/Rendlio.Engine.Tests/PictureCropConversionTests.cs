@@ -249,7 +249,7 @@ public sealed class PictureCropConversionTests
         using ConversionRunResult converted = ConversionRun.Run(emitIr: true, path: input);
         CompatibilityReport report = converted.Report;
         Rows(report, FeatureStatus.Skipped).ShouldBe(["Crop!A10!Outset crop"]);
-        Detail(report, FeatureStatus.Skipped).ShouldContain("less than one pixel of its source visible");
+        Detail(report, FeatureStatus.Skipped).ShouldContain("less than one pixel visible");
         Rows(report, FeatureStatus.Approximated).ShouldBeEmpty();
         Rows(report, FeatureStatus.Unsupported).ShouldBeEmpty();
 

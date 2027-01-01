@@ -454,7 +454,7 @@ internal sealed partial class ShapeFramePainter
         {
             painter.Warn(
                 ShapeWarnings.FrameSkipped,
-                [where.ObjectId ?? string.Empty, "its anchor states no rectangle (FS-03 §14)"],
+                [where.ObjectId ?? string.Empty, "its anchor states no rectangle"],
                 where);
         }
 
@@ -486,21 +486,18 @@ internal sealed partial class ShapeFramePainter
         or DrawingFrameKind.GroupShape;
 
     private const string HiddenDetail =
-        "§10.2: the frame carries xdr:cNvPr/@hidden, so Excel does not show it and nothing is "
-        + "drawn for it. A frame that would not have printed is not a fidelity loss, which is why "
-        + "this is skipped rather than unsupported.";
+        "The frame is hidden (xdr:cNvPr/@hidden), so Excel does not show it and nothing is missing.";
 
     private const string NoRectangleDetail =
-        "§10.1: the frame's anchor states no rectangle this module can resolve (FS-03 §14), so "
-        + "there is no place on the sheet to draw it and nothing is drawn.";
+        "The frame's anchor gives no rectangle on the sheet, so there is no place to draw it and nothing is "
+        + "drawn.";
 
     private const string NoAreaDetail =
-        "§10.1: the frame's rectangle is a point, or lies over nothing but hidden rows or columns, so "
-        + "nothing is drawn. Excel prints nothing for it either.";
+        "The frame's rectangle is a point, or lies over nothing but hidden rows or columns, so nothing is drawn. "
+        + "Excel prints nothing for it either.";
 
     private const string UnprintedDetail =
-        "§10.2: the frame carries xdr:clientData/@fPrintsWithSheet=\"0\", so the standard says it "
-        + "does not print and not printing it is faithful.";
+        "The frame is set not to print (xdr:clientData/@fPrintsWithSheet=\"0\"), so nothing is missing.";
 
     /// <summary>Plans the frame's content, whichever kind it is.</summary>
     private ShapeFramePlan? Run(IrRect rect)
@@ -934,7 +931,9 @@ internal sealed partial class ShapeFramePainter
             Note(Rule.NoChildSpace, FeatureStatus.Unsupported);
             Warn(
                 ShapeWarnings.FrameSkipped,
-                [where.ObjectId ?? string.Empty, "its grpSpPr/a:xfrm does not state both a:chOff and a:chExt, so §9.1's child-space mapping is not stated for it (FS-19 OPEN-37)"],
+                [where.ObjectId ?? string.Empty,
+                    "its grpSpPr/a:xfrm does not state both a:chOff and a:chExt, so the place of its members is "
+                    + "not known"],
                 where);
             return;
         }
@@ -946,7 +945,7 @@ internal sealed partial class ShapeFramePainter
             Note(Rule.DegenerateGroup, FeatureStatus.Skipped);
             Warn(
                 ShapeWarnings.FrameSkipped,
-                [where.ObjectId ?? string.Empty, "its a:chExt gives §9.1's child-space mapping no finite scale or takes its members out of reach of any page"],
+                [where.ObjectId ?? string.Empty, "its a:chExt gives no finite scale or takes its members out of reach of any page"],
                 where);
             return;
         }
@@ -1147,7 +1146,7 @@ internal sealed partial class ShapeFramePainter
             // neither states no box in child space, and this module invents none for it.
             Warn(
                 ShapeWarnings.FrameSkipped,
-                [where.ObjectId ?? string.Empty, "it states no a:xfrm/a:off and a:ext, so §9.1 gives it no box in the group's child space"],
+                [where.ObjectId ?? string.Empty, "it states no a:xfrm/a:off and a:ext, so its place in the group is not known"],
                 where);
             Emit(FeatureStatus.Skipped, where, NoMemberBoxDetail);
             return;
@@ -1218,7 +1217,7 @@ internal sealed partial class ShapeFramePainter
         {
             Warn(
                 ShapeWarnings.FrameSkipped,
-                [where.ObjectId ?? string.Empty, "it states no a:xfrm/a:off and a:ext, so §9.1 gives it no box in the group's child space"],
+                [where.ObjectId ?? string.Empty, "it states no a:xfrm/a:off and a:ext, so its place in the group is not known"],
                 where);
             SkipPicture(picture, where, ShapeFrameSkip.NoRectangle);
             return;
@@ -1281,7 +1280,7 @@ internal sealed partial class ShapeFramePainter
         {
             Warn(
                 ShapeWarnings.FrameSkipped,
-                [where.ObjectId ?? string.Empty, "it states no xdr:xfrm/a:off and a:ext, so §9.1 gives it no box in the group's child space"],
+                [where.ObjectId ?? string.Empty, "it states no xdr:xfrm/a:off and a:ext, so its place in the group is not known"],
                 where);
             Emit(FeatureStatus.Skipped, where, NoMemberBoxDetail);
             return;
@@ -1359,16 +1358,15 @@ internal sealed partial class ShapeFramePainter
     }
 
     private const string HiddenMemberDetail =
-        "§3: a member of a group carrying xdr:cNvPr/@hidden is not drawn, which extends FS-03 "
-        + "OPEN-50's reading from a top-level frame to a nested one.";
+        "A member of a group is hidden (xdr:cNvPr/@hidden) and is not drawn.";
 
     private const string UndrawnMemberDetail =
         "§9: a member of the group is a diagram without a finished drawing in the file, a slicer or ink, and "
         + "layer 7 draws none of these inside a group, so nothing is drawn for it.";
 
     private const string NoMemberBoxDetail =
-        "§9.1: the member states no a:xfrm/a:off and a:ext, so the group's child-space mapping "
-        + "gives it no box and nothing is drawn for it.";
+        "The member states no a:xfrm/a:off and a:ext, so its place in the group is not known and nothing is "
+        + "drawn for it.";
 
     /// <summary>§2's outline for one shape, in its own box.</summary>
     /// <returns><see langword="false"/> when nothing is drawn in the outline.</returns>
@@ -1585,7 +1583,7 @@ internal sealed partial class ShapeFramePainter
             Note(Rule.LineWidthRefused, FeatureStatus.Approximated);
             Warn(
                 ShapeWarnings.LineApproximated,
-                [where.ObjectId ?? string.Empty, "@w is outside ST_LineWidth's non-negative range, so no stroke is drawn (FS-19 OPEN-38)"],
+                [where.ObjectId ?? string.Empty, "@w is outside ST_LineWidth's non-negative range, so no stroke is drawn"],
                 where);
             return null;
         }
@@ -1597,7 +1595,7 @@ internal sealed partial class ShapeFramePainter
             Note(Rule.CompoundLine, FeatureStatus.Approximated);
             Warn(
                 ShapeWarnings.LineApproximated,
-                [where.ObjectId ?? string.Empty, "@cmpd or @algn=\"in\" drawn as one centred stroke at the stated width (FS-19 §5)"],
+                [where.ObjectId ?? string.Empty, "@cmpd or @algn=\"in\" drawn as one centred stroke at the stated width"],
                 where);
         }
 
@@ -1703,7 +1701,9 @@ internal sealed partial class ShapeFramePainter
             Note(Rule.DashRefused, FeatureStatus.Approximated);
             Warn(
                 ShapeWarnings.LineApproximated,
-                [where.ObjectId ?? string.Empty, "an a:custDash stop states a @d or @sp outside ST_PositivePercentage's range, so the dash is dropped and the stroke drawn continuous (FS-19 OPEN-38)"],
+                [where.ObjectId ?? string.Empty,
+                    "an a:custDash stop states a @d or @sp outside ST_PositivePercentage's range, so the dash is "
+                    + "dropped and the stroke drawn continuous"],
                 where);
             return [];
         }
@@ -1773,10 +1773,10 @@ internal sealed partial class ShapeFramePainter
             // single open run draws no head, and this is the arm that says so. A closed outline
             // reaches it too, for the plainer reason that it has no end.
             string arm = !drawn
-                ? "no head drawn: the outline states no single open run for it to sit on (FS-19 OPEN-36)"
+                ? "no head drawn: the outline states no single open run for it to sit on"
                 : end.Type == ArrowheadType.Arrow
-                    ? "outline and size drawn at the closed heads' multiples; §5.2 fits no rule for this type"
-                    : "outline drawn from §5.3's table at §5.2's measured size";
+                    ? "its outline and its size are those of the closed heads; no rule is known for this type"
+                    : "drawn with the outline and at the size measured in Excel";
             if (!arms.Contains(arm, StringComparer.Ordinal))
             {
                 arms.Add(arm);
@@ -2127,10 +2127,9 @@ internal sealed partial class ShapeFramePainter
     /// </summary>
     private static readonly string GradientSentence = string.Create(
         CultureInfo.InvariantCulture,
-        $"§4: a:gradFill is drawn as at most {GradientBands.MaxCount} bands of flat colour — each the "
-            + $"stops' per-channel sRGB interpolation at the band's centre, clipped to the outline "
-            + $"flattened at {BezierFlattening.TolerancePt} pt — because the IR has no gradient "
-            + $"(FS-08 §3.2); W4202 carries how many were drawn.");
+        $"A gradient (a:gradFill) is drawn as at most {GradientBands.MaxCount} bands of flat colour, clipped to "
+        + $"the outline, which is followed to within {BezierFlattening.TolerancePt} pt. W4202 says how many bands "
+        + $"were drawn.");
 
     private static string Sentence(Rule rule) => rule switch
     {
@@ -2138,11 +2137,11 @@ internal sealed partial class ShapeFramePainter
             "§2.1: the a:prstGeom/@prst names no preset of ECMA-376's ST_ShapeType, so nothing is drawn "
             + "in the outline; the preset is named in W4201 and the frame's text body is unaffected.",
         Rule.GeometryRefused =>
-            "§2.3 rule 7: a guide of this shape's geometry could not be evaluated, so the whole "
-            + "outline is dropped rather than half of it; W4210 names the rule that refused.",
+            "A guide of this shape's geometry could not be evaluated, so the whole outline is left out rather "
+            + "than half of it; W4210 names the cause.",
         Rule.DegenerateGroup =>
-            "§9.1: the group's a:chExt gives the child-space mapping no finite scale or takes its members "
-            + "out of reach of any page, so neither the group nor its members are drawn.",
+            "The group's a:chExt gives no finite scale or takes its members out of reach of any page, so neither "
+            + "the group nor its members are drawn.",
         Rule.NoChildSpace =>
             "§9.1: the group does not state both a:chOff and a:chExt, and §9.1 states its members' "
             + "mapping over those two together, so no member of it is placed and none is drawn "
@@ -2177,17 +2176,15 @@ internal sealed partial class ShapeFramePainter
             "§4.1: the a:pattFill names a pattern the format does not have, so its foreground colour is painted "
             + "flat.",
         Rule.LineWidthRefused =>
-            "§5: the a:ln states a @w outside ST_LineWidth's non-negative range, so there is no "
-            + "width to stroke at and no stroke is drawn; the shape keeps its fill (OPEN-38).",
+            "The a:ln states a @w below zero, so there is no width to draw at and no outline is drawn; the shape "
+            + "keeps its fill.",
         Rule.DashRefused =>
             "§5: an a:custDash stop states a @d or @sp outside ST_PositivePercentage's range, so "
             + "the dash is dropped and the stroke is drawn continuous at its stated width (OPEN-38).",
         Rule.Arrowhead =>
-            "§5.2: the line end is drawn from §5.3's outline table; W4207 carries which of the two "
-            + "arms this frame reached.",
+            "The line end is drawn from a table of outlines; W4207 says whether its size was measured in Excel.",
         Rule.DashPreset =>
-            "§5.1: the a:prstDash/@val is none of the eleven the schema lists, so the stroke is drawn "
-            + "continuous.",
+            "The a:prstDash/@val is none of the eleven the schema lists, so the line is drawn unbroken.",
         Rule.CompoundLine =>
             "§5: @cmpd other than sng, or @algn=\"in\", is drawn as one centred stroke at the "
             + "stated width.",
@@ -2197,12 +2194,11 @@ internal sealed partial class ShapeFramePainter
             + "reflection of a text, or any effect of one without a shape around it — and keeps its fill, its "
             + "line, its text and the other effects.",
         Rule.Placeholder =>
-            "§4: a style-matrix template's `phClr` was never substituted, because the "
-            + "a:fillRef / a:lnRef that brought the template in stated no colour of its own. The "
-            + "element names no colour and nothing is painted for it.",
+            "A style of the theme asks for the colour of the shape's own a:fillRef or a:lnRef, and that states "
+            + "none. The element names no colour and nothing is painted for it.",
         Rule.ColorTransform =>
-            "§4: a colour of this frame carries a child transform with no value or no rule (FS-01 "
-            + "§6.7.2), so the colour is the one the remaining transforms produced.",
+            "A colour of this frame carries a transform with no value or one that is not reproduced, so the "
+            + "colour is the one the other transforms give.",
         Rule.Adjust =>
             "§2.3 rule 2: an a:avLst entry states a formula rather than a literal, so the preset's "
             + "own default adjust value is drawn.",
@@ -2214,9 +2210,8 @@ internal sealed partial class ShapeFramePainter
     };
 
     private static string RenderedDetail() =>
-        "§2-§5: the frame is drawn from the rules FS-19 states exactly — its geometry, its fill "
-        + "and its line, in the rectangle FS-03 §14 resolves its anchor to. Nothing about it is "
-        + "approximated, reduced or unsupported.";
+        "The frame's geometry, its fill and its line are drawn in the rectangle of its anchor. Nothing about it "
+        + "is approximated, reduced or unsupported.";
 
     /// <summary>Raises one W42xx row at its own severity and its own cadence, both FS-19's.</summary>
     /// <remarks>

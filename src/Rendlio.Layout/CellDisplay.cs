@@ -147,13 +147,13 @@ internal sealed class CellDisplayFormatter
     /// </summary>
     private const string UnsupportedModifierDetail =
         "A part this release does not print was dropped from the format code and the rest of the code was "
-        + "applied; the W2102 beside this entry names it (FS-02 §4).";
+        + "applied; the W2102 beside this entry names it.";
 
     /// <summary>The detail every <c>F-NUM-locale</c> <c>approximated</c> occurrence carries.</summary>
     private const string LocaleApproximatedDetail =
         "A locale modifier was applied in part: where it names a calendar this release does not have, the "
-        + "Gregorian date is printed, and a system date or time is an en-US machine's unless a regional profile brings its own "
-        + "(FS-02 §15).";
+        + "Gregorian date is printed, and a system date or time is an en-US machine's unless a regional profile "
+        + "brings its own.";
 
     private readonly INumberFormatEngine _engine;
     private readonly StyleTable _styles;

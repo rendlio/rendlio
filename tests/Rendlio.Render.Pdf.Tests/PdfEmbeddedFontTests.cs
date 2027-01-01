@@ -353,7 +353,7 @@ public sealed class PdfEmbeddedFontTests
 
             // The provenance sentence, which is what tells a reader whose bug this is — and which
             // must not claim FS-00 §10 authorises refusing content, because it does not.
-            Assert.Contains("corrupt handoff or a wiring fault", thrown.Message, StringComparison.Ordinal);
+            Assert.Contains("a fault of the engine", thrown.Message, StringComparison.Ordinal);
         }
     }
 

@@ -120,7 +120,7 @@ internal static class RegionalComposer
             throw Refused(
                 nameof(RegionalProfile.CurrencySymbol),
                 symbol,
-                "a double quote, which FS-02 §4 cannot escape inside a literal");
+                "a double quote, which a number format cannot hold inside a literal");
         }
 
         bool literal = symbol.Length > 0 && symbol.All(static c =>
@@ -171,7 +171,7 @@ internal static class RegionalComposer
                             throw Refused(
                                 field,
                                 pattern,
-                                $"a year field of {run} character(s); FS-02 §10 has 'yy' and 'yyyy'");
+                                $"a year field of {run} character(s); a number format has 'yy' and 'yyyy'");
                         }
 
                         code.Append(pattern, i, run);
@@ -242,7 +242,7 @@ internal static class RegionalComposer
                             throw Refused(
                                 field,
                                 pattern,
-                                $"the field '{c}', which FS-02 §16.3's measurement does not translate");
+                                $"the field '{c}', which has no counterpart in a number format");
                         }
 
                         if (meaningful.Contains(c, StringComparison.Ordinal))
@@ -299,7 +299,7 @@ internal static class RegionalComposer
         int run = Run(pattern, hour);
         if (run is not (1 or 2))
         {
-            throw Refused(field, pattern, $"an hour field of {run} characters; §6 measured 1 and 2");
+            throw Refused(field, pattern, $"an hour field of {run} characters; 1 and 2 are known");
         }
 
         // Every field is checked before any of the code is built, so a refusal cannot depend on how
@@ -342,7 +342,7 @@ internal static class RegionalComposer
         int run = Run(pattern, at);
         if (run != 2)
         {
-            throw Refused(field, pattern, $"a {name} field of {run} character(s); §6 measured 2");
+            throw Refused(field, pattern, $"a {name} field of {run} character(s); 2 is known");
         }
 
         return at + run;

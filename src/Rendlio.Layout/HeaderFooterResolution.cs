@@ -17,24 +17,24 @@ internal sealed class HeaderFooterResolution(PictureSources sources, ResolvedThe
     /// <summary>The detail beside an <c>F-LAY-hf</c> <c>approximated</c> occurrence for a theme colour the workbook does not hold.</summary>
     internal const string ThemeColorMissingDetail =
         "A header or footer states a theme colour (&K04-024) that the workbook's theme does not have, or states "
-        + "in a form that is not read, so its text is black (FS-03 §11.1 rule 6).";
+        + "in a form that is not read, so its text is black.";
 
     /// <summary>The detail beside an <c>F-LAY-hf-picture</c> <c>rendered</c> occurrence.</summary>
     internal const string RenderedDetail =
-        "FS-03 §11.5: the picture of the header or footer (&G) is drawn at its size, on every page that has it.";
+        "The picture of the header or footer (&G) is drawn at its size, on every page that has it.";
 
     /// <summary>The detail beside an <c>F-LAY-hf-picture</c> <c>approximated</c> occurrence.</summary>
     internal const string ConstructDetail =
-        "FS-03 §11.5: the picture of the header or footer (&G) is drawn without what W3023 names.";
+        "The picture of the header or footer (&G) is drawn without what W3023 names.";
 
     /// <summary>The detail beside an <c>F-LAY-hf-picture</c> <c>skipped</c> occurrence.</summary>
     internal const string AbsentDetail =
-        "FS-03 §11.5: a &G stands in a header or footer whose section has no picture, or one that shows no pixel "
-        + "of its source. Excel prints nothing for it either.";
+        "A &G stands in a header or footer whose section has no picture, or one that shows no pixel of its "
+        + "source. Excel prints nothing for it either.";
 
     /// <summary>The detail beside an <c>F-LAY-hf-picture</c> <c>unsupported</c> occurrence; W3008 says why.</summary>
     internal const string LostDetail =
-        "FS-03 §11.5: the picture of a header or footer (&G) is not drawn, and its room in the line stays empty.";
+        "The picture of a header or footer (&G) is not drawn, and its room in the line stays empty.";
 
     /// <summary>§11.1 rule 3: the family that stands for the theme's body typeface, and the one for its heading typeface.</summary>
     private const string BodyFamily = "-";

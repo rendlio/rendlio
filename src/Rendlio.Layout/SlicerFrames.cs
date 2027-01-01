@@ -26,38 +26,38 @@ internal sealed class SlicerFrames
     private const int GradientCost = GradientBands.MaxCount / 4;
 
     private const string HiddenDetail =
-        "Excel does not show a hidden slicer or timeline, on the screen or on paper (FS-03 §14.2).";
+        "Excel does not show a hidden slicer or timeline, on the screen or on paper.";
 
     private const string NotPrintedDetail =
-        "The slicer or timeline is set not to print with its sheet, so Excel leaves it off the page (FS-03 §14.2).";
+        "The slicer or timeline is set not to print with its sheet, so Excel leaves it off the page.";
 
     private const string NoRectangleDetail =
-        "The anchor of the slicer or timeline does not say where it stands, so it is not drawn (FS-03 §14).";
+        "The anchor of the slicer or timeline does not say where it stands, so it is not drawn.";
 
     private const string NoAreaDetail =
-        "The slicer or timeline stands over hidden rows or columns alone and has no area, so Excel prints nothing of it "
-        + "(FS-03 §14).";
+        "The slicer or timeline stands over hidden rows or columns alone and has no area, so Excel prints "
+        + "nothing of it.";
 
     private const string NoSlicerDetail =
-        "The slicer is not drawn: the file has no description of the name that its frame gives (FS-03 §14.2).";
+        "The slicer is not drawn: the file has no description of the name that its frame gives.";
 
     private const string NoTimelineDetail =
-        "The timeline is not drawn: the file has no description of the name that its frame gives, or none of the dates "
-        + "it runs over (FS-03 §14.2).";
+        "The timeline is not drawn: the file has no description of the name that its frame gives, or none of the "
+        + "dates it runs over.";
 
     private const string NoItemsDetail =
-        "The slicer is not drawn: the file does not list its items in a way that is read. That is so for the slicer of a "
-        + "data model, and where the table or the pivot cache it filters is missing (FS-03 §14.2).";
+        "The slicer is not drawn: the file does not list its items in a way that is read. That is so for the "
+        + "slicer of a data model, and where the table or the pivot cache it filters is missing.";
 
     private const string TooManyRowsDetail =
-        "The slicer is not drawn: the slicers of this workbook go through more rows of their tables, or have more items, "
-        + "than are looked at (FS-03 §14.2).";
+        "The slicer is not drawn: the slicers of this workbook go through more rows of their tables, or have "
+        + "more items, than are looked at.";
 
     private const string TooManyButtonsDetail =
-        "The slicer is not drawn: the slicers of this workbook show more buttons than are drawn (FS-03 §14.2).";
+        "The slicer is not drawn: the slicers of this workbook show more buttons than are drawn.";
 
     private const string TooManyBlocksDetail =
-        "The timeline is not drawn: it shows more periods than are drawn (FS-03 §14.2).";
+        "The timeline is not drawn: it shows more periods than are drawn.";
 
     private readonly WorkbookModel _workbook;
     private readonly StyleTable _styles;
@@ -203,7 +203,7 @@ internal sealed class SlicerFrames
         }
         else
         {
-            report.Add(Features.F_LAY_Slicer, FeatureStatus.Approximated, where, string.Join(' ', notes) + " (FS-03 §14.2)");
+            report.Add(Features.F_LAY_Slicer, FeatureStatus.Approximated, where, string.Join(' ', notes));
         }
     }
 

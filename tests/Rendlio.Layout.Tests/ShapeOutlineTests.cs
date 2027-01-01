@@ -360,7 +360,7 @@ public sealed class ShapeOutlineTests
         outline.ShouldBeEmpty("nothing is drawn in the outline (FS-19 §2.3 rule 7)");
         refusal!.Kind.ShouldBe(GeometryRefusalKind.UndefinedGuide);
         refusal.Detail.ShouldContain("nosuchguide");
-        refusal.Detail.ShouldContain("rule 7");
+        refusal.Detail.ShouldContain("references the undefined guide");
     }
 
     [Theory]
@@ -523,7 +523,7 @@ public sealed class ShapeOutlineTests
         outline.ShouldBeEmpty("a refusal drops the whole outline (FS-19 §2.3 rule 7)");
         refusal!.Kind.ShouldBe(GeometryRefusalKind.MalformedPath);
         refusal.Detail.ShouldContain("moveTo");
-        refusal.Detail.ShouldContain("OPEN-33");
+        refusal.Detail.ShouldContain("no current point until a moveTo");
     }
 
     [Theory]

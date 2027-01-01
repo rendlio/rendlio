@@ -75,15 +75,12 @@ public static class DrawingFrames
         + "its anchor rectangle.";
 
     private const string OtherDetail =
-        "A frame is present whose content is neither a picture, a shape, a chart, a diagram nor a "
-        + "slicer, such as a drawing by hand, and nothing is drawn in its place (FS-03 §14).";
+        "A frame is present whose content is neither a picture, a shape, a chart, a diagram nor a slicer, such "
+        + "as a drawing by hand, and nothing is drawn in its place.";
 
     private const string HiddenDetail =
         "The frame is hidden (xdr:cNvPr/@hidden) or set not to print (xdr:clientData/@fPrintsWithSheet), so "
-        + "Excel does not print it and FS-03 OPEN-50 gives it "
-        + "no cell coverage and no contribution to the printed extent. Nothing is drawn for it at "
-        + "this milestone either, which is why it is recorded — but a frame that would not have "
-        + "printed is not a fidelity loss, so this is skipped rather than unsupported.";
+        + "Excel does not print it, and nothing is missing.";
 
     /// <summary>
     /// Reports every anchored frame on every sheet of a finished model.

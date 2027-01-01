@@ -133,26 +133,21 @@ public static class MediaNormalisation
     private const string JpegToken = "jpeg";
 
     private const string GuardSkippedDetail =
-        "The image's declared bounds are over RENDLIO_MAX_IMAGE_PIXELS, so it was not decoded and "
-        + "nothing is drawn for it (FS-12 §11.2). The bounds were read from the "
-        + "codec header alone — no pixel of the image was decompressed — which is what makes the "
-        + "guard cheaper than the decode it refuses. The conversion continues; whether a breach "
-        + "should instead abort is FS-12 OPEN-3.";
+        "The image declares more pixels than RENDLIO_MAX_IMAGE_PIXELS allows, so it was not decoded and nothing "
+        + "is drawn for it. The size was read from the image's header alone. The conversion continues.";
 
     /// <summary>The <c>detail</c> of a transcode that carried the whole of its source.</summary>
     internal const string TranscodedDetail =
-        "FS-01 §2.1: the raster was decoded by Rendlio Sheets' own decoder and re-encoded as a PNG "
-        + "with stored deflate — a lossless re-encode, so its samples, and its transparency where it "
-        + "has any, reach the page as the file states them.";
+        "The picture was decoded and stored in the document as a PNG without loss: its pixels, and its "
+        + "transparency where it has any, reach the page as the file states them.";
 
     /// <summary>
     /// The <c>detail</c> of a raster-declared part whose bytes carry no header the transcode reads.
     /// </summary>
     internal const string UnreadableDetail =
-        "The package declares this part a BMP, GIF or TIFF and its bytes do not open with a "
-        + "well-formed header of any of the three — a payload of some other format under that "
-        + "declaration included — so its bounds could not be measured (FS-12 §11.2) and it was not "
-        + "decoded. Nothing is drawn for it (FS-01 §2.1).";
+        "The package declares this part a BMP, GIF or TIFF and its bytes do not open with a well-formed header "
+        + "of any of the three — a payload of some other format under that declaration included — so its bounds "
+        + "could not be measured and it was not decoded. Nothing is drawn for it.";
 
     /// <summary>
     /// Runs FS-01 §2.1's media normalisation and FS-12 §11's pre-decode bounds guard and decode
@@ -398,8 +393,7 @@ public static class MediaNormalisation
     /// counts — the markup tokens FS-09 §5 admits — and never a byte of a pixel.
     /// </remarks>
     internal static string RefusedDetail(string refusal) =>
-        "The raster's decoder refused it, so it was not decoded and nothing is drawn in its anchor "
-        + "rectangle (FS-01 §2.1): " + refusal;
+        "The raster's decoder refused it, so it was not decoded and nothing is drawn in its anchor rectangle: " + refusal;
 
     /// <summary>
     /// The <c>detail</c> of a raster that decoded to bounds its header does not state, which neither
@@ -410,9 +404,8 @@ public static class MediaNormalisation
     /// <returns>The detail.</returns>
     internal static string BoundsDisagreeDetail(DecodedImage decoded, ImageHeader header) => string.Format(
         CultureInfo.InvariantCulture,
-        "The raster decoded to {0} x {1} and its header states {2} x {3}, so the bounds FS-12 "
-            + "§11.2's guard measured and the decode was registered for are not the image's. It is "
-            + "not admitted, and nothing is drawn for it (FS-01 §2.1).",
+        "The raster decoded to {0} x {1} and its header states {2} x {3}, so the size that was checked and "
+        + "declared is not the image's. Nothing is drawn for it.",
         decoded.Width,
         decoded.Height,
         header.Width,
@@ -422,8 +415,8 @@ public static class MediaNormalisation
     /// <param name="refusal">The encoder's message.</param>
     /// <returns>The detail.</returns>
     internal static string EncodeRefusedDetail(string refusal) =>
-        "The raster decoded and its re-encode as a PNG was refused, so it is not admitted and "
-        + "nothing is drawn for it (FS-01 §2.1): " + refusal;
+        "The raster decoded and its re-encode as a PNG was refused, so it is not admitted and nothing is drawn "
+        + "for it: " + refusal;
 
     /// <summary>
     /// The <c>detail</c> of a transcode that drew less than its whole source: which of FS-01 §2.1's
@@ -441,8 +434,8 @@ public static class MediaNormalisation
         {
             clauses.Add(string.Format(
                 CultureInfo.InvariantCulture,
-                "an animated GIF of {0} frames — its first frame is drawn and the other {1} are "
-                    + "dropped, which is what Excel's PDF export prints for one (FS-01 §2.1)",
+                "an animated GIF of {0} frames — its first frame is drawn and the other {1} are dropped, which "
+                + "is what Excel's PDF export prints for one",
                 frames,
                 frames - 1));
         }
@@ -450,17 +443,16 @@ public static class MediaNormalisation
         if (frameSmallerThanScreen)
         {
             clauses.Add(
-                "a GIF whose first frame does not cover its logical screen — what the frame leaves "
-                + "uncovered is drawn transparent, and what Excel prints there is unmeasured (FS-01 "
-                + "OPEN-46)");
+                "a GIF whose first frame does not cover its logical screen — what the frame leaves uncovered is "
+                + "drawn transparent, and what Excel prints there is unmeasured");
         }
 
         if (pages > 1)
         {
             clauses.Add(string.Format(
                 CultureInfo.InvariantCulture,
-                "a TIFF of {0} pages — its first page is drawn and the other {1} are dropped, and "
-                    + "which page Excel prints is unmeasured (FS-01 OPEN-47)",
+                "a TIFF of {0} pages — its first page is drawn and the other {1} are dropped, and which page "
+                + "Excel prints is unmeasured",
                 pages,
                 pages - 1));
         }

@@ -159,7 +159,7 @@ The single source of truth wiring FS ↔ engine ↔ compat report ↔ fixtures �
 
 ## 8. Warning codes & exit codes
 
-Warning code ranges (each FS module defines its codes in a table; the union is generated into `docs/reference/warning-codes.md` by CI):
+Warning code ranges (each FS module defines its codes in a table; the union is [`docs/public/warning-codes.md`](../public/warning-codes.md), which `PublicWarningCodesTests` writes from the code and compares with these tables):
 
 | Range | Domain | Owner |
 |---|---|---|

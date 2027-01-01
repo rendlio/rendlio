@@ -31,32 +31,27 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>The detail a 3-D pie carries.</summary>
     private const string FlatPieDetail =
         "A 3-D pie is drawn as the flat pie of the same slices, in the same colours and turned by the same "
-        + "angle; its tilt, its depth and its side wall are not (FS-05 §3.10).";
+        + "angle; its tilt, its depth and its side wall are not.";
 
     /// <summary>The detail a pie with no slice to draw carries — FS-05 OPEN-38(b).</summary>
     private const string PieEmptyDetail =
-        "No point of this pie's first series is a non-zero number, so FS-05 §3.3 has no slice to "
-        + "draw; the chart area, its title and its legend are drawn and the plot is left empty. "
-        + "§3.3 states nothing for a pie with no slice at all (OPEN-38).";
+        "No point of this pie's first series is a number other than zero, so there is no slice to draw; the "
+        + "chart area, its title and its legend are drawn and the plot is left empty.";
 
     /// <summary>The detail a frame with no room for a pie carries.</summary>
     private const string PieNoRoomDetail =
-        "FS-05 §3.3's radius, half the plot rectangle's shorter side, is not positive in "
-        + "this frame once §4 steps 1-3 have taken the title band and the legend reserve, so no slice "
-        + "is drawn. The chart area, its border, its title and its legend are.";
+        "The title and the legend leave this pie no room, so no slice is drawn. The chart area, its border, its "
+        + "title and its legend are.";
 
     /// <summary>The detail §2's clamped-count arm carries on a pie — FS-05 OPEN-32(n).</summary>
     private const string PieCategoryCountClampedDetail =
-        "This pie's series declares more points than a c:numRef range can address — more than a "
-        + "worksheet column has rows — so the points past that are not laid out. §2 states no bound "
-        + "on c:ptCount and FS-05 Open 15 records that FS-12 §5 caps no part of a chart's cached "
-        + "data; this is the documented fallback (OPEN-32).";
+        "This pie's series declares more points than a range of a worksheet can hold (more than a column has "
+        + "rows), so the points past that are not laid out.";
 
     /// <summary>The detail every axis a pie's plot area declares carries — FS-05 OPEN-38(k).</summary>
     private const string PieAxisDetail =
-        "A pie has no axes — FS-05 §4 skips steps 4 to 6 for it — so this axis the plot area "
-        + "declares is not drawn, and neither are its gridlines, its number format or its title "
-        + "(OPEN-38).";
+        "A pie has no axes, so this axis that the plot area declares is not drawn, and neither are its "
+        + "gridlines, its number format or its title.";
 
     /// <summary>The §12 row the pie's own occurrences go to: its own, or — for a 3-D one — the row of the families drawn as another.</summary>
     private ChartConstruct _pie = ChartConstruct.Pie;

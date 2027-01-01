@@ -50,8 +50,8 @@ internal sealed class BorderLayer
 {
     /// <summary>The detail of <c>F-LAY-borders</c> on a sheet with a border that leans in Excel.</summary>
     internal const string LeaningDetail =
-        "A cell whose text stands at a slant has a left or a right border. Excel leans these borders with the text, and "
-        + "the cell's fill with them; this release draws them upright (FS-03 §9.3).";
+        "A cell whose text stands at a slant has a left or a right border. Excel leans these borders with the "
+        + "text, and the cell's fill with them; this release draws them upright.";
 
     private readonly Sheet _sheet;
     private readonly SheetBorders _borders;

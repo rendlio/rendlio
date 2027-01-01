@@ -244,7 +244,7 @@ public sealed partial class MetricSubstitutionTableTests
         // it must not make — that a substitution happened — rather than on its exact words: the
         // honoured half of this aggregate substituted nothing, and fonts.substitutions[] is where
         // FS-06 §1 puts which families did.
-        detail.ShouldContain("either the family itself was found");
+        detail.ShouldContain("asks for was found, or one whose letters are as wide");
         run.Report.Fonts.Substitutions.ShouldHaveSingleItem()
             .Requested.ShouldBe(TextFixtures.CalibriFamily);
 
@@ -338,8 +338,8 @@ public sealed partial class MetricSubstitutionTableTests
                 .ShouldNotBeNull(id);
 
             rendered.ShouldNotBe(approximated, id);
-            rendered.ShouldContain("§3.1", customMessage: id);
-            approximated.ShouldContain("§3.1", customMessage: id);
+            rendered.ShouldContain("fonts.substitutions[]", customMessage: id);
+            approximated.ShouldContain("fonts.substitutions[]", customMessage: id);
         }
     }
 

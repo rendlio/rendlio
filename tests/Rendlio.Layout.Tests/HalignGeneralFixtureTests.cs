@@ -145,10 +145,10 @@ public sealed class HalignGeneralFixtureTests
         warnings.Count.ShouldBe(4);
         warnings.Select(static warning => warning.Message).ShouldBe(
         [
-            "Alignment 'justify' approximated as 'left' until M4",
-            "Alignment 'distributed' approximated as 'left' until M4",
-            "Alignment 'justify' approximated as 'top' until M4",
-            "Alignment 'distributed' approximated as 'top' until M4",
+            "Alignment 'justify' is not drawn yet; 'left' is used",
+            "Alignment 'distributed' is not drawn yet; 'left' is used",
+            "Alignment 'justify' is not drawn yet; 'top' is used",
+            "Alignment 'distributed' is not drawn yet; 'top' is used",
         ]);
         warnings.Select(static warning => warning.Severity).Distinct().ShouldBe([WarningSeverity.Warn]);
     }

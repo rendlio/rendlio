@@ -294,7 +294,7 @@ internal static class ShapeOutline
             {
                 refusal = GeometryRefusal.MalformedPath(
                     where,
-                    "a path has no current point until a moveTo gives it one (§20.1.9.14); OPEN-33");
+                    "a path has no current point until a moveTo gives it one");
                 return false;
             }
 

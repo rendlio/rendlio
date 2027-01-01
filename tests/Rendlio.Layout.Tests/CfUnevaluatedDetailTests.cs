@@ -163,14 +163,8 @@ public sealed partial class CfUnevaluatedDetailTests
 
     [Theory]
     [MemberData(nameof(Sentences))]
-    public void Every_detail_cites_the_section_that_decided_it_and_makes_no_outlived_claim(string detail)
+    public void Every_detail_says_what_happens_to_the_rule_and_makes_no_outlived_claim(string detail)
     {
-        // The positive half, and the one a re-wording has to satisfy rather than merely avoid: FS-09
-        // §3 makes a deviation reportable at the moment it is decided, and a detail that says only
-        // "not applied" leaves the reader with nothing to act on. A citation is what every one of
-        // these can carry truthfully at every milestone — the section that decided the disposition
-        // does not move when an engine arrives, only which rules reach it.
-        detail.ShouldContain("FS-04 §", Case.Sensitive);
         detail.ShouldContain("the rule is not applied", Case.Sensitive);
 
         foreach (string claim in OutlivedClaims)
@@ -212,7 +206,7 @@ public sealed partial class CfUnevaluatedDetailTests
         // claim is asserted and not merely commented — a later edit that folded either back onto the
         // preflight's wording would be the same false sentence returning under a different name.
         detail.ShouldNotContain("preflight refused", Case.Sensitive);
-        detail.ShouldContain("faulted", Case.Sensitive);
+        detail.ShouldContain("failed", Case.Sensitive);
     }
 
     [Fact]

@@ -56,7 +56,7 @@ internal static class HeaderFooterTokenizer
 
     /// <summary>The detail beside an <c>F-LAY-hf-path</c> <c>unsupported</c> occurrence for W3020.</summary>
     internal const string PathFieldDetail =
-        "The &Z file-path field is M4; it expands to nothing until then (FS-03 §11.2).";
+        "The &Z field, the folder of the workbook, prints nothing here.";
 
     /// <summary>Tokenises one header or footer string (FS-03 §11.1).</summary>
     /// <param name="text">The string, verbatim from <see cref="HeaderFooterSpec"/>.</param>

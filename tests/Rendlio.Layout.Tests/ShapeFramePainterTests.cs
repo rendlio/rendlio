@@ -139,7 +139,7 @@ public sealed class ShapeFramePainterTests
             .ShouldNotBeNull();
 
         group.Count.ShouldBe(1);
-        group.Detail.ShouldNotBeNull().ShouldContain("OPEN-37");
+        group.Detail.ShouldNotBeNull().ShouldContain("a:chOff and a:chExt");
         group.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe(FrameName);
 
         ReportWarning raised = sealed_.Warnings.ShouldHaveSingleItem();
@@ -264,7 +264,7 @@ public sealed class ShapeFramePainterTests
             .ShouldNotBeNull()
             .Detail
             .ShouldNotBeNull()
-            .ShouldContain("OPEN-38");
+            .ShouldContain("the dash is dropped");
 
         ReportWarning raised = sealed_.Warnings.ShouldHaveSingleItem();
         raised.Code.ShouldBe(ShapeWarnings.LineApproximated);
@@ -294,7 +294,7 @@ public sealed class ShapeFramePainterTests
             .ShouldNotBeNull()
             .Detail
             .ShouldNotBeNull()
-            .ShouldContain("ST_LineWidth");
+            .ShouldContain("a @w below zero");
 
         sealed_.Warnings.ShouldHaveSingleItem().Code.ShouldBe(ShapeWarnings.LineApproximated);
     }

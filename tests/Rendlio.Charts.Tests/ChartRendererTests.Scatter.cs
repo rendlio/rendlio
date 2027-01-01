@@ -67,7 +67,7 @@ public sealed partial class ChartRendererTests
 
         FeatureEntry scatter = report.Features.Single(static entry => entry.Id == Features.F_CHT_Scatter);
         scatter.Status.ShouldBe(FeatureStatus.Approximated);
-        scatter.Detail.ShouldNotBeNull().ShouldContain("OPEN-39");
+        scatter.Detail.ShouldNotBeNull().ShouldContain("placed at 1, 2, 3");
         Status(report, Features.F_CHT_AxisCategory).ShouldBe(FeatureStatus.Approximated);
 
         // The numeric cache is not read: three points at x = 1, 2, 3, evenly spaced and in order.
@@ -167,7 +167,7 @@ public sealed partial class ChartRendererTests
         CompatibilityReport report = Report();
         FeatureEntry scatter = report.Features.Single(static entry => entry.Id == Features.F_CHT_Scatter);
         scatter.Status.ShouldBe(FeatureStatus.Approximated);
-        scatter.Detail.ShouldNotBeNull().ShouldContain("OPEN-33");
+        scatter.Detail.ShouldNotBeNull().ShouldContain("error bars (c:errBars)");
 
         // FS-05's table has no code for either, and none is invented.
         report.Warnings.Where(static warning => warning.Code.StartsWith("W40", StringComparison.Ordinal)).ShouldBeEmpty();
@@ -224,7 +224,7 @@ public sealed partial class ChartRendererTests
 
         FeatureEntry markers = Report().Features.Single(static entry => entry.Id == Features.F_CHT_Markers);
         markers.Status.ShouldBe(FeatureStatus.Approximated);
-        markers.Detail.ShouldNotBeNull().ShouldContain("OPEN-39");
+        markers.Detail.ShouldNotBeNull().ShouldContain("every n-th ordinal");
     }
 
     /// <summary>
@@ -253,7 +253,7 @@ public sealed partial class ChartRendererTests
         MarkerCentres(plan.ShouldNotBeNull()).Count.ShouldBe(6);
         FeatureEntry markers = Report().Features.Single(static entry => entry.Id == Features.F_CHT_Markers);
         markers.Status.ShouldBe(FeatureStatus.Approximated);
-        markers.Detail.ShouldNotBeNull().ShouldContain("OPEN-39");
+        markers.Detail.ShouldNotBeNull().ShouldContain("every n-th ordinal");
     }
 
     /// <summary>FS-05 OPEN-39(j): a value far outside an explicit scale is held, and the hold is reported.</summary>
@@ -269,7 +269,7 @@ public sealed partial class ChartRendererTests
 
         FeatureEntry scatter = Report().Features.Single(static entry => entry.Id == Features.F_CHT_Scatter);
         scatter.Status.ShouldBe(FeatureStatus.Approximated);
-        scatter.Detail.ShouldNotBeNull().ShouldContain("OPEN-39");
+        scatter.Detail.ShouldNotBeNull().ShouldContain("within a millionth of the plot");
     }
 
     /// <summary>
@@ -334,7 +334,7 @@ public sealed partial class ChartRendererTests
         Status(report, Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Rendered);
         FeatureEntry column = report.Features.Single(static entry => entry.Id == Features.F_CHT_ColumnClustered);
         column.Status.ShouldBe(FeatureStatus.Unsupported);
-        column.Detail.ShouldNotBeNull().ShouldContain("OPEN-39");
+        column.Detail.ShouldNotBeNull().ShouldContain("this one is not drawn");
 
         // Not W4002: the family is supported, and the omission is the pairing's.
         report.Warnings.Any(static warning => warning.Code == ChartWarnings.ChartTypeNotSupported).ShouldBeFalse();

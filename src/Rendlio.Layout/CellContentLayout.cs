@@ -375,9 +375,8 @@ internal sealed class CellContentLayout
     /// wording for the conversion — FS-09 §6 keeps the first non-null detail per aggregate.
     /// </summary>
     internal const string JustifyApproximatedDetail =
-        "Justify and distributed alignment are M4: horizontally the cell is rendered left-aligned "
-        + "and vertically top-aligned meanwhile (FS-03 §8.2, §8.3); W3010 beside this entry names "
-        + "each alignment that took its fallback.";
+        "Justified and distributed alignment are not drawn yet: horizontally the cell is left-aligned and "
+        + "vertically top-aligned. The W3010 warnings name each alignment that was replaced.";
 
     /// <summary>The detail of the entry a cell with a tab in its text has.</summary>
     internal const string TabDetail =
@@ -404,13 +403,11 @@ internal sealed class CellContentLayout
     /// is the whole of that row: step 3's quantum was measured (1 % of the cell's own size) and the
     /// 0.25 pt this sentence used to call provisional is refuted. This string is shipped — it is the
     /// text a reader of the compat report is given for the one deviation §8.7 owns — so it states
-    /// what is still open and does not inherit the row's old scope. <c>ShrinkFitTests</c> pins both
-    /// halves, so the next constant to move here cannot leave the sentence behind.
+    /// what is still open and does not inherit the row's old scope.
     /// </remarks>
     internal const string ShrinkFloorApproximatedDetail =
-        "Shrink-to-fit reached its floor and the text is still wider than the cell, so it is drawn at "
-        + "the floor and clipped (FS-03 §8.7 step 4). The floor is provisional under FS-03 OPEN-4; "
-        + "the quantization step is measured.";
+        "Shrink to fit reached its smallest size and the text is still wider than the cell, so it is drawn at "
+        + "that size and clipped. The smallest size that Excel uses is not measured yet.";
 
     /// <summary>
     /// The detail every <c>F-LAY-wrap</c> <c>approximated</c> occurrence carries — the one line §8.5
@@ -423,12 +420,9 @@ internal sealed class CellContentLayout
     /// <c>F-LAY-wrap</c>, which is registered already.
     /// </remarks>
     internal const string WrapSkipOverflowApproximatedDetail =
-        "A number-format skip (FS-02 §17) shares a line with text, and that line is wider than the "
-        + "cell with the skip on it although its text alone fits — so §8.5 step 4's \"wrapped cells "
-        + "never spill\" is broken and §8.10 clips the line. No division of the text avoids it: a skip "
-        + "belongs to the line it was reached on and a line must carry at least one break-unit, so the "
-        + "narrowest that line can be is the skips plus one unit. FS-03 OPEN-41 owns the rule and "
-        + "names the probe that would close it.";
+        "A blank that the number format adds stands on a line with text, and with it that line is wider than the "
+        + "cell although the text alone fits, so the line is clipped at the cell's edge. Where Excel breaks such a "
+        + "line is not measured yet.";
 
     /// <summary>
     /// The detail every <c>F-LAY-stacked</c> <c>approximated</c> occurrence carries — a stacked cell
@@ -442,12 +436,9 @@ internal sealed class CellContentLayout
     /// of two sizes has none the FS states.
     /// </remarks>
     internal const string StackedRichTextApproximatedDetail =
-        "Vertically stacked text (alignment/@textRotation=\"255\") is drawn in the cell font, and this "
-        + "cell's rich-text runs state a font, size, colour, vertAlign, underline or strike of their "
-        + "own that was not applied. FS-06 §9 places a stack from a single size and a single ascent — "
-        + "yBaseline of cluster k = stackTop + Ascent × sizePt + k × pitch — and states no baseline "
-        + "for a stack whose runs differ, so the runs are rendered as the concatenated characters "
-        + "(FS-02 §12 rule 3) at the cell font. FS-03 OPEN-44 owns the rule.";
+        "Vertically stacked text (alignment/@textRotation=\"255\") is drawn in the cell's font, and runs of this "
+        + "cell's text state a font, size, colour, superscript or subscript, underline or strike of their own, "
+        + "which was not applied. Where Excel places such runs in a stack is not measured yet.";
 
     /// <summary>The detail every <c>F-LAY-spill</c> <c>approximated</c> occurrence carries.</summary>
     /// <remarks>
@@ -455,16 +446,16 @@ internal sealed class CellContentLayout
     /// code beside it: FS-03's §16 table has no row for either and FS-00 §15 rule 2 bans inventing one.
     /// </remarks>
     internal const string SpillApproximatedDetail =
-        "This text is wider than its column and may stand on the page otherwise than in Excel. Either it is drawn wider "
-        + "than Excel counts it, as with another font, and is cut at the end of the print range (FS-03 §4.2). Or it runs "
-        + "over the edge of a page and goes on on the next one: Excel does so with a text that reaches the last printed "
-        + "column, and with any other in some sheets and not in others (FS-03 §8.8, OPEN-61).";
+        "This text is wider than its column and may stand on the page otherwise than in Excel. Either it is "
+        + "drawn wider than Excel counts it, as with another font, and is cut at the end of the print range. Or it "
+        + "runs over the edge of a page and goes on on the next one: Excel does so with a text that reaches the "
+        + "last printed column, and with any other in some sheets and not in others.";
 
     /// <summary>The detail every <c>F-NUM-hash-fill</c> <c>approximated</c> occurrence carries.</summary>
     internal const string SlantedHashDetail =
-        "This number is written at a slant and is wider than its cell. Excel prints it in full, over the cells beside "
-        + "it; this release draws a turned cell inside its own cell only and would cut digits off, so it prints '#' "
-        + "repeats instead (FS-03 §8.1, OPEN-59).";
+        "This number is written at a slant and is wider than its cell. Excel prints it in full, over the cells "
+        + "beside it; this release draws a turned cell inside its own cell only and would cut digits off, so it "
+        + "prints '#' repeats instead.";
 
     /// <summary>
     /// The dictionary scripts Excel ends a line of between two words, by their UCD <c>Script</c> values (measured, FS-06
@@ -504,11 +495,11 @@ internal sealed class CellContentLayout
         string divided = string.Join(", ", owed.Intersect(DividedInExcel, StringComparer.Ordinal));
         string unmeasured = string.Join(", ", owed.Except(DividedInExcel, StringComparer.Ordinal));
         return $"UAX #14 leaves line breaking for {string.Join(", ", owed)} to a dictionary, and this engine "
-            + "has none — it will not read the host's, because two machines must break one cell in the same "
-            + "place (FS-00 §3 R4). So a line of this cell ends behind a space or a hyphen, and inside a run "
-            + "that is longer than the line where the line is full (FS-06 §12)."
-            + (divided.Length > 0 ? $" Excel ends a line of {divided} between two words (FS-06 OPEN-16)." : string.Empty)
-            + (unmeasured.Length > 0 ? $" Where Excel ends a line of {unmeasured} is not measured (FS-06 OPEN-16)." : string.Empty);
+            + "has none; it does not ask the computer for one, because two computers have to break a cell in "
+            + "the same place. So a line of this cell ends behind a space or a hyphen, and "
+            + "inside a run that is longer than the line where the line is full."
+            + (divided.Length > 0 ? $" Excel ends a line of {divided} between two words." : string.Empty)
+            + (unmeasured.Length > 0 ? $" Where Excel ends a line of {unmeasured} is not measured." : string.Empty);
     }
 
     /// <summary>How far inside its cell Excel cuts upright text off, in points of the page: four printer pixels.</summary>

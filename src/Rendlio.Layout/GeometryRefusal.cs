@@ -82,28 +82,28 @@ internal sealed record GeometryRefusal(GeometryRefusalKind Kind, string Detail)
     /// <returns>The refusal.</returns>
     internal static GeometryRefusal Undefined(string name, string where) => new(
         GeometryRefusalKind.UndefinedGuide,
-        $"§2.3 rule 7: '{where}' references the undefined guide '{name}'");
+        $"'{where}' references the undefined guide '{name}'");
 
     /// <summary>A division by zero.</summary>
     /// <param name="formula">The formula that divided.</param>
     /// <returns>The refusal.</returns>
     internal static GeometryRefusal DividedByZero(string formula) => new(
         GeometryRefusalKind.DivisionByZero,
-        $"§2.3 rule 7: '{formula}' divides by zero");
+        $"'{formula}' divides by zero");
 
     /// <summary>A square root of a negative value.</summary>
     /// <param name="formula">The formula.</param>
     /// <returns>The refusal.</returns>
     internal static GeometryRefusal NegativeRoot(string formula) => new(
         GeometryRefusalKind.NegativeSquareRoot,
-        $"§2.3 rule 7: '{formula}' takes the square root of a negative value");
+        $"'{formula}' takes the square root of a negative value");
 
     /// <summary>A result that is not a finite number.</summary>
     /// <param name="formula">The formula.</param>
     /// <returns>The refusal.</returns>
     internal static GeometryRefusal NotFinite(string formula) => new(
         GeometryRefusalKind.NonFiniteResult,
-        $"§2.3 rule 7: '{formula}' does not evaluate to a finite number");
+        $"'{formula}' does not evaluate to a finite number");
 
     /// <summary>A formula this evaluator cannot read.</summary>
     /// <param name="formula">The formula.</param>
@@ -111,7 +111,7 @@ internal sealed record GeometryRefusal(GeometryRefusalKind Kind, string Detail)
     /// <returns>The refusal.</returns>
     internal static GeometryRefusal Malformed(string formula, string why) => new(
         GeometryRefusalKind.MalformedFormula,
-        $"§2.3: '{formula}' is not a guide formula — {why}");
+        $"'{formula}' is not a guide formula: {why}");
 
     /// <summary>A path this module cannot walk.</summary>
     /// <param name="where">The path command the walk stopped at.</param>
@@ -119,12 +119,12 @@ internal sealed record GeometryRefusal(GeometryRefusalKind Kind, string Detail)
     /// <returns>The refusal.</returns>
     internal static GeometryRefusal MalformedPath(string where, string why) => new(
         GeometryRefusalKind.MalformedPath,
-        $"§2.3 rule 7: '{where}' cannot be walked — {why}");
+        $"'{where}' cannot be walked: {why}");
 
     /// <summary>The box is degenerate or not finite.</summary>
     /// <param name="why">What is wrong with it.</param>
     /// <returns>The refusal.</returns>
     internal static GeometryRefusal BadBox(string why) => new(
         GeometryRefusalKind.DegenerateBox,
-        $"§2.3 rule 3: the shape box is unusable — {why}");
+        $"the shape box is unusable: {why}");
 }

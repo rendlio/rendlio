@@ -1435,8 +1435,8 @@ All ids live in `spec/features.yaml` before implementation (CONTRIBUTING.md rule
 | W3005 | info | `Manual page breaks ignored (fit-to-page active)` | §5.3 step 3 |
 | W3006 | warn | `Print area '{ref}' is no plain range of this sheet and was not used; used range substituted` | §4.1 |
 | W3008 | warn | `Header/footer picture (&G) not rendered: {reason}` | §11.5 |
-| W3009 | info | `alignWithMargins=false treated as true (OPEN-6)` | **no longer emitted since 2026-12-30** (RE-1939): §11.4 has the rule. Allocated, not reused |
-| W3010 | warn | `Alignment '{align}' approximated as '{fallback}' until M4` | §8.2/§8.3 |
+| W3009 | info | `alignWithMargins=false treated as true` | **no longer emitted since 2026-12-30** (RE-1939): §11.4 has the rule. Allocated, not reused |
+| W3010 | warn | `Alignment '{align}' is not drawn yet; '{fallback}' is used` | §8.2/§8.3 |
 | W3011 | info | `Shrink-to-fit floor reached in {ref}; text clipped` | §8.7 step 4 |
 | W3012 | warn | `Print titles '{ref}' invalid; ignored` | §6.1 |
 | W3013 | info | `Merged range {ref} crosses a page break; drawn clipped per page` | §8.9 |
@@ -1444,9 +1444,9 @@ All ids live in `spec/features.yaml` before implementation (CONTRIBUTING.md rule
 | W3015 | info | `Sheet background image not printed (matches Excel)` | §10 |
 | W3016 | warn | `cellComments='{value}': not every note is printed as in Excel` | §5.5, §16 |
 | W3017 | info | `{count} rotated text runs emitted as outlines; not text-extractable` | §8.6 step 5, once per sheet |
-| W3018 | info | `{option} print option ignored until M5` | §5.5 blackAndWhite/draft |
+| W3018 | info | `The print option {option} is not supported yet and is ignored` | §5.5 blackAndWhite/draft |
 | W3019 | warn | `Unparseable header/footer sequence '{seq}' rendered literally` | **no longer emitted since 2026-12-30** (RE-1939): §11.1 rule 6 has what Excel does with one. Allocated, not reused |
-| W3020 | warn | `&Z path field rendered empty until M4` | §11.2 |
+| W3020 | warn | `The &Z field (the folder of the workbook) prints nothing` | §11.2 |
 | W3021 | info | `Sheet '{name}' has no printable content; skipped` | §4.2, and §4.1 when every whole-axis member of a print area intersects to nothing |
 | W3023 | info | `Picture '{name}': {constructs} not applied; the rest of the picture is drawn (FS-03 §14.1)` | §14.1, once per picture carrying a construct layer 7 does not reproduce yet, naming every one it carries; beside that picture's `F-IMG-picture` `approximated` occurrence. A crop is never named: layer 7 draws it, or draws nothing where it leaves no pixel visible |
 

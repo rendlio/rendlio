@@ -323,8 +323,8 @@ internal sealed class CfUnavailableExpressionEvaluator : ICfExpressionEvaluator
     /// had run out.
     /// </summary>
     private const string NothingToEvaluate =
-        "This evaluator refuses every formula at preflight (FS-11 §2.7 (g) case 1), so it "
-        + "prepared nothing that could be evaluated — the expression came from somewhere else.";
+        "This evaluator refuses every formula at preflight, so it prepared nothing that could be evaluated — the "
+        + "expression came from somewhere else.";
 
     /// <summary>The one instance; it holds nothing.</summary>
     internal static CfUnavailableExpressionEvaluator Instance { get; } = new();

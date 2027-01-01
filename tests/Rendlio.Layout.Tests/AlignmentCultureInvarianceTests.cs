@@ -117,10 +117,10 @@ public sealed class AlignmentCultureInvarianceTests
         // messages are where a culture-sensitive format would have shown.
         foreign.WarningsOf(LayoutWarnings.AlignmentApproximated).Select(static warning => warning.Message).ShouldBe(
         [
-            "Alignment 'justify' approximated as 'left' until M4",
-            "Alignment 'distributed' approximated as 'left' until M4",
-            "Alignment 'justify' approximated as 'top' until M4",
-            "Alignment 'distributed' approximated as 'top' until M4",
+            "Alignment 'justify' is not drawn yet; 'left' is used",
+            "Alignment 'distributed' is not drawn yet; 'left' is used",
+            "Alignment 'justify' is not drawn yet; 'top' is used",
+            "Alignment 'distributed' is not drawn yet; 'top' is used",
         ]);
     }
 

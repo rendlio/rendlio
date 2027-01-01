@@ -161,8 +161,8 @@ public sealed class RtlDetectFixtureTests
         warnings.Select(static warning => warning.Location).ShouldNotContain(ControlCell);
 
         warnings[0].Message.ShouldBe(
-            "Right-to-left text detected in Fonts!A1; rendered left-to-right (RTL support arrives "
-            + "in a later release).");
+            "Right-to-left text detected in Fonts!A1; it is drawn from left to right, because "
+            + "its right order is not supported yet.");
     }
 
     [Fact]
@@ -183,8 +183,8 @@ public sealed class RtlDetectFixtureTests
         // wording for the whole conversion — ReportBuilder keeps the first non-null one — so it is
         // pinned exactly here rather than sampled.
         entry.Detail.ShouldBe(
-            "Right-to-left text is rendered in logical order, left to right; bidi reordering "
-            + "arrives in a later release.");
+            "Right-to-left text is drawn in the order it is stored in, from left to right; its right "
+            + "order is not supported yet.");
 
         // And no entry of any other status: this release does no bidi at all, so there is nothing
         // for a `rendered` row to claim (the control cell included).

@@ -226,7 +226,7 @@ public sealed class HeaderFooterTokenizerTests
         CompatibilityReport built = LayoutReport.Seal(report);
         IReadOnlyList<ReportWarning> warnings = built.Warnings(LayoutWarnings.PathFieldEmpty);
         warnings.Count.ShouldBe(2);
-        warnings[0].Message.ShouldBe("&Z path field rendered empty until M4");
+        warnings[0].Message.ShouldBe("The &Z field (the folder of the workbook) prints nothing");
         warnings[0].Severity.ShouldBe(WarningSeverity.Warn);
 
         FeatureEntry entry = built.Feature(Features.F_LAY_HfPath, FeatureStatus.Unsupported).ShouldNotBeNull();

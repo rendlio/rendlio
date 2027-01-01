@@ -43,8 +43,8 @@ internal static class CfDxfReport
     /// them.
     /// </summary>
     internal const string DeviationDetail =
-        "a part of the format a conditional-formatting rule sets is not drawn as the file states it; "
-        + "the W2003/W2510/W2511/W2001/W2103 warnings name the parts (FS-04 §6)";
+        "a part of the format a conditional-formatting rule sets is not drawn as the file states it; the "
+        + "W2003/W2510/W2511/W2001/W2103 warnings name the parts";
 
     /// <summary>
     /// The dxf font's <c>name</c> — §6's "font name". The names are spelt the way §6 spells the

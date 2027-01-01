@@ -146,21 +146,12 @@ public sealed class ShrinkFitTests
         result.Shrunk.ShouldBeTrue();
     }
 
+    /// <summary>The sentence a reader is given says what is still open, the smallest size, and no number that was refuted.</summary>
     [Fact]
-    public void The_shipped_floor_detail_names_the_half_of_OPEN_4_that_is_still_open()
+    public void The_detail_of_a_reached_floor_says_that_the_smallest_size_is_not_measured()
     {
-        // The sentence above is the entry's condition; this is the sentence it hands the reader,
-        // and it went stale exactly once — which is why it is pinned now. The 2026-11-28 rig run
-        // measured step 3's quantum and narrowed OPEN-4 to the floor, FS-03 and LayoutConstants
-        // both moved, and the detail went on telling a user that "the 0.25 pt quantization
-        // step" was provisional. Nothing read the literal, so the suite stayed green over a false
-        // statement in the shipped compat report — the one FS-09 makes a product feature.
         CellContentLayout.ShrinkFloorApproximatedDetail
-            .ShouldContain("The floor is provisional under FS-03 OPEN-4", Case.Sensitive);
-        CellContentLayout.ShrinkFloorApproximatedDetail
-            .ShouldContain("the quantization step is measured", Case.Sensitive);
-
-        // …and the refuted number is gone rather than re-worded around.
+            .ShouldContain("The smallest size that Excel uses is not measured yet", Case.Sensitive);
         CellContentLayout.ShrinkFloorApproximatedDetail.ShouldNotContain("0.25");
     }
 

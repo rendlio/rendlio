@@ -226,7 +226,7 @@ public sealed class FormattingEvaluationTests
 
         answered.Disposition.ShouldBe(ExpressionDisposition.Refused);
         answered.Refusal!.Kind.ShouldBe(ExpressionRefusalKind.EngineFault);
-        answered.Refusal.Reason.ShouldContain("positional");
+        answered.Refusal.Reason.ShouldContain("it has to answer each");
     }
 
     /// <summary>
@@ -565,7 +565,7 @@ public sealed class FormattingEvaluationTests
 
         answer.Value.ShouldBeNull();
         answer.Refusal!.Kind.ShouldBe(ExpressionRefusalKind.EngineFault);
-        answer.Refusal.Reason.ShouldContain("positional");
+        answer.Refusal.Reason.ShouldContain("it has to answer each");
 
         evaluation.ExpressionEvaluator!.Refused.ShouldBe(1);
     }
