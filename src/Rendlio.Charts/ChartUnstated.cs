@@ -112,5 +112,6 @@ internal static class ChartUnstated
     private static bool Speaks(DataLabels own) => own.Deleted
         || own.ShowRange
         || own.Runs is not null
+        || own.Link is not null
         || (own.ShowLegendKey ?? own.ShowValue ?? own.ShowCategoryName ?? own.ShowSeriesName ?? own.ShowPercent ?? own.ShowBubbleSize) is not null;
 }

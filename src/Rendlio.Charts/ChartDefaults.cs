@@ -132,6 +132,9 @@ internal static class ChartDefaults
     /// <summary>§4.8: the widest a label's box is, as a part of the chart's width.</summary>
     internal const double LabelWidthCap = 0.2;
 
+    /// <summary>§4.8: the highest a label's box is, as a part of the chart's height; what is not in it ends with an ellipsis.</summary>
+    internal const double LabelHeightCap = 0.5;
+
     /// <summary>§4.8: the size from which a label's pairs of letters are kerned where no <c>@kern</c> says otherwise, in points.</summary>
     internal const double LabelKerningPt = 12.0;
 

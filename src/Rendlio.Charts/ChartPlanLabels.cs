@@ -46,6 +46,16 @@ internal sealed partial class ChartPlanBuilder
         "A data label sets its letters upright under each other, or turns further than a quarter; it is drawn "
         + "without that.";
 
+    /// <summary>The detail labels carry that show cells of which the file holds no copy.</summary>
+    private const string NoCopyDetail =
+        "A data label takes its text from cells, and the chart holds no copy of what they show; the label is drawn "
+        + "without it.";
+
+    /// <summary>The detail a label of several lines carries that is turned by less than a quarter.</summary>
+    private const string SlantedLinesDetail =
+        "A data label that is turned by less than a quarter has more than one line; Excel breaks such a text sooner and "
+        + "cuts it off sooner, by no rule found.";
+
     /// <summary>The detail the labels of points that stand closer than a point of length carry.</summary>
     private const string DenseLabelsDetail =
         "This chart has more points or slices than points of length to set them on, and only one of those closer "
@@ -77,7 +87,13 @@ internal sealed partial class ChartPlanBuilder
             stated = boxed;
         }
 
-        return new SeriesLabels(stated, one);
+        var labels = new SeriesLabels(stated, one);
+        if (labels.LacksCopy)
+        {
+            ReportLabels(NoCopyDetail);
+        }
+
+        return labels;
     }
 
     /// <summary>
@@ -141,6 +157,7 @@ internal sealed partial class ChartPlanBuilder
                     "SERIESNAME" => one.Name,
                     "PERCENTAGE" => Share(),
                     "CELLRANGE" => Range(),
+                    "CELLREF" when run.Cells is { } cells => cells.Joined,
                     _ => run.Text,
                 }, run.Props));
             }
@@ -181,21 +198,26 @@ internal sealed partial class ChartPlanBuilder
         }
 
         // A box of a stated size keeps it, whatever is in it; and a text that does not wrap makes one as wide as it is.
+        // Any other is a fifth of the chart wide and half of it high at most, its text turned or not (measured).
         double turn = LabelTurn(spec, props, segments);
+        bool onItsSide = Math.Abs(turn) == 90.0;
         (double W, double H)? size = spec.Size is { W: { } wide, H: { } high } && Fraction(wide) is > 0.0 and var across && Fraction(high) is > 0.0 and var down
             ? (across * _frame.W, down * _frame.H)
             : null;
-        double room = size is { } stated ? Math.Abs(turn) == 90.0 ? stated.H : stated.W : ChartDefaults.LabelWidthCap * _frame.W * narrow;
+        (double roomW, double roomH) = size ?? (ChartDefaults.LabelWidthCap * _frame.W * narrow, ChartDefaults.LabelHeightCap * _frame.H);
+        (double room, double depth) = onItsSide ? (roomH, roomW) : (roomW, roomH);
         double most = spec.Body is { NoWrap: true } ? double.MaxValue : Math.Max(1.0, room - (2.0 * ChartDefaults.LabelBoxPadPt));
+        string whole = string.Concat(segments.Select(static segment => segment.Text));
         var lines = new List<LabelLine>();
         foreach ((int start, int end) in _text.WrapSegments(segments, most))
         {
+            bool goesOn = end < whole.Length && whole[end] == ' ';
             TextSegment lead = Tallest(segments, start, Math.Max(end, start + 1));
             IReadOnlyList<StyledRun> line = ChartText.Slice(segments, start, end);
             double set = _text.MeasureRuns(line);
             if (set <= most || line.Count != 1)
             {
-                lines.Add(new LabelLine(line, lead, set));
+                lines.Add(new LabelLine(line, lead, set) { GoesOn = goesOn });
                 continue;
             }
 
@@ -207,6 +229,12 @@ internal sealed partial class ChartPlanBuilder
                 lines.Add(new LabelLine([line[0] with { Text = rest[..taken] }], lead, _text.Measure(rest[..taken], lead.Font, lead.SizePt, lead.Kerned)));
                 rest = rest[taken..];
             }
+        }
+
+        CutLines(lines, depth, most, spec.Body?.Overflow);
+        if (lines.Count > 1 && !onItsSide && turn != 0.0)
+        {
+            ReportLabels(SlantedLinesDetail);
         }
 
         (double w, double h) = ShapedBox(
@@ -238,6 +266,64 @@ internal sealed partial class ChartPlanBuilder
                 sizePt,
                 colour ?? own?.Color ?? _text.Color(props),
                 ChartText.Kerned(own?.KerningPt ?? props?.KerningPt ?? ChartDefaults.LabelKerningPt, sizePt) ?? false);
+        }
+    }
+
+    /// <summary>
+    /// Takes the lines away that a label has no room for, and ends the last one it keeps with an ellipsis, in the place of
+    /// the words that leave no room for it (measured). A text that may leave its box is drawn whole; one that is clipped
+    /// has no ellipsis.
+    /// </summary>
+    private void CutLines(List<LabelLine> lines, double depth, double most, string? overflow)
+    {
+        double left = depth - (2.0 * ChartDefaults.TitleBoxRisePt);
+        int kept = lines.TakeWhile(line => (left -= _text.LineHeight(line.Lead.Font, line.Lead.SizePt)) >= 0.0).Count();
+        kept = Math.Max(1, kept);
+        if (kept == lines.Count || overflow is "overflow")
+        {
+            return;
+        }
+
+        lines.RemoveRange(kept, lines.Count - kept);
+        if (overflow is "clip")
+        {
+            return;
+        }
+
+        LabelLine last = lines[^1];
+        if (last.Runs.Count == 0)
+        {
+            last = last with { Runs = ChartText.Slice([last.Lead with { Text = "…" }], 0, 1) };
+            lines[^1] = last with { WidthPt = _text.MeasureRuns(last.Runs) };
+            return;
+        }
+
+        string text = string.Concat(last.Runs.Select(static run => run.Text)) + (last.GoesOn ? " " : string.Empty);
+        int taken = LongestPrefix(text, part => _text.MeasureRuns(Ended(part.Length)) <= most);
+        if (taken < text.Length && text.LastIndexOf(' ', taken - 1) is > 0 and var blank)
+        {
+            taken = blank + 1;
+        }
+
+        IReadOnlyList<StyledRun> ended = Ended(taken);
+        lines[^1] = last with { Runs = ended, WidthPt = _text.MeasureRuns(ended) };
+
+        // The first letters of the line and the ellipsis, which looks like the letter before it.
+        IReadOnlyList<StyledRun> Ended(int length)
+        {
+            List<StyledRun> runs = [];
+            foreach (StyledRun run in last.Runs)
+            {
+                if (length > 0)
+                {
+                    runs.Add(run with { Text = run.Text[..Math.Min(length, run.Text.Length)] });
+                }
+
+                length -= run.Text.Length;
+            }
+
+            runs[^1] = runs[^1] with { Text = runs[^1].Text + (length > 0 ? " …" : "…") };
+            return runs;
         }
     }
 
@@ -1024,6 +1110,23 @@ internal sealed class SeriesLabels
     /// <summary>What the cell says that a point's label is taken from; nothing when there is none.</summary>
     internal string CellText(int idx) => _cells.GetValueOrDefault(idx, string.Empty);
 
+    /// <summary>
+    /// Whether a label shows cells of which the chart holds no copy, which a program that writes one may leave out. Of a
+    /// workbook whose formulas were calculated it has been made again (FS-11 §3.6).
+    /// </summary>
+    internal bool LacksCopy
+    {
+        get
+        {
+            bool isListGone = Series.Stated?.LabelRange is { HasCache: false };
+            return (isListGone && Stated.ShowRange) || Stated.Points.Any(point => !point.Labels.Deleted && Lacks(point.Labels));
+
+            bool Lacks(DataLabels label) => label.Link is { HasCache: false }
+                || (isListGone && label.ShowRange)
+                || (label.Runs ?? []).Any(run => run.Cells is { HasCache: false } || (isListGone && run.Field is "CELLRANGE"));
+        }
+    }
+
     /// <summary>A point's own marker, or <see langword="null"/>.</summary>
     internal Marker? MarkerOf(int idx) => _markers.GetValueOrDefault(idx);
 
@@ -1050,10 +1153,13 @@ internal sealed class SeriesLabels
     internal LabelSpec? At(int idx)
     {
         DataLabels own = _points.GetValueOrDefault(idx, Stated);
-        if (idx % Every != 0 || own.Deleted || !(own.Shows || own.Runs is not null))
+        if (idx % Every != 0 || own.Deleted || !(own.Shows || own.Runs is not null || own.Link is not null))
         {
             return null;
         }
+
+        // A label that is linked to cells is their text and nothing else, and with no text it is not there (measured).
+        IReadOnlyList<ChartTextRun>? runs = own.Link is { HasCache: true } link ? [new ChartTextRun(link.Joined, null)] : own.Runs;
 
         NumberFormat? format = own.NumberFormat ?? Stated.NumberFormat;
         return new LabelSpec(
@@ -1071,7 +1177,7 @@ internal sealed class SeriesLabels
             own.Line ?? Stated.Line)
         {
             Layout = own.Layout,
-            Runs = own.Runs,
+            Runs = runs,
             Shape = own.Shape ?? Stated.Shape,
             Size = own.Size,
             Body = own.Body ?? Stated.Body,
@@ -1128,6 +1234,9 @@ internal sealed record LabelSpec(
 /// <param name="WidthPt">How wide it is.</param>
 internal sealed record LabelLine(IReadOnlyList<StyledRun> Runs, TextSegment Lead, double WidthPt)
 {
+    /// <summary>Whether a blank stands behind it, where the text was broken.</summary>
+    internal bool GoesOn { get; init; }
+
     /// <summary>Its characters.</summary>
     internal string Text => string.Concat(Runs.Select(static run => run.Text));
 }

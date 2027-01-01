@@ -87,4 +87,7 @@ public sealed record DataRef(
     /// the chart itself.
     /// </summary>
     public string? Reference { get; init; }
+
+    /// <summary>The texts of all the points, a blank between them: what a label shows that is linked to these cells (FS-05 §4.8).</summary>
+    internal string Joined => string.Join(' ', Points.Select(static point => point.Text).Where(static text => !string.IsNullOrEmpty(text)));
 }

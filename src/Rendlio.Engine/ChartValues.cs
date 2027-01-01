@@ -27,6 +27,10 @@ namespace Rendlio.Engine;
 /// (<see cref="NamedCells.Follow"/>). Of a name that is not there Excel keeps the copy. Of what is no reference, a
 /// name without its sheet or cells that are gone, it keeps the values and the title and drops the categories and the
 /// name of the series.</para>
+/// <para>Labels that take their text from a list of cells show what each of them shows, one after the other like values,
+/// and an empty cell is no label. One that is linked to cells, and a cell within its text, shows what they show with a
+/// blank between them, hidden or not (2027-01-01). A part of a table is not followed by any of the three: Excel keeps
+/// their copy.</para>
 /// </remarks>
 internal static class ChartValues
 {
@@ -59,15 +63,9 @@ internal static class ChartValues
         var filled = new Dictionary<string, ChartSpace>(StringComparer.Ordinal);
         foreach ((string part, ChartSpace chart) in charts)
         {
-            if (chart.IsOfPivotTable)
-            {
-                filled[part] = chart;
-                continue;
-            }
-
             Sheet own = places[part].FirstOrDefault()?.Sheet ?? workbook.Sheets[0];
             var one = new ChartCells(own, cells, names, chart.PlotsVisibleOnly, texts, governor, allowance);
-            filled[part] = one.Fill(chart);
+            filled[part] = chart.IsOfPivotTable ? one.FillLabels(chart) : one.Fill(chart);
             if (one.KeepsACopy)
             {
                 foreach (CopyPlace place in places[part])
@@ -148,7 +146,7 @@ internal static class ChartValues
 
         internal ChartSpace Fill(ChartSpace chart)
         {
-            List<ChartPlot> plots = [.. chart.PlotArea.Plots.Select(plot => plot with { Series = [.. plot.Series.Select(Series)] })];
+            List<ChartPlot> plots = [.. chart.PlotArea.Plots.Select(plot => WithLabels(plot with { Series = [.. plot.Series.Select(Series)] }))];
 
             // The longest series says how many categories there are, and names beyond that are not drawn.
             int longest = plots.SelectMany(static plot => plot.Series)
@@ -170,7 +168,58 @@ internal static class ChartValues
                 ? names with { PtCount = longest, Points = [.. names.Points.Where(point => point.Idx is null || point.Idx < longest)] }
                 : names;
 
-        private ChartSeries Series(ChartSeries series) => series with
+        /// <summary>The chart of a pivot table, whose points are the table's, with the cells that its labels name.</summary>
+        internal ChartSpace FillLabels(ChartSpace chart) => chart with
+        {
+            PlotArea = chart.PlotArea with { Plots = [.. chart.PlotArea.Plots.Select(plot => WithLabels(plot with { Series = [.. plot.Series.Select(WithLabels)] }))] },
+        };
+
+        private ChartPlot WithLabels(ChartPlot plot) => plot with { Labels = Labels(plot.Labels) };
+
+        private ChartSeries WithLabels(ChartSeries series) => series with { Labels = Labels(series.Labels), LabelRange = LabelRange(series.LabelRange) };
+
+        private DataLabels? Labels(DataLabels? labels) => labels is null ? null : labels with
+        {
+            Link = Linked(labels.Link),
+            Runs = labels.Runs is { } runs && runs.Any(static run => run.Cells is not null)
+                ? [.. runs.Select(run => run with { Cells = Linked(run.Cells) })]
+                : labels.Runs,
+            Points = [.. labels.Points.Select(point => point with { Labels = Labels(point.Labels)! })],
+        };
+
+        /// <summary>What the cells show that a label is linked to, or a field of it.</summary>
+        private DataRef? Linked(DataRef? cells) =>
+            LeadsToCells(cells) && Name(cells!.Reference) is { } text
+                ? Shown(cells, [new CachePoint(0, null, text, null)], count: 1)
+                : cells;
+
+        /// <summary>The texts that the labels of a series take from a list of cells.</summary>
+        private DataRef? LabelRange(DataRef? range)
+        {
+            if (!LeadsToCells(range))
+            {
+                return range;
+            }
+
+            return Areas(range!.Reference) is { } areas ? Texts(range, [.. areas.SelectMany(static area => area.Cells)], hasLevels: false)
+                : Follow(range.Reference) is { Kind: NameTargetKind.Error } ? Shown(range, [], count: 0)
+                : range;
+        }
+
+        /// <summary>Whether labels follow a reference: it states a sheet, or the workbook of a name, which a part of a table does not.</summary>
+        private static bool LeadsToCells(DataRef? cells) => cells?.Reference?.Contains('!') == true;
+
+        private static DataRef Shown(DataRef cells, IReadOnlyList<CachePoint> points, int count) => cells with
+        {
+            HasCache = true,
+            IsNumeric = false,
+            MultiLevel = false,
+            PtCount = count,
+            FormatCode = null,
+            Points = points,
+        };
+
+        private ChartSeries Series(ChartSeries series) => WithLabels(series) with
         {
             Name = NameOf(series),
             Categories = Categories(series.Categories, series.Values),
@@ -334,15 +383,7 @@ internal static class ChartValues
                 }
             }
 
-            return data with
-            {
-                HasCache = true,
-                IsNumeric = false,
-                MultiLevel = hasLevels,
-                PtCount = cells.Length,
-                FormatCode = null,
-                Points = points,
-            };
+            return Shown(data, points, cells.Length) with { MultiLevel = hasLevels };
         }
 
         /// <summary>The cells of a reference, or <see langword="null"/> for one whose points stay as they are.</summary>

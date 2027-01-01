@@ -1200,9 +1200,8 @@ public static class ChartReader
                 .Select(static point => point.Idx).Distinct().Count() == count;
 
         /// <summary>
-        /// What a series' extensions state: the texts its labels take from cells — the <c>c15:datalabelsRange</c>,
-        /// whose <c>c15:dlblRangeCache</c> is a string cache like any other — and what its inverted bars are drawn
-        /// with, the <c>c14:invertSolidFillFmt</c>.
+        /// What a series' extensions state: the texts its labels take from cells — the <c>c15:datalabelsRange</c> —
+        /// and what its inverted bars are drawn with, the <c>c14:invertSolidFillFmt</c>.
         /// </summary>
         private (DataRef? LabelRange, FillStyle? InvertFill, LineStyle? InvertLine) ReadSeriesExtension(XmlReader reader)
         {
@@ -1233,17 +1232,8 @@ public static class ChartReader
                         return false;
                     }
 
-                    ChartXml.Children(reader, () =>
-                    {
-                        if (range is not null || !Is2012(reader, "dlblRangeCache"))
-                        {
-                            return false;
-                        }
-
-                        range = ReadCache(reader, numeric: false, multiLevel: false);
-                        return true;
-                    });
-
+                    DataRef read = ReadCells(reader, "dlblRangeCache");
+                    range ??= read;
                     return true;
                 });
 
@@ -1251,6 +1241,43 @@ public static class ChartReader
             });
 
             return (range, inverted.Fill, inverted.Line);
+        }
+
+        /// <summary>
+        /// The cells that something in a 2012 extension names, a <c>c15:f</c> with a string cache like any other beside it.
+        /// </summary>
+        /// <param name="reader">A reader positioned on the element round both.</param>
+        /// <param name="cacheName">What the cache is called there.</param>
+        /// <param name="also">Told the text of every other element there, and what it is called.</param>
+        private DataRef ReadCells(XmlReader reader, string cacheName, Action<string, string?>? also = null)
+        {
+            DataRef? cache = null;
+            string? reference = null;
+            ChartXml.Children(reader, () =>
+            {
+                if (cache is null && Is2012(reader, cacheName))
+                {
+                    cache = ReadCache(reader, numeric: false, multiLevel: false);
+                    return true;
+                }
+
+                if (Is2012(reader, "f"))
+                {
+                    reference ??= ChartXml.Text(reader);
+                    return true;
+                }
+
+                if (also is null || reader.NamespaceURI is not Chart2012Namespace)
+                {
+                    return false;
+                }
+
+                string name = reader.LocalName;
+                also(name, ChartXml.Text(reader));
+                return true;
+            });
+
+            return (cache ?? new DataRef(false, false, false, null, null, [])) with { Reference = reference };
         }
 
         private static bool Is2012(XmlReader reader, string name) =>
@@ -2130,6 +2157,7 @@ public static class ChartReader
             List<PointLabel> points = [];
             int? idx = null;
             IReadOnlyList<ChartTextRun>? runs = null;
+            DataRef? link = null;
             ManualLayout? layout = null;
             FillStyle? fill = null;
             LineStyle? line = null;
@@ -2171,8 +2199,13 @@ public static class ChartReader
                         return false;
 
                     case "tx":
-                        runs ??= ReadLabelText(reader, stated => body = stated);
-                        return true;
+                        if (runs is null && link is null)
+                        {
+                            (runs, link) = ReadLabelText(reader, stated => body = stated);
+                            return true;
+                        }
+
+                        return false;
 
                     case "layout":
                         layout ??= ReadLayout(reader);
@@ -2262,7 +2295,8 @@ public static class ChartReader
                 ShowRange = range,
                 Points = points,
                 PointIdx = idx,
-                Runs = runs,
+                Runs = WithCells(runs, extension.Fields),
+                Link = link,
                 Layout = layout,
                 HasShape = look,
                 Fill = fill,
@@ -2275,15 +2309,30 @@ public static class ChartReader
             };
         }
 
-        /// <summary>The <c>c:rich</c> text a single label states in place of its parts, fields and all.</summary>
+        /// <summary>
+        /// What a single label states in place of its parts: a <c>c:rich</c> text, fields and all, or the cells it is
+        /// linked to.
+        /// </summary>
         /// <param name="reader">A reader positioned on the <c>c:tx</c>.</param>
         /// <param name="body">Told how it stands in the label's box.</param>
-        private IReadOnlyList<ChartTextRun>? ReadLabelText(XmlReader reader, Action<TextBody> body)
+        private (IReadOnlyList<ChartTextRun>? Runs, DataRef? Link) ReadLabelText(XmlReader reader, Action<TextBody> body)
         {
             IReadOnlyList<ChartTextRun>? runs = null;
+            DataRef? link = null;
             ChartXml.Children(reader, () =>
             {
-                if (runs is not null || !IsChart(reader) || !Is(reader, "rich"))
+                if (runs is not null || link is not null || !IsChart(reader))
+                {
+                    return false;
+                }
+
+                if (Is(reader, "strRef"))
+                {
+                    link = ReadReference(reader, numeric: false, multiLevel: false);
+                    return true;
+                }
+
+                if (!Is(reader, "rich"))
                 {
                     return false;
                 }
@@ -2292,8 +2341,14 @@ public static class ChartReader
                 return true;
             });
 
-            return runs;
+            return (runs, link);
         }
+
+        /// <summary>A label's text, each field that names a cell with the cells its entry in the table names.</summary>
+        private static IReadOnlyList<ChartTextRun>? WithCells(IReadOnlyList<ChartTextRun>? runs, Dictionary<string, DataRef>? fields) =>
+            runs is null || fields is null
+                ? runs
+                : [.. runs.Select(run => run is { Field: "CELLREF", FieldId: { } id } ? run with { Cells = fields.GetValueOrDefault(id) } : run)];
 
         /// <summary>What the 2012 extension of a <c>c:dLbls</c> or a <c>c:dLbl</c> states.</summary>
         /// <param name="Cells">That the labels come from cells.</param>
@@ -2301,12 +2356,14 @@ public static class ChartReader
         /// <param name="LeaderLine">What those are drawn with, or <see langword="null"/>.</param>
         /// <param name="Shape">The shape of their box, or <see langword="null"/>.</param>
         /// <param name="Size">How large that is, or <see langword="null"/>.</param>
+        /// <param name="Fields">The cells of the <c>CELLREF</c> fields of its text, by their id, or <see langword="null"/>.</param>
         private sealed record LabelExtension(
             bool Cells = false,
             bool? Leaders = null,
             LineStyle? LeaderLine = null,
             string? Shape = null,
-            ManualLayout? Size = null);
+            ManualLayout? Size = null,
+            Dictionary<string, DataRef>? Fields = null);
 
         private LabelExtension ReadLabelExtension(XmlReader reader)
         {
@@ -2315,6 +2372,7 @@ public static class ChartReader
             LineStyle? line = null;
             string? shape = null;
             ManualLayout? size = null;
+            Dictionary<string, DataRef>? fields = null;
             ChartXml.Children(reader, () =>
             {
                 ChartXml.Children(reader, () =>
@@ -2347,6 +2405,28 @@ public static class ChartReader
                         size ??= ReadLayout(reader);
                         return true;
                     }
+                    else if (Is2012(reader, "dlblFieldTable"))
+                    {
+                        ChartXml.Children(reader, () =>
+                        {
+                            if (!Is2012(reader, "dlblFTEntry"))
+                            {
+                                return false;
+                            }
+
+                            _checkpoints.Advance();
+                            string? id = null;
+                            DataRef cells = ReadCells(reader, "dlblFieldTableCache", (name, text) => id = name is "txfldGUID" ? text : id);
+                            if (id is not null)
+                            {
+                                (fields ??= new(StringComparer.OrdinalIgnoreCase)).TryAdd(id.Trim(), cells);
+                            }
+
+                            return true;
+                        });
+
+                        return true;
+                    }
 
                     return false;
                 });
@@ -2354,7 +2434,7 @@ public static class ChartReader
                 return true;
             });
 
-            return new LabelExtension(cells, leaders, line, shape, size);
+            return new LabelExtension(cells, leaders, line, shape, size, fields);
         }
 
         /// <summary>

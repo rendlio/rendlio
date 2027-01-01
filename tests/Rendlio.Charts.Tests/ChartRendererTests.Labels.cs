@@ -204,6 +204,154 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
+    /// A label is no higher than half its chart either (Excel 16.0.20625, 2027-01-01): the last line that it has room for
+    /// ends with an ellipsis, after as many whole words as leave room for it. A text that may leave its box is drawn whole,
+    /// and one that is clipped has no ellipsis.
+    /// </summary>
+    [Theory]
+    [InlineData(null, 9, true)]
+    [InlineData("ellipsis", 9, true)]
+    [InlineData("clip", 9, false)]
+    [InlineData("overflow", 30, false)]
+    public void A_label_is_cut_at_half_the_height_of_the_chart(string? overflow, int expected, bool ends)
+    {
+        string text = string.Join(' ', Enumerable.Range(10, 60).Select(static at => $"word{at}"));
+        IrTextOp[] lines = LinesOf(text, new TextBody(0.0, null, NoWrap: false, overflow));
+
+        lines.Length.ShouldBe(expected);
+        lines.ShouldAllBe(static line => Advance(line) <= (0.2 * 360.0) - 6.0);
+        lines.Select(static line => line.Unicode.EndsWith('…')).ShouldBe([.. Enumerable.Repeat(false, expected - 1), ends]);
+        string drawn = string.Join(' ', lines.Select(static line => line.Unicode.TrimEnd('…').Trim()));
+        text.ShouldStartWith(drawn);
+        (drawn == text || text[drawn.Length] == ' ').ShouldBeTrue("whole words");
+    }
+
+    /// <summary>On its side a label is as wide and as high as any other, so that its lines are half the chart long.</summary>
+    [Theory]
+    [InlineData(-90.0, null, 5)]
+    [InlineData(90.0, null, 5)]
+    [InlineData(90.0, "overflow", 20)]
+    public void The_lines_of_a_label_on_end_are_half_the_chart_long(double turn, string? overflow, int expected)
+    {
+        string text = string.Join(' ', Enumerable.Range(10, 60).Select(static at => $"word{at}"));
+        DataLabels own = Off with { Link = Texts(text), Body = new TextBody(turn, null, NoWrap: false, overflow), Position = "ctr", Fill = Solid(Rgba.FromRgb(1, 2, 3)) };
+        ChartSeries series = Series(0, "one", [10.0]) with { Labels = Off with { Points = [new PointLabel(0, own)] } };
+
+        IrRect box = Rects(Paint(Chart(ColumnPlot() with { Series = [series] }, Axes())), 0x010203FFu).ShouldHaveSingleItem();
+
+        box.W.ShouldBe((expected * Line10) + 3.0, 0.001);
+        box.H.ShouldBeInRange(100.0, 120.0);
+    }
+
+    /// <summary>
+    /// A last line that ends with its paragraph has the ellipsis at its last letter, one that goes on has it after the blank, one
+    /// that holds nothing has it alone, and a word too long for it is cut.
+    /// </summary>
+    [Theory]
+    [InlineData("WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW", "WWWWWW…")]
+    [InlineData("end\nend\nend\nend\nend\nend\nend\nend\nend\nend", "end…")]
+    [InlineData("first\n\n\n\n\n\n\n\n\n\n\nlast", "…")]
+    [InlineData("on WWWWWWW on WWWWWWW on WWWWWWW on WWWWWWW on WWWWWWW on WWWWWWW", "on …")]
+    public void The_ellipsis_stands_where_the_text_was_cut(string text, string expected) =>
+        LinesOf(text, null)[^1].Unicode.ShouldBe(expected);
+
+    /// <summary>A label of a stated size has the lines that stand in it between its edges, and one line in every size.</summary>
+    [Theory]
+    [InlineData(3.2, 3)]
+    [InlineData(2.8, 2)]
+    [InlineData(0.2, 1)]
+    public void A_label_of_a_stated_size_has_the_lines_that_fit_it(double roomInLines, int expected)
+    {
+        double high = ((roomInLines * Line10) + 3.0) / 240.0;
+        DataLabels own = Off with { Link = Texts("one\ntwo\nthree\nfour"), Position = "ctr", Size = new ManualLayout(null, null, null, 0.5, high, null, null, null, null) };
+        ChartSeries series = Series(0, "one", [10.0]) with { Labels = Off with { Points = [new PointLabel(0, own)] } };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot() with { Series = [series] }, [Axes()[0], Axes()[1] with { Deleted = true }]));
+
+        ops.OfType<IrTextOp>().Count(static op => op.Unicode != "cat0").ShouldBe(expected);
+    }
+
+    /// <summary>Excel breaks the lines of a slanted label otherwise, by no rule found; the report says so where there are several.</summary>
+    [Theory]
+    [InlineData("a text of some words in more than one line", -45.0, true)]
+    [InlineData("short", -45.0, false)]
+    [InlineData("a text of some words in more than one line", -90.0, false)]
+    public void A_slanted_label_of_several_lines_is_reported(string text, double turn, bool isToldOf)
+    {
+        LinesOf(text, new TextBody(turn, null, NoWrap: false)).ShouldBeEmpty("a turned text is drawn as outlines");
+
+        Status(Report(), Features.F_CHT_DataLabels).ShouldBe(isToldOf ? FeatureStatus.Approximated : FeatureStatus.Rendered);
+    }
+
+    /// <summary>
+    /// A label that is linked to cells is what they show and nothing else, a blank between two of them, whatever its flags say;
+    /// with no text it is not there.
+    /// </summary>
+    [Theory]
+    [InlineData("Feb 20 kg", "Feb 20 kg")]
+    [InlineData("Feb||20 kg", "Feb 20 kg")]
+    [InlineData("", null)]
+    public void A_linked_label_is_the_text_of_its_cells(string cells, string? expected)
+    {
+        DataLabels own = Off with { Link = Texts(cells.Split('|')) };
+        ChartSeries series = Series(0, "one", [10.0]) with { Labels = Off with { Points = [new PointLabel(0, own)] } };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot() with { Series = [series] }, [Axes()[0], Axes()[1] with { Deleted = true }]));
+
+        ops.OfType<IrTextOp>().Select(static op => op.Unicode).ShouldBe(expected is null ? ["cat0"] : [expected, "cat0"], ignoreOrder: true);
+        Status(Report(), Features.F_CHT_DataLabels).ShouldBe(FeatureStatus.Rendered);
+    }
+
+    /// <summary>A field of a label's text that names a cell is what the cell shows; without one it is what the file has in its place.</summary>
+    [Theory]
+    [InlineData(true, "Half: 15")]
+    [InlineData(false, "Half: [CELLREF]")]
+    public void A_field_that_names_a_cell_is_its_text(bool hasCell, string expected)
+    {
+        DataLabels own = Off with
+        {
+            Runs = [new ChartTextRun("Half: ", null), new ChartTextRun("[CELLREF]", null) { Field = "CELLREF", Cells = hasCell ? Texts("15") : null }],
+        };
+        ChartSeries series = Series(0, "one", [10.0]) with { Labels = Off with { Points = [new PointLabel(0, own)] } };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot() with { Series = [series] }, [Axes()[0], Axes()[1] with { Deleted = true }]));
+
+        string.Concat(ops.OfType<IrTextOp>().Select(static op => op.Unicode)).ShouldContain(expected);
+    }
+
+    /// <summary>
+    /// A chart whose labels name cells of which it holds no copy says so, where such a label is asked for: in a workbook that
+    /// is not calculated there is nothing else to take the text from.
+    /// </summary>
+    [Theory]
+    [InlineData("range", true)]
+    [InlineData("field of the range", true)]
+    [InlineData("linked", true)]
+    [InlineData("field", true)]
+    [InlineData("not asked for", false)]
+    [InlineData("deleted", false)]
+    public void Labels_of_cells_without_a_copy_are_reported(string what, bool isToldOf)
+    {
+        DataRef none = Texts() with { HasCache = false, Reference = "S!$A$1" };
+        DataLabels own = Off with { ShowValue = true };
+        DataLabels Point(DataLabels label) => Values with { Points = [new PointLabel(0, label)] };
+        DataLabels labels = what switch
+        {
+            "range" => Off with { ShowRange = true },
+            "field of the range" => Point(own with { Runs = [new ChartTextRun("[CELLRANGE]", null) { Field = "CELLRANGE" }] }),
+            "field" => Point(own with { Runs = [new ChartTextRun("[CELLREF]", null) { Field = "CELLREF", Cells = none }] }),
+            "linked" => Point(own with { Link = none }),
+            "deleted" => Point(own with { Link = none, Deleted = true }),
+            _ => Values,
+        };
+        ChartSeries series = Series(0, "one", [10.0]) with { Labels = labels, LabelRange = what.Contains("range", StringComparison.Ordinal) || what == "not asked for" ? none : null };
+
+        Paint(Chart(ColumnPlot() with { Series = [series] }, Axes()));
+
+        Status(Report(), Features.F_CHT_DataLabels).ShouldBe(isToldOf ? FeatureStatus.Approximated : FeatureStatus.Rendered);
+    }
+
+    /// <summary>
     /// What a <c>c:dLbl</c> is silent about it takes from the rest; its box's fill and edge are drawn, and its layout
     /// moves it by a part of the chart.
     /// </summary>
@@ -608,6 +756,17 @@ public sealed partial class ChartRendererTests
         texts.Length,
         null,
         [.. texts.Select(static (text, at) => new CachePoint(at, null, text, null))]);
+
+    /// <summary>The lines of one label with a text of its own, in a chart 360 pt wide and 240 pt high.</summary>
+    private IrTextOp[] LinesOf(string text, TextBody? body)
+    {
+        DataLabels own = Off with { Link = Texts(text), Body = body, Position = "ctr" };
+        ChartSeries series = Series(0, "one", [10.0]) with { Labels = Off with { Points = [new PointLabel(0, own)] } };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot() with { Series = [series] }, [Axes()[0], Axes()[1] with { Deleted = true }]));
+
+        return [.. ops.OfType<IrTextOp>().Where(static op => op.Unicode != "cat0")];
+    }
 
     /// <summary>A pie's radius: how far its first slice's arc starts from its centre.</summary>
     private static double RadiusOf(IReadOnlyList<IrOp> ops)

@@ -80,16 +80,20 @@ public sealed partial class ChartRendererTests
         ops.OfType<IrFillRectOp>().Count(static op => Math.Abs(op.Rect.W - 5.5) < 1e-9).ShouldBe(keys);
     }
 
-    /// <summary>A point's own words are printed whatever its flags say, on a series without another label too (measured).</summary>
+    /// <summary>
+    /// A point's own words are printed whatever its flags say, on a series without another label too, and so are those of the
+    /// cells it is linked to (measured).
+    /// </summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Own_words_need_no_flag(bool excel2007)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Own_words_need_no_flag(bool excel2007, bool ofCells)
     {
-        ChartSeries series = Named(["North", "South"], [30.0, 45.0]) with
-        {
-            Labels = Off with { Points = [new PointLabel(0, Off with { Runs = [new ChartTextRun("Own words", null)] })] },
-        };
+        DataLabels bare = new(false, null, null, null, null, null, null, null, null, null, null);
+        DataLabels own = ofCells ? bare with { Link = Texts("Own words") } : Off with { Runs = [new ChartTextRun("Own words", null)] };
+        ChartSeries series = Named(["North", "South"], [30.0, 45.0]) with { Labels = Off with { Points = [new PointLabel(0, own)] } };
 
         IReadOnlyList<IrOp> ops = PaintIn(480.0, 300.0, Chart(ColumnPlot() with { Series = [series] }, Axes()) with { LastEditedByExcel2007 = excel2007 });
 
@@ -666,7 +670,7 @@ public sealed partial class ChartRendererTests
             [.. PaintIn(width, 240.0, Chart(ColumnPlot() with { Series = [series] }, Axes())).OfType<IrTextOp>().Where(static op => op.Unicode.Any(char.IsSurrogate))];
 
         lines.Length.ShouldBeGreaterThan(1);
-        lines.ShouldAllBe(static line => line.Unicode.Length % 2 == 0 && char.IsHighSurrogate(line.Unicode[0]));
+        lines.Select(static line => line.Unicode.TrimEnd('…')).ShouldAllBe(static line => line.Length % 2 == 0 && char.IsHighSurrogate(line[0]));
     }
 
     /// <summary>A format that leaves the width of a character free leaves a blank there, after the number of an axis too (§5).</summary>

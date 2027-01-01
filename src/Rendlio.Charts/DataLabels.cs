@@ -57,6 +57,12 @@ public sealed record DataLabels(
     /// <summary>A <c>c:dLbl</c>'s own text (<c>c:tx/c:rich</c>), fields and all, or <see langword="null"/>.</summary>
     public IReadOnlyList<ChartTextRun>? Runs { get; init; }
 
+    /// <summary>
+    /// The cells a <c>c:dLbl</c>'s whole text is linked to (<c>c:tx/c:strRef</c>), with the copy of what they show, or
+    /// <see langword="null"/>.
+    /// </summary>
+    public DataRef? Link { get; init; }
+
     /// <summary>A <c>c:dLbl</c>'s <c>c:layout</c>, which moves the label from where it would be, or <see langword="null"/>.</summary>
     public ManualLayout? Layout { get; init; }
 
@@ -93,7 +99,7 @@ public sealed record DataLabels(
     /// and an entry for it would be a deviation on every ordinary chart.
     /// </remarks>
     internal bool Requested => !Deleted
-        && (Shows || Runs is not null || Points.Any(static point => point.Labels.Requested));
+        && (Shows || Runs is not null || Link is not null || Points.Any(static point => point.Labels.Requested));
 
     /// <summary>Whether the element's own flags show something, whatever single points say.</summary>
     internal bool Shows => ShowRange
@@ -108,7 +114,8 @@ public sealed record DataLabels(
 /// <param name="TurnDeg">Its <c>@rot</c> in degrees, or <see langword="null"/> for none and for one past a quarter turn.</param>
 /// <param name="Vertical"><c>@vert</c>, verbatim, or <see langword="null"/>.</param>
 /// <param name="NoWrap">Whether <c>@wrap</c> is <c>none</c>.</param>
-internal sealed record TextBody(double? TurnDeg, string? Vertical, bool NoWrap);
+/// <param name="Overflow"><c>@vertOverflow</c>, verbatim, or <see langword="null"/>.</param>
+internal sealed record TextBody(double? TurnDeg, string? Vertical, bool NoWrap, string? Overflow = null);
 
 /// <summary>What one point states for its own label.</summary>
 /// <param name="Idx">The point's index in the series.</param>

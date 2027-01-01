@@ -1282,7 +1282,7 @@ public sealed class ChartReaderTests
                 <c15:layout><c:manualLayout><c:w val="0.25"/><c:h val="0.125"/></c:manualLayout></c15:layout>
               </c:ext></c:extLst>
             </c:dLbl>
-            <c:txPr><a:bodyPr rot="-60000000" vert="wordArtVert"/><a:p/></c:txPr>
+            <c:txPr><a:bodyPr rot="-60000000" vert="wordArtVert" vertOverflow="overflow"/><a:p/></c:txPr>
             <c:showVal val="1"/>
             <c:extLst><c:ext uri="x" xmlns:c15="{C15}"><c15:spPr><a:prstGeom prst="wedgeRectCallout"/><a:noFill/></c15:spPr><c15:layout/></c:ext></c:extLst>
             </c:dLbls></c:ser></c:barChart></c:plotArea>{after}
@@ -1292,7 +1292,7 @@ public sealed class ChartReaderTests
         DataLabels labels = chart.PlotArea.Plots[0].Series[0].Labels.ShouldNotBeNull();
         labels.Shape.ShouldBe("wedgeRectCallout");
         (labels.Size?.W, labels.Size?.H).ShouldBe((null, null));
-        labels.Body.ShouldBe(new TextBody(null, "wordArtVert", NoWrap: false));
+        labels.Body.ShouldBe(new TextBody(null, "wordArtVert", NoWrap: false, "overflow"));
         DataLabels own = labels.Points.ShouldHaveSingleItem().Labels;
         own.Shape.ShouldBe("wedgeEllipseCallout");
         (own.Size.ShouldNotBeNull().W, own.Size.H).ShouldBe((0.25, 0.125));
@@ -1355,6 +1355,39 @@ public sealed class ChartReaderTests
             """)).ShouldNotBeNull().PlotArea.Plots[0].Series[0];
 
         series.LabelRange.ShouldNotBeNull().Points.Select(static point => (point.Idx, point.Text)).ShouldBe([(0, "low"), (2, "high")]);
+        (series.LabelRange.Reference, series.LabelRange.HasCache).ShouldBe(("Sheet1!$C$2:$C$4", true));
+    }
+
+    /// <summary>
+    /// §4.8: a label can be linked to cells, and a field of its text can name one in the table of its extension, which the id
+    /// of the field leads to, however it is written. Where the file holds no copy the cells are named all the same.
+    /// </summary>
+    [Fact]
+    public void The_cells_of_a_linked_label_and_of_a_field_are_read()
+    {
+        const string C15 = "http://schemas.microsoft.com/office/drawing/2012/chart";
+        static string Entry(string id, string cell, string cache) =>
+            $"<c15:dlblFTEntry><c15:txfldGUID>{id}</c15:txfldGUID><c15:f>{cell}</c15:f>{cache}</c15:dlblFTEntry>";
+        ChartSeries series = ChartRun.Model(Wrap($$"""
+            <c:plotArea><c:barChart><c:ser><c:idx val="0"/><c:dLbls>
+            <c:dLbl><c:idx val="0"/><c:tx><c:strRef><c:f>Data!$E$4</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>Feb 20 kg</c:v></c:pt></c:strCache></c:strRef></c:tx></c:dLbl>
+            <c:dLbl><c:idx val="1"/><c:tx><c:strRef><c:f>Data!$E$5</c:f></c:strRef></c:tx></c:dLbl>
+            <c:dLbl><c:idx val="2"/><c:tx><c:rich><a:p>
+              <a:fld id="{aa}" type="CELLREF"><a:t>[CELLREF]</a:t></a:fld><a:fld id="{BB}" type="CELLREF"><a:t>[CELLREF]</a:t></a:fld>
+              <a:fld id="{CC}" type="CELLREF"><a:t>[CELLREF]</a:t></a:fld><a:fld id="{AA}" type="VALUE"><a:t>[VALUE]</a:t></a:fld>
+            </a:p></c:rich></c:tx><c:extLst><c:ext uri="x" xmlns:c15="{{C15}}"><c15:dlblFieldTable>
+              {{Entry("{AA}", "Data!$D$4", """<c15:dlblFieldTableCache><c:ptCount val="1"/><c:pt idx="0"><c:v>15</c:v></c:pt></c15:dlblFieldTableCache>""")}}
+              {{Entry("{BB}", "Data!$D$5", string.Empty)}}
+            </c15:dlblFieldTable></c:ext></c:extLst></c:dLbl>
+            </c:dLbls></c:ser></c:barChart></c:plotArea>
+            """)).ShouldNotBeNull().PlotArea.Plots[0].Series[0];
+
+        DataLabels labels = series.Labels.ShouldNotBeNull();
+        labels.Requested.ShouldBeTrue("a link asks for a label, whatever the flags say");
+        labels.Points.Select(static point => (point.Labels.Link?.Reference, point.Labels.Link?.HasCache, point.Labels.Link?.Joined))
+            .ShouldBe([("Data!$E$4", true, "Feb 20 kg"), ("Data!$E$5", false, string.Empty), (null, null, null)]);
+        labels.Points[2].Labels.Runs.ShouldNotBeNull().Select(static run => (run.Field, run.Cells?.Reference, run.Cells?.Joined))
+            .ShouldBe([("CELLREF", "Data!$D$4", "15"), ("CELLREF", "Data!$D$5", string.Empty), ("CELLREF", null, null), ("VALUE", null, null)]);
     }
 
     /// <summary>§5.2: what a date axis counts in, and what its major unit does; a word that is none of the three is the schema's days.</summary>

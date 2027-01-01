@@ -114,8 +114,8 @@ public sealed record ChartSeries(
     public LineStyle? InvertLine { get; init; }
 
     /// <summary>
-    /// The texts the series' labels take from cells — the cache of its <c>c15:datalabelsRange</c> — or
-    /// <see langword="null"/> when it names none (FS-05 §4.8).
+    /// The texts the series' labels take from cells — the cache of its <c>c15:datalabelsRange</c>, and the cells it
+    /// was taken from — or <see langword="null"/> when it names none (FS-05 §4.8).
     /// </summary>
     public DataRef? LabelRange { get; init; }
 

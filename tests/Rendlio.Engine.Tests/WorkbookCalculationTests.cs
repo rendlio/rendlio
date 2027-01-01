@@ -16,7 +16,7 @@ namespace Rendlio.Engine.Tests;
 /// cannot be, and that charts are drawn from the new results. What the results are is not asked here: the engine
 /// is a double, so the suite says the same with and without the native library.
 /// </summary>
-public sealed class WorkbookCalculationTests
+public sealed partial class WorkbookCalculationTests
 {
     private const string Missing = """<c r="B2"><f>A1*2</f></c>""";
     private const string Saved = """<c r="B2"><f>A1*2</f><v>7</v></c>""";

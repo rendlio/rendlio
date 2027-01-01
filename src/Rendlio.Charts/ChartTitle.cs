@@ -107,6 +107,15 @@ public sealed record ChartTextRun(string Text, TextProps? Props)
     /// together itself, or <see langword="null"/> for an ordinary run.
     /// </summary>
     public string? Field { get; init; }
+
+    /// <summary>
+    /// The cells that a <c>CELLREF</c> field shows, with the copy of what they show out of the label's
+    /// <c>c15:dlblFieldTable</c>, or <see langword="null"/> for another run and for a field that is not in that table.
+    /// </summary>
+    public DataRef? Cells { get; init; }
+
+    /// <summary>The <c>@id</c> of an <c>a:fld</c>, which that table names it by.</summary>
+    internal string? FieldId { get; init; }
 }
 
 /// <summary>

@@ -377,8 +377,9 @@ internal static class ChartStyleReader
                     return false;
                 }
 
+                string? id = field is null ? null : reader.GetAttribute("id");
                 ChartTextRun run = ReadRun(reader, theme);
-                runs.Add(run with { Props = Over(run.Props, defaults), HasParagraphDefaults = stated, Field = field });
+                runs.Add(run with { Props = Over(run.Props, defaults), HasParagraphDefaults = stated, Field = field, FieldId = id });
                 return true;
             });
 
@@ -395,7 +396,7 @@ internal static class ChartStyleReader
 
     /// <summary>What an <c>a:bodyPr</c> says of how a data label's text stands in its box.</summary>
     private static TextBody ReadBody(XmlReader reader) =>
-        new(StatedTurn(reader), reader.GetAttribute("vert"), reader.GetAttribute("wrap") is "none");
+        new(StatedTurn(reader), reader.GetAttribute("vert"), reader.GetAttribute("wrap") is "none", reader.GetAttribute("vertOverflow"));
 
     /// <summary>
     /// The turn an <c>a:bodyPr</c> states: its <c>@rot</c> — but an angle past a quarter turn, which is what
