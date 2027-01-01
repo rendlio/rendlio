@@ -36,7 +36,7 @@ public sealed class ShapeReaderTests
     /// (FS-19 §2.1).
     /// </summary>
     /// <remarks>
-    /// The preset is outside §2.2's tier-1 table and one adjust names a guide no preset defines:
+    /// No preset has the name and one adjust names a guide no preset defines:
     /// both are kept. §2.1's table is <c>spec/drawing/preset-geometries.json</c>'s, which RE-1162
     /// phase 3 transcribes, and §2.3 rule 2 makes which overrides survive the evaluator's question
     /// — a reader that pre-judged either would be holding half of a rule it does not own.

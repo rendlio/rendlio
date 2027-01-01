@@ -281,7 +281,7 @@ public static class Features
     /// <summary>DrawingML autoshape (xdr:sp) drawn in its anchor rectangle (FS-19, milestone M1).</summary>
     public const string F_LAY_Shape = "F-LAY-shape";
 
-    /// <summary>DrawingML preset geometry outside the tier-1 table, reported and not drawn (FS-19, milestone M1S).</summary>
+    /// <summary>DrawingML preset geometry of a name the standard does not have, reported and not drawn (FS-19, milestone OUT).</summary>
     public const string F_LAY_ShapeGeometryOther = "F-LAY-shape-geometry-other";
 
     /// <summary>shrink-to-fit (FS-03, milestone M1).</summary>
@@ -1020,7 +1020,7 @@ public static class Features
         new(F_LAY_RowHidden, "M1"),
         new(F_LAY_Scale, "M1"),
         new(F_LAY_Shape, "M1"),
-        new(F_LAY_ShapeGeometryOther, "M1S"),
+        new(F_LAY_ShapeGeometryOther, "OUT"),
         new(F_LAY_Shrink, "M1"),
         new(F_LAY_Slicer, "M1"),
         new(F_LAY_Smartart, "M1"),

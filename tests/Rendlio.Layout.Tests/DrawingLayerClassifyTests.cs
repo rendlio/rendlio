@@ -531,7 +531,7 @@ public sealed class DrawingLayerClassifyTests
         Content: null,
         PrintsWithSheet: true);
 
-    /// <summary>A tier-1 <c>rect</c>, which evaluates in every box.</summary>
+    /// <summary>A <c>rect</c>, which evaluates in every box.</summary>
     private static ShapeGeometry RectGeometry { get; } = new ShapeGeometry.Preset("rect", []);
 
     /// <summary>An opaque red <c>a:solidFill</c>, so a drawn shape is a faithful one.</summary>

@@ -189,7 +189,7 @@ public sealed class ShapeFramePainterTests
     }
 
     /// <summary>
-    /// FS-19 §9.3 and §11: a tier-2 preset inside a group is <b>one</b>
+    /// FS-19 §9.3 and §11: a name that is no preset inside a group is <b>one</b>
     /// <c>F-LAY-shape-geometry-other</c> for the frame and one W4201, not one of each per member.
     /// </summary>
     /// <remarks>
@@ -200,12 +200,12 @@ public sealed class ShapeFramePainterTests
     /// anchored and §11's <c>ref</c> is the anchor's from-cell.
     /// </remarks>
     [Fact]
-    public void A_group_whose_members_both_state_a_tier_two_preset_earns_one_registry_row()
+    public void A_group_whose_members_both_state_no_known_preset_earns_one_registry_row()
     {
         var report = new ReportBuilder(LayoutStageMessages.Messages);
         using var text = ShapeTextStage.Create(report);
         ShapeFramePainter.Plan(
-            GroupFrame(ChildSpace(), Member("Cube One", preset: "cube"), Member("Cube Two", preset: "cube")),
+            GroupFrame(ChildSpace(), Member("One", preset: "noSuchShape"), Member("Two", preset: "noSuchShape")),
             Frame,
             Where,
             report,
@@ -219,7 +219,7 @@ public sealed class ShapeFramePainterTests
             .ShouldNotBeNull();
 
         other.Count.ShouldBe(1);
-        other.Detail.ShouldNotBeNull().ShouldContain("cube");
+        other.Detail.ShouldNotBeNull().ShouldContain("noSuchShape");
         other.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe(FrameName);
 
         sealed_.Warnings
@@ -778,7 +778,7 @@ public sealed class ShapeFramePainterTests
     /// <remarks>
     /// It states <b>no fill</b>, so every <see cref="IrFillPathOp"/> the plan paints is §5.2's line
     /// end ink. <c>straightConnector1</c> is the one preset a connector fixture already uses and is
-    /// in FS-19 §2's tier-1 table, so the outline is drawn rather than reported away.
+    /// in FS-19 §2's table, so the outline is drawn rather than reported away.
     /// </remarks>
     private static GroupMember ConnectorMember() => new(
         DrawingFrameKind.Connector,

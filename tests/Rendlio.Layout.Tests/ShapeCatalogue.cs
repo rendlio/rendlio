@@ -59,8 +59,8 @@ internal static class ShapeCatalogue
     internal static IReadOnlyList<string> LineEndSizes { get; } = ["sm", "med", "lg"];
 
     /// <summary>
-    /// FS-19 §2, §4 and §10 on one sheet: the tier-1 presets a template actually uses, one preset
-    /// outside the table, all five fill kinds, a shape whose only fill is a style-matrix reference,
+    /// FS-19 §2, §4 and §10 on one sheet: the presets a template actually uses, a cube
+    /// of three shades, all five fill kinds, a shape whose only fill is a style-matrix reference,
     /// and the two frame-level flags that keep a frame off the page.
     /// </summary>
     internal static ShapeSheet BasicSheet { get; } = new(
@@ -248,9 +248,7 @@ internal static class ShapeCatalogue
                 "Cube Tier Two",
                 At(10),
 
-                // Outside FS-19 §2.2's tier-1 table on purpose: this is the one frame in the tree that
-                // gives `F-LAY-shape-geometry-other` an occurrence, and its text body is what that
-                // row's "the frame's text still draws" is a claim about.
+                // Two of its three faces are shaded (FS-19 §2.1), and its text stands on the front one (§7.1).
                 Preset: "cube",
                 Fill: ShapeFill.Solid("A5A5A5"),
                 Text: ShapeText.Of("Tier 2")),

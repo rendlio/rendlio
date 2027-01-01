@@ -1,9 +1,8 @@
 # `spec/drawing/` — the DrawingML preset geometry table
 
 `preset-geometries.json` is the asset FS-19 §2.1 declares normative: the preset shape definitions of
-`ST_ShapeType` — adjust defaults, derived guides, text rectangle and creation paths — for the
-**121 presets** FS-19 §2.2's tier-1 list names and the standard's own attachment defines. It is the
-only copy: `src/Rendlio.Layout/Rendlio.Layout.csproj` pulls this file in as an `EmbeddedResource`, so
+`ST_ShapeType` — adjust defaults, derived guides, text rectangle and creation paths — for all
+**186 presets** the standard's own attachment defines. It is the only copy: `src/Rendlio.Layout/Rendlio.Layout.csproj` pulls this file in as an `EmbeddedResource`, so
 the engine draws from these bytes with no file I/O at render time (FS-00 §3 R3) and no path to
 resolve.
 
@@ -114,16 +113,19 @@ attachment will otherwise find these and suspect the transcription.
 
 - **`upArrow` has no definition.** It is a member of `ST_ShapeType` and the attachment declares 187
   children for 187 enumeration members, omitting it and declaring **`upDownArrow` twice** with
-  byte-identical content. Nothing is invented for it: the key is absent here and a `prst="upArrow"`
-  shape takes FS-19 §2.1's honest-flag arm. FS-19 **OPEN-27**.
+  byte-identical content. The key is absent here, and `PresetGeometryTable` draws the arrow Excel was measured to
+  draw. FS-19 §2.2.
 - **Four built-in guides the definitions reference are absent from the standard's own table**
   (§20.1.10.76): `wd32` (used 51 times), `hd10` (twice), `wd12` (once) and `hd12` (never). They are
   implemented as `wdN = w/N` and `hdN = h/N`, extending the stated naming scheme. FS-19 **OPEN-28**.
-- **Nine tier-1 presets refuse at an adjust value their own `pin` admits**, because the definition's
-  guide chain divides by zero or reaches `at2 0 0` there — `blockArc`, `cloudCallout`,
-  `leftRightUpArrow`, `leftUpArrow`, `noSmoking`, `parallelogram`, `pentagon`, `quadArrow`,
-  `wedgeEllipseCallout`. All nine draw at their own defaults. FS-19 §2.3 rule 7 gives the
-  disposition, and `ShapeOutlineTests` names the list so a tenth is visible.
+- **Three definitions have a guide with a value too many**: `circularArrow`, `leftCircularArrow` and
+  `leftRightCircularArrow` write `+-` with four. They stand here as the attachment has them; the fourth counts for
+  nothing (FS-19 §2.3).
+- **Five state no text rectangle**: `line`, `lineInv`, `chartPlus`, `chartStar` and `chartX`. FS-19 §7.1 says where their
+  text stands.
+- **Sixteen presets refuse at an adjust value their own `pin` admits**, because the definition's
+  guide chain divides by zero or reaches `at2 0 0` there. All of them draw at their own defaults. FS-19 §2.3 rule 7 has
+  the list and the disposition, and `ShapeOutlineTests` holds it.
 
 ## Re-taking the transcription
 

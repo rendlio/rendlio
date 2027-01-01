@@ -79,9 +79,7 @@ public sealed class ShapeRenderFixtureTests
     /// (§10.2). <c>Ellipse Dashed</c> and <c>Pattern Rect</c> lie across the cut and are on both pages.
     /// </para>
     /// <para>
-    /// <b>The tier-2 <c>cube</c> draws its text and nothing else</b> — §2.1's "nothing is drawn in its
-    /// outline … and its text body still draws". So it is a frame on the page with no path at all,
-    /// one <c>text</c> op, and no rectangle to compare.
+    /// <b>The cube is three faces</b>: the front in its fill, the top and the side in two shades of it (§2.1).
     /// </para>
     /// </remarks>
     [Fact]
@@ -104,7 +102,7 @@ public sealed class ShapeRenderFixtureTests
             new Expect("Pattern Rect", Rect(7, 7, 9, 10), 1, 0),
             new Expect("Alpha Rect", new IrRect(BodyLeftPt + 506.25, BodyTopPt + 120.0, 168.75, 80.0), 1, 0),
             new Expect("Styled Only", Rect(13, 7, 15, 10), 1, 1, Texts: 1),
-            new Expect("Cube Tier Two", Rect(1, 12, 3, 15), 0, 0, Texts: 1),
+            new Expect("Cube Tier Two", Rect(1, 12, 3, 15), 3, 0, Texts: 1),
             new Expect("Alternate Rect (a14)", Rect(10, 12, 12, 15), 1, 0),
             new Expect("Shadowed Rect", Rect(13, 12, 15, 15), 1, 1));
     }
@@ -598,7 +596,7 @@ public sealed class ShapeRenderFixtureTests
     /// <para>
     /// <b>The expectation is the declaration walked by §2–§6's rules</b>, not a transcription of the
     /// report: a frame is <c>rendered</c> until one of the sections fires, <c>approximated</c> when
-    /// one does, <c>unsupported</c> when §2.1's tier-1 table does not hold its preset, and
+    /// one does, <c>unsupported</c> when no preset has the name it states, and
     /// <c>skipped</c> when §10.2's <c>@hidden</c> keeps it off the page. A fixture that gained a
     /// dashed line would move both sides of this together. Those are §11's grades <em>the five
     /// reach</em> and not all of them: §9.1's absent child space is <c>unsupported</c> too, and
@@ -733,32 +731,40 @@ public sealed class ShapeRenderFixtureTests
     }
 
     /// <summary>
-    /// <c>LAY/shapes-basic</c>'s three frames that are not simply drawn: §2.1's tier-2 preset and
-    /// §10.2's two flags.
+    /// A shape whose name is no preset: §2.1 makes the honest flag that row's <em>specified behaviour</em>.
     /// </summary>
     /// <remarks>
-    /// <c>Cube Tier Two</c> is the only occurrence of <c>F-LAY-shape-geometry-other</c> anywhere in
-    /// the tree, and §2.1 makes the honest flag that row's <em>specified behaviour</em>: the preset
-    /// is named in the occurrence and in W4201, nothing is drawn in its outline, and the frame's own
-    /// <c>F-LAY-shape</c> row is <c>unsupported</c> beside it.
+    /// The name stands in the occurrence and in W4201, nothing is drawn in its outline, its text is, and the
+    /// frame's own <c>F-LAY-shape</c> row is <c>unsupported</c> beside it. The rectangle beside it is drawn.
     /// </remarks>
     [Fact]
-    public void Shapes_basic_flags_its_tier_two_preset_and_its_two_unprinted_frames()
+    public void A_shape_of_no_known_preset_prints_its_text_and_is_named()
     {
-        CompatibilityReport report = LayoutEngineRun.Layout(ShapeFixtures.ShapesBasic).Report;
+        CompatibilityReport report = LayoutEngineRun.Layout("LAY/unknown-preset").Report;
 
         FeatureEntry other = report.Features.Single(static entry =>
             string.Equals(entry.Id, Features.F_LAY_ShapeGeometryOther, StringComparison.Ordinal));
 
         other.Status.ShouldBe(FeatureStatus.Unsupported);
         other.Count.ShouldBe(1);
-        other.Detail.ShouldNotBeNull().ShouldContain("cube");
-        other.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("Cube Tier Two");
+        other.Detail.ShouldNotBeNull().ShouldContain("noSuchShape");
+        other.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("No such preset");
 
         ReportWarning w4201 = report.Warnings.Single(static warning =>
             string.Equals(warning.Code, ShapeWarnings.PresetNotImplemented, StringComparison.Ordinal));
-        w4201.Message.ShouldContain("cube");
-        w4201.Location.ShouldNotBeNull().ObjectId.ShouldBe("Cube Tier Two");
+        w4201.Message.ShouldContain("noSuchShape");
+        w4201.Location.ShouldNotBeNull().ObjectId.ShouldBe("No such preset");
+
+        report.Feature(Features.F_LAY_Shape, FeatureStatus.Unsupported).ShouldNotBeNull().Count.ShouldBe(1);
+        report.Feature(Features.F_LAY_Shape, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
+        report.Feature(Features.F_LAY_Textbox, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
+    }
+
+    /// <summary><c>LAY/shapes-basic</c>'s two frames that are not drawn: §10.2's two flags.</summary>
+    [Fact]
+    public void Shapes_basic_flags_its_two_unprinted_frames()
+    {
+        CompatibilityReport report = LayoutEngineRun.Layout(ShapeFixtures.ShapesBasic).Report;
 
         // §10.2's two rows, which are two different answers: the hidden frame is `skipped` and the
         // unprinted one is `rendered` with a detail, and neither draws.
@@ -804,9 +810,9 @@ public sealed class ShapeRenderFixtureTests
         yield return (id, Grade(frame));
 
         // §2.1's second row, ONCE for the frame: §9.3 gives a member no registry row of its own, so
-        // a group holding two tier-2 members is one row and not two. The walk is the whole subtree
+        // a group holding two such members is one row and not two. The walk is the whole subtree
         // because the frame is the whole subtree (§9.1).
-        if (TierTwo(frame))
+        if (HasNoPreset(frame))
         {
             yield return (Features.F_LAY_ShapeGeometryOther, FeatureStatus.Unsupported);
         }
@@ -970,8 +976,8 @@ public sealed class ShapeRenderFixtureTests
     /// <remarks>
     /// <b>A member that is not drawn at all names itself; a deviation inside a drawn member does
     /// not.</b> So a hidden member and a nested group are here, at any depth, and an ordinary
-    /// member's tier-2 preset or reduced line is not — that is the frame's grade and the frame's
-    /// single row, which is what <see cref="Grade"/> and <see cref="TierTwo"/> account for. A hidden
+    /// member's unknown preset or reduced line is not — that is the frame's grade and the frame's
+    /// single row, which is what <see cref="Grade"/> and <see cref="HasNoPreset"/> account for. A hidden
     /// member is not descended into, because the painter draws neither it nor anything under it.
     /// </remarks>
     private static IEnumerable<(string Id, FeatureStatus Status)> Members(ShapeFrame frame)
@@ -996,8 +1002,8 @@ public sealed class ShapeRenderFixtureTests
         }
     }
 
-    /// <summary>Whether §2.1's tier-1 table holds no geometry for this frame or anything under it.</summary>
-    private static bool TierTwo(ShapeFrame frame)
+    /// <summary>Whether this frame or anything under it states a name that is no preset (§2.1).</summary>
+    private static bool HasNoPreset(ShapeFrame frame)
     {
         if (frame.Hidden || !frame.Anchor.PrintsWithSheet)
         {
@@ -1009,7 +1015,7 @@ public sealed class ShapeRenderFixtureTests
             return true;
         }
 
-        return (frame.Members ?? []).Any(TierTwo);
+        return (frame.Members ?? []).Any(HasNoPreset);
     }
 
     /// <summary>The grade FS-19 §2–§6 give one frame and the subtree below it.</summary>
@@ -1021,7 +1027,7 @@ public sealed class ShapeRenderFixtureTests
             return FeatureStatus.Rendered;
         }
 
-        if (TierTwo(frame))
+        if (HasNoPreset(frame))
         {
             return FeatureStatus.Unsupported;
         }
@@ -1216,7 +1222,7 @@ public sealed class ShapeRenderFixtureTests
                     break;
                 }
 
-                // A frame whose only ink is a level text body — §2.1's tier-2 preset with its body
+                // A frame whose only ink is a level text body — §2.1's unknown preset with its body
                 // still drawn — is a group with no path, and still one frame.
                 if (fills + strokes + texts > 0)
                 {

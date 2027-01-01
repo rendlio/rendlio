@@ -17,7 +17,7 @@ namespace Rendlio.Cli.Tests;
 /// <c>DrawingLayerClassifyTests</c> asks <c>DrawingLayer.Classify</c> directly and
 /// <c>Rendlio.Engine.Tests</c>' <c>WorkbookInspectionTests</c> drives the pipeline through
 /// <c>ConversionEngine</c>; neither is the binary a user runs, and RE-1434's defect was a property of
-/// that binary — <c>LAY/shapes-basic</c>, whose only unsupported construct is a tier-2 autoshape,
+/// that binary — <c>LAY/unknown-preset</c>, whose only unsupported construct is an autoshape of no known preset,
 /// diagnosed at exit 0 and converted at exit 2. This class is that sentence's two commands end to
 /// end: CLI → <c>ConversionEngine</c> → <c>WorkbookInspection</c> → <c>DrawingLayer.Classify</c>,
 /// and the report file each one wrote. <c>CliImageFlaggingTests</c> and
@@ -34,11 +34,11 @@ namespace Rendlio.Cli.Tests;
 /// </remarks>
 public sealed class CliShapeGradingTests : IDisposable
 {
-    /// <summary>FS-19's fixture for §2's tier-1 table, whose one unsupported construct is a <c>cube</c>.</summary>
-    private const string TierTwoShape = "LAY/shapes-basic";
+    /// <summary>FS-19's fixture for §2.1's second arm: a shape whose name is no preset beside one that is drawn.</summary>
+    private const string UnknownPreset = "LAY/unknown-preset";
 
-    /// <summary>The <c>cube</c> frame, as FS-09 §2 locates it: sheet, anchor corner, <c>cNvPr/@name</c>.</summary>
-    private const string CubeLocation = "Shapes!A12!Cube Tier Two";
+    /// <summary>That frame, as FS-09 §2 locates it: sheet, no anchor corner, <c>cNvPr/@name</c>.</summary>
+    private const string UnknownLocation = "Unknown!!No such preset";
 
     private static readonly int UnsupportedContent = ReportStatus.UnsupportedContent.ToExitCode();
 
@@ -102,13 +102,13 @@ public sealed class CliShapeGradingTests : IDisposable
     };
 
     [Fact]
-    public void A_tier_two_autoshape_takes_both_verbs_to_exit_2_and_both_reports_name_it()
+    public void A_shape_of_no_known_preset_takes_both_verbs_to_exit_2_and_both_reports_name_it()
     {
         // RE-1434's repro, as the two commands a user runs. Before it the diagnose exited 0 here:
-        // the cube is this package's only unsupported construct, layer 7 had taken its kind over
+        // the shape is this package's only unsupported construct, layer 7 had taken its kind over
         // from the pre-render pass, and nothing in a diagnose ran layer 7's decision.
-        JsonElement diagnosed = Run("diagnose", TierTwoShape, out int diagnoseExit);
-        JsonElement converted = Run("convert", TierTwoShape, out int convertExit);
+        JsonElement diagnosed = Run("diagnose", UnknownPreset, out int diagnoseExit);
+        JsonElement converted = Run("convert", UnknownPreset, out int convertExit);
 
         diagnoseExit.ShouldBe(
             UnsupportedContent,
@@ -122,9 +122,9 @@ public sealed class CliShapeGradingTests : IDisposable
                 .ShouldBe(ReportStatus.UnsupportedContent.ToToken());
         }
 
-        // FS-19 §2.1's honest flag: one occurrence, at the cube, in the same sentence from both.
+        // FS-19 §2.1's honest flag: one occurrence, at that shape, in the same sentence from both.
         JsonElement fromDiagnose = FeatureEntries(diagnosed, Features.F_LAY_ShapeGeometryOther)
-            .ShouldHaveSingleItem("the diagnose names the preset outside the tier-1 table");
+            .ShouldHaveSingleItem("the diagnose names the preset nobody knows");
         JsonElement fromConvert = FeatureEntries(converted, Features.F_LAY_ShapeGeometryOther)
             .ShouldHaveSingleItem("the conversion names it too");
 
@@ -132,10 +132,10 @@ public sealed class CliShapeGradingTests : IDisposable
         {
             entry.GetProperty("status").GetString().ShouldBe(FeatureStatus.Unsupported.ToToken());
             entry.GetProperty("count").GetInt32().ShouldBe(1);
-            entry.GetProperty("locations").EnumerateArray().Select(Spell).ShouldBe([CubeLocation]);
+            entry.GetProperty("locations").EnumerateArray().Select(Spell).ShouldBe([UnknownLocation]);
         }
 
-        fromDiagnose.GetProperty("detail").GetString().ShouldNotBeNull().ShouldContain("cube");
+        fromDiagnose.GetProperty("detail").GetString().ShouldNotBeNull().ShouldContain("noSuchShape");
         fromDiagnose.GetProperty("detail").GetString()
             .ShouldBe(fromConvert.GetProperty("detail").GetString());
 
@@ -145,11 +145,11 @@ public sealed class CliShapeGradingTests : IDisposable
         JsonElement convertWarning = Warnings(converted, ShapeWarnings.PresetNotImplemented)
             .ShouldHaveSingleItem();
 
-        diagnoseWarning.GetProperty("message").GetString().ShouldNotBeNull().ShouldContain("cube");
+        diagnoseWarning.GetProperty("message").GetString().ShouldNotBeNull().ShouldContain("noSuchShape");
         diagnoseWarning.GetProperty("message").GetString()
             .ShouldBe(convertWarning.GetProperty("message").GetString());
-        Spell(diagnoseWarning.GetProperty("location")).ShouldBe(CubeLocation);
-        Spell(convertWarning.GetProperty("location")).ShouldBe(CubeLocation);
+        Spell(diagnoseWarning.GetProperty("location")).ShouldBe(UnknownLocation);
+        Spell(convertWarning.GetProperty("location")).ShouldBe(UnknownLocation);
     }
 
     [Fact]
@@ -158,8 +158,8 @@ public sealed class CliShapeGradingTests : IDisposable
         // FS-00 §3 R4, over the pass a package with no drawing part never reaches — the one
         // CliDiagnoseFixtureTests' own row runs over has none. Same exception, scoped the same way:
         // the timings block, and nothing else.
-        JsonNode first = Diagnosed(TierTwoShape, "first.json");
-        JsonNode second = Diagnosed(TierTwoShape, "second.json");
+        JsonNode first = Diagnosed(UnknownPreset, "first.json");
+        JsonNode second = Diagnosed(UnknownPreset, "second.json");
 
         first["timings"].ShouldNotBeNull("the block the comparison below excludes has to be there.");
         first["timings"] = new JsonObject();

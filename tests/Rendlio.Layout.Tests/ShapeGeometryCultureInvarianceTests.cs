@@ -24,7 +24,7 @@ namespace Rendlio.Layout.Tests;
 /// </para>
 /// <para>
 /// <b>Which test carries that claim is measured here rather than assumed.</b> Walking the whole
-/// tier-1 table under a foreign culture is the obvious cover and it is <em>not</em> the falsifier:
+/// preset table under a foreign culture is the obvious cover and it is <em>not</em> the falsifier:
 /// swapping the evaluator's <see cref="CultureInfo.InvariantCulture"/> for the current one leaves
 /// every one of the 121 presets drawing the same outline, because — as
 /// <see cref="No_literal_in_the_committed_table_is_one_a_foreign_culture_reads_differently"/>
@@ -67,7 +67,7 @@ public sealed class ShapeGeometryCultureInvarianceTests
     public void The_committed_asset_reparsed_under_a_real_foreign_culture_draws_the_same_table(string culture)
     {
         // Breadth: the reader over the committed bytes, then every guide formula, every path
-        // argument and every a:rect edge of all of tier 1, under the foreign culture — against the
+        // argument and every a:rect edge of the whole table, under the foreign culture — against the
         // table this process parsed and walked under the invariant one.
         string invariant = Describe(PresetGeometryTable.Asset);
         string foreign = InCulture(

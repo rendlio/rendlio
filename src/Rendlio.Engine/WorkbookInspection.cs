@@ -66,9 +66,9 @@ namespace Rendlio.Engine;
 /// <see cref="WorkbookLoading.Load"/> runs at stage 2 — once layer 7 draws it, and RE-1162 phase 4a
 /// did that for <c>xdr:sp</c>, <c>xdr:cxnSp</c> and <c>xdr:grpSp</c>. Layer 7 is stage 5's, so from
 /// that change until this one a diagnose said nothing about any of the three: a workbook whose only
-/// unsupported construct is a tier-2 autoshape — <c>LAY/shapes-basic</c>'s <c>cube</c> — converted
+/// unsupported construct is an autoshape without an outline of ours converted
 /// at exit 2 and diagnosed at exit 0. The argument that settles it is the collection's again, reaching a third
-/// section: every grade FS-19 §2–§6 give is decided from the frame — the preset's tier, the fill and
+/// section: every grade FS-19 §2–§6 give is decided from the frame — the preset, the fill and
 /// line elements, the effect flags, a flip beside a rotation, a group's child space — and none of it
 /// needs a page, which is why <see cref="DrawingLayer.Classify"/> asks for a sheet and a report and
 /// nothing else. What this run cannot have is FS-03 §14's rectangle, which is resolved through a

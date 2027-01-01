@@ -22,11 +22,8 @@ namespace Rendlio.Layout;
 /// whose *relative winding* is the geometry. <c>donut</c> is the case: one path, an outer ring and
 /// an inner ring wound the other way, and the hole exists only if both runs reach the fill rule in
 /// one operation. Split into two ops the second would paint over the first instead of punching
-/// through it. <b>Fourteen</b> tier-1 presets hold a path with more than one <c>M</c>-delimited run,
-/// and <b>seven</b> of those state commands after a <c>close</c> — <c>donut</c>, <c>frame</c>,
-/// <c>noSmoking</c>, <c>mathDivide</c>, <c>mathEqual</c>, <c>stripedRightArrow</c> and
-/// <c>flowChartMultidocument</c>. <c>PresetGeometryAssetTests</c> measures both sets over the
-/// asset, so neither count can quietly stop being true.
+/// through it. <b>Forty-one</b> presets hold a path with more than one <c>M</c>-delimited run;
+/// <c>PresetGeometryAssetTests</c> counts them over the asset.
 /// </para>
 /// <para>
 /// <b>Which fill rule those runs are read under is <see cref="ShapeOutline.FillRule"/>'s</b>, not
@@ -71,10 +68,9 @@ internal sealed record ShapeSubpath(
 /// <b><c>close</c> ends a subpath, not the path.</b> §20.1.9.6 says "any further lines or curves
 /// that follow this element should be ignored", and read as ending the whole <c>a:path</c> it would
 /// drop <c>donut</c>'s hole, <c>frame</c>'s inner rectangle and <c>mathEqual</c>'s second bar —
-/// seven tier-1 presets state commands after a <c>close</c>, and in every one of them the next
-/// command is a <c>moveTo</c>. A <c>moveTo</c> is neither a line nor a curve, so it is not one of
-/// the things that sentence ignores; it starts the next subpath. That is the reading the
-/// attachment requires and the only one under which its own definitions draw.
+/// thirty-five presets state commands after a <c>close</c>. In twenty-nine of them the next command is a
+/// <c>moveTo</c>, which starts the next subpath; in the six accent callouts it is a line, and Excel draws it, from where
+/// the closed run began (measured).
 /// </para>
 /// </remarks>
 internal static class ShapeOutline
@@ -90,7 +86,7 @@ internal static class ShapeOutline
     /// </para>
     /// <para>
     /// <b>Nonzero, argued from the attachment rather than guessed.</b> Of the two rules the IR has,
-    /// only nonzero draws every tier-1 definition the way its own geometry implies. The presets
+    /// only nonzero draws every definition the way its own geometry implies. The presets
     /// that punch a hole do it by winding the inner run the other way — <c>donut</c>'s two rings
     /// sweep <c>cd4</c> from opposite starts — and both rules honour an opposite-wound hole. What
     /// separates them is <c>cloudCallout</c>, whose fifth path holds eleven same-wound
@@ -114,7 +110,7 @@ internal static class ShapeOutline
     /// <param name="subpaths">The outline, or empty on a refusal or a miss.</param>
     /// <param name="refusal">The refusal, or <see langword="null"/> when nothing refused.</param>
     /// <returns>
-    /// <see langword="false"/> when the preset is not in tier 1 — with <paramref name="refusal"/>
+    /// <see langword="false"/> when no preset has this name — with <paramref name="refusal"/>
     /// <see langword="null"/>, because FS-19 §2.1's honest flag is the specified behaviour there
     /// rather than an evaluation failure — or when a guide refused the shape.
     /// </returns>
@@ -133,7 +129,7 @@ internal static class ShapeOutline
 
         if (!PresetGeometryTable.TryGet(prst, out PresetGeometryDefinition? definition))
         {
-            // Tier 2. The painter records F-LAY-shape-geometry-other, unsupported, W4201 with the
+            // The painter records F-LAY-shape-geometry-other, unsupported, W4201 with the
             // preset named, and the frame's text body still draws (FS-19 §2.1).
             return false;
         }
@@ -258,6 +254,8 @@ internal static class ShapeOutline
         ImmutableArray<IrPathSeg>.Builder segments = ImmutableArray.CreateBuilder<IrPathSeg>();
         double x = 0.0;
         double y = 0.0;
+        double startX = 0.0;
+        double startY = 0.0;
         bool drew = false;
 
         for (int i = 0; i < path.Commands.Length; i++)
@@ -295,6 +293,13 @@ internal static class ShapeOutline
                 return false;
             }
 
+            // A close leaves the pen where its run began, and a line that follows it is a run of its own from there: the
+            // bar beside the text of the six accent callouts.
+            if (command.Command is not (GeometryCommand.MoveTo or GeometryCommand.Close) && segments[^1].Cmd == 'Z')
+            {
+                segments.Add(new IrPathSeg('M', [x, y]));
+            }
+
             switch (command.Command)
             {
                 case GeometryCommand.MoveTo:
@@ -303,6 +308,9 @@ internal static class ShapeOutline
                         {
                             return false;
                         }
+
+                        startX = x;
+                        startY = y;
 
                         segments.Add(new IrPathSeg('M', [x, y]));
                         break;
@@ -368,7 +376,7 @@ internal static class ShapeOutline
 
                         // A degenerate arc — zero sweep, or both radii zero — appends nothing and
                         // leaves the pen where it was, so it is not ink and must not turn a lone M
-                        // into a subpath. No tier-1 preset reaches it at any swept adjust value (the
+                        // into a subpath. No preset reaches it at any swept adjust value (the
                         // arc family rewrites a zero sweep to a full turn through `?: sw11 sw11
                         // sw12`), but a custGeom can state one outright.
                         drew |= segments.Count > before;
@@ -385,6 +393,8 @@ internal static class ShapeOutline
                         // enclose nothing, and a path whose only commands are those two draws as
                         // little as a lone moveTo does.
                         segments.Add(new IrPathSeg('Z', []));
+                        x = startX;
+                        y = startY;
                         break;
                     }
 
@@ -634,20 +644,21 @@ internal static class ShapeOutline
     /// <param name="adjustOverrides">The shape's own <c>a:avLst</c> by name, or <see langword="null"/>.</param>
     /// <param name="rect">The rectangle, or <see cref="IrRect"/>'s default on a miss or a refusal.</param>
     /// <param name="refusal">The refusal, or <see langword="null"/>.</param>
-    /// <returns>
-    /// <see langword="false"/> when the definition states no <c>a:rect</c> — with
-    /// <paramref name="refusal"/> <see langword="null"/>, because §20.1.9.22's own default is then
-    /// the answer: "The default for this rectangle is the bounding box for the shape."
-    /// </returns>
+    /// <returns><see langword="false"/> when a side could not be evaluated or lies out of reach of any page.</returns>
     /// <remarks>
     /// <para>
     /// The guide expressions are in the shape coordinate system like any other, so no path grid
     /// applies — <c>a:rect</c> is a sibling of <c>pathLst</c>, not a child of a path.
     /// </para>
     /// <para>
+    /// <b>A definition that states no <c>a:rect</c> has the empty one at its top left corner</b>, and its text stands
+    /// about that corner (FS-19 §7.1, measured on presets and on a geometry of the file's own). §20.1.9.22 says "The
+    /// default for this rectangle is the bounding box for the shape", which is not what Excel prints.
+    /// </para>
+    /// <para>
     /// <b>This evaluates the guides again.</b> A frame that needs both an outline and a text
     /// rectangle — a text box with a preset geometry — pays for two passes over the same
-    /// <c>gdLst</c>, which for the widest tier-1 preset is about forty formulas. Left that way
+    /// <c>gdLst</c>, which for most presets is under forty formulas. Left that way
     /// because the alternative is a signature that hands a <see cref="GeometryGuideEvaluator"/>
     /// back out of <see cref="TryBuild"/>, and no caller exists yet to say which shape it wants;
     /// a caller that minds can evaluate once itself and read the rect off the evaluator, since
@@ -669,7 +680,7 @@ internal static class ShapeOutline
 
         if (definition.TextRect is not GeometryTextRect stated)
         {
-            return false;
+            return true;
         }
 
         if (!GeometryGuideEvaluator.TryEvaluate(

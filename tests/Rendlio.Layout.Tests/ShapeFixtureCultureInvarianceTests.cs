@@ -208,15 +208,8 @@ public sealed class ShapeFixtureCultureInvarianceTests
     /// a sheet-qualified location list — the three places an ordinal-vs-culture difference could
     /// show.
     /// </summary>
-    /// <remarks>
-    /// <b><see cref="Features.F_LAY_ShapeGeometryOther"/> is now among them.</b> That row is minted
-    /// by RE-1228 and its fixture is <c>LAY/shapes-basic</c>, whose <c>cube</c> frame is the tier-2
-    /// preset the bucket exists for; RE-1162 phase 4a is the phase that evaluates a preset at all,
-    /// so the occurrence the paragraph this replaces called a "stated baseline to move" has been
-    /// moved. It is the only one in the tree.
-    /// </remarks>
     [Fact]
-    public void The_reported_ids_are_the_five_this_milestones_report_emits()
+    public void The_reported_ids_are_the_four_these_workbooks_earn()
     {
         IReadOnlyList<string> all = [.. ShapeFixtures.All.SelectMany(DrawingReport)];
 
@@ -227,7 +220,7 @@ public sealed class ShapeFixtureCultureInvarianceTests
                 customMessage: id);
         }
 
-        // Every W42xx row these five reach, which is what makes the warnings' own messages part of
+        // Every W42xx row these workbooks reach, which is what makes the warnings' own messages part of
         // the culture comparison rather than only their codes.
         all.ShouldContain(line => line.StartsWith("W W42", StringComparison.Ordinal));
 
@@ -317,11 +310,10 @@ public sealed class ShapeFixtureCultureInvarianceTests
         line.StartsWith("W W42", StringComparison.Ordinal)
         || DrawingIds.Any(id => line.StartsWith($"F {id} ", StringComparison.Ordinal));
 
-    /// <summary>FS-19's five registry rows.</summary>
+    /// <summary>FS-19's registry rows for the frames these workbooks hold.</summary>
     private static readonly string[] DrawingIds =
     [
         Features.F_LAY_Shape,
-        Features.F_LAY_ShapeGeometryOther,
         Features.F_LAY_Textbox,
         Features.F_LAY_Connector,
         Features.F_LAY_GroupShape,

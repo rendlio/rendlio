@@ -210,17 +210,17 @@ public sealed class ShapeFrameTextReportTests
     }
 
     /// <summary>
-    /// §2.1's second arm leaves "the frame's text body still drawing": a preset outside the tier-1
-    /// table loses its outline, and its body is laid out in the frame box all the same.
+    /// §2.1's second arm leaves "the frame's text body still drawing": a name that is no
+    /// preset loses its outline, and its body is laid out in the frame box all the same.
     /// </summary>
     [Fact]
     public void A_preset_outside_the_table_loses_its_outline_and_still_draws_its_body()
     {
         var report = new ReportBuilder(LayoutStageMessages.Messages);
-        ShapeFramePlan? plan = Plan(TextBox(Body(Paragraph(null, Run("Cube"))), preset: "cube"), report);
+        ShapeFramePlan? plan = Plan(TextBox(Body(Paragraph(null, Run("Text"))), preset: "noSuchShape"), report);
 
         IrTextOp text = Painted(plan).OfType<IrTextOp>().ShouldHaveSingleItem();
-        text.Unicode.ShouldBe("Cube");
+        text.Unicode.ShouldBe("Text");
         text.XPt.ShouldBe(7.2, 1e-9);
 
         CompatibilityReport sealed_ = LayoutReport.Seal(report);
@@ -276,14 +276,14 @@ public sealed class ShapeFrameTextReportTests
         ModelShapeTransform flat = OwnChildSpace() with { ChildExtent = new EmuVector(WidthEmu, 0) };
         GroupMember boxless = Member("Boxless", Justified);
         boxless = boxless with { Content = boxless.Content.ShouldBeOfType<ShapeContent>() with { Transform = null } };
-        GroupMember cube = Member("Cube", text: null);
-        cube = cube with { Content = cube.Content.ShouldBeOfType<ShapeContent>() with { Geometry = new ShapeGeometry.Preset("cube", []) } };
+        GroupMember unknown = Member("Unknown", text: null);
+        unknown = unknown with { Content = unknown.Content.ShouldBeOfType<ShapeContent>() with { Geometry = new ShapeGeometry.Preset("noSuchShape", []) } };
 
         (DrawingFrame Frame, FeatureStatus Grade, string Detail)[] rows =
         [
             (GroupOver(Unturned(), Member("Text", Justified)), FeatureStatus.Unsupported, ShapeTextRules.UnreachedDetail),
             (Group(boxless), FeatureStatus.Skipped, ShapeTextRules.UnreachedDetail),
-            (Group(boxless, cube), FeatureStatus.Skipped, ShapeTextRules.UnreachedDetail),
+            (Group(boxless, unknown), FeatureStatus.Skipped, ShapeTextRules.UnreachedDetail),
             (GroupOver(flat, Member("Text", Justified)), FeatureStatus.Approximated, ShapeTextRules.Sentence(ShapeTextRule.Justified)),
             (Group(Member("Text", Justified)), FeatureStatus.Approximated, ShapeTextRules.Sentence(ShapeTextRule.Justified)),
         ];

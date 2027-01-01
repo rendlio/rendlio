@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Rendlio.Ir;
 using Rendlio.Model;
 
 namespace Rendlio.Layout.Tests;
@@ -18,7 +19,7 @@ public sealed class PresetGeometryAssetTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>This is the pin the WI asks for, and it pins the transcription rather than the source.</b>
+    /// <b>This pins the transcription rather than the source.</b>
     /// The file is a derived table (ADR-017's sense, argued in ADR-021): its content is a mechanical
     /// projection of <c>presetShapeDefinitions.xml</c>, so any edit to it is either a re-transcription
     /// — which moves this constant in the same commit, with the source digest in the file's own
@@ -32,7 +33,7 @@ public sealed class PresetGeometryAssetTests
     /// </para>
     /// </remarks>
     private const string AssetDigest =
-        "9660f1890c54d04816989f4ab1aff179b5b57c6c3b6d8dae80effc1c0aaacd5e";
+        "0e9e709697b58e1d5ea122e846cd7288e32f7db9edc9914a521b03a86b06bbec";
 
     /// <summary>
     /// The SHA-256 of the <c>presetShapeDefinitions.xml</c> the asset was transcribed from —
@@ -69,74 +70,68 @@ public sealed class PresetGeometryAssetTests
     }
 
     [Fact]
-    public void The_asset_carries_every_tier_1_candidate_that_has_a_definition_and_nothing_else()
+    public void The_asset_carries_every_preset_but_the_one_its_source_leaves_out()
     {
-        IEnumerable<string> expected = Fs19Tier1.Transcribed;
-        ImmutableArray<string> carried = [.. Asset.Presets.Select(static p => p.Name)];
+        // As sets: the asset is in the attachment's own order, and FS-19 §2.2's list in that of the alphabet.
+        Asset.Presets.Select(static p => p.Name).Append(Fs19Presets.Measured).Order(StringComparer.Ordinal).ShouldBe(
+            Fs19Presets.Names.Order(StringComparer.Ordinal),
+            Case.Sensitive);
 
-        // As sets, because the asset is ordered by the attachment's own declaration order and
-        // FS-19 §2.2's list is ordered by shape family — two different orders of one membership.
-        carried.Order(StringComparer.Ordinal).ShouldBe(
-            expected.Order(StringComparer.Ordinal),
-            Case.Sensitive,
-            "the asset's membership is FS-19 §2.2's candidate list minus the candidates the "
-            + "standard's own attachment states no definition for");
+        // The asset says so about itself, so a reader of the file learns it without the FS.
+        RepoPaths.Text(PresetGeometryTable.SourcePath).ShouldContain("\"namesWithNoDefinition\"");
     }
 
+    /// <summary>
+    /// The up arrow is the down arrow standing on its head, whatever its adjusts and its box: what Excel prints
+    /// (<c>LAY/shape-outlines</c>), and FS-19 §2.2's reason for a definition of ours.
+    /// </summary>
+    [Theory]
+    [InlineData(66.0, 50.0, 50000.0, 50000.0)]
+    [InlineData(36.0, 40.0, 30000.0, 30000.0)]
+    [InlineData(48.0, 28.0, 70000.0, 70000.0)]
+    [InlineData(48.0, 28.0, -5.0, 900000.0)]
+    public void The_up_arrow_is_the_down_arrow_upside_down(double width, double height, double first, double second)
+    {
+        Dictionary<string, double> adjusts = new() { ["adj1"] = first, ["adj2"] = second };
+        ShapeOutline.TryBuildPreset("upArrow", width, height, adjusts, out ImmutableArray<ShapeSubpath> up, out _).ShouldBeTrue();
+        ShapeOutline.TryBuildPreset("downArrow", width, height, adjusts, out ImmutableArray<ShapeSubpath> down, out _).ShouldBeTrue();
+
+        Corners(up, static y => y).ShouldBe(Corners(down, y => height - y), ignoreOrder: true);
+
+        ShapeOutline.TryTextRect(Definition("upArrow"), width, height, adjusts, out IrRect above, out _).ShouldBeTrue();
+        ShapeOutline.TryTextRect(Definition("downArrow"), width, height, adjusts, out IrRect below, out _).ShouldBeTrue();
+        above.X.ShouldBe(below.X, 1e-9);
+        above.W.ShouldBe(below.W, 1e-9);
+        above.Y.ShouldBe(height - below.Y - below.H, 1e-9);
+        above.H.ShouldBe(below.H, 1e-9);
+
+        static IEnumerable<(double X, double Y)> Corners(ImmutableArray<ShapeSubpath> outline, Func<double, double> down) =>
+            outline.ShouldHaveSingleItem().Segments.Where(static segment => segment.Args.Length == 2)
+                .Select(segment => (Math.Round(segment.Args[0], 6), Math.Round(down(segment.Args[1]), 6)));
+
+        static PresetGeometryDefinition Definition(string name) =>
+            PresetGeometryTable.TryGet(name, out PresetGeometryDefinition? found) ? found : throw new InvalidOperationException(name);
+    }
+
+    /// <summary>The presets some of whose faces are lighter or darker than the shape (FS-19 §2.1).</summary>
     [Fact]
-    public void Every_candidate_the_standard_states_no_definition_for_is_absent_and_named()
-    {
-        foreach (string missing in Fs19Tier1.WithoutADefinition)
-        {
-            Fs19Tier1.Candidates.ShouldContain(
-                missing,
-                $"'{missing}' is only interesting because FS-19 §2.2 lists it");
-
-            PresetGeometryTable.TryGet(missing, out PresetGeometryDefinition? definition)
-                .ShouldBeFalse(
-                    $"nothing may be invented for '{missing}': ECMA-376 Part 1's attachment has no "
-                    + "presetShapeDefinition for it, so FS-19 §2.1's F-LAY-shape-geometry-other arm "
-                    + "is what the painter owes it");
-            definition.ShouldBeNull();
-        }
-
-        // And the asset says so about itself, so a reader of the file learns it without the FS.
-        Asset.Provenance.ShouldContainKey("sourceSha256");
-        RepoPaths.Text(PresetGeometryTable.SourcePath)
-            .ShouldContain("\"candidatesWithNoDefinition\"");
-    }
-
-    [Fact]
-    public void No_transcribed_path_uses_a_shading_fill_mode_which_is_OPEN_6_answered()
-    {
-        // FS-19 §2.1's fill-mode rule: the four shading modes ask for a factor the standard does
-        // not give, so a preset that uses one is tier 2. Reading the attachment at this phase found
-        // 27 presets in that position and NONE of them in §2.2's candidate list — so OPEN-6's
-        // answer is "the rule excludes nothing", and the ≥ 95 % coverage claim needs no re-taking
-        // on its account. This is that reading, held.
-        foreach (PresetGeometryDefinition definition in Asset.Presets)
-        {
-            foreach (GeometryPath path in definition.Paths)
-            {
-                path.Fill.ShouldBeOneOf(
-                    GeometryPathFill.Norm,
-                    GeometryPathFill.None);
-            }
-        }
-    }
+    public void Twenty_seven_presets_have_a_shaded_face() =>
+        Asset.Presets
+            .Count(static definition => definition.Paths.Any(static path => path.Fill is not (GeometryPathFill.Norm or GeometryPathFill.None)))
+            .ShouldBe(27);
 
     [Fact]
     public void Every_preset_the_census_observed_is_in_the_table_so_coverage_is_still_one_hundred_percent()
     {
-        int total = Fs19Tier1.Observed.Sum(static row => row.Occurrences);
+        int total = Fs19Presets.Observed.Sum(static row => row.Occurrences);
 
         (string Preset, int Occurrences)[] absent =
         [
-            .. Fs19Tier1.Observed.Where(static row =>
+            .. Fs19Presets.Observed.Where(static row =>
                 !PresetGeometryTable.TryGet(row.Preset, out PresetGeometryDefinition? _)),
         ];
 
-        // One assertion, in the units OPEN-6 states its claim in: a preset the table drops subtracts
+        // One assertion, in the units §2.2 states its claim in: a preset the table drops subtracts
         // its own occurrences from the covered total, and the message names what went missing. The
         // count is built from the misses rather than accumulated over the loop, so it can differ
         // from `total` — the earlier form added every row unconditionally and could not.
@@ -144,8 +139,7 @@ public sealed class PresetGeometryAssetTests
 
         covered.ShouldBe(
             total,
-            "FS-19 §2.1's OPEN-6 forbids excluding any of the twelve presets the census observed "
-            + "without re-taking the ≥ 95 % coverage claim. Absent from the table: "
+            "FS-19 §2.2 says that the table covers every preset the census observed. Absent from the table: "
             + (absent.Length == 0
                 ? "none"
                 : string.Join(
@@ -157,13 +151,13 @@ public sealed class PresetGeometryAssetTests
     }
 
     [Fact]
-    public void Seven_presets_state_commands_after_a_close_and_fourteen_hold_a_path_of_several_runs()
+    public void Commands_follow_a_close_in_thirty_five_presets_and_forty_one_hold_a_path_of_several_runs()
     {
         // FS-19 §2.3 rule 9's two cardinals, measured over the committed asset rather than asserted
         // about it. Rule 9 rests on both: `close` ends a subpath and not the path, which only
-        // matters because commands follow one in seven definitions; and a ShapeSubpath is per
-        // a:path and not per M, which only matters because fourteen definitions put more than one
-        // M-delimited run inside one path. `ShapeOutline`'s remarks state the same two numbers.
+        // matters because commands follow one; and a ShapeSubpath is per a:path and not per M, which
+        // only matters because definitions put more than one M-delimited run inside one path.
+        // `ShapeOutline`'s remarks state the same two numbers.
         string[] afterClose =
         [
             .. Asset.Presets
@@ -174,39 +168,38 @@ public sealed class PresetGeometryAssetTests
                 .Order(StringComparer.Ordinal),
         ];
 
-        afterClose.ShouldBe(
-            (string[])
-            [
-                "donut", "flowChartMultidocument", "frame", "mathDivide", "mathEqual", "noSmoking",
-                "stripedRightArrow",
-            ],
-            "FS-19 §2.3 rule 9 and ShapeOutline's remarks name exactly these seven. cloudCallout is "
-            + "not one of them — every close it states is the last command of its own path — and it "
-            + "separates the two fill rules through its fifth path, which states none (OPEN-29)");
-
+        afterClose.Length.ShouldBe(35);
+        List<string> lines = [];
         foreach (PresetGeometryDefinition definition in Asset.Presets)
         {
             foreach (GeometryPath path in definition.Paths)
             {
                 for (int i = 0; i < path.Commands.Length - 1; i++)
                 {
-                    if (path.Commands[i].Command == GeometryCommand.Close)
+                    if (path.Commands[i].Command == GeometryCommand.Close
+                        && path.Commands[i + 1].Command != GeometryCommand.MoveTo)
                     {
-                        // The other half of rule 9: what follows a close is always a moveTo, which
-                        // §20.1.9.6's "any further lines or curves that follow" does not cover.
-                        path.Commands[i + 1].Command.ShouldBe(
-                            GeometryCommand.MoveTo,
-                            $"{definition.Name} states a {path.Commands[i + 1].Command} after a close");
+                        path.Commands[i + 1].Command.ShouldBe(GeometryCommand.LnTo, definition.Name);
+                        lines.Add(definition.Name);
                     }
                 }
             }
         }
 
+        // What follows a close is a moveTo, which §20.1.9.6's "any further lines or curves that follow" does not
+        // cover, but for the bar beside the text of these.
+        lines.ShouldBe(
+            (string[])
+            [
+                "accentBorderCallout1", "accentBorderCallout2", "accentBorderCallout3",
+                "accentCallout1", "accentCallout2", "accentCallout3",
+            ]);
+
         Asset.Presets
             .Count(static definition => definition.Paths.Any(static path =>
                 path.Commands.Count(static command => command.Command == GeometryCommand.MoveTo) > 1))
             .ShouldBe(
-                14,
+                41,
                 "the presets whose relative run winding is the geometry — the reason @fill and "
                 + "@stroke are carried per a:path rather than per subpath");
     }
@@ -219,7 +212,6 @@ public sealed class PresetGeometryAssetTests
         Asset.Provenance["edition"].ShouldContain("5th edition");
         Asset.Provenance["edition"].ShouldContain("December 2016");
         Asset.Provenance["archiveUrl"].ShouldStartWith("https://ecma-international.org/");
-        Asset.Provenance["census"].ShouldBe("unpublished corpus-intake record: shape census");
         Asset.Provenance["adr"].ShouldBe("docs/adr/021-preset-geometry-transcription.md");
 
         // The derivation sentence is what makes the file checkable against its source at all, so
@@ -249,8 +241,9 @@ public sealed class PresetGeometryAssetTests
                 }
             }
 
-            // Every guide's formula names one of the seventeen operators and carries its arity,
-            // which is the one property of the transcription the evaluator cannot recover from.
+            // Every guide's formula names one of the seventeen operators and carries its arity, which is the one
+            // property of the transcription the evaluator cannot recover from — but for "+-" in the three circular
+            // arrows, which state one value more than it takes (FS-19 §2.3).
             foreach (GeometryGuide guide in definition.AdjustValues.Concat(definition.Guides))
             {
                 string[] parts = guide.Formula.Split(
@@ -260,8 +253,10 @@ public sealed class PresetGeometryAssetTests
                 arity.ShouldBeGreaterThan(
                     -1,
                     $"'{definition.Name}' guide '{guide.Name}' uses the operator '{parts[0]}'");
-                (parts.Length - 1).ShouldBe(
+                int more = parts[0] == "+-" && definition.Name.EndsWith("ircularArrow", StringComparison.Ordinal) ? 1 : 0;
+                (parts.Length - 1).ShouldBeInRange(
                     arity,
+                    arity + more,
                     $"'{definition.Name}' guide '{guide.Name}': \"{guide.Formula}\"");
             }
 
@@ -278,20 +273,15 @@ public sealed class PresetGeometryAssetTests
     }
 
     [Fact]
-    public void Exactly_the_two_presets_that_state_no_text_rectangle_have_none()
+    public void Exactly_the_five_presets_that_state_no_text_rectangle_have_none()
     {
-        // OPEN-22's absent arm, now reachable and named. §20.1.9.22 states the default outright —
-        // "The default for this rectangle is the bounding box for the shape" — so the arm is a
-        // quotation rather than a fallback, and which presets take it is a fact about the
-        // attachment.
+        // FS-19 §7.1 says where their text stands; which presets they are is a fact about the attachment.
         ImmutableArray<string> without =
             [.. Asset.Presets.Where(static p => p.TextRect is null).Select(static p => p.Name)];
 
         without.Order(StringComparer.Ordinal).ShouldBe(
-            (string[])["line", "lineInv"],
-            Case.Sensitive,
-            "two tier-1 presets state no a:rect; §7.1's first arm covers them, and the census "
-            + "counted 71 occurrences of `line`, so the arm is exercised by real files");
+            (string[])["chartPlus", "chartStar", "chartX", "line", "lineInv"],
+            Case.Sensitive);
     }
 
     [Fact]

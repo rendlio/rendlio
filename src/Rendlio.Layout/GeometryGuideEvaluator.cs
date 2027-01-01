@@ -84,8 +84,7 @@ internal sealed class GeometryGuideEvaluator
     /// yet the attachment's own definitions reference <c>wd32</c> 51 times, <c>hd10</c> twice and
     /// <c>wd12</c> once. FS-19 §2.3's built-in list carries all four, so they are implemented, and
     /// the value each takes extends the naming scheme the table states for its own members rather
-    /// than being read off a sentence. <b>FS-19 OPEN-28</b> is that row. Of the tier-1 presets
-    /// exactly one is affected — <c>rtTriangle</c>, through <c>wd12</c>.
+    /// than being read off a sentence. <b>FS-19 OPEN-28</b> is that row.
     /// </remarks>
     private static readonly (string Name, double Divisor)[] WidthFractions =
     [
@@ -359,7 +358,10 @@ internal sealed class GeometryGuideEvaluator
             return false;
         }
 
-        if (arity != expected)
+        // "+- x y z" may be followed by one value more, which counts for nothing: the standard's own circularArrow,
+        // leftCircularArrow and leftRightCircularArrow are written so, and Excel takes it in a file's geometry too. It
+        // opens no file that states a value too many for another operator (FS-19 §2.3, measured).
+        if (arity != expected && !(arity == 4 && op == "+-"))
         {
             refusal = GeometryRefusal.Malformed(
                 formula,

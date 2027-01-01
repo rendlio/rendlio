@@ -60,10 +60,9 @@ public sealed class WorkbookInspectionTests
     private const string WinlossSparkline = "CF/sparkline-winloss";
 
     /// <summary>
-    /// FS-19's own fixture for §2's tier-1 table, §4's fills and §10.2's two flags — whose one
-    /// unsupported construct is a <c>cube</c>, the preset outside the table (RE-1434).
+    /// FS-19's own fixture for §2.1's second arm: a shape whose name is no preset (RE-1434).
     /// </summary>
-    private const string TierTwoShape = "LAY/shapes-basic";
+    private const string UnknownPreset = "LAY/unknown-preset";
 
     /// <summary>
     /// A cap no sample can reach, so a checkpoint's memory probe is called — FS-12 §7 samples only
@@ -439,23 +438,23 @@ public sealed class WorkbookInspectionTests
         // RE-1434's thesis, and the claim the two tests above make for a cfRule and a sparkline,
         // over drawing frames. Layer 7 started drawing xdr:sp, xdr:cxnSp and xdr:grpSp at RE-1162
         // phase 4a and the pre-render emitter stopped reporting them (FS-19 §11), so from then until
-        // RE-1434 nothing in a diagnose graded a frame: this package's cube — its only unsupported
-        // construct — took a conversion to exit 2 and left a diagnose of the same bytes at exit 0.
-        string input = FixtureInput(TierTwoShape);
+        // RE-1434 nothing in a diagnose graded a frame: this package's shape of no known preset — its only
+        // unsupported construct — took a conversion to exit 2 and left a diagnose of the same bytes at exit 0.
+        string input = FixtureInput(UnknownPreset);
 
         using ConversionRunResult converted = ConversionRun.Run(path: input);
         ConversionOutcome diagnosed = Inspect(input);
 
         // FS-19 §2.1's honest flag, in both reports and as the same sentence about the same frame:
-        // the row is the specified behaviour for a preset outside the tier-1 table, so it is the
+        // the row is the specified behaviour for a name the standard does not know, so it is the
         // one a diagnose that said nothing about shapes lost first.
-        FeatureEntry expected = TierTwo(converted.Report);
-        FeatureEntry actual = TierTwo(diagnosed.Report);
+        FeatureEntry expected = Unknown(converted.Report);
+        FeatureEntry actual = Unknown(diagnosed.Report);
 
         actual.Status.ShouldBe(FeatureStatus.Unsupported);
         actual.Count.ShouldBe(expected.Count);
         actual.Detail.ShouldBe(expected.Detail);
-        actual.Detail.ShouldNotBeNull().ShouldContain("cube");
+        actual.Detail.ShouldNotBeNull().ShouldContain("noSuchShape");
         actual.Locations.Select(static location => location.ObjectId)
             .ShouldBe(expected.Locations.Select(static location => location.ObjectId));
 
@@ -472,7 +471,7 @@ public sealed class WorkbookInspectionTests
         // Stated outright, so the equalities cannot be satisfied by both verbs sliding together.
         diagnosed.Status.ShouldBe(ReportStatus.UnsupportedContent);
 
-        static FeatureEntry TierTwo(CompatibilityReport report) => report.Features
+        static FeatureEntry Unknown(CompatibilityReport report) => report.Features
             .Where(static feature =>
                 string.Equals(feature.Id, Features.F_LAY_ShapeGeometryOther, StringComparison.Ordinal))
             .ToList()
@@ -560,7 +559,8 @@ public sealed class WorkbookInspectionTests
     /// </remarks>
     public static TheoryData<string> DrawingFixtures =>
     [
-        TierTwoShape,
+        UnknownPreset,
+        "LAY/shapes-basic",
         "LAY/connectors",
         "LAY/group-shapes",
         "LAY/shape-rotation",

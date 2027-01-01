@@ -1,8 +1,8 @@
-"""FS-19 §2, §4.2, §5, §6 and FS-03 §14.2: pictures and shapes that are turned, cut, framed, filled and lit, as Excel prints them.
+"""FS-19 §2, §4.2, §5, §6 and FS-03 §14.2: outlines, and pictures and shapes that are turned, cut, framed, filled and lit, as Excel prints them.
 
-    python fs19-looks.py author <dir>      # every workbook into <dir>/in: the two of spec/fixtures and two that only ask
+    python fs19-looks.py author <dir>      # every workbook into <dir>/in: the four of spec/fixtures and two that only ask
     python fs19-shapes.py export <dir>     # Excel's PDF of each, into <dir>/out (take a turn)
-    python fs19-looks.py pages <dir>       # for the first two: Excel's pages as pictures of one pixel to a point, and where each
+    python fs19-looks.py pages <dir>       # for the three Excel opens: its pages as pictures of one pixel to a point, and where each
                                            # frame lies, into <dir>/spec/<area>/<name>/, beside a copy of the workbook
     python fs19-looks.py joins <dir>       # which presets have pointed corners under a line that names no join
     python fs19-looks.py reach <dir>       # how far down each sheet of "reach" is printed
@@ -130,8 +130,8 @@ def path(points, close=True, grid=(100, 100)):
     return custom('<a:path w="%d" h="%d">%s%s</a:path>' % (*grid, steps, "<a:close/>" if close else ""))
 
 
-def custom(paths):
-    return ('<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst>%s</a:pathLst></a:custGeom>' % paths)
+def custom(paths, guides="", rect='<a:rect l="0" t="0" r="r" b="b"/>'):
+    return ('<a:custGeom><a:avLst/><a:gdLst>%s</a:gdLst><a:ahLst/><a:cxnLst/>%s<a:pathLst>%s</a:pathLst></a:custGeom>' % (guides, rect, paths))
 
 
 def arc(width, height, x, y, *arcs):
@@ -404,16 +404,77 @@ def shape_looks():
     return [cast, lit, mirror, arcs, joins, turns]
 
 
-# ------------------------------------------------------------------------------------------------- two that no fixture is made of
+# --------------------------------------------------------------------------------------- the outlines: FS-19 sections 2.1 to 2.3
 
 
 def presets():
     with open(os.path.join(HERE, "..", "..", "spec", "drawing", "preset-geometries.json"), encoding="utf-8") as text:
-        return list(json.load(text)["presets"])
+        return json.load(text)["presets"]
+
+
+# The presets the first 121 of the table left out, and the one the standard's file leaves out.
+LATER = ("accentBorderCallout1 accentBorderCallout2 accentBorderCallout3 accentCallout1 accentCallout2 accentCallout3 actionButtonBackPrevious "
+         "actionButtonBeginning actionButtonBlank actionButtonDocument actionButtonEnd actionButtonForwardNext actionButtonHelp actionButtonHome "
+         "actionButtonInformation actionButtonMovie actionButtonReturn actionButtonSound bevel borderCallout1 borderCallout2 borderCallout3 callout1 "
+         "callout2 callout3 can chartPlus chartStar chartX circularArrow cloud cornerTabs cube curvedDownArrow curvedLeftArrow curvedRightArrow "
+         "curvedUpArrow ellipseRibbon ellipseRibbon2 flowChartMagneticDisk flowChartMagneticDrum flowChartMagneticTape flowChartOfflineStorage "
+         "foldedCorner funnel gear6 gear9 horizontalScroll leftCircularArrow leftRightArrowCallout leftRightCircularArrow leftRightRibbon moon "
+         "nonIsoscelesTrapezoid pieWedge plaqueTabs quadArrowCallout ribbon ribbon2 smileyFace squareTabs sun swooshArrow upDownArrowCallout "
+         "verticalScroll upArrow").split()
+
+
+def letters(anchor, more="", text="Ag"):
+    return shapes.body(shapes.para(text, ' sz="1200">%s<a:latin typeface="Arial"/>' % rgb("C00000")),
+                       'anchor="%s" lIns="0" tIns="0" rIns="0" bIns="0"%s' % (anchor, more))
+
+
+def adjusted(table, name, factor):
+    """What a preset's own adjusts state, times this."""
+    stated = table["downArrow" if name == "upArrow" else name].get("avLst", [])
+    return "".join('<a:gd name="%s" fmla="val %d"/>' % (each["name"], round(int(each["fmla"].split()[1]) * factor)) for each in stated)
+
+
+def shape_outlines():
+    pages, table = [], presets()
+    for title, factor, size, anchor in (("Default", None, (46, 34), "t"), ("Adjusted down", 0.6, (36, 40), "b"), ("Adjusted up", 1.4, (48, 28), "ctr")):
+        page = Board(title, 7, (66, 67), size, (32, 10))
+        for name in LATER:
+            page.add(name, geometry=name, fill=PALE, line=thick(0.75, "000000"), text=letters(anchor),
+                     guides="" if factor is None else adjusted(table, name, factor))
+        pages.append(page)
+
+    more = Board("Markup", 5, (100, 80), (70, 44), (14, 20))
+    straight = lambda word, x, y: '<a:%s><a:pt x="%s" y="%s"/></a:%s>' % (word, x, y, word)
+    corner = straight("moveTo", 10, 10) + straight("lnTo", 60, 10) + straight("lnTo", 60, 60)
+    grid = '<a:path w="100" h="100">%s</a:path>'
+    look = dict(fill=PALE, line=thick(1, "000000"))
+    # Not asked here, because Excel opens no such file: a value too many for an operator other than "+-", or one too few.
+    inset = straight("moveTo", "a", "a") + straight("lnTo", "x", "a") + straight("lnTo", "x", "y") + straight("lnTo", "a", "y") + "<a:close/>"
+    for name, word in (("no value too many", ""), ("a number too many", " 254000"), ("a name too many", " a")):
+        more.add(name, geometry=custom("<a:path>%s</a:path>" % inset, "".join(
+            '<a:gd name="%s" fmla="%s"/>' % each for each in (("a", "val 127000"), ("x", "+- r 0 a" + word), ("y", "+- b 0 a" + word)))), **look)
+    for geometry in ("chartPlus", "line", "own"):
+        for anchor in ("t", "ctr", "b"):
+            stated = custom(grid % (corner + "<a:close/>"), rect="") if geometry == "own" else geometry
+            more.add("%s, text at %s" % (geometry, anchor), geometry=stated, text=letters(anchor, text="Ag b"), **look)
+        more.add("%s, text right" % geometry, geometry=stated, text=letters("t", text="Ag b").replace("<a:p>", '<a:p><a:pPr algn="r"/>'), **look)
+        more.add("%s, no wrap" % geometry, geometry=stated, text=letters("t", ' wrap="none"', text="Ag b"), **look)
+    return pages + [more]
+
+
+def unknown_preset():
+    """A shape of a name that is no preset, which Excel opens no file with, beside one that is drawn."""
+    page = shapes.Page("Unknown", ONE)
+    page.put("No such preset", (30, 30, 100, 50), geometry="noSuchShape", fill=PALE, line=thick(1, "000000"), text=letters("t", text="Its text"))
+    page.put("Rectangle", (160, 30, 100, 50), fill=PALE, line=thick(1, "000000"))
+    return [page]
+
+
+# ------------------------------------------------------------------------------------------------- two that no fixture is made of
 
 
 def pointed():
-    pages, names = [], presets()
+    pages, names = [], list(presets())
     for at in range(0, len(names), 70):
         page = Board("Joins%d" % (at // 70 + 1), 7, (68, 68), (54, 44), (16, 12))
         for name in names[at:at + 70]:
@@ -460,8 +521,8 @@ def reach():
 
 # --------------------------------------------------------------------------------------------------------------------- commands
 
-SPECS = {"IMG/picture-looks": picture_looks, "LAY/shape-looks": shape_looks}
-PROBES = {"pointed": pointed, "reach": reach}
+SPECS = {"IMG/picture-looks": picture_looks, "LAY/shape-looks": shape_looks, "LAY/shape-outlines": shape_outlines}
+PROBES = {"pointed": pointed, "reach": reach, "LAY/unknown-preset": unknown_preset}
 
 
 def theme():

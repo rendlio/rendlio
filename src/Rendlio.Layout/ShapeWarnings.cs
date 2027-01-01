@@ -88,7 +88,7 @@ internal enum ShapeWarningCadence
 /// </remarks>
 public static class ShapeWarnings
 {
-    /// <summary>§2.1: a preset outside the tier-1 table; nothing drawn in its outline.</summary>
+    /// <summary>§2.1: a preset geometry of a name the standard does not know; nothing drawn in its outline.</summary>
     public const string PresetNotImplemented = "W4201";
 
     /// <summary>§4: a gradient fill banded into strips.</summary>

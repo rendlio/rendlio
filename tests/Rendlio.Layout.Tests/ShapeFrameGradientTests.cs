@@ -741,7 +741,7 @@ public sealed class ShapeFrameGradientTests
     }
 
     [Theory]
-    [MemberData(nameof(ShapeOutlineTests.Tier1Presets), MemberType = typeof(ShapeOutlineTests))]
+    [MemberData(nameof(ShapeOutlineTests.Presets), MemberType = typeof(ShapeOutlineTests))]
     public void Every_tier_1_preset_turned_and_banded_either_way_paints_valid_IR_within_64_ops_a_path(string preset)
     {
         // FS-08 §7's gate at emit time, and FS-19 §4's "≤ 64 ops per path", over the whole of §2.2's

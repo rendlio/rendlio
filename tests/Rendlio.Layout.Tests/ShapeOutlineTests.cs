@@ -6,7 +6,7 @@ using Rendlio.Model;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// FS-19 §2's geometry engine: every tier-1 preset evaluated over four boxes and every adjust
+/// FS-19 §2's geometry engine: every preset evaluated over four boxes and every adjust
 /// extreme, the arithmetic of the presets whose numbers the FS or the standard states, and the
 /// refusals §2.3 rule 7 specifies.
 /// </summary>
@@ -21,12 +21,12 @@ public sealed class ShapeOutlineTests
     /// half-point one is the smallest box a 96-dpi page can carry less than one pixel of — a
     /// guide chain that underflows does it there first.
     /// </remarks>
-    public static TheoryData<string> Tier1Presets
+    public static TheoryData<string> Presets
     {
         get
         {
             TheoryData<string> data = [];
-            foreach (string preset in Fs19Tier1.Transcribed)
+            foreach (string preset in Fs19Presets.Names)
             {
                 data.Add(preset);
             }
@@ -44,8 +44,8 @@ public sealed class ShapeOutlineTests
     ];
 
     [Theory]
-    [MemberData(nameof(Tier1Presets))]
-    public void Every_tier_1_preset_evaluates_to_valid_finite_IR_at_its_own_defaults(string preset)
+    [MemberData(nameof(Presets))]
+    public void Every_preset_evaluates_to_valid_finite_IR_at_its_own_defaults(string preset)
     {
         // The load-bearing claim: a preset at the adjust values its own definition states has to
         // draw, at every box, with no refusal. This is what a file that says
@@ -64,8 +64,8 @@ public sealed class ShapeOutlineTests
     }
 
     [Theory]
-    [MemberData(nameof(Tier1Presets))]
-    public void Every_tier_1_preset_either_draws_or_refuses_cleanly_at_every_adjust_extreme(string preset)
+    [MemberData(nameof(Presets))]
+    public void Every_preset_either_draws_or_refuses_cleanly_at_every_adjust_extreme(string preset)
     {
         // FS-19 §2.3 rule 7's contract at the edges of the adjust domain, which is where the
         // standard's own guide chains go degenerate: `parallelogram` at `adj="0"` computes
@@ -104,16 +104,16 @@ public sealed class ShapeOutlineTests
     }
 
     [Fact]
-    public void The_presets_that_refuse_at_an_adjust_extreme_are_these_nine_and_no_others()
+    public void The_presets_that_refuse_at_an_adjust_extreme_are_these_sixteen_and_no_others()
     {
         // The census the theory above cannot take, because each of its rows sees one preset. Named
-        // rather than counted: a change that made a TENTH preset refuse, or made one of these nine
+        // rather than counted: a change that made one more preset refuse, or made one of these
         // stop refusing, is a change in what the engine draws for a real file and has to be looked
         // at rather than absorbed. Every entry here is a division by zero or an `at2 0 0` inside
         // the standard's OWN definition at an adjust value its own `pin` admits — nothing in this
         // list is a decision of ours except the disposition, which is FS-19 §2.3 rule 7's.
         List<string> refusing = [];
-        foreach (string preset in Fs19Tier1.Transcribed)
+        foreach (string preset in Fs19Presets.Names)
         {
             PresetGeometryDefinition definition = Definition(preset);
             bool refused = false;
@@ -137,15 +137,16 @@ public sealed class ShapeOutlineTests
         refusing.Order(StringComparer.Ordinal).ShouldBe(
             (string[])
             [
-                "blockArc", "cloudCallout", "leftRightUpArrow", "leftUpArrow", "noSmoking",
+                "blockArc", "circularArrow", "cloudCallout", "curvedDownArrow", "curvedUpArrow", "gear6", "gear9",
+                "leftCircularArrow", "leftRightCircularArrow", "leftRightUpArrow", "leftUpArrow", "noSmoking",
                 "parallelogram", "pentagon", "quadArrow", "wedgeEllipseCallout",
             ],
             Case.Sensitive);
     }
 
     [Theory]
-    [MemberData(nameof(Tier1Presets))]
-    public void Every_tier_1_preset_evaluates_twice_to_identical_coordinates(string preset)
+    [MemberData(nameof(Presets))]
+    public void Every_preset_evaluates_twice_to_identical_coordinates(string preset)
     {
         // FS-00 §3 R4, at this front's own seam: the whole table, twice, compared through the
         // canonical spelling of every coordinate. A run that read the clock, a hash seed or a
@@ -159,7 +160,7 @@ public sealed class ShapeOutlineTests
     }
 
     [Fact]
-    public void The_whole_tier_1_table_serialises_identically_across_two_evaluations()
+    public void The_whole_table_serialises_identically_across_two_evaluations()
     {
         // The same claim once more over the table as a whole rather than per preset, so an
         // ordering that depended on a dictionary's iteration would be visible: the per-preset
@@ -170,10 +171,9 @@ public sealed class ShapeOutlineTests
         second.ShouldBe(first);
 
         // A floor on the comparison's own substance: an equality between two empty strings would
-        // pass the line above. 121 presets at one box is 38 947 characters on the tree this was
-        // written on, so the floor is set below that and above anything a broken table could give.
-        first.Length.ShouldBeGreaterThan(30_000, "121 presets' worth of coordinates");
-        first.Split('\n').Length.ShouldBe(Fs19Tier1.Transcribed.Count(), "one line per preset");
+        // pass the line above.
+        first.Length.ShouldBeGreaterThan(60_000, "187 presets' worth of coordinates");
+        first.Split('\n').Length.ShouldBe(Fs19Presets.Names.Length - 1, "one line per preset of the asset");
     }
 
     // ---- the presets whose numbers the FS or the standard states -------------------------
@@ -404,9 +404,8 @@ public sealed class ShapeOutlineTests
     [Fact]
     public void A_preset_outside_the_table_is_a_miss_and_not_a_refusal()
     {
-        // FS-19 §2.1's second arm. `cube` is the one LAY/shapes-basic carries for
-        // F-LAY-shape-geometry-other, and it is tier 2 because two of its paths use a shading fill.
-        ShapeOutline.TryBuildPreset("cube", 10.0, 10.0, null, out ImmutableArray<ShapeSubpath> outline, out GeometryRefusal? refusal)
+        // FS-19 §2.1's second arm.
+        ShapeOutline.TryBuildPreset("noSuchShape", 10.0, 10.0, null, out ImmutableArray<ShapeSubpath> outline, out GeometryRefusal? refusal)
             .ShouldBeFalse();
         outline.ShouldBeEmpty();
         refusal.ShouldBeNull(
@@ -462,7 +461,7 @@ public sealed class ShapeOutlineTests
         string sweep,
         string why)
     {
-        // The two shapes TryArc correctly appends nothing for. Neither is reachable from tier 1 at
+        // The two shapes TryArc correctly appends nothing for. Neither is reachable from a preset at
         // any swept adjust value — the arc family rewrites a zero sweep to a full turn through
         // `?: sw11 sw11 sw12` — but a custGeom states one outright, and a custGeom is what RE-1162
         // phase 4a reads. Before RE-1239's review the arc set `drew` unconditionally and this
@@ -570,8 +569,9 @@ public sealed class ShapeOutlineTests
     {
         foreach (string name in PresetGeometryTable.Asset.Presets.Select(static preset => preset.Name))
         {
-            IrRect level = Extent(name, 40.0, 0.0);
-            IrRect upright = Extent(name, 0.0, 40.0);
+            // A callout without a border stands wholly beside its box.
+            IrRect level = Extent(name, 40.0, 0.0, reach: 40.0);
+            IrRect upright = Extent(name, 0.0, 40.0, reach: 40.0);
             (level.Y, level.H, upright.X, upright.W).ShouldBe((0.0, 0.0, 0.0, 0.0), name);
             (level.W > 0.0 && upright.H > 0.0).ShouldBeTrue(name);
         }
@@ -589,21 +589,21 @@ public sealed class ShapeOutlineTests
             return (Math.Round(extent.X, 1), Math.Round(extent.X + extent.W, 1));
         }
 
-        static IrRect Extent(string name, double width, double height)
+        static IrRect Extent(string name, double width, double height, double reach = 0.0)
         {
             ShapeOutline.TryBuildPreset(name, width, height, null, out ImmutableArray<ShapeSubpath> outline, out GeometryRefusal? refusal)
                 .ShouldBeTrue(name + ": " + refusal?.Detail);
-            double[] xs = [.. Points(outline, 0)];
-            double[] ys = [.. Points(outline, 1)];
+            double[] xs = [.. Points(outline, 0, reach)];
+            double[] ys = [.. Points(outline, 1, reach)];
             return new IrRect(xs.Min(), ys.Min(), xs.Max() - xs.Min(), ys.Max() - ys.Min());
         }
 
-        static IEnumerable<double> Points(ImmutableArray<ShapeSubpath> outline, int axis) => outline
+        static IEnumerable<double> Points(ImmutableArray<ShapeSubpath> outline, int axis, double reach) => outline
             .Where(static subpath => subpath.Stroke)
             .SelectMany(static subpath => subpath.Segments)
             .SelectMany(segment => segment.Args.Where((_, at) => at % 2 == axis))
             // Pressed flat, a curve still turns within its control points and not at them.
-            .Select(static value => Math.Clamp(value, 0.0, 40.0));
+            .Select(value => Math.Clamp(value, -reach, 40.0 + reach));
     }
 
     /// <summary>
@@ -773,11 +773,11 @@ public sealed class ShapeOutlineTests
         inset.X.ShouldBe(30.0 * 29_289.0 / 100_000.0, 1e-12);
         inset.W.ShouldBe(200.0 - (2.0 * 30.0 * 29_289.0 / 100_000.0), 1e-12);
 
-        // And the two presets that state none say so, which is §20.1.9.22's own default rather than
-        // a refusal — FS-19 §7.1's first arm.
-        ShapeOutline.TryTextRect(Definition("line"), 100.0, 50.0, null, out _, out GeometryRefusal? none)
-            .ShouldBeFalse();
+        // And a preset that states none has the empty one at its corner (FS-19 §7.1, measured).
+        ShapeOutline.TryTextRect(Definition("line"), 100.0, 50.0, null, out IrRect empty, out GeometryRefusal? none)
+            .ShouldBeTrue();
         none.ShouldBeNull();
+        empty.ShouldBe(new IrRect(0.0, 0.0, 0.0, 0.0));
     }
 
     [Theory]

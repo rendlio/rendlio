@@ -850,10 +850,8 @@ internal sealed partial class ShapeFramePainter
     /// or the box itself.
     /// </summary>
     /// <remarks>
-    /// The box is the answer for a definition that states no <c>a:rect</c> — §20.1.9.22's "the
-    /// default for this rectangle is the bounding box for the shape" (FS-19 ~~OPEN-22~~) — and for a
-    /// shape that has no definition to ask: a preset outside the tier-1 table and a shape stating no
-    /// geometry. It is also what a rectangle that cannot be evaluated, or that lies out of reach of any
+    /// The box is the answer for a shape that has no definition to ask: a preset outside the table and a
+    /// shape stating no geometry. It is also what a rectangle that cannot be evaluated, or that lies out of reach of any
     /// page, gives way to; <c>refused</c> tells that one from the others, because it owes the report a
     /// sentence.
     /// </remarks>
@@ -1380,7 +1378,7 @@ internal sealed partial class ShapeFramePainter
 
                 if (refusal is null)
                 {
-                    // §2.1's second arm: the preset is outside the tier-1 table. Its own row is the
+                    // §2.1's second arm: no preset has this name. Its own row is the
                     // honest flag, and the frame's text body still draws (§7) — Shape draws it
                     // whether or not this returns an outline.
                     Note(Rule.GeometryOther, FeatureStatus.Unsupported);
@@ -2457,7 +2455,7 @@ internal sealed partial class ShapeFramePainter
     private static string Sentence(Rule rule) => rule switch
     {
         Rule.GeometryOther =>
-            "§2.1: the a:prstGeom/@prst is outside FS-19 §2.2's tier-1 table, so nothing is drawn "
+            "§2.1: the a:prstGeom/@prst names no preset of ECMA-376's ST_ShapeType, so nothing is drawn "
             + "in the outline; the preset is named in W4201 and the frame's text body is unaffected.",
         Rule.GeometryRefused =>
             "§2.3 rule 7: a guide of this shape's geometry could not be evaluated, so the whole "
@@ -2568,7 +2566,7 @@ internal sealed partial class ShapeFramePainter
     /// <remarks>
     /// Deferred to the end of <see cref="Run"/> rather than written where the preset was refused,
     /// because §9.3 gives a group member no registry row of its own and §11 opens with "one
-    /// occurrence per frame per id": a group holding two tier-2 members is one frame that lost two
+    /// occurrence per frame per id": a group holding two such members is one frame that lost two
     /// outlines, not two frames. The preset named is the first one refused, which is the same choice
     /// W4201 makes and for the same reason.
     /// </remarks>
@@ -2576,9 +2574,8 @@ internal sealed partial class ShapeFramePainter
         Features.F_LAY_ShapeGeometryOther,
         FeatureStatus.Unsupported,
         _where,
-        "§2.1: the preset is outside FS-19 §2.2's tier-1 table. Nothing is drawn in its outline "
-            + "and W4201 names it; the honest flag is this row's specified behaviour rather than a "
-            + $"gap in it. Preset: {preset}.");
+        "§2.1: the a:prstGeom/@prst names no preset of ECMA-376's ST_ShapeType. Nothing is drawn in its outline "
+            + $"and W4201 names it. Preset: {preset}.");
 
     /// <summary>§11's occurrence for this frame, under the id its kind earns.</summary>
     /// <remarks>

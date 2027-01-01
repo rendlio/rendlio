@@ -189,8 +189,8 @@ internal sealed record PresetGeometryDefinition(
 /// <remarks>
 /// <para>
 /// <b>The asset is the table.</b> FS-19 §2.1 names the JSON file as the place the definitions live,
-/// so this type holds no geometry of its own and no per-preset special case: a preset is drawn from
-/// its entry or it is not in tier 1, and §2.1's second arm — <c>F-LAY-shape-geometry-other</c>,
+/// so this type holds no geometry of its own and no per-preset special case: what the attachment leaves out or
+/// states wrongly is <see cref="PresetGeometryTable"/>'s, and §2.1's second arm — <c>F-LAY-shape-geometry-other</c>,
 /// <c>unsupported</c>, W4201, the preset named — is what the painter does with a name
 /// <see cref="TryGet"/> misses. That is why the miss is a <see langword="bool"/> and not a throw.
 /// </para>
@@ -260,7 +260,7 @@ internal sealed class PresetGeometryAsset
 
     /// <summary>Looks up one preset's definition by its <c>@prst</c> value.</summary>
     /// <param name="prst">The <c>ST_ShapeType</c> value read from the file.</param>
-    /// <param name="definition">The definition, or <see langword="null"/> when it is not in tier 1.</param>
+    /// <param name="definition">The definition, or <see langword="null"/> when the asset has none.</param>
     /// <returns><see langword="false"/> for a preset outside the table — FS-19 §2.1's W4201 case.</returns>
     /// <remarks>
     /// Ordinal, case-SENSITIVE: <c>@prst</c> is an XSD enumeration and <c>RoundRect</c> is not one
@@ -486,9 +486,8 @@ internal sealed class PresetGeometryAsset
     {
         if (!preset.TryGetProperty("rect", out JsonElement rect))
         {
-            // The key is omitted where the definition states no a:rect, which FS-19 §7.1's first
-            // arm and §20.1.9.22's own default ("the bounding box for the shape") then supply. Two
-            // tier-1 presets are in that position: line and lineInv.
+            // The key is omitted where the definition states no a:rect: line, lineInv and the three chart markers.
+            // FS-19 §7.1 says where their text stands.
             return null;
         }
 

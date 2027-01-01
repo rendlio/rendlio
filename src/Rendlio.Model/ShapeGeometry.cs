@@ -81,9 +81,8 @@ public sealed record PathCommand(PathCommandKind Kind, string Element, IReadOnly
 /// <c>a:path/@fill</c> — <c>ST_PathFillMode</c> (FS-19 §2.1's fill-mode rule).
 /// </summary>
 /// <remarks>
-/// <see cref="Normal"/> is the schema default and is therefore first. The four shading modes are
-/// the reason §2.1's tier-1 table is smaller than <c>ST_ShapeType</c>: each asks for a factor the
-/// standard does not give (FS-19 <b>OPEN-5</b>), and inventing one is the guess CONTRIBUTING.md forbids.
+/// <see cref="Normal"/> is the schema default and is therefore first. The standard gives no factor for the four
+/// shading modes; FS-19 §2.1 has the measured ones.
 /// </remarks>
 public enum PathFillMode
 {
@@ -155,7 +154,7 @@ public abstract record ShapeGeometry
 
     /// <summary><c>a:prstGeom</c> — one of <c>ST_ShapeType</c>'s presets (FS-19 §2.1).</summary>
     /// <param name="Name">
-    /// <c>@prst</c>, as written. <b>Not checked against FS-19 §2.2's tier-1 table here</b>: the
+    /// <c>@prst</c>, as written. <b>Not checked against FS-19 §2.2's table here</b>: the
     /// table is <c>spec/drawing/preset-geometries.json</c>'s, which RE-1162 phase 3 transcribes,
     /// and a reader that pre-judged the preset would be holding half of §2.1's rule.
     /// </param>

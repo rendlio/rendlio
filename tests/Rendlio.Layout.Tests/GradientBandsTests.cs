@@ -478,7 +478,7 @@ public sealed class GradientBandsTests
     }
 
     [Theory]
-    [MemberData(nameof(ShapeOutlineTests.Tier1Presets), MemberType = typeof(ShapeOutlineTests))]
+    [MemberData(nameof(ShapeOutlineTests.Presets), MemberType = typeof(ShapeOutlineTests))]
     public void Every_tier_1_presets_filled_paths_are_partitioned_by_the_bands_of_both_layouts(string preset)
     {
         // The partition the four-preset test above holds, over the whole of FS-19 §2.2's table and

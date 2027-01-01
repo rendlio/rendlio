@@ -7,6 +7,8 @@
 - **Supersedes / amends:** nothing. Extends the reasoning of **ADR-016** (a public-domain data
   dedication) and **ADR-017** (a derived table carrying its provenance) to a third kind of source.
 - **Normative text it serves:** FS-19 §2.1, §2.2, §2.3
+- **Widened:** 2026-12-31 (RE-1945), from the 121 presets first chosen to every definition the attachment has, under
+  the same rule and out of the same bytes
 
 ## Context
 
@@ -19,8 +21,8 @@ definitions or reports `unsupported` for every autoshape on the page. The census
 (the unpublished corpus-intake record shape-census) counts 1187 preset occurrences across 363 workbooks,
 so "report `unsupported`" is not a tenable answer for this product.
 
-The definitions are a large, mechanical body of data — 121 presets, some with forty guides and a
-hundred path commands. Re-deriving them by eye is not possible and re-inventing them would be the
+The definitions are a large, mechanical body of data — 186 presets, one of them with 242 guides,
+another with 70 path commands. Re-deriving them by eye is not possible and re-inventing them would be the
 guess CONTRIBUTING.md's first hard rule forbids. So the question this record answers is not *whether* to
 take them from the standard, but **on what footing**, and **how the result stays checkable against
 its source**.
@@ -57,7 +59,8 @@ is wrong; a record that quoted one would look like a mistake to a reader holding
 So the geometry is an *example*, not a normative requirement — and the annex's claim to cover "all
 predefined DrawingML shape geometries" is one the attachment does not quite keep: it declares 187
 children for 187 enumeration members, omits `upArrow`, and declares `upDownArrow` twice with
-byte-identical content. FS-19 **OPEN-27** records that and the engine invents nothing for `upArrow`.
+byte-identical content. The transcription has no `upArrow` therefore, and the engine draws the one Excel was measured to
+draw, out of its own code (FS-19 §2.2).
 
 ## Decision
 
@@ -67,7 +70,7 @@ an `EmbeddedResource` so the render path performs no I/O (FS-00 §3 R3), exactly
 `spec/icons/cf-icons.json` is embedded.
 
 **2. The derivation rule is stated in the file and is total.** For every `<presetShapeDefinition>`
-child FS-19 §2.2's tier-1 list names: `avLst` and `gdLst` as `{name, fmla}` in document order,
+child: `avLst` and `gdLst` as `{name, fmla}` in document order,
 `rect`'s four guide expressions, and each `path`'s stated `w`/`h`/`fill`/`stroke`/`extrusionOk` with
 its commands in document order. **An attribute the attachment omits is omitted**, and the reader
 applies §20.1.9.15's own defaults. `ahLst` and `cxnLst` are dropped (FS-19 §2.1's reason). Presets
@@ -157,7 +160,7 @@ substitutes are components; ADR-017's Unicode-derived tables are derived tables 
 The consequence is deliberate: the licence gate stays a statement about shipped components, and the
 provenance of a derived table stays with the table, where a reader of the file finds it.
 
-**If review rules otherwise** — that a 192 KB asset compiled into a shipped assembly is a component
+**If review rules otherwise** — that a 399 KB asset compiled into a shipped assembly is a component
 regardless of how it was produced — the remedy is one row in `spec/dependency-policy.json` naming
 `spec/drawing/preset-geometries.json`, its source and this record, and the argument above becomes
 the row's justification rather than its replacement. Nothing else in this change moves.
@@ -167,13 +170,8 @@ the row's justification rather than its replacement. Nothing else in this change
 Recorded here because four of these were open questions in FS-19 before this phase, and two are
 defects in the source that a later reader will otherwise re-discover.
 
-1. **OPEN-6 is answered and the fill-mode rule excludes nothing.** 27 of the attachment's 186
-   distinct definitions use a shading path fill (`lighten`, `lightenLess`, `darken`, `darkenLess`)
-   and none is in FS-19 §2.2's tier-1 list. Tier 1 keeps all 1187 observed occurrences, so the
-   ≥ 95 % coverage claim needed no re-taking. Nothing is excluded by the rule and the twenty-seven
-   are listed because the census is the evidence, not because they are shut out — a further reason
-   being that OPEN-5's measurement has since given the four modes exact factors, so a shading fill
-   no longer costs a preset anything at all. They are `bevel`, `can`, `cube`,
+1. **27 of the attachment's 186 distinct definitions use a shading path fill** (`lighten`, `lightenLess`, `darken`,
+   `darkenLess`), whose factors the standard does not give and FS-19 OPEN-5 measured. They are `bevel`, `can`, `cube`,
    `foldedCorner`, `smileyFace`, `curvedDownArrow`, `curvedLeftArrow`, `curvedRightArrow`,
    `curvedUpArrow`, `ribbon`, `ribbon2`, `ellipseRibbon`, `ellipseRibbon2`, `leftRightRibbon`,
    `horizontalScroll`, `verticalScroll`, `actionButtonBackPrevious`, `actionButtonBeginning`,
@@ -182,8 +180,8 @@ defects in the source that a later reader will otherwise re-discover.
    `actionButtonSound`.
 2. **OPEN-21 is closed and one citation had moved.** `ST_ShapeType` is §20.1.10.56; §20.1.10.55 is
    `ST_ShapeID`. Full detail at the head of FS-19.
-3. **OPEN-22 is closed by a quotation.** §20.1.9.22: *"The default for this rectangle is the bounding
-   box for the shape."*
+3. **The text rectangle a definition leaves out is not what §20.1.9.22 says it is**, *"the bounding box for the shape"*.
+   Excel takes an empty one at the shape's corner (FS-19 OPEN-22, measured 2026-12-31).
 4. **`upArrow` has no definition** — FS-19 OPEN-27, above.
 5. **Four built-in guides the definitions use are absent from §20.1.10.76's table** — `wd12`,
    `wd32`, `hd10`, `hd12`. FS-19 OPEN-28.
@@ -192,11 +190,14 @@ defects in the source that a later reader will otherwise re-discover.
    attribute (§6 draws no 3-D), so the prose's value is taken, FS-19 §2.1's own example agrees with
    it, and the discrepancy is recorded rather than resolved — resolving it would be a decision about
    a value with no consumer.
+7. **Three definitions have a guide with a value too many**: `circularArrow`, `leftCircularArrow` and
+   `leftRightCircularArrow` write `+-` with four. They are transcribed as they stand, and the reader leaves the fourth
+   out of account, as measured (FS-19 §2.3).
 
 ## Consequences
 
-- **The engine can draw 121 presets** from one reviewable artefact, and a preset outside it takes an
-  already-specified honest-flag path rather than a silent approximation.
+- **The engine draws every preset of the format**, 186 from one reviewable artefact and `upArrow` beside it, and a
+  name that is no preset takes an already-specified honest-flag path rather than a silent approximation.
 - **The table is checkable against the standard by anyone**, from the two digests and the derivation
   rule, without re-running anything this repository ships.
 - **A hand edit to a derived table is a red test**, which is the property ADR-017 wanted from the
@@ -211,5 +212,6 @@ The only external text read for this change was ECMA-376 Part 1, 5th edition, an
 copyright policy. No competitor product was installed, consulted or decompiled, and no other
 implementation's source or documentation was read — Aspose, GemBox, Syncfusion, IronPDF and every
 other spreadsheet renderer included (CONTRIBUTING.md, `docs/DEVELOPMENT.md` §5). The geometry in
-`spec/drawing/preset-geometries.json` is the standard's own markup in a different format, and
-nothing beside it was inferred from observing Excel.
+`spec/drawing/preset-geometries.json` is the standard's own markup in a different format. Nothing in it was inferred
+from observing Excel; what was, stands in `PresetGeometryTable.cs` and in FS-19 with its measurement: `upArrow`, and
+the text rectangle of `pie`.

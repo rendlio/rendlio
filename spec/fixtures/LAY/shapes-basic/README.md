@@ -1,28 +1,21 @@
 # LAY/shapes-basic
 
-**Exercises:** FS-19 §2 (the tier-1 preset table and the one preset outside it), §4 (all five fill
+**Exercises:** FS-19 §2 (the preset table), §4 (all five fill
 elements and the style-matrix ladder) and §10.2 (the two frame-level flags that keep a frame off the
 page) — over FS-03 §14, the anchor → rectangle maths every frame here is placed by.
 
-**Registered under:** `F-LAY-shape` and `F-LAY-shape-geometry-other` (FS-19). The second row is
-**minted by RE-1228** and this directory is the only one in the tree that carries the construct it
-names: `Cube Tier Two` states a preset outside FS-19 §2.2's tier-1 table, which is exactly what that
-row is for. **RE-1162 phase 4a is the phase that evaluates a preset at all, so the occurrence is
-here now** — `F-LAY-shape-geometry-other` `unsupported`, with `cube` named in the entry's `detail`
-and in W4201, and nothing drawn in the frame's outline. It is the only occurrence of that row
-anywhere in the tree.
+**Registered under:** `F-LAY-shape` (FS-19).
 
 ## Intent
 
 One sheet, `Shapes`, holding fifteen frames and four stated cells. It is the fixture FS-19's §2 and
 §4 are asserted against, so it carries **one frame per construct** rather than a realistic drawing:
 every fill element the schema admits, the style-matrix route that most real shapes take instead, an
-adjust list, a dashed outline, the tier-2 preset, and the two flags.
+adjust list, a dashed outline, a preset of three shaded faces, and the two flags.
 
 **What is drawn at this milestone, and what is not.** RE-1162 phase 4a fills FS-03 §12's layer 7 with
 FS-19 §2's geometry, §3's transforms, §4's fills, §5's lines and §6's effects, and RE-1162 phase 5
-adds §7's text bodies, so thirteen of the fifteen frames are ink on the page — `Cube Tier Two` by its
-body alone — and the other two are absent for §10.2's two reasons, which the table below names.
+adds §7's text bodies, so thirteen of the fifteen frames are ink on the page, and the other two are absent for §10.2's two reasons, which the table below names.
 RE-1162 phase 4b replaced the one row of §4 phase 4a drew as an interim: `Gradient Rect` is §4's 32
 bands now. **RE-1162 phase 6 (RE-1251) takes the final regeneration**. This sheet states no gridline
 option, no cell style, no border, no data bar and no sparkline, so beside layer 7 the golden holds the
@@ -68,7 +61,7 @@ word on one line, at §7.1's 7.2 pt left inset.
 | 8 | `Pattern Rect` | two-cell `G7:I10` | `rect` | `a:pattFill prst="pct50"` | — | — | §4's `pctN` arm | blended flat at §4.1's measured 32/64 → `808080`; `approximated` + **W4203** |
 | 9 | `Alpha Rect` | **absolute** `pos` (6429375, 1524000), `ext` 2143125 × 1016000 — `J7:L10` | `rect` | solid 4472C4 with `a:alpha val="50000"` | — | — | FS-03 §14 bullet 3, §4 | drawn `4472C480` — the alpha is the rgba's own byte; `rendered` |
 | 10 | `Styled Only` | two-cell `M7:O10` | `rect` | **no fill element at all** | **no `a:ln` at all** | `Styled` | §4's style matrix, §7.3's colour ladder | drawn from `fillStyleLst[2]` and `lnStyleLst[1]` at 0.5 pt, both at the reference's `accent1` (this theme's `windowText`, black); its body is white — the run states no colour, so §7.3's second rung, `fontRef idx="minor"`'s `lt1`, is the one that draws — one line, first baseline 173.92 + 3.6 + 10.4736 = **187.5936** on page 2; `F-LAY-shape` and `F-LAY-textbox` `rendered` |
-| 11 | `Cube Tier Two` | two-cell `A12:C15` | **`cube`** — outside §2.2's table | solid A5A5A5 | — | `Tier 2` | §2.1, §7 | outline **not drawn**; `F-LAY-shape` `unsupported` **and** `F-LAY-shape-geometry-other` `unsupported` + **W4201**. Its body still draws, in the box §7.1 gives a preset with no text rectangle: one line, first baseline 273.92 + 3.6 + 10.4736 = **287.1936** on page 1; `F-LAY-textbox` `rendered` |
+| 11 | `Cube Tier Two` | two-cell `A12:C15` | `cube` | solid A5A5A5 | — | `Tier 2` | §2.1, §7 | three faces: the front in the fill, the top lighter and the side darker by §2.1's `lightenLess` and `darkenLess`. Its body stands on the front, whose upper edge is a quarter of the height down: one line, first baseline 273.12 + 19.92 + 3.6 + 10.4736 = **307.1136** on page 1; `F-LAY-shape` and `F-LAY-textbox` `rendered` |
 | 12 | `Hidden Rect` | two-cell `D12:F15`, `cNvPr/@hidden="1"` | `rect` | solid 000000 | — | — | §10.2 | **not drawn**; `F-LAY-shape` **`skipped`** |
 | 13 | `Unprinted Rect` | two-cell `G12:I15`, `clientData/@fPrintsWithSheet="0"` | `rect` | solid 7030A0 | — | — | §10.2 | **not drawn**; `F-LAY-shape` **`rendered`** with a `detail` — the standard says it does not print |
 | 14 | `Alternate Rect (a14)` | two-cell `J12:L15`, inside an `mc:AlternateContent` | `rect` | solid 00B0F0 | — | — | §1 | drawn, from the Choice branch; `rendered` |
@@ -99,13 +92,11 @@ second name, and one that read past the wrapper gives both frames. Excel writes 
 control so in the common form (FS-03 **OPEN-53**); this one names a shape that no legacy drawing holds, and
 is a shape like any other (FS-03 §14.3).
 
-### `Cube Tier Two` — the tier-2 occurrence
+### `Cube Tier Two` — the name is older than the outline
 
-`cube` is a `ST_ShapeType` value and is deliberately **not** in FS-19 §2.2's tier-1 table. Its row,
-`F-LAY-shape-geometry-other`, is the only registry row in this programme whose *specified behaviour*
-is the honest flag, and this frame is the only occurrence of it anywhere in the tree. It carries a
-text body on purpose: FS-19 §2.1 says the outline is not drawn and the body still is, and a tier-2
-frame with no text could not make that claim.
+The frame was made as the one whose preset had no outline here; its name and its text say so still, because the bytes of
+a workbook are not changed for its description. Since RE-1945 the cube is drawn. What a shape without an outline does is
+`LAY/unknown-preset`'s to show.
 
 ## Provenance
 
@@ -182,18 +173,13 @@ say, and FS-19's Open-decisions table names the probe for each rule that turns o
 and that two runs serialize alike.
 
 `tests/Rendlio.Engine.Tests/WorkbookInspectionTests.cs` runs both verbs over these bytes (RE-1434):
-`diagnose` and `convert` report the same `F-LAY-shape-geometry-other` `unsupported` row for
-`Cube Tier Two`, the preset named in it and again in W4201, and both exit **2**. This is the package
-on which the diagnose's exit code moved: the cube is its only unsupported construct, so a diagnose
-that reported no frame — every one from RE-1162 phase 4a, which took these frames out of the
-pre-render pass, until RE-1434 — left it at exit 0 while its conversion said 2.
+`diagnose` and `convert` grade every frame alike, and both exit **1**, for the gradient and the pattern.
 
 ## Expectation at this milestone
 
 **`expected.ir.json` is here**, and it is the current engine's output: two pages, US Letter portrait,
 holding FS-03 §12's layer 1 (the page fill), the body clip frame, layer 6's four stated cells and
-**layer 7's thirteen drawn frames** — twelve outlines, and three text bodies on top of them, one of
-them on a frame whose outline is not drawn.
+**layer 7's thirteen drawn frames** — their outlines, and three text bodies on top of them.
 
 The printed rectangle is **`A1:P16`** — sixteen columns of 60.36 pt is 965.76 pt, wider than a US
 Letter portrait body, so FS-03 §6.3 cuts it into two column strips — and every edge of it bar row 1
@@ -208,7 +194,8 @@ rectangles from the anchor and the stated grid and compares it to this golden.
 interim solid replaced by 32 rectangles of five segments each, every one but the last two strips
 tall because it is drawn over the next band too. No other LAY golden moved.
 
-**RE-1899 regenerated it** with Excel's own colours between the two stops, in 64 strips.
+**RE-1899 regenerated it** with Excel's own colours between the two stops, in 64 strips, and **RE-1945** with the
+cube and with the shadow of `Shadowed Rect`.
 
 No row is grown by FS-03 §3.2 (no `F-LAY-row-auto` occurrence), so FS-03 **OPEN-3** cannot
 re-baseline it.

@@ -3166,12 +3166,129 @@
           }
         },
         {
+          "op": "fillPath",
+          "path": [
+            {
+              "cmd": "M",
+              "args": [
+                50.4,
+                293.04
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                211.56,
+                293.04
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                211.56,
+                352.8
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                50.4,
+                352.8
+              ]
+            },
+            {
+              "cmd": "Z",
+              "args": []
+            }
+          ],
+          "rgba": "#a5a5a5ff",
+          "fillRule": "nonzero"
+        },
+        {
+          "op": "fillPath",
+          "path": [
+            {
+              "cmd": "M",
+              "args": [
+                211.56,
+                293.04
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                231.48,
+                273.12
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                231.48,
+                332.88
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                211.56,
+                352.8
+              ]
+            },
+            {
+              "cmd": "Z",
+              "args": []
+            }
+          ],
+          "rgba": "#858585ff",
+          "fillRule": "nonzero"
+        },
+        {
+          "op": "fillPath",
+          "path": [
+            {
+              "cmd": "M",
+              "args": [
+                50.4,
+                293.04
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                70.32,
+                273.12
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                231.48,
+                273.12
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                211.56,
+                293.04
+              ]
+            },
+            {
+              "cmd": "Z",
+              "args": []
+            }
+          ],
+          "rgba": "#b7b7b7ff",
+          "fillRule": "nonzero"
+        },
+        {
           "op": "text",
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
           "xPt": 57.6,
-          "yBaselinePt": 287.1936,
+          "yBaselinePt": 307.1136,
           "dir": "ltr",
           "unicode": "Tier 2",
           "glyphs": [

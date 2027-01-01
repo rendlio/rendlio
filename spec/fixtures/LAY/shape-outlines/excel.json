@@ -1,0 +1,1318 @@
+[
+ {
+  "sheet": "Default",
+  "frames": {
+   "accentBorderCallout1": [
+    32,
+    10,
+    46,
+    34
+   ],
+   "accentBorderCallout2": [
+    98,
+    10,
+    46,
+    34
+   ],
+   "accentBorderCallout3": [
+    164,
+    10,
+    46,
+    34
+   ],
+   "accentCallout1": [
+    230,
+    10,
+    46,
+    34
+   ],
+   "accentCallout2": [
+    296,
+    10,
+    46,
+    34
+   ],
+   "accentCallout3": [
+    362,
+    10,
+    46,
+    34
+   ],
+   "actionButtonBackPrevious": [
+    428,
+    10,
+    46,
+    34
+   ],
+   "actionButtonBeginning": [
+    32,
+    77,
+    46,
+    34
+   ],
+   "actionButtonBlank": [
+    98,
+    77,
+    46,
+    34
+   ],
+   "actionButtonDocument": [
+    164,
+    77,
+    46,
+    34
+   ],
+   "actionButtonEnd": [
+    230,
+    77,
+    46,
+    34
+   ],
+   "actionButtonForwardNext": [
+    296,
+    77,
+    46,
+    34
+   ],
+   "actionButtonHelp": [
+    362,
+    77,
+    46,
+    34
+   ],
+   "actionButtonHome": [
+    428,
+    77,
+    46,
+    34
+   ],
+   "actionButtonInformation": [
+    32,
+    144,
+    46,
+    34
+   ],
+   "actionButtonMovie": [
+    98,
+    144,
+    46,
+    34
+   ],
+   "actionButtonReturn": [
+    164,
+    144,
+    46,
+    34
+   ],
+   "actionButtonSound": [
+    230,
+    144,
+    46,
+    34
+   ],
+   "bevel": [
+    296,
+    144,
+    46,
+    34
+   ],
+   "borderCallout1": [
+    362,
+    144,
+    46,
+    34
+   ],
+   "borderCallout2": [
+    428,
+    144,
+    46,
+    34
+   ],
+   "borderCallout3": [
+    32,
+    211,
+    46,
+    34
+   ],
+   "callout1": [
+    98,
+    211,
+    46,
+    34
+   ],
+   "callout2": [
+    164,
+    211,
+    46,
+    34
+   ],
+   "callout3": [
+    230,
+    211,
+    46,
+    34
+   ],
+   "can": [
+    296,
+    211,
+    46,
+    34
+   ],
+   "chartPlus": [
+    362,
+    211,
+    46,
+    34
+   ],
+   "chartStar": [
+    428,
+    211,
+    46,
+    34
+   ],
+   "chartX": [
+    32,
+    278,
+    46,
+    34
+   ],
+   "circularArrow": [
+    98,
+    278,
+    46,
+    34
+   ],
+   "cloud": [
+    164,
+    278,
+    46,
+    34
+   ],
+   "cornerTabs": [
+    230,
+    278,
+    46,
+    34
+   ],
+   "cube": [
+    296,
+    278,
+    46,
+    34
+   ],
+   "curvedDownArrow": [
+    362,
+    278,
+    46,
+    34
+   ],
+   "curvedLeftArrow": [
+    428,
+    278,
+    46,
+    34
+   ],
+   "curvedRightArrow": [
+    32,
+    345,
+    46,
+    34
+   ],
+   "curvedUpArrow": [
+    98,
+    345,
+    46,
+    34
+   ],
+   "ellipseRibbon": [
+    164,
+    345,
+    46,
+    34
+   ],
+   "ellipseRibbon2": [
+    230,
+    345,
+    46,
+    34
+   ],
+   "flowChartMagneticDisk": [
+    296,
+    345,
+    46,
+    34
+   ],
+   "flowChartMagneticDrum": [
+    362,
+    345,
+    46,
+    34
+   ],
+   "flowChartMagneticTape": [
+    428,
+    345,
+    46,
+    34
+   ],
+   "flowChartOfflineStorage": [
+    32,
+    412,
+    46,
+    34
+   ],
+   "foldedCorner": [
+    98,
+    412,
+    46,
+    34
+   ],
+   "funnel": [
+    164,
+    412,
+    46,
+    34
+   ],
+   "gear6": [
+    230,
+    412,
+    46,
+    34
+   ],
+   "gear9": [
+    296,
+    412,
+    46,
+    34
+   ],
+   "horizontalScroll": [
+    362,
+    412,
+    46,
+    34
+   ],
+   "leftCircularArrow": [
+    428,
+    412,
+    46,
+    34
+   ],
+   "leftRightArrowCallout": [
+    32,
+    479,
+    46,
+    34
+   ],
+   "leftRightCircularArrow": [
+    98,
+    479,
+    46,
+    34
+   ],
+   "leftRightRibbon": [
+    164,
+    479,
+    46,
+    34
+   ],
+   "moon": [
+    230,
+    479,
+    46,
+    34
+   ],
+   "nonIsoscelesTrapezoid": [
+    296,
+    479,
+    46,
+    34
+   ],
+   "pieWedge": [
+    362,
+    479,
+    46,
+    34
+   ],
+   "plaqueTabs": [
+    428,
+    479,
+    46,
+    34
+   ],
+   "quadArrowCallout": [
+    32,
+    546,
+    46,
+    34
+   ],
+   "ribbon": [
+    98,
+    546,
+    46,
+    34
+   ],
+   "ribbon2": [
+    164,
+    546,
+    46,
+    34
+   ],
+   "smileyFace": [
+    230,
+    546,
+    46,
+    34
+   ],
+   "squareTabs": [
+    296,
+    546,
+    46,
+    34
+   ],
+   "sun": [
+    362,
+    546,
+    46,
+    34
+   ],
+   "swooshArrow": [
+    428,
+    546,
+    46,
+    34
+   ],
+   "upDownArrowCallout": [
+    32,
+    613,
+    46,
+    34
+   ],
+   "verticalScroll": [
+    98,
+    613,
+    46,
+    34
+   ],
+   "upArrow": [
+    164,
+    613,
+    46,
+    34
+   ]
+  }
+ },
+ {
+  "sheet": "Adjusted down",
+  "frames": {
+   "accentBorderCallout1": [
+    32,
+    10,
+    36,
+    40
+   ],
+   "accentBorderCallout2": [
+    98,
+    10,
+    36,
+    40
+   ],
+   "accentBorderCallout3": [
+    164,
+    10,
+    36,
+    40
+   ],
+   "accentCallout1": [
+    230,
+    10,
+    36,
+    40
+   ],
+   "accentCallout2": [
+    296,
+    10,
+    36,
+    40
+   ],
+   "accentCallout3": [
+    362,
+    10,
+    36,
+    40
+   ],
+   "actionButtonBackPrevious": [
+    428,
+    10,
+    36,
+    40
+   ],
+   "actionButtonBeginning": [
+    32,
+    77,
+    36,
+    40
+   ],
+   "actionButtonBlank": [
+    98,
+    77,
+    36,
+    40
+   ],
+   "actionButtonDocument": [
+    164,
+    77,
+    36,
+    40
+   ],
+   "actionButtonEnd": [
+    230,
+    77,
+    36,
+    40
+   ],
+   "actionButtonForwardNext": [
+    296,
+    77,
+    36,
+    40
+   ],
+   "actionButtonHelp": [
+    362,
+    77,
+    36,
+    40
+   ],
+   "actionButtonHome": [
+    428,
+    77,
+    36,
+    40
+   ],
+   "actionButtonInformation": [
+    32,
+    144,
+    36,
+    40
+   ],
+   "actionButtonMovie": [
+    98,
+    144,
+    36,
+    40
+   ],
+   "actionButtonReturn": [
+    164,
+    144,
+    36,
+    40
+   ],
+   "actionButtonSound": [
+    230,
+    144,
+    36,
+    40
+   ],
+   "bevel": [
+    296,
+    144,
+    36,
+    40
+   ],
+   "borderCallout1": [
+    362,
+    144,
+    36,
+    40
+   ],
+   "borderCallout2": [
+    428,
+    144,
+    36,
+    40
+   ],
+   "borderCallout3": [
+    32,
+    211,
+    36,
+    40
+   ],
+   "callout1": [
+    98,
+    211,
+    36,
+    40
+   ],
+   "callout2": [
+    164,
+    211,
+    36,
+    40
+   ],
+   "callout3": [
+    230,
+    211,
+    36,
+    40
+   ],
+   "can": [
+    296,
+    211,
+    36,
+    40
+   ],
+   "chartPlus": [
+    362,
+    211,
+    36,
+    40
+   ],
+   "chartStar": [
+    428,
+    211,
+    36,
+    40
+   ],
+   "chartX": [
+    32,
+    278,
+    36,
+    40
+   ],
+   "circularArrow": [
+    98,
+    278,
+    36,
+    40
+   ],
+   "cloud": [
+    164,
+    278,
+    36,
+    40
+   ],
+   "cornerTabs": [
+    230,
+    278,
+    36,
+    40
+   ],
+   "cube": [
+    296,
+    278,
+    36,
+    40
+   ],
+   "curvedDownArrow": [
+    362,
+    278,
+    36,
+    40
+   ],
+   "curvedLeftArrow": [
+    428,
+    278,
+    36,
+    40
+   ],
+   "curvedRightArrow": [
+    32,
+    345,
+    36,
+    40
+   ],
+   "curvedUpArrow": [
+    98,
+    345,
+    36,
+    40
+   ],
+   "ellipseRibbon": [
+    164,
+    345,
+    36,
+    40
+   ],
+   "ellipseRibbon2": [
+    230,
+    345,
+    36,
+    40
+   ],
+   "flowChartMagneticDisk": [
+    296,
+    345,
+    36,
+    40
+   ],
+   "flowChartMagneticDrum": [
+    362,
+    345,
+    36,
+    40
+   ],
+   "flowChartMagneticTape": [
+    428,
+    345,
+    36,
+    40
+   ],
+   "flowChartOfflineStorage": [
+    32,
+    412,
+    36,
+    40
+   ],
+   "foldedCorner": [
+    98,
+    412,
+    36,
+    40
+   ],
+   "funnel": [
+    164,
+    412,
+    36,
+    40
+   ],
+   "gear6": [
+    230,
+    412,
+    36,
+    40
+   ],
+   "gear9": [
+    296,
+    412,
+    36,
+    40
+   ],
+   "horizontalScroll": [
+    362,
+    412,
+    36,
+    40
+   ],
+   "leftCircularArrow": [
+    428,
+    412,
+    36,
+    40
+   ],
+   "leftRightArrowCallout": [
+    32,
+    479,
+    36,
+    40
+   ],
+   "leftRightCircularArrow": [
+    98,
+    479,
+    36,
+    40
+   ],
+   "leftRightRibbon": [
+    164,
+    479,
+    36,
+    40
+   ],
+   "moon": [
+    230,
+    479,
+    36,
+    40
+   ],
+   "nonIsoscelesTrapezoid": [
+    296,
+    479,
+    36,
+    40
+   ],
+   "pieWedge": [
+    362,
+    479,
+    36,
+    40
+   ],
+   "plaqueTabs": [
+    428,
+    479,
+    36,
+    40
+   ],
+   "quadArrowCallout": [
+    32,
+    546,
+    36,
+    40
+   ],
+   "ribbon": [
+    98,
+    546,
+    36,
+    40
+   ],
+   "ribbon2": [
+    164,
+    546,
+    36,
+    40
+   ],
+   "smileyFace": [
+    230,
+    546,
+    36,
+    40
+   ],
+   "squareTabs": [
+    296,
+    546,
+    36,
+    40
+   ],
+   "sun": [
+    362,
+    546,
+    36,
+    40
+   ],
+   "swooshArrow": [
+    428,
+    546,
+    36,
+    40
+   ],
+   "upDownArrowCallout": [
+    32,
+    613,
+    36,
+    40
+   ],
+   "verticalScroll": [
+    98,
+    613,
+    36,
+    40
+   ],
+   "upArrow": [
+    164,
+    613,
+    36,
+    40
+   ]
+  }
+ },
+ {
+  "sheet": "Adjusted up",
+  "frames": {
+   "accentBorderCallout1": [
+    32,
+    10,
+    48,
+    28
+   ],
+   "accentBorderCallout2": [
+    98,
+    10,
+    48,
+    28
+   ],
+   "accentBorderCallout3": [
+    164,
+    10,
+    48,
+    28
+   ],
+   "accentCallout1": [
+    230,
+    10,
+    48,
+    28
+   ],
+   "accentCallout2": [
+    296,
+    10,
+    48,
+    28
+   ],
+   "accentCallout3": [
+    362,
+    10,
+    48,
+    28
+   ],
+   "actionButtonBackPrevious": [
+    428,
+    10,
+    48,
+    28
+   ],
+   "actionButtonBeginning": [
+    32,
+    77,
+    48,
+    28
+   ],
+   "actionButtonBlank": [
+    98,
+    77,
+    48,
+    28
+   ],
+   "actionButtonDocument": [
+    164,
+    77,
+    48,
+    28
+   ],
+   "actionButtonEnd": [
+    230,
+    77,
+    48,
+    28
+   ],
+   "actionButtonForwardNext": [
+    296,
+    77,
+    48,
+    28
+   ],
+   "actionButtonHelp": [
+    362,
+    77,
+    48,
+    28
+   ],
+   "actionButtonHome": [
+    428,
+    77,
+    48,
+    28
+   ],
+   "actionButtonInformation": [
+    32,
+    144,
+    48,
+    28
+   ],
+   "actionButtonMovie": [
+    98,
+    144,
+    48,
+    28
+   ],
+   "actionButtonReturn": [
+    164,
+    144,
+    48,
+    28
+   ],
+   "actionButtonSound": [
+    230,
+    144,
+    48,
+    28
+   ],
+   "bevel": [
+    296,
+    144,
+    48,
+    28
+   ],
+   "borderCallout1": [
+    362,
+    144,
+    48,
+    28
+   ],
+   "borderCallout2": [
+    428,
+    144,
+    48,
+    28
+   ],
+   "borderCallout3": [
+    32,
+    211,
+    48,
+    28
+   ],
+   "callout1": [
+    98,
+    211,
+    48,
+    28
+   ],
+   "callout2": [
+    164,
+    211,
+    48,
+    28
+   ],
+   "callout3": [
+    230,
+    211,
+    48,
+    28
+   ],
+   "can": [
+    296,
+    211,
+    48,
+    28
+   ],
+   "chartPlus": [
+    362,
+    211,
+    48,
+    28
+   ],
+   "chartStar": [
+    428,
+    211,
+    48,
+    28
+   ],
+   "chartX": [
+    32,
+    278,
+    48,
+    28
+   ],
+   "circularArrow": [
+    98,
+    278,
+    48,
+    28
+   ],
+   "cloud": [
+    164,
+    278,
+    48,
+    28
+   ],
+   "cornerTabs": [
+    230,
+    278,
+    48,
+    28
+   ],
+   "cube": [
+    296,
+    278,
+    48,
+    28
+   ],
+   "curvedDownArrow": [
+    362,
+    278,
+    48,
+    28
+   ],
+   "curvedLeftArrow": [
+    428,
+    278,
+    48,
+    28
+   ],
+   "curvedRightArrow": [
+    32,
+    345,
+    48,
+    28
+   ],
+   "curvedUpArrow": [
+    98,
+    345,
+    48,
+    28
+   ],
+   "ellipseRibbon": [
+    164,
+    345,
+    48,
+    28
+   ],
+   "ellipseRibbon2": [
+    230,
+    345,
+    48,
+    28
+   ],
+   "flowChartMagneticDisk": [
+    296,
+    345,
+    48,
+    28
+   ],
+   "flowChartMagneticDrum": [
+    362,
+    345,
+    48,
+    28
+   ],
+   "flowChartMagneticTape": [
+    428,
+    345,
+    48,
+    28
+   ],
+   "flowChartOfflineStorage": [
+    32,
+    412,
+    48,
+    28
+   ],
+   "foldedCorner": [
+    98,
+    412,
+    48,
+    28
+   ],
+   "funnel": [
+    164,
+    412,
+    48,
+    28
+   ],
+   "gear6": [
+    230,
+    412,
+    48,
+    28
+   ],
+   "gear9": [
+    296,
+    412,
+    48,
+    28
+   ],
+   "horizontalScroll": [
+    362,
+    412,
+    48,
+    28
+   ],
+   "leftCircularArrow": [
+    428,
+    412,
+    48,
+    28
+   ],
+   "leftRightArrowCallout": [
+    32,
+    479,
+    48,
+    28
+   ],
+   "leftRightCircularArrow": [
+    98,
+    479,
+    48,
+    28
+   ],
+   "leftRightRibbon": [
+    164,
+    479,
+    48,
+    28
+   ],
+   "moon": [
+    230,
+    479,
+    48,
+    28
+   ],
+   "nonIsoscelesTrapezoid": [
+    296,
+    479,
+    48,
+    28
+   ],
+   "pieWedge": [
+    362,
+    479,
+    48,
+    28
+   ],
+   "plaqueTabs": [
+    428,
+    479,
+    48,
+    28
+   ],
+   "quadArrowCallout": [
+    32,
+    546,
+    48,
+    28
+   ],
+   "ribbon": [
+    98,
+    546,
+    48,
+    28
+   ],
+   "ribbon2": [
+    164,
+    546,
+    48,
+    28
+   ],
+   "smileyFace": [
+    230,
+    546,
+    48,
+    28
+   ],
+   "squareTabs": [
+    296,
+    546,
+    48,
+    28
+   ],
+   "sun": [
+    362,
+    546,
+    48,
+    28
+   ],
+   "swooshArrow": [
+    428,
+    546,
+    48,
+    28
+   ],
+   "upDownArrowCallout": [
+    32,
+    613,
+    48,
+    28
+   ],
+   "verticalScroll": [
+    98,
+    613,
+    48,
+    28
+   ],
+   "upArrow": [
+    164,
+    613,
+    48,
+    28
+   ]
+  }
+ },
+ {
+  "sheet": "Markup",
+  "frames": {
+   "no value too many": [
+    14,
+    20,
+    70,
+    44
+   ],
+   "a number too many": [
+    114,
+    20,
+    70,
+    44
+   ],
+   "a name too many": [
+    214,
+    20,
+    70,
+    44
+   ],
+   "chartPlus, text at t": [
+    314,
+    20,
+    70,
+    44
+   ],
+   "chartPlus, text at ctr": [
+    414,
+    20,
+    70,
+    44
+   ],
+   "chartPlus, text at b": [
+    14,
+    100,
+    70,
+    44
+   ],
+   "chartPlus, text right": [
+    114,
+    100,
+    70,
+    44
+   ],
+   "chartPlus, no wrap": [
+    214,
+    100,
+    70,
+    44
+   ],
+   "line, text at t": [
+    314,
+    100,
+    70,
+    44
+   ],
+   "line, text at ctr": [
+    414,
+    100,
+    70,
+    44
+   ],
+   "line, text at b": [
+    14,
+    180,
+    70,
+    44
+   ],
+   "line, text right": [
+    114,
+    180,
+    70,
+    44
+   ],
+   "line, no wrap": [
+    214,
+    180,
+    70,
+    44
+   ],
+   "own, text at t": [
+    314,
+    180,
+    70,
+    44
+   ],
+   "own, text at ctr": [
+    414,
+    180,
+    70,
+    44
+   ],
+   "own, text at b": [
+    14,
+    260,
+    70,
+    44
+   ],
+   "own, text right": [
+    114,
+    260,
+    70,
+    44
+   ],
+   "own, no wrap": [
+    214,
+    260,
+    70,
+    44
+   ]
+  }
+ }
+]

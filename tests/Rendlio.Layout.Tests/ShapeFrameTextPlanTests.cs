@@ -113,11 +113,13 @@ public sealed class ShapeFrameTextPlanTests
         text.XPt.ShouldBe(30.0 + 25.0 + 7.2, 1e-6);
         text.YBaselinePt.ShouldBe(40.0 + 12.5 + 3.6 + Ascent11, 1e-6);
 
-        // The control: the same path with no a:rect is laid out in the box — §20.1.9.22's default.
-        IrTextOp boxed = PaintedText(TextBox(Body(Paragraph(null, Run("Text"))), quartered with { TextRectangle = null }), at)
+        // The same path with no a:rect has the empty one at the corner of its box (§7.1, measured), and the insets of
+        // a rectangle without a side leave the middle between them.
+        IrTextOp cornered = PaintedText(TextBox(Body(Paragraph(null, Run("Text"))), quartered with { TextRectangle = null }), at)
             .OfType<IrTextOp>().ShouldHaveSingleItem();
 
-        boxed.XPt.ShouldBe(30.0 + 7.2, 1e-6);
+        cornered.XPt.ShouldBe(30.0, 1e-6);
+        cornered.YBaselinePt.ShouldBe(40.0 + Ascent11, 1e-6);
     }
 
     /// <summary>
@@ -443,7 +445,7 @@ public sealed class ShapeFrameTextPlanTests
         (ends.X + ends.W).ShouldBeGreaterThan(120.0);
     }
 
-    /// <summary>A tier-1 <c>rect</c>.</summary>
+    /// <summary>A <c>rect</c>.</summary>
     private static ShapeGeometry Rect { get; } = new ShapeGeometry.Preset("rect", []);
 
     /// <summary>Plans one frame at the sheet origin over a fresh text stage.</summary>

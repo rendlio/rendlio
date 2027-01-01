@@ -1314,6 +1314,14 @@
       "excelBuild": "16.0.20625"
     },
     {
+      "path": "spec/fixtures/LAY/shape-outlines/input.xlsx",
+      "sha256": "a956a1cdbdfaae818180d997ead1cb6eb824d2b3b1becf0d38a0ac1fa6bbf467",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/shape-outlines/README.md §Excel verdict — sixty-six presets at three sets of adjusts, and freeforms with a guide of four values, written by tools/oracle-probe/fs19-looks.py. Probed with the probe verb and Excel opened it; its own PDF export is what the page pictures beside the workbook are made of.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/LAY/shape-rotation/input.xlsx",
       "sha256": "c42a1f95fa5637c2240520f45196a6e2a57fc2fb14f12b478e04295fb37bd5ea",
       "verdict": "opens",
@@ -1448,6 +1456,14 @@
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/titles-repeat/README.md §\"Excel verdict\" — the FS-03 §6.1 workbook: two A4 portrait sheets, each with a $-anchored _xlnm.Print_Area and a sheet-scoped _xlnm.Print_Titles — a row range (Rows!$1:$2, two 30-pt customHeight rows) on the first and a column range (Cols!$A:$A) on the second — written in CT_Workbook's sequence after sheets. Nothing in it is meant to be refused; the shapes are the ones Excel itself writes for repeated rows and columns. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/unknown-preset/input.xlsx",
+      "sha256": "1838cb9881c2ef9295e1c43c2f49143be4f57d546a2606ca214456ae2149a992",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/unknown-preset/README.md §Excel verdict — a shape whose a:prstGeom/@prst is no name of ST_ShapeType. @prst is an enumeration, and desktop Excel does not open a workbook with a name it does not have.",
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/LAY/used-range-cf/input.xlsx",

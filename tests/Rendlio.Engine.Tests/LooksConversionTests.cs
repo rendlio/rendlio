@@ -5,20 +5,21 @@ using SkiaSharp;
 namespace Rendlio.Engine.Tests;
 
 /// <summary>
-/// Every frame of <c>IMG/picture-looks</c> and <c>LAY/shape-looks</c> against Excel's page of the same workbook:
-/// pictures that are turned, cut, framed and tiled (FS-03 §14.2, FS-19 §4.2), shadows, glows, soft edges and
-/// reflections (FS-19 §6), and arcs, corners and turns (§2.3, §5, §3).
+/// Every frame of <c>IMG/picture-looks</c>, <c>LAY/shape-looks</c> and <c>LAY/shape-outlines</c> against Excel's page of
+/// the same workbook: pictures that are turned, cut, framed and tiled (FS-03 §14.2, FS-19 §4.2), shadows, glows, soft
+/// edges and reflections (FS-19 §6), arcs, corners and turns (§2.3, §5, §3), and the outlines of sixty-six presets with
+/// the place of their text (§2.1, §7.1).
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>tools/oracle-probe/fs19-looks.py</c> writes both workbooks and, out of Excel's own PDF, one picture of each
+/// <c>tools/oracle-probe/fs19-looks.py</c> writes the workbooks and, out of Excel's own PDF, one picture of each
 /// sheet beside them, a pixel to a point. A page of ours at two pixels to a point is brought to the same size, and
 /// each frame is compared on its box and what stands around it.
 /// </para>
 /// <para>
 /// <b>What is asserted is a mean difference</b>, in levels of 255, over the frame: an effect is a field of faint
 /// colours, and whether it is the right one shows in every pixel a little and in none much. An effect that is left
-/// away or lies on the other side costs 10 to 40. The pictures are of few pixels in hard colours, and how two
+/// away or lies on the other side costs 10 to 40, a text at the wrong edge of its shape 3. The pictures are of few pixels in hard colours, and how two
 /// programs draw the edge between two of them is most of what is left on their sheets.
 /// </para>
 /// </remarks>
@@ -43,6 +44,7 @@ public sealed class LooksConversionTests
     {
         ["IMG/picture-looks"] = new(static () => Compare("IMG/picture-looks")),
         ["LAY/shape-looks"] = new(static () => Compare("LAY/shape-looks")),
+        ["LAY/shape-outlines"] = new(static () => Compare("LAY/shape-outlines")),
     };
 
     [Theory]
@@ -56,6 +58,10 @@ public sealed class LooksConversionTests
     [InlineData("LAY/shape-looks", "Arcs", 1.0)]
     [InlineData("LAY/shape-looks", "Joins", 1.0)]
     [InlineData("LAY/shape-looks", "Turns", 1.0)]
+    [InlineData("LAY/shape-outlines", "Default", 1.5)]
+    [InlineData("LAY/shape-outlines", "Adjusted down", 1.5)]
+    [InlineData("LAY/shape-outlines", "Adjusted up", 1.5)]
+    [InlineData("LAY/shape-outlines", "Markup", 1.5)]
     public void Every_frame_looks_as_Excel_prints_it(string fixture, string sheet, double bound)
     {
         KeyValuePair<string, double>[] frames =
