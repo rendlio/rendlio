@@ -66,7 +66,9 @@ sentence is chart1's W4021 and its per-construct entries. A **conversion** draws
 picture-fill rule runs: the chart states no `c:roundedCorners` and so has them, no picture is cut to them, and the
 sentence is **W4015** on chart1's frame.
 `ChartFixtureTests.The_chart_sourced_picture_fill_is_left_to_FS_05_and_FS_05_speaks_for_it` asserts
-every half — no `F-IMG-*` entry and no W4102/W4103 in either run, *and* the chart reported.
+every half — no `F-IMG-*` entry and no W4102/W4103 from the pass over the parts, *and* the chart reported. The
+pass that reads pictures transcodes the BMP as it does an anchored one: **W4101** and `F-IMG-transcode`
+`rendered`, from both verbs.
 
 That test also asserts the non-vacuity leg: the media part really reaches the graph, its `Source`
 really is `xl/charts/chart1.xml`, and `[Content_Types].xml` really declares it `image/bmp` — so the
