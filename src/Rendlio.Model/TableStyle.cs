@@ -2,7 +2,7 @@ namespace Rendlio.Model;
 
 /// <summary>
 /// A part of a table or of a pivot table that a table style can give a look of its own: the values of
-/// <c>ST_TableStyleType</c> (FS-01 §6.9, §6.11).
+/// <c>ST_TableStyleType</c> (FS-01 §6.9, §6.12).
 /// </summary>
 /// <remarks>
 /// The parts that a table has come first, in the order Excel lays them over each other: where two parts cover a cell

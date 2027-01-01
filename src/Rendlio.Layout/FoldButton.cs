@@ -1,7 +1,7 @@
 namespace Rendlio.Layout;
 
 /// <summary>
-/// FS-03 §8.11: the button with which an item of a pivot table is folded. Paper has no use for it, and Excel keeps its
+/// FS-03 §8.12: the button with which an item of a pivot table is folded. Paper has no use for it, and Excel keeps its
 /// room before the label all the same.
 /// </summary>
 /// <remarks>

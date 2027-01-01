@@ -5,14 +5,15 @@ namespace Rendlio.Layout;
 /// <summary>FS-03 §6.7: the pages that the pivot tables of a sheet end, which are not among the breaks the sheet states.</summary>
 /// <remarks>
 /// <para>
-/// A field with <c>@insertPageBreak</c> ends a page behind each of its items, together with the subtotals and the empty
-/// row that follow it. The last item stays with the grand totals.
+/// The innermost of the row fields with <c>@insertPageBreak</c> ends a page behind each of its items, together with the
+/// subtotals and the empty row that follow it. The others with it do nothing, and the last field on the rows never does,
+/// the values being a field. The last item stays with the grand totals.
 /// </para>
 /// <para>
 /// Excel asks for the next of these ends once for a page that begins by itself, at the start of the sheet, behind a full
 /// page or behind such an end, and not again before the next one of them. The item it asks for is the one that the page
-/// goes on with, or the first one that begins on it. When only one row of that is left, there is no end, and none of the
-/// ends that would follow it on the page either.
+/// goes on with, or the first one that begins on it. When the end would stand right behind the first row of items on the
+/// page, one of an outer field's among them, there is none, and none of the ends that would follow it on the page either.
 /// </para>
 /// </remarks>
 internal sealed class PivotBreaks
@@ -31,11 +32,12 @@ internal sealed class PivotBreaks
         ArgumentNullException.ThrowIfNull(sheet);
         foreach (SheetPivotTable pivot in sheet.PivotTables)
         {
-            for (int field = 0; field < pivot.Rows.Fields.Count; field++)
+            for (int field = pivot.Rows.Fields.Count - 2; field >= 0; field--)
             {
                 if (pivot.Rows.Fields[field].BreaksPages)
                 {
                     _fields.Add(new Field(pivot, field, lastRow));
+                    break;
                 }
             }
         }
@@ -55,7 +57,7 @@ internal sealed class PivotBreaks
         return after;
     }
 
-    /// <summary>One field of a pivot table that ends pages.</summary>
+    /// <summary>The field of one pivot table that ends pages.</summary>
     private sealed class Field(SheetPivotTable pivot, int index, int lastRow)
     {
         private readonly IReadOnlyList<PivotLine> _lines = pivot.Rows.Lines;
@@ -70,8 +72,16 @@ internal sealed class PivotBreaks
 
         internal int After(int row)
         {
+            int item = Math.Max(0, row - _first);
+            _from = Math.Max(_from, item);
+
+            // The first row of items on the page; no item of the field begins before it.
+            while (item < _count && _lines[item].Kind is not PivotLineKind.Item)
+            {
+                item++;
+            }
+
             // Both only ever move on, so that all pages together look at each line twice at most.
-            _from = Math.Max(_from, row - _first);
             while (_from < _count && !Holds(_lines[_from]))
             {
                 _from++;
@@ -83,7 +93,7 @@ internal sealed class PivotBreaks
                 _next++;
             }
 
-            return _next >= _count || _next - _from < 2 ? None : _first + _next - 1;
+            return _next >= _count || _next - item < 2 ? None : _first + _next - 1;
         }
 
         /// <summary>Whether a line begins an item of the field or goes on with one.</summary>

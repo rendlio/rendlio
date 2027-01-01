@@ -2,7 +2,7 @@ using Rendlio.Model;
 
 namespace Rendlio.Layout;
 
-/// <summary>A rectangle of cells that a table style dresses: a table, or a pivot table (FS-01 §6.9, §6.11).</summary>
+/// <summary>A rectangle of cells that a table style dresses: a table, or a pivot table (FS-01 §6.9, §6.12).</summary>
 internal interface IStyledRange
 {
     /// <summary>The rectangle.</summary>

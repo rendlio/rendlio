@@ -24,6 +24,9 @@ internal static class PivotTableReader
     private const string LocationElement = "location";
     private const string StyleInfoElement = "pivotTableStyleInfo";
 
+    /// <summary>What <c>x/@v</c> says where a row or a column has no item of a field: the line of a function among the others.</summary>
+    private const string NoItem = "1048832";
+
     private const string StyleDetail =
         "A pivot table prints with the parts of its style that the table switches on, under the formats of its cells.";
 
@@ -32,7 +35,7 @@ internal static class PivotTableReader
     /// <param name="graph">The part graph.</param>
     /// <param name="governor">The run's governor.</param>
     /// <param name="report">The run accumulator; W1005, W2010 and an entry for each pivot table with a style land here.</param>
-    /// <param name="budget">The workbook's cells: each line of a pivot table counts as one.</param>
+    /// <param name="budget">The workbook's cells: each line of a pivot table counts as one, and so does each rule by groups.</param>
     /// <param name="worksheetPart">The name of the worksheet part.</param>
     /// <returns>The pivot tables in the order the sheet's relationships state them, each part once.</returns>
     /// <remarks>
@@ -57,7 +60,7 @@ internal static class PivotTableReader
                 && PartReader.Read(package, governor, report, part, PartRequirement.Optional, reader => Parse(reader, report, part.Name))
                     is { } pivot)
             {
-                budget.Commit((long)pivot.Rows.Lines.Count + pivot.Columns.Lines.Count);
+                budget.Commit((long)pivot.Rows.Lines.Count + pivot.Columns.Lines.Count + pivot.GroupedRules.Count);
                 pivots.Add(pivot);
                 if (pivot.Style?.Name is not null)
                 {
@@ -89,6 +92,7 @@ internal static class PivotTableReader
         private PivotTableStyleInfo? _style;
         private (List<int> Fields, List<PivotLine> Lines) _rows = ([], []);
         private (List<int> Fields, List<PivotLine> Lines) _columns = ([], []);
+        private readonly List<PivotGroupedRule> _grouped = [];
         private int _pageFields;
         private bool _hasValues;
 
@@ -164,6 +168,10 @@ internal static class PivotTableReader
                         XmlChildren.Each(reader, one => _hasValues |= string.Equals(one, "dataField", StringComparison.Ordinal));
                         break;
 
+                    case "conditionalFormats":
+                        XmlChildren.Each(reader, ReadRule);
+                        break;
+
                     case StyleInfoElement when _style is null:
                         _style = new PivotTableStyleInfo(
                             TableReader.StyleName(reader),
@@ -187,6 +195,7 @@ internal static class PivotTableReader
                     Rows = Axis(_rows, values),
                     Columns = Axis(_columns, values),
                     HasValues = _hasValues,
+                    GroupedRules = _grouped.Count == 0 ? (IReadOnlyList<PivotGroupedRule>)[] : _grouped,
                     PageFields = _pivot.PageFields with { Count = _pageFields },
                 };
         }
@@ -210,6 +219,16 @@ internal static class PivotTableReader
                     Flag("outline", element, fallback: true),
                     Flag("compact", element, fallback: true),
                     Flag("insertPageBreak", element)));
+            }
+        }
+
+        private void ReadRule(string element)
+        {
+            if (string.Equals(element, "conditionalFormat", StringComparison.Ordinal)
+                && reader.GetAttribute("type") is "row" or "column"
+                && Count("priority", element) is { } priority)
+            {
+                _grouped.Add(new PivotGroupedRule(priority, reader.GetAttribute("type") is "column"));
             }
         }
 
@@ -239,8 +258,18 @@ internal static class PivotTableReader
             int level = Count("r", element) ?? 0;
             int value = Count("i", element) ?? 0;
             int labels = 0;
-            XmlChildren.Each(reader, one => labels += string.Equals(one, "x", StringComparison.Ordinal) ? 1 : 0);
-            lines.Add(new PivotLine(kind, level, labels, value));
+            int empty = 0;
+            XmlChildren.Each(reader, one =>
+            {
+                if (string.Equals(one, "x", StringComparison.Ordinal))
+                {
+                    // Where the line has no item of a field there is no label, and before the first label none begins there.
+                    bool none = reader.GetAttribute("v") is NoItem;
+                    empty += none && labels == 0 ? 1 : 0;
+                    labels += none ? 0 : 1;
+                }
+            });
+            lines.Add(new PivotLine(kind, (int)Math.Min((long)level + empty, int.MaxValue), labels, value));
         }
 
         private int? Count(string attribute, string element) =>

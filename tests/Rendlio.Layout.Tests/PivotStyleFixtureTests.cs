@@ -3,8 +3,8 @@ namespace Rendlio.Layout.Tests;
 /// <summary>
 /// <c>spec/fixtures/STY/pivot-style-…</c> and <c>LAY/pivot-pages</c>: what the style of its pivot table gives a cell, its
 /// fill, its lines and its text, where the labels of its items stand, where its pages end and which labels stand once
-/// more at the head of the next one, is what Excel's own PDF export shows of the same workbook (FS-01 §6.11, FS-03 §6.7
-/// and §8.11).
+/// more at the head of the next one, is what Excel's own PDF export shows of the same workbook (FS-01 §6.12, FS-03 §6.7
+/// and §8.12).
 /// </summary>
 public sealed class PivotStyleFixtureTests
 {
@@ -13,7 +13,7 @@ public sealed class PivotStyleFixtureTests
 
     /// <summary>
     /// The sheet with a hidden column where the columns of labels end and another where those of the grand totals begin: the
-    /// line there is the one at the end of the part in its first row and the one within it in the others (FS-01 §6.11).
+    /// line there is the one at the end of the part in its first row and the one within it in the others (FS-01 §6.12).
     /// </summary>
     private const string HiddenEnds = "HiddenEnds";
 

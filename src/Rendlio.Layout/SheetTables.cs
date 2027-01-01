@@ -4,7 +4,7 @@ using Rendlio.Report;
 
 namespace Rendlio.Layout;
 
-/// <summary>The tables and the pivot tables of one sheet with their styles, asked cell by cell (FS-01 §6.9, §6.11).</summary>
+/// <summary>The tables and the pivot tables of one sheet with their styles, asked cell by cell (FS-01 §6.9, §6.12).</summary>
 /// <remarks>
 /// The answer is the style's alone. Which of it a cell shows is up to its own format: <see cref="SheetFills"/> and
 /// <see cref="SheetBorders"/> take the fill and the lines where the cell states none, whether or not the file has the

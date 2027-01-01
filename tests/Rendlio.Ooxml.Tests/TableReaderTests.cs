@@ -351,14 +351,47 @@ public sealed class TableReaderTests
             .ShouldBe((false, true, 3, true, false));
     }
 
-    /// <summary>The lines of all pivot tables together take no more room than the cells of a workbook may.</summary>
+    /// <summary>The label of an item is missing where a function of the values stands in a line of its own, before the first label and behind it.</summary>
+    [Fact]
+    public void A_line_without_an_item_of_a_field_begins_at_the_next_one()
+    {
+        SheetPivotTable pivot = Pivot(
+            """<location ref="A3:C7" firstHeaderRow="1" firstDataRow="1" firstDataCol="2"/><rowFields><field x="0"/><field x="1"/></rowFields>"""
+            + """<rowItems><i><x/><x/></i><i t="sum"><x v="1048832"/><x/></i><i t="avg" r="1"><x/></i><i><x v="1"/><x v="1048832"/></i>"""
+            + """<i r="2147483647"><x v="1048832"/><x v="1048832"/></i></rowItems>""").Only.Sheet.PivotTables.ShouldHaveSingleItem();
+
+        pivot.Rows.Lines.ShouldBe(
+        [
+            new PivotLine(PivotLineKind.Item, 0, 2),
+            new PivotLine(PivotLineKind.Subtotal, 1, 1),
+            new PivotLine(PivotLineKind.Subtotal, 1, 1),
+            new PivotLine(PivotLineKind.Item, 0, 1),
+            new PivotLine(PivotLineKind.Item, int.MaxValue, 0),
+        ]);
+    }
+
+    /// <summary>The sheet's own rule does not say that it is one for each group.</summary>
+    [Fact]
+    public void A_pivot_table_says_which_rules_are_worked_out_by_groups()
+    {
+        SheetPivotTable pivot = Pivot(
+            """<location ref="A3:C7" firstHeaderRow="1" firstDataRow="1" firstDataCol="2"/><conditionalFormats count="7">"""
+            + """<conditionalFormat type="row" priority="3"><pivotAreas count="1"><pivotArea type="all"/></pivotAreas></conditionalFormat>"""
+            + """<conditionalFormat type="column" priority="1"/><conditionalFormat type="all" priority="2"/><conditionalFormat priority="4"/>"""
+            + """<conditionalFormat type="row"/><conditionalFormat type="row" priority="x"/><other type="row" priority="5"/></conditionalFormats>""")
+            .Only.Sheet.PivotTables.ShouldHaveSingleItem();
+
+        pivot.GroupedRules.ShouldBe([new PivotGroupedRule(3, ByColumns: false), new PivotGroupedRule(1, ByColumns: true)]);
+    }
+
+    /// <summary>The lines and the rules of all pivot tables together take no more room than the cells of a workbook may.</summary>
     [Theory]
-    [InlineData(5, false)]
-    [InlineData(4, true)]
+    [InlineData(6, false)]
+    [InlineData(5, true)]
     public void Each_line_of_a_pivot_table_counts_as_a_cell(long cap, bool refused)
     {
         WorksheetRunResult run = Pivot(
-            """<location ref="A3:B6" firstHeaderRow="1" firstDataRow="1" firstDataCol="1"/><rowItems><i/><i/><i t="grand"/></rowItems><colItems><i/><i/></colItems>""",
+            """<location ref="A3:B6" firstHeaderRow="1" firstDataRow="1" firstDataCol="1"/><rowItems><i/><i/><i t="grand"/></rowItems><colItems><i/><i/></colItems><conditionalFormats><conditionalFormat type="row" priority="1"/></conditionalFormats>""",
             limits: ResourceLimits.Defaults with { MaxUsedRangeCells = cap });
 
         run.ExitCode.ShouldBe(refused ? 4 : 0);

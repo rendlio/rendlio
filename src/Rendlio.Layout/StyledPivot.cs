@@ -4,7 +4,7 @@ namespace Rendlio.Layout;
 
 /// <summary>
 /// One pivot table with its style, or one block of the fields above it: which parts of the style cover a cell, and what
-/// they come to (FS-01 §6.11).
+/// they come to (FS-01 §6.12).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -209,12 +209,18 @@ internal sealed class StyledPivot : IStyledRange
 
     /// <summary>
     /// The line between two cells, the second under the first or on its right: what the later of the parts says there that
-    /// cover one of them. Of one part in two rectangles the second has its way.
+    /// cover one of them. Of one part in two rectangles the stronger of the two lines.
     /// </summary>
     private BorderEdge Edge(string? firstRow, string? firstColumn, string? secondRow, string? secondColumn, CellSides side)
     {
         (int Order, BorderEdge Edge)? first = Stated(firstRow, firstColumn, side);
         (int Order, BorderEdge Edge)? second = Stated(secondRow, secondColumn, TableLook.Opposite(side));
+        if (first is { } one && second is { } other && one.Order == other.Order)
+        {
+            // As between two cells.
+            return BorderPrecedence.Winner(one.Edge, other.Edge) == BorderPaint.Of(one.Edge) ? one.Edge : other.Edge;
+        }
+
         return ((second?.Order ?? -1) >= (first?.Order ?? -1) ? second : first)?.Edge ?? BorderEdge.None;
     }
 

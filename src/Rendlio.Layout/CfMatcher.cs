@@ -143,11 +143,11 @@ internal static class CfMatcher
 
             // §5.5, this child's: the k-th element of the rule's own §4 domain, sorted the way
             // @bottom asks for, with the ties beyond k included. See CfTop10.
-            CfRuleType.Top10 => CfTop10.Matches(rule, value),
+            CfRuleType.Top10 => CfTop10.Matches(rule, value, cell),
 
             // §5.6, this child's: the mean of that same domain, and the standard deviation
             // a @stdDev counts off it. See CfAboveAverage.
-            CfRuleType.AboveAverage => CfAboveAverage.Matches(rule, value),
+            CfRuleType.AboveAverage => CfAboveAverage.Matches(rule, value, cell),
 
             _ => throw new ArgumentOutOfRangeException(
                 nameof(rule),

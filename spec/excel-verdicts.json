@@ -515,10 +515,10 @@
     },
     {
       "path": "spec/fixtures/CHT/pivot-field-buttons/input.xlsx",
-      "sha256": "42265da8215c6251e9222ee2ef528ac0a6a2e776c1eef71f5744270d82d859e6",
+      "sha256": "23b1eacb3f114622c01f85d99dc55ca0d222527af4926d1278508a01d1178d04",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/CHT/pivot-field-buttons/README.md §Excel verdict — 31 pivot charts that Excel made itself, with who made them and the printer taken out. Observed, not argued: desktop Excel 16.0.20625 opened the committed file and exported its pages on 2026-12-31 (tools/oracle-probe/fs01-pivot-paint.py).",
+      "evidence": "spec/fixtures/CHT/pivot-field-buttons/README.md §Excel verdict — 34 pivot charts that Excel made itself, with who made them and the printer taken out. Observed, not argued: desktop Excel 16.0.20625 opened the committed file and exported its pages on 2027-01-01 (tools/oracle-probe/fs01-pivot-paint.py).",
       "excelBuild": "16.0.20625"
     },
     {
@@ -1163,10 +1163,10 @@
     },
     {
       "path": "spec/fixtures/LAY/pivot-pages/input.xlsx",
-      "sha256": "e44e02becd8a77a7c6e2f99d8c05bcb4e89b7a8d3780841c11dc89fa52992021",
+      "sha256": "bf95cfd26fd79abb98a4386601b8bad51f8392e868baa02d79924a89a3dbf5de",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/LAY/pivot-pages/README.md §Excel verdict — 54 pivot tables that Excel made itself, with who made them and the printer taken out. Observed, not argued: desktop Excel 16.0.20625 opened the committed file and exported its pages on 2026-12-31 (tools/oracle-probe/fs01-pivot-paint.py).",
+      "evidence": "spec/fixtures/LAY/pivot-pages/README.md §Excel verdict — 63 pivot tables that Excel made itself, with who made them and the printer taken out. Observed, not argued: desktop Excel 16.0.20625 opened the committed file and exported its pages on 2027-01-01 (tools/oracle-probe/fs01-pivot-paint.py).",
       "excelBuild": "16.0.20625"
     },
     {
@@ -2562,15 +2562,15 @@
     },
     {
       "path": "spec/fixtures/STY/pivot-style-built-in/input.xlsx",
-      "sha256": "ddc7997c6d1236d20f3facd1a22ff8ebd818549143127be00632b7e3c42b1f9a",
+      "sha256": "0cea702d349f528bb12b4fe792d1028464a7e2eff26de18064e871d5de5945b9",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/STY/pivot-style-built-in/README.md §Excel verdict — pivot tables that Excel made itself in fourteen of its own styles. Observed, not argued: desktop Excel 16.0.20625 opened the committed file and exported its pages on 2026-12-31 (tools/oracle-probe/fs01-pivot-paint.py).",
+      "evidence": "spec/fixtures/STY/pivot-style-built-in/README.md §Excel verdict — pivot tables that Excel made itself in fourteen of its own styles. Observed, not argued: desktop Excel 16.0.20625 opened the committed file and exported its pages on 2027-01-01 (tools/oracle-probe/fs01-pivot-paint.py).",
       "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/STY/pivot-style-parts/input.xlsx",
-      "sha256": "2a042c41ab1f8fb4a148d3f399d4fb72bec8a0a65c5c61b456483b8790fb40eb",
+      "sha256": "dd9c16751c0ee3d9b8190e4cf13ad7af4df6eb438f755af6f411732783cd8762",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/pivot-style-parts/README.md §Excel verdict — pivot tables that Excel made itself, with the styles of the probe written in. Observed, not argued: desktop Excel 16.0.20625 opened the committed file and exported its pages on 2027-01-01 (tools/oracle-probe/fs01-pivot-paint.py).",

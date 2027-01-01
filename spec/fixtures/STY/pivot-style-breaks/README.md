@@ -1,6 +1,6 @@
 # STY/pivot-style-breaks
 
-**Exercises:** FS-01 §6.11 and FS-03 §9.3: which of the lines between two rows or two columns of a pivot table stand on
+**Exercises:** FS-01 §6.12 and FS-03 §9.3: which of the lines between two rows or two columns of a pivot table stand on
 both pages where a page ends between them.
 
 **Registered under:** `F-PARSE-tables` (FS-01).

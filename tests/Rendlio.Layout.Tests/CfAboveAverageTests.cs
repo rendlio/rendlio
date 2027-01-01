@@ -171,9 +171,9 @@ public sealed class CfAboveAverageTests
         {
             foreach (int? deviations in new int?[] { null, 1 })
             {
-                CfAboveAverage.Matches(Compiled(RuleWith(above: true, equal: true, deviations), Domain), value)
+                CfAboveAverage.Matches(Compiled(RuleWith(above: true, equal: true, deviations), Domain), value, Anywhere)
                     .ShouldBeFalse(value.ToString());
-                CfAboveAverage.Matches(Compiled(RuleWith(above: false, equal: true, deviations), Domain), value)
+                CfAboveAverage.Matches(Compiled(RuleWith(above: false, equal: true, deviations), Domain), value, Anywhere)
                     .ShouldBeFalse(value.ToString());
             }
         }
@@ -183,11 +183,15 @@ public sealed class CfAboveAverageTests
     public void Null_arguments_are_refused()
     {
         Should.Throw<ArgumentNullException>(static () =>
-            CfAboveAverage.Matches(null!, new CellValue.Number(1)));
+            CfAboveAverage.Matches(null!, new CellValue.Number(1), Anywhere));
         Should.Throw<ArgumentNullException>(static () => CfAboveAverage.Matches(
             Compiled(RuleWith(above: true, equal: false, stdDev: null), Domain),
-            null!));
+            null!,
+            Anywhere));
     }
+
+    /// <summary>The cell's place, which only a rule of a pivot table asks for (<see cref="CfPivotGroupsTests"/>).</summary>
+    private static CellRef Anywhere => new(1, 1);
 
     private static IEnumerable<CellValue> NonNumeric() =>
     [
@@ -201,7 +205,8 @@ public sealed class CfAboveAverageTests
     private static bool Matches(double value, bool above, bool equal, int? stdDev, double[]? domain = null) =>
         CfAboveAverage.Matches(
             Compiled(RuleWith(above, equal, stdDev), domain ?? Domain),
-            new CellValue.Number(value));
+            new CellValue.Number(value),
+            Anywhere);
 
     private static CfRangeStatistics Statistics(double[] domain) => CfSheet.Over(
         CfSheet.OfColumn("A", domain),

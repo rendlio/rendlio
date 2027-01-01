@@ -1,6 +1,6 @@
 # STY/pivot-style-parts
 
-**Exercises:** FS-01 §6.11: which part of a pivot table's style covers which cell, and which of them is on top.
+**Exercises:** FS-01 §6.12: which part of a pivot table's style covers which cell, and which of them is on top.
 
 **Registered under:** `F-PARSE-tables` (FS-01).
 
@@ -20,12 +20,17 @@ the property that gave it. Most sheets hold one pivot table three times: with th
 | `MergedLow` | a merged label in rows too low for the button that folds its item |
 | `Switches` | the five flags of `pivotTableStyleInfo`: none, one by one and in twos |
 | `Few` | without row fields, column fields or values, without grand totals, without the names of the fields, without values and the headers of the rows |
+| `OneRow` | one row of values without a field on the rows: under columns, and with a label beside it in the classic form |
+| `Lists` | fields without a value: two and three of them, and two in the classic form |
+| `Functions` | two functions that an innermost field was asked for, in the rows and in the columns |
+| `ValuesWide` | three fields and two values in the columns |
+| `Touching` | two styles whose rectangles of one part touch: in the one the line at the end of the first is the heavier, in the other each one further is lighter |
 | `Names` | which style a name stands for: in capitals, one of Excel's in small letters, one of the workbook under a name of Excel's, one of Excel's for tables, one that the workbook keeps for tables, and none |
 | `Bands` | stripes of two rows and columns, one and two, three and two |
 
 ## Ground truth
 
-`excel.json` is Excel's answer: for each of its 20 pages the name of the sheet, every rectangle and line Excel paints on
+`excel.json` is Excel's answer: for each of its 25 pages the name of the sheet, every rectangle and line Excel paints on
 it, in the order of painting, as x, y, width and height in printer pixels of 0.12 pt from the paper's corner with the
 colour, and every text with its place, size, colour, bold and italic. It was read off the PDF that Excel 16.0.20625
 exported from this very file on 2027-01-01, through "Microsoft Print to PDF".
@@ -37,7 +42,7 @@ exported from this very file on 2027-01-01, through "Microsoft Print to PDF".
 **Desktop Excel opens it**: it made the workbook, opened it again and exported the answers from it.
 
 The right line of `blankRow`, and every line of it where the values are outermost, are left out of the styles: Excel
-draws them otherwise in the first cell, and this engine does not (FS-01 §6.11).
+draws them otherwise in the first cell, and this engine does not (FS-01 §6.12).
 
 ## Assertions
 

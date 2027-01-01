@@ -5,24 +5,24 @@ head of the next one.
 
 **Registered under:** `F-LAY-breaks`, `F-LAY-titles` (FS-03).
 
-One pivot table to a sheet, 54 sheets, 278 pages.
+One pivot table to a sheet, 63 sheets, 335 pages.
 
 | sheets | what they hold |
 |---|---|
 | `Tabular`, `Outline`, `Compact`, `Mixed`, `Blank`, `ValuesLast`, `ValuesFirst` | labels of rows after a stated break, in every form, with empty rows, with values in the rows |
 | `Repeated`, `Off`, `Buttonless`, `Titles`, `Area`, `Hidden`, `Formats` | the same with labels that stand in every row, switched off, without buttons, under repeated rows, in a print area, below hidden rows, in cells with formats of their own |
-| `Columns…` | labels of columns after a break between two columns, alike |
-| `Ends…` | a page that ends behind each item: of the outer field, an inner one, both, the innermost one, and one of the columns |
+| `Columns…` | labels of columns after a break between two columns, alike; those of `ColumnsInner…` and `ColumnsOnRows` of an inner field |
+| `Ends…` | a page that ends behind each item: of the outer field, an inner one, both, the innermost one, one of the columns; with a folded item first, and with the values innermost |
 | `Left…` | what becomes of such an end where a page was full before it: one row left, two, a subtotal, an empty row |
 | `Singles…` | items of one row |
 | `Fitted`, `FittedWide` | a sheet that is fitted to pages |
 
 ## Ground truth
 
-`excel.json` is Excel's answer: for each of its 278 pages the name of the sheet, every rectangle and line Excel paints on
+`excel.json` is Excel's answer: for each of its 335 pages the name of the sheet, every rectangle and line Excel paints on
 it, in the order of painting, as x, y, width and height in printer pixels of 0.12 pt from the paper's corner with the
 colour, and every text with its place, size, colour, bold and italic. It was read off the PDF that Excel 16.0.20625
-exported from this very file on 2026-12-31, through "Microsoft Print to PDF".
+exported from this very file on 2027-01-01, through "Microsoft Print to PDF".
 
 `tools/oracle-probe/fs01-pivot-paint.py` lets Excel make the workbook, takes out who made it and with which printer and writes the answers.
 

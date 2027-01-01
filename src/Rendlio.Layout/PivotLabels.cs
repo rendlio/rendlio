@@ -2,7 +2,7 @@ using Rendlio.Model;
 
 namespace Rendlio.Layout;
 
-/// <summary>Which cells of a sheet are labels of a pivot table that keep room for the button that folds an item (FS-03 §8.11).</summary>
+/// <summary>Which cells of a sheet are labels of a pivot table that keep room for the button that folds an item (FS-03 §8.12).</summary>
 /// <remarks>
 /// The items of every field that has another behind it on its axis. Fields that share a column, the compact form, share
 /// this too: there the innermost has the room as well, and the names of the values, although nothing of them folds.

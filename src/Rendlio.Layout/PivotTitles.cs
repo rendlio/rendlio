@@ -12,8 +12,8 @@ namespace Rendlio.Layout;
 /// Where that row or column is hidden they are in it all the same, and nobody sees them. Such a cell is the item's own,
 /// with its text, its alignment and its colours; what the style of the pivot table gives it is that of the place it
 /// stands in now. Beside an item on the rows it has the room for the button that folds one, whatever it has in its own
-/// row. Over an item on the columns only the label of the outermost field has it, and only where the outermost row field
-/// has such buttons, whatever the column fields have.
+/// row. Over an item on the columns the label of a field has it where the rows have a field behind the one of the same
+/// number, the values being a field too, whatever the column fields have.
 /// </remarks>
 internal sealed class PivotTitles
 {
@@ -88,7 +88,10 @@ internal sealed class PivotTitles
     {
         private readonly Sheet _sheet;
         private readonly bool _across;
-        private readonly bool _foldable;
+
+        /// <summary>How many fields, from the outermost on, have the room for a button before a label that stands once more.</summary>
+        private readonly int _foldable;
+
         private readonly Func<int, CellRef, PivotLabelKind, int> _formatOf;
         private readonly IReadOnlyList<PivotLine> _lines;
 
@@ -112,7 +115,7 @@ internal sealed class PivotTitles
             PivotAxis axis = across ? pivot.Columns : pivot.Rows;
             _sheet = sheet;
             _across = across;
-            _foldable = pivot.FoldButtons && (!across || PivotLabels.Folds(pivot.Rows.Fields, 0));
+            _foldable = !pivot.FoldButtons ? 0 : across ? pivot.Rows.Fields.Count - 1 : int.MaxValue;
             _formatOf = formatOf;
             _lines = axis.Lines;
             _first = across ? pivot.FirstValue.Col1 : pivot.FirstValue.Row1;
@@ -193,7 +196,7 @@ internal sealed class PivotTitles
             }
 
             CellRef here = At(line, field);
-            PivotLabelKind kind = _foldable && !(_across && field > 0) && _lines[line].Kind is PivotLineKind.Item
+            PivotLabelKind kind = field < _foldable && _lines[line].Kind is PivotLineKind.Item
                 ? PivotLabelKind.Foldable
                 : PivotLabelKind.None;
             return label with { Ref = here, XfIndex = _formatOf(known.Format, here, kind) };

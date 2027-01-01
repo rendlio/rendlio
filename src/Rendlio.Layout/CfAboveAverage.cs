@@ -25,9 +25,10 @@ internal static class CfAboveAverage
     /// <summary>Whether §5.6 matches a cell holding <paramref name="value"/>.</summary>
     /// <param name="rule">The rule, with §7's statistics slot for its own range union.</param>
     /// <param name="value">The cell's cached value — the anchor cell's, for a merged region (§3).</param>
+    /// <param name="cell">The cell, for a rule that a pivot table has worked out for each of its groups.</param>
     /// <returns>Whether the rule matches.</returns>
     /// <exception cref="ArgumentNullException">Either argument is null.</exception>
-    internal static bool Matches(CfCompiledRule rule, CellValue value)
+    internal static bool Matches(CfCompiledRule rule, CellValue value, CellRef cell)
     {
         ArgumentNullException.ThrowIfNull(rule);
         ArgumentNullException.ThrowIfNull(value);
@@ -39,35 +40,40 @@ internal static class CfAboveAverage
             return false;
         }
 
-        CfRangeStatistics statistics = rule.Statistics.Value;
+        double? bound = rule.Groups is { } groups ? groups.BoundOf(cell) : BoundOf(rule.Rule, rule.Statistics.Value);
+
+        // "Without stdDev: aboveAverage=1: v > m (v ≥ m if equalAverage=1); aboveAverage=0:
+        // v < m (v ≤ m if equalAverage=1)." With one the bound itself is in, and @equalAverage is not read.
+        bool orEqual = rule.Rule.EqualAverage || rule.Rule.StdDev is not null;
+        return rule.Rule.AboveAverage
+            ? (orEqual ? number >= bound : number > bound)
+            : (orEqual ? number <= bound : number < bound);
+    }
+
+    /// <summary>§5.6's bound: the mean of the rule's domain or of one of its groups, or so many deviations off it.</summary>
+    /// <param name="rule">The rule.</param>
+    /// <param name="statistics">The domain's statistics, or the group's.</param>
+    /// <returns>The bound, or <see langword="null"/> where no cell matches.</returns>
+    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    internal static double? BoundOf(CfRule rule, CfRangeStatistics statistics)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        ArgumentNullException.ThrowIfNull(statistics);
 
         // §4's mean, undefined for n = 0. §5.6 opens "m = mean(V)" and every one of its six
         // comparisons is against m, so a domain holding no number has nothing for any of them to
         // be true of — vacuously no matches, whichever variant the rule states.
-        if (statistics.Mean is not double mean)
+        if (statistics.Mean is not double mean || rule.StdDev is not int deviations)
         {
-            return false;
-        }
-
-        bool above = rule.Rule.AboveAverage;
-
-        if (rule.Rule.StdDev is not int deviations)
-        {
-            // "Without stdDev: aboveAverage=1: v > m (v ≥ m if equalAverage=1); aboveAverage=0:
-            // v < m (v ≤ m if equalAverage=1)."
-            bool orEqual = rule.Rule.EqualAverage;
-            return above
-                ? (orEqual ? number >= mean : number > mean)
-                : (orEqual ? number <= mean : number < mean);
+            return statistics.Mean;
         }
 
         if (statistics.StandardDeviation is not double deviation || statistics.HoldsAnError)
         {
-            return false;
+            return null;
         }
 
-        // The bound itself is in, and @equalAverage is not read.
         double offset = deviations * deviation;
-        return above ? number >= mean + offset : number <= mean - offset;
+        return rule.AboveAverage ? mean + offset : mean - offset;
     }
 }

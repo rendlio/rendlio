@@ -8,7 +8,7 @@ namespace Rendlio.Layout;
 
 /// <summary>
 /// The cells of a workbook's tables with the font that their table's style gives them (FS-01 §6.9), and the labels of its
-/// pivot tables that keep room for a button (§6.11).
+/// pivot tables that keep room for a button (§6.12).
 /// </summary>
 /// <remarks>
 /// <para>

@@ -327,9 +327,12 @@ internal sealed partial class ChartPlanBuilder
 
         // A row is as tall as its tallest entry. Rows while they fit under §4 step 3's height cap, and always
         // the first one: a legend whose single row is taller than the cap is clipped by the chart area rather
-        // than dropped whole, which is what leaves W4012 counting entries that were drawn.
+        // than dropped whole, which is what leaves W4012 counting entries that were drawn. Of a pivot chart the cap is
+        // measured before its rows of buttons are taken off, and the buttons over the legend itself are under it too.
         double pad = single ? ChartDefaults.LegendRowPadPt : ChartDefaults.LegendRowsPadPt;
-        double cap = (ChartDefaults.LegendReserveCap * inner.H) - pad;
+        double head = _seriesButtons.Count == 0 ? 0.0
+            : ChartDefaults.ButtonHeightPt + (position == LegendPosition.Top ? ChartDefaults.ButtonPixelPt : 0.0);
+        double cap = (ChartDefaults.LegendReserveCap * (inner.H + _frame.H - _room.H)) - pad - head;
         var heights = new List<double>(rows);
         for (int row = 0; row < rows; row++)
         {
@@ -343,8 +346,6 @@ internal sealed partial class ChartPlanBuilder
         }
 
         double stacked = heights.Sum();
-        double head = _seriesButtons.Count == 0 ? 0.0
-            : ChartDefaults.ButtonHeightPt + (position == LegendPosition.Top ? ChartDefaults.ButtonPixelPt : 0.0);
         double gap = single ? RowGap(entries, look.SizePt) : 0.0;
         double width = single ? all + (gap * (entries.Count - 1)) : cell * columns;
         double buttons = _seriesButtons.Sum(ButtonWidth);

@@ -232,20 +232,23 @@ public sealed class CfTop10Tests
     public void Null_arguments_are_refused()
     {
         Should.Throw<ArgumentNullException>(static () =>
-            CfTop10.Matches(null!, new CellValue.Number(1)));
+            CfTop10.Matches(null!, new CellValue.Number(1), Anywhere));
         Should.Throw<ArgumentNullException>(static () =>
-            CfTop10.Matches(Compiled(RuleWith(1, percent: false, bottom: false), Domain), null!));
+            CfTop10.Matches(Compiled(RuleWith(1, percent: false, bottom: false), Domain), null!, Anywhere));
         Should.Throw<ArgumentNullException>(static () => CfTop10.RankOf(null!));
     }
 
     /// <summary>The fixture's own seven values, which every threshold row above is taken over.</summary>
     private static readonly double[] Domain = [10, 9, 8, 8, 7, 1, 1];
 
+    /// <summary>The cell's place, which only a rule of a pivot table asks for (<see cref="CfPivotGroupsTests"/>).</summary>
+    private static CellRef Anywhere => new(1, 1);
+
     private static bool Matches(int rank, bool percent, bool bottom, double value, double[]? domain = null) =>
         Match(RuleWith(rank, percent, bottom), value, domain);
 
     private static bool Match(CfRule rule, double value, double[]? domain = null) =>
-        CfTop10.Matches(Compiled(rule, domain ?? Domain), new CellValue.Number(value));
+        CfTop10.Matches(Compiled(rule, domain ?? Domain), new CellValue.Number(value), Anywhere);
 
     /// <summary>One rule with a §7 statistics slot over a column holding the given values.</summary>
     private static CfCompiledRule Compiled(CfRule rule, double[] domain) => new(

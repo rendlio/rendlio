@@ -4,7 +4,7 @@
 style each asks for.
 
 **Registered under:** `F-PARSE-tables` (FS-01). The five tables print with their styles (§6.9), and so does the pivot table
-that names one (§6.11). Together they are one occurrence `rendered` with six places, and the run ends with exit code 0.
+that names one (§6.12). Together they are one occurrence `rendered` with six places, and the run ends with exit code 0.
 
 ## Sheets
 

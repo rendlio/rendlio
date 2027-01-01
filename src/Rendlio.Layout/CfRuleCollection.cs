@@ -57,7 +57,14 @@ internal sealed record CfCompiledRule(
     bool Refused,
     Lazy<CfRangeStatistics> Statistics,
     Lazy<CfColorScaleRamp?>? Scale,
-    CfPreparedRule Prepared);
+    CfPreparedRule Prepared)
+{
+    /// <summary>
+    /// The groups that a pivot table has the rule worked out for, or <see langword="null"/> for one over all of its cells
+    /// (<see cref="SheetPivotTable.GroupedRules"/>). Then <see cref="Statistics"/> is asked by nobody.
+    /// </summary>
+    internal CfPivotGroups? Groups { get; init; }
+}
 
 /// <summary>
 /// FS-04 §3 steps 1 and 2: every <c>cfRule</c> of the sheet in one list, sorted by priority — plus
@@ -228,6 +235,19 @@ internal static class CfRuleCollection
         // one list" — document order, block by block, which is what step 2's tie-break is defined
         // over. The range union is already on each rule (FS-04 §2), so nothing is attached here.
         var collected = new List<CfRule>();
+        var groups = new Dictionary<int, (SheetPivotTable Pivot, bool ByColumns, Lazy<int[]> Items)>();
+        foreach (SheetPivotTable pivot in sheet.PivotTables)
+        {
+            var rows = new Lazy<int[]>(() => CfPivotGroups.ItemsOf(pivot.Rows));
+            var columns = new Lazy<int[]>(() => CfPivotGroups.ItemsOf(pivot.Columns));
+            foreach (PivotGroupedRule rule in pivot.GroupedRules)
+            {
+                _ = groups.TryAdd(rule.Priority, (pivot, rule.ByColumns, rule.ByColumns ? columns : rows));
+            }
+        }
+
+        // By the rule itself: neither the twins nor what is read from its formula make another of a rule of these two types.
+        var grouped = new Dictionary<CfRule, CfPivotGroups>(ReferenceEqualityComparer.Instance);
         foreach (CfBlock block in sheet.ConditionalFormatting)
         {
             // §Scope's pivot row: the ranges of the block are the cells of the pivot table that the rule stands for, so
@@ -236,7 +256,19 @@ internal static class CfRuleCollection
             {
                 foreach (CfRule rule in block.Rules)
                 {
-                    report.Add(Features.F_CF_Pivot, FeatureStatus.Rendered, CfRanges.Locate(sheet.Name, rule.Ranges));
+                    bool like = true;
+                    if (CfPivotGroups.Takes(rule)
+                        && groups.TryGetValue(rule.Priority, out (SheetPivotTable Pivot, bool ByColumns, Lazy<int[]> Items) by))
+                    {
+                        grouped[rule] = new CfPivotGroups(sheet, by.Pivot, by.ByColumns, by.Items, rule, caps);
+                        like = grouped[rule].LikeExcels;
+                    }
+
+                    report.Add(
+                        Features.F_CF_Pivot,
+                        like ? FeatureStatus.Rendered : FeatureStatus.Approximated,
+                        CfRanges.Locate(sheet.Name, rule.Ranges),
+                        like ? null : CfPivotGroups.UnlikeDetail);
                 }
             }
 
@@ -281,7 +313,8 @@ internal static class CfRuleCollection
             .. merged
                 .Concat(own)
                 .OrderBy(static rule => rule.Priority)
-                .Select(rule => Compile(rule.Withheld ? rule : CfRuleFormula.Read(rule), styles, sheet, report, domain)),
+                .Select(rule => Compile(rule.Withheld ? rule : CfRuleFormula.Read(rule), styles, sheet, report, domain)
+                    with { Groups = grouped.GetValueOrDefault(rule) }),
         ];
 
         // §8's rule-count cap, decided before the reporting loop below and not after it: a rule past

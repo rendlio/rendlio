@@ -839,7 +839,7 @@ internal sealed class CellContentLayout
         // too, is still centred in the whole cell, so there the icon narrows what may fit and moves nothing.
         double iconPt = site.Look?.IconSidePt ?? 0.0;
 
-        // §8.11: so does the button that folds an item of a pivot table, only that text in a cell that wraps is centred in
+        // §8.12: so does the button that folds an item of a pivot table, only that text in a cell that wraps is centred in
         // what it leaves.
         double buttonPt = alignment.PivotLabel is PivotLabelKind.None ? 0.0
             : FoldButton.RoomPt(excel, font.SizePt, OwnRowPt(site), site.Scale)

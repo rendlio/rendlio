@@ -32,6 +32,7 @@ internal static class CfTop10
     /// <summary>Whether §5.5 matches a cell holding <paramref name="value"/>.</summary>
     /// <param name="rule">The rule, with §7's statistics slot for its own range union.</param>
     /// <param name="value">The cell's cached value — the anchor cell's, for a merged region (§3).</param>
+    /// <param name="cell">The cell, for a rule that a pivot table has worked out for each of its groups.</param>
     /// <returns>Whether the rule matches.</returns>
     /// <exception cref="ArgumentNullException">Either argument is null.</exception>
     /// <remarks>
@@ -39,7 +40,7 @@ internal static class CfTop10
     /// see <see cref="RankOf"/>. The refusal is reported once per rule by
     /// <see cref="CfRuleCollection"/>, not here.
     /// </remarks>
-    internal static bool Matches(CfCompiledRule rule, CellValue value)
+    internal static bool Matches(CfCompiledRule rule, CellValue value, CellRef cell)
     {
         ArgumentNullException.ThrowIfNull(rule);
         ArgumentNullException.ThrowIfNull(value);
@@ -51,12 +52,30 @@ internal static class CfTop10
             return false;
         }
 
-        if (RankOf(rule.Rule) is not int rank)
+        double? bound = rule.Groups is { } groups ? groups.BoundOf(cell) : BoundOf(rule.Rule, rule.Statistics.Value);
+
+        // "match: v ≥ threshold (bottom: v ≤ threshold). Ties beyond k are INCLUDED." The inclusion
+        // is the comparison itself — a rule that counted cells instead would have to decide which
+        // of two equal values to drop, and §5.5 says neither is dropped.
+        return rule.Rule.Bottom ? number <= bound : number >= bound;
+    }
+
+    /// <summary>§5.5's threshold: the value at which a cell of the rule's domain, or of one of its groups, begins to match.</summary>
+    /// <param name="rule">The rule.</param>
+    /// <param name="statistics">The domain's statistics, or the group's.</param>
+    /// <returns>
+    /// The threshold, an infinity where every numeric cell matches, or <see langword="null"/> where none does.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    internal static double? BoundOf(CfRule rule, CfRangeStatistics statistics)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        ArgumentNullException.ThrowIfNull(statistics);
+        if (RankOf(rule) is not int rank)
         {
-            return false;
+            return null;
         }
 
-        CfRangeStatistics statistics = rule.Statistics.Value;
         IReadOnlyList<double> ascending = statistics.Ascending;
         int count = ascending.Count;
 
@@ -67,10 +86,10 @@ internal static class CfTop10
             // the rule's own ranges — §4's domain holds it — and answered rather than asserted,
             // because "the value is in the domain" is FS-01's used-range invariant and not this
             // section's to enforce.
-            return false;
+            return null;
         }
 
-        long selected = Selected(rank, rule.Rule.Percent, count);
+        long selected = Selected(rank, rule.Percent, count);
 
         // §5.5: "k ≥ n → all numeric cells match", and Open 5's "a plain k = 0 behaves as k ≥ n
         // does" — with "a k below 0 … treat it as this clause's k = 0", which the schema's unsigned
@@ -79,18 +98,12 @@ internal static class CfTop10
         // out because §5.5 writes it out.
         if (selected <= 0 || selected >= count)
         {
-            return true;
+            return rule.Bottom ? double.PositiveInfinity : double.NegativeInfinity;
         }
 
         // "Sort descending (@bottom=1: ascending); threshold = the k-th element". One ascending
         // buffer serves both: the k-th descending is the (n−k+1)-th ascending, which is index n−k.
-        int index = (int)(rule.Rule.Bottom ? selected - 1 : count - selected);
-        double threshold = ascending[index];
-
-        // "match: v ≥ threshold (bottom: v ≤ threshold). Ties beyond k are INCLUDED." The inclusion
-        // is the comparison itself — a rule that counted cells instead would have to decide which
-        // of two equal values to drop, and §5.5 says neither is dropped.
-        return rule.Rule.Bottom ? number <= threshold : number >= threshold;
+        return ascending[(int)(rule.Bottom ? selected - 1 : count - selected)];
     }
 
     /// <summary>

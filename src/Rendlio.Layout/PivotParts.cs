@@ -120,7 +120,7 @@ internal abstract class Lines
 /// <param name="Columns">The columns.</param>
 internal readonly record struct PivotPart(TableStylePart Part, Lines Rows, Lines Columns);
 
-/// <summary>Which rectangles of a pivot table each part of its style covers (FS-01 §6.11).</summary>
+/// <summary>Which rectangles of a pivot table each part of its style covers (FS-01 §6.12).</summary>
 /// <param name="pivot">The pivot table.</param>
 /// <param name="sizeOf">How many rows or columns one band of a stripe has.</param>
 internal sealed class PivotParts(SheetPivotTable pivot, Func<TableStylePart, int> sizeOf)
@@ -168,8 +168,9 @@ internal sealed class PivotParts(SheetPivotTable pivot, Func<TableStylePart, int
         yield return new(TableStylePart.HeaderRow, Lines.Of(_top, _firstRow - 1), columns);
         yield return new(TableStylePart.FirstColumn, rows, labels);
 
+        // Nothing but labels is a list, and has none.
         (int, int) sizes = (sizeOf(TableStylePart.FirstRowStripe), sizeOf(TableStylePart.SecondRowStripe));
-        if (pivot.HasValues || pivot.Columns.Fields.Count > 0)
+        if (_firstColumn <= _right)
         {
             yield return new(TableStylePart.FirstRowStripe, Lines.Striped(_firstRow, _bottom, sizes, second: false), columns);
             yield return new(TableStylePart.SecondRowStripe, Lines.Striped(_firstRow, _bottom, sizes, second: true), columns);
@@ -183,13 +184,14 @@ internal sealed class PivotParts(SheetPivotTable pivot, Func<TableStylePart, int
         // What stands over the names of the row fields; without a row field all that stands over the name of the values.
         yield return new(TableStylePart.FirstHeaderCell, Lines.Of(_top, _firstRow - (pivot.Rows.Fields.Count > 0 ? 2 : 1)), labels);
 
-        bool hasColumns = pivot.Columns.Fields.Any(static field => !field.IsValues);
         int firstLabels = pivot.FirstColumnLabels;
         IReadOnlyList<PivotLine> lines = pivot.Rows.Lines;
         int body = _bottom - _firstRow + 1;
+
+        // Without a row field the row of the values is the grand total, where it has a label beside it.
         yield return new(
             TableStylePart.TotalRow,
-            pivot.Rows.Fields.Count == 0 && hasColumns ? Lines.Of(_firstRow, _bottom) : Lines.Of(Together(lines, body, _firstRow)),
+            pivot is { Rows.Fields.Count: 0, FirstDataColumn: > 0 } ? Lines.Of(_firstRow, _bottom) : Lines.Of(Together(lines, body, _firstRow)),
             columns);
         yield return new(
             TableStylePart.BlankRow,
@@ -202,14 +204,15 @@ internal sealed class PivotParts(SheetPivotTable pivot, Func<TableStylePart, int
             yield return one;
         }
 
-        // A pivot table with one column of values and grand totals has them there, under the column's own name.
+        // A pivot table with one column beside its labels and grand totals has them there, under the column's own name. A
+        // list in the classic form has more of them, for the values to be dropped on, and one of them is it.
         lines = pivot.Columns.Lines;
         body = _right - _firstColumn + 1;
-        bool alone = pivot is { GrandTotals: true, HasValues: true, Columns.Fields.Count: 0 } && body == 1;
+        bool alone = pivot is { GrandTotals: true, Columns.Fields.Count: 0 } && (body == 1 || lines.Count == 1);
         yield return new(
             TableStylePart.LastColumn,
             Lines.Of(alone ? _firstRow - 1 : firstLabels, _bottom),
-            alone ? Lines.Of(_firstColumn, _right) : Lines.Of(Together(lines, body, _firstColumn)));
+            alone ? Lines.Of(_firstColumn, _firstColumn) : Lines.Of(Together(lines, body, _firstColumn)));
         foreach (PivotPart one in OfColumnFields(lines, body, firstLabels))
         {
             yield return one;
@@ -246,10 +249,14 @@ internal sealed class PivotParts(SheetPivotTable pivot, Func<TableStylePart, int
                         .Prepend((_left, _firstColumn - 1))));
             }
 
-            yield return new(
-                Of(SubtotalRows, at),
-                Lines.Of(Each(lines, body, _firstRow, line => line.Kind is PivotLineKind.Subtotal && line.Level == level)),
-                Lines.Of(column, _right));
+            if (HasSubtotals(fields, at))
+            {
+                yield return new(
+                    Of(SubtotalRows, at),
+                    Lines.Of(Each(lines, body, _firstRow, line => line.Kind is PivotLineKind.Subtotal && line.Level == level)),
+                    Lines.Of(column, _right));
+            }
+
             column += field.SharesItsColumn ? 0 : 1;
         }
     }
@@ -272,12 +279,21 @@ internal sealed class PivotParts(SheetPivotTable pivot, Func<TableStylePart, int
                         (line.Kind is PivotLineKind.Subtotal && line.Level == level)
                         || (line.Kind is PivotLineKind.GrandTotal && level == 0 && ValuesFirst(pivot.Columns))))
                     .OrderBy(static run => run.First)));
-            yield return new(
-                Of(SubtotalColumns, at),
-                Lines.Of(row, _bottom),
-                Lines.Of(Each(lines, body, _firstColumn, line => line.Kind is PivotLineKind.Subtotal && line.Level == level)));
+            if (HasSubtotals(fields, at))
+            {
+                yield return new(
+                    Of(SubtotalColumns, at),
+                    Lines.Of(row, _bottom),
+                    Lines.Of(Each(lines, body, _firstColumn, line => line.Kind is PivotLineKind.Subtotal && line.Level == level)));
+            }
         }
     }
+
+    /// <summary>
+    /// Whether the subtotals of a field have a part. Those of the innermost one, by functions it was asked for, look as its
+    /// items do, and in a list without a value field all of them are nothing but rows.
+    /// </summary>
+    private bool HasSubtotals(IReadOnlyList<PivotAxisField> fields, int at) => pivot.HasValues && at < fields.Count - 1;
 
     /// <summary>The fourth field looks as the second does, the fifth as the third, and so on in turn.</summary>
     private static TableStylePart Of(TableStylePart[] parts, int level) => parts[level < 3 ? level : 1 + ((level - 1) % 2)];
@@ -315,7 +331,7 @@ internal sealed class PivotParts(SheetPivotTable pivot, Func<TableStylePart, int
 
     /// <summary>
     /// The items of a field, each from the line it begins on to the one before the next item, subtotal or total. Where the
-    /// lines go on to another value field an item begins anew.
+    /// lines go on to another value field an item begins anew, with the subtotal of an inner field too.
     /// </summary>
     private static IEnumerable<(int First, int Last)> Items(IReadOnlyList<PivotLine> lines, int body, int first, int level)
     {
@@ -333,7 +349,7 @@ internal sealed class PivotParts(SheetPivotTable pivot, Func<TableStylePart, int
                 yield return (first + from, first + at - 1);
 
                 // The same item with the next of its values.
-                begins |= at < count && lines[at].Kind is PivotLineKind.Item && lines[at].Level > level;
+                begins |= at < count && lines[at].Kind is not PivotLineKind.GrandTotal && lines[at].Level > level;
                 from = -1;
             }
 

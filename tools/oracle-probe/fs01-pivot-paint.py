@@ -1,4 +1,4 @@
-"""FS-01 section 6.11: what a pivot table's style does to its cells, on Excel's page.
+"""FS-01 section 6.12: what a pivot table's style does to its cells, on Excel's page.
 
     python fs01-pivot-paint.py author <dir> [name ...]    # Excel makes the pivot tables, and they are given their styles
     python fs01-pivot-paint.py ask <dir> [name ...]       # Excel's PDF of each workbook
@@ -37,9 +37,12 @@ STYLES = {
     "Between": PARTS[10:17],
     "Over": PARTS[2:3] + PARTS[4:5] + PARTS[17:],
     "All": PARTS,
-    # With the values in front the lines of an empty row stand otherwise in the first column (FS-01 section 6.11).
+    # With the values in front the lines of an empty row stand otherwise in the first column (FS-01 section 6.12).
     "Filled": PARTS[10:17],
     "Ends": PARTS[3:5],
+    # Two rectangles of one part that touch: the line of the first is the heavier one, or the darker of two thin ones.
+    "Heavier": PARTS[10:16] + PARTS[17:23],
+    "Darker": PARTS[10:16] + PARTS[17:23],
 }
 ALL = "rcRCl"
 
@@ -57,7 +60,8 @@ def looks():
             for k, what in enumerate(("fill", "text") + SIDES):
                 # A blank row's right line stands otherwise in its first cell, and no style of Excel's has the part.
                 if (part, what) != ("blankRow", "right") and not (style == "Filled" and part == "blankRow" and what in SIDES):
-                    colour = "%02X%02X%02X" % (255 - n * 5, 60 + k * 22, (n * 47 + k * 11) % 256)
+                    green = 235 - k * 22 if style == "Darker" and what in SIDES else 60 + k * 22
+                    colour = "%02X%02X%02X" % (255 - n * 5, green, (n * 47 + k * 11) % 256)
                     said.setdefault(style, {}).setdefault(part, {})[what] = colour
                     names[colour] = part + "." + what
     return said, names
@@ -81,7 +85,7 @@ class Book:
     def __init__(self, name, fixture, even=None, styles=True, own=False, face=None):
         """`even`: columns of so many pixels; `own`: the pages stay as they are set up in Excel; `face`: the theme's for texts."""
         self.name, self.fixture, self.even, self.styles, self.own, self.face = name, fixture, even, styles, own, face
-        self.pivots, self.style, self.hidden, self.sizes, self.low = [], {}, {}, {}, set()
+        self.pivots, self.style, self.hidden, self.sizes, self.low, self.wide = [], {}, {}, {}, set(), set()
 
     def pivot(self, sheet, at, style=None, flags=ALL, **case):
         """One pivot table; `flags`: r and c for the headers of rows and columns, R and C for their stripes, l for the last column."""
@@ -118,7 +122,7 @@ def parts_book():
             set={"PageFieldOrder": 2, "PageFieldWrapCount": 3})
     b.three("Hidden", 9, rows=["Land", "Town"], cols=["Year", "Ship"], data=["Amount"])
     b.hidden["Hidden"] = ((3, 7, 13), (5, 10, 15, 20, 25, 30))
-    # The second of two columns of labels, where a part begins. Under the heading of the first the lines are others (FS-01 section 6.11).
+    # The second of two columns of labels, where a part begins. Under the heading of the first the lines are others (FS-01 section 6.12).
     b.three("HiddenLabels", 7, rows=["Land", "Town"], cols=["Year"], data=["Amount"], layout=OUTLINE, subtotals=BELOW, styles=("Between", "Over"))
     b.hidden["HiddenLabels"] = ((), (3, 11))
     # Hidden where a part of many rows ends, and where one begins: its first row has the line of its end there, the others the one within it.
@@ -138,6 +142,25 @@ def parts_book():
                               dict(rows=["Land"], data=["Amount"], set={"ColumnGrand": False}),
                               dict(rows=["Land"], cols=["Year"], data=["Amount"], set={"DisplayFieldCaptions": False}))):
         b.pivot("Few", column(2 + n % 4 * 8) + str(3 + n // 4 * 12), "All", **more)
+    # One row of values under the names of the columns: a grand total only where it has a label beside it.
+    for n, more in enumerate((dict(cols=["Year"], data=["Amount", "Weight"]), dict(cols=["Land"], data=["Amount", "Weight"], set={"RowGrand": False}),
+                              dict(data=["Amount", "Weight"], layout=TABULAR, set={"InGridDropZones": True}),
+                              dict(cols=["Year"], data=["Amount"], layout=TABULAR, set={"InGridDropZones": True}))):
+        b.pivot("OneRow", column(2 + n % 2 * 9) + str(3 + n // 2 * 8), "All", **more)
+    # Subtotals that are none: of a list without a value field, and the functions of an innermost field.
+    for n, more in enumerate((dict(rows=["Land", "Town"], layout=TABULAR), dict(rows=["Land", "Town", "Kind"], layout=TABULAR),
+                              dict(rows=["Land", "Town"], layout=TABULAR, set={"InGridDropZones": True}))):
+        b.pivot("Lists", column(2 + n * 5) + "3", "All", ALL if n < 2 else "cRCl", **more)
+    some = "Put $pt.PivotFields('%s') 'Subtotals' ([object[]] (@($false, $true, $false, $true) + @($false) * 8))"
+    b.wide |= {"Functions", "Touching"}    # Excel leaves the letters out that stand beyond a cell.
+    b.pivot("Functions", "B3", "All", rows=["Land", "Town"], cols=["Year"], data=["Amount"], do=some % "Town")
+    b.pivot("Functions", "H3", "Between", rows=["Land"], cols=["Year", "Ship"], data=["Amount"], do=some % "Ship")
+    b.three("ValuesWide", 0, down=11, rows=["Land"], cols=["Year", "Ship", "Port"], data=["Amount", "Weight"])
+    for n, style in enumerate(("Heavier", "Darker")):
+        folded = "foreach ($i in $pt.PivotFields('Town').PivotItems()) { Put $i 'ShowDetail' $false }"
+        b.pivot("Touching", "B%d" % (3 + n * 30), style, rows=["Land", "Town"], cols=["Year", "Ship"], data=["Amount", "Weight"], valuesOnRows=3)
+        b.pivot("Touching", "K%d" % (3 + n * 30), style, rows=["Land"], cols=["Year", "Ship"], data=["Amount", "Weight"])
+        b.pivot("Touching", "K%d" % (13 + n * 30), style, rows=["Land", "Town", "Kind"], cols=["Year"], data=["Amount"], do=folded)
     # Neither values nor the headers of the rows, which lie over the stripes.
     b.pivot("Few", "B42", "All", "cRCl", rows=["Land", "Town"])
     for n, style in enumerate(("ALL", "pivotstylemedium9", "PivotStyleLight16", "TableStyleMedium2", "NotForPivots", "Nowhere")):
@@ -176,6 +199,22 @@ def built_in_book():
     # A number format with a colour in it takes the style's colour from every number, not only from those it colours itself.
     b.pivot("Over", "N3", "PivotStyleDark1", "rcRl", rows=["Land", "Town"], cols=["Year"], data=["Amount"],
             do="Put $pt.DataFields(1) 'NumberFormat' '#,##0;[Red]-#,##0'")
+    # A rule that is worked out for each group of the rows or of the columns: the cells of one field under one item of the field before.
+    top, average = "'AddTop10'; Put $f 'Rank' ([int] 1)", "'AddAboveAverage'"
+    rows_of, columns_of = 1, 2
+    for sheet, at, how, groups, cell, more in (
+            ("Groups", "B3", top, rows_of, (2, 1), dict(rows=["Land", "Town"], cols=["Year"])),
+            ("Groups", "H3", top, columns_of, (1, 1), dict(rows=["Land"], cols=["Year", "Ship"])),
+            ("Groups", "R3", top + "; Put $f 'TopBottom' ([int] 0)", rows_of, (2, 1), dict(rows=["Land", "Town"], data=["Amount", "Weight"])),
+            ("Groups", "B18", average, rows_of, (2, 1), dict(rows=["Land", "Town"], cols=["Year"])),
+            ("Groups", "H18", average, columns_of, (1, 1), dict(rows=["Land"], cols=["Year", "Ship"])),
+            ("Groups", "R18", top, rows_of, (3, 1), dict(rows=["Land", "Town"], cols=["Year"], data=["Amount", "Weight"], valuesOnRows=3)),
+            # Where a cell of a group is empty the average paints none of it.
+            ("GroupsEmpty", "B3", average, rows_of, (1, 1), dict(rows=["Town", "Kind", "Ship"], cols=["Port"], layout=TABULAR)),
+            ("GroupsEmpty", "J3", top, rows_of, (1, 1), dict(rows=["Town", "Kind", "Ship"], cols=["Port"], layout=TABULAR))):
+        b.pivot(sheet, at, "PivotStyleLight16", "rc", **dict(dict(data=["Amount"]), **more), do=(
+            "$f = Call $pt.DataBodyRange.Cells.Item(%d, %d).FormatConditions %s; Put $f 'ScopeType' ([int] 1); "
+            "Put $f 'CalcFor' ([int] %d); Put $f.Interior 'Color' 65535.0" % (*cell, how, groups)))
     return b
 
 
@@ -225,14 +264,26 @@ def pages_book():
     pivot("ColumnsThree", (), across % '", "'.join("EFGHI"), rows=("Land", "Town"), **three)
     pivot("ColumnsSix", (), across % '", "'.join("FGHIJ"), **three)
     pivot("ColumnsFlat", (), across % '", "'.join("DEFGH"), rows=("Land", "Town"), layout=COMPACT, **three)
+    inner = dict(cols=("Year", "Ship"), values=("Amount", "Weight"))
+    each = across % '", "'.join("DEFGHIJ")
+    pivot("ColumnsInner", (), each, layout=COMPACT, **inner)
+    pivot("ColumnsInnerTwo", (), each, rows=("Land", "Town"), layout=COMPACT, **inner)
+    pivot("ColumnsInnerRows", (), across % '", "'.join("EFGHIJK"), rows=("Land", "Town"), valuesOnRows=3, cols=("Year", "Ship", "Kind"), values=("Amount", "Weight"))
+    pivot("ColumnsOnRows", (), here, rows=("Land",), valuesOnRows=2, layout=COMPACT, **inner)
     pivot("ColumnsLone", (), "Put $pt.TableRange1 'ColumnWidth' 19.0", rows=("Land",), cols=("Year", "Ship"), values=("Amount", "Weight"))
     pivot("ColumnsOff", (), here, set={"RepeatItemsOnEachPrintedPage": False}, **ships)
     pivot("Ends", layout=COMPACT, fields={"Land": ends})
     pivot("EndsInner", fields={"Town": ends})
     pivot("EndsBoth", layout=OUTLINE, fields={"Land": dict(ends, LayoutBlankLine=True), "Town": ends})
     pivot("EndsNone", fields={"Kind": ends})
+    fold = "Put $pt.PivotFields('Town').PivotItems('Alm') 'ShowDetail' $false; "
+    pivot("EndsFolded", (), fold, fields={"Land": ends, "Town": ends})
+    pivot("EndsFoldedInner", (), fold, layout=COMPACT, fields={"Town": ends})
+    pivot("EndsValues", rows=("Land", "Town"), values=("Amount", "Weight"), valuesOnRows=3, fields={"Town": ends})
     # What is left of an item on the page after the one that its rows fill: one row, two, and one with a full page behind it.
     high = "Put $sheet.Range('%s') 'RowHeight' ([double] %s); "
+    # A page that begins with the last item of a field and its subtotal, of the field that never ends one.
+    pivot("EndsLast", (), high % ("A3:A9", 115), fields={"Kind": ends})
     pivot("LeftOne", (), high % ("A3:A11", 80), layout=COMPACT, fields={"Land": ends})
     pivot("LeftTwo", (), high % ("A3:A11", 95), layout=COMPACT, fields={"Land": ends})
     pivot("LeftThen", (), high % ("A3:A11", 80) + high % ("A12:A18", 120), layout=COMPACT, fields={"Land": ends})
@@ -243,6 +294,7 @@ def pages_book():
     pivot("LeftTwice", (), high % ("A3:A11", 80) + high % ("A12:A18", 85), layout=COMPACT, fields={"Land": ends})
     pivot("LeftHidden", (), high % ("A3:A9", 120) + "Put $sheet.Rows.Item(8) 'Hidden' $true")
     pivot("LeftBoth", (), high % ("A3:A11", 95), fields={"Land": ends})
+    pivot("LeftNone", (), high % ("A3:A23", 80), fields={"Kind": ends})
     pivot("LeftInner", (), high % ("A3:A11", 80), layout=COMPACT, fields={"Town": ends})
     pivot("LeftArea", (), "Put $p 'PrintArea' 'B11:F23'", layout=COMPACT, fields={"Land": ends})
     pivot("EndsColumn", rows=("Land",), cols=("Year", "Ship"), fields={"Year": ends})
@@ -306,6 +358,15 @@ def buttons_book():
     chart("Placed", do="Put $c.Legend 'Left' 60.0; Put $c.Legend 'Top' 40.0")
     for h in (110, 140, 170):
         chart("Three%d" % h, cols=kinds, h=h)
+    # Eight names in rows of two or three. Their own captions make the columns wider, and the chart with them: its size once more.
+    def names(w, h, **more):
+        chart(w=w, h=h, rows=("Port",), cols=("Kind", "Ship"), page=("Land",), values=("Amount", "Weight"), do=(
+            "Put $pt.DataFields(1) 'Caption' 'Sum Amount'; Put $pt.DataFields(2) 'Caption' 'Sum Weight'; "
+            "Put $s 'Width' ([single] %d); Put $s 'Height' ([single] %d)" % (w, h)), **more)
+
+    names(360, 216, sheet="LegendRows", legend=bottom, title=True)
+    names(300, 170, sheet="LegendTwo", legend=bottom, title=True)
+    names(300, 170, sheet="LegendTop", legend=top)
     chart("Some", two, both, page=port, do="Put $c 'ShowReportFilterFieldButtons' $false; Put $c 'ShowLegendFieldButtons' $false")
     chart("Others", two, both, page=port, do="Put $c 'ShowValueFieldButtons' $false; Put $c 'ShowAxisFieldButtons' $false")
     chart("None", two, both, page=port, do="Put $c 'ShowAllFieldButtons' $false")
@@ -420,9 +481,9 @@ def clean(name, text):
     return text
 
 
-def dxf(says):
+def dxf(says, heavy=()):
     fill = '<fill><patternFill patternType="solid"><fgColor rgb="FF{0}"/><bgColor rgb="FF{0}"/></patternFill></fill>'.format(says["fill"])
-    lines = "".join('<%s style="thin"><color rgb="FF%s"/></%s>' % (s, says[s], s) for s in SIDES if s in says)
+    lines = "".join('<%s style="%s"><color rgb="FF%s"/></%s>' % (s, "medium" if s in heavy else "thin", says[s], s) for s in SIDES if s in says)
     return '<dxf><font><color rgb="FF%s"/></font>%s<border>%s</border></dxf>' % (says["text"], fill, lines)
 
 
@@ -440,7 +501,7 @@ def styles_of(book, text):
             if part in parts:
                 size = ' size="%d"' % parts[part]["size"] if "size" in parts[part] else ""
                 inner += '<tableStyleElement type="%s"%s dxfId="%d"/>' % (part, size, len(dxfs))
-                dxfs.append(dxf(parts[part]))
+                dxfs.append(dxf(parts[part], ("right", "bottom") if name == "Heavier" else ()))
         elements += '<tableStyle name="%s" %s="0" count="%d">%s</tableStyle>' % (
             name, "pivot" if name == "NotForPivots" else "table", len(parts), inner)
     text = re.sub(r"<dxfs[^>]*/>|<dxfs.*?</dxfs>", '<dxfs count="%d">%s</dxfs>' % (len(dxfs), "".join(dxfs)), text, flags=re.S)
@@ -454,7 +515,7 @@ def sheet_of(book, name, text):
     if book.own:
         return re.sub(r' (tabSelected="1"|x14ac:dyDescent="[^"]*")', "", re.sub(r'(<pageSetup [^>]*?) r:id="[^"]*"', r"\1", text))
     if book.even:
-        width = "%.6g" % ((book.even - 5) / 7 + 5 / 7)
+        width = "%.6g" % ((book.even + (30 if name in book.wide else 0) - 5) / 7 + 5 / 7)
         rows, columns = book.hidden.get(name, ((), ()))
         text = re.sub(r"<cols>.*?</cols>", "", text, flags=re.S)
         text = re.sub(r"<sheetFormatPr[^>]*/>", '<sheetFormatPr defaultRowHeight="15"/><cols>%s</cols>' % "".join(
@@ -466,7 +527,7 @@ def sheet_of(book, name, text):
             text = text.replace("<row ", '<row ht="9" customHeight="1" ')
     text = re.sub(r' (tabSelected="1"|x14ac:dyDescent="[^"]*")', "", text)
     text = re.sub(r"<pageSetup[^>]*/>|<pageMargins[^>]*/>|<headerFooter.*?</headerFooter>", "", text, flags=re.S)
-    scale = book.even and (40 if name == "FourWide" else 50) or 100
+    scale = book.even and (40 if name in ("FourWide", "ValuesWide") else 50) or 100
     page = ('<pageMargins left="0.5" right="0.25" top="0.75" bottom="0.25" header="0.3" footer="0.1"/><pageSetup paperSize="8" scale="%d" '
             'orientation="landscape"/><headerFooter><oddHeader>&amp;L&amp;A</oddHeader></headerFooter>') % scale
     at = min(i for i in (text.find(t) for t in ("<drawing", "<legacyDrawing", "<tableParts", "<extLst", "</worksheet>")) if i > 0)
@@ -524,9 +585,9 @@ def field_buttons(pdf, own):
     pages = []
     for page in pymupdf.open(pdf):
         drawn = [(d["rect"], d) for d in page.get_drawings()]
-        chart = next((box for box, d in drawn if box.x0 < 65 and box.width > 140 and box.height > 90), None)
+        chart = next((box for box, d in drawn if 0 < box.x0 < 65 and box.width > 140 and box.height > 90), None)
         if not chart:
-            continue    # A wide pivot table goes on there.
+            continue    # A wide pivot table goes on there, or the rest of the chart.
         boxes = []
         for box, d in drawn:
             if d["fill"] == (1.0, 1.0, 1.0) and 13 < box.height < 15 and all(abs(box.x0 - x) + abs(box.y0 - y) > 1 for x, y, _ in boxes):
@@ -536,7 +597,12 @@ def field_buttons(pdf, own):
         for x, y, box in sorted(boxes, key=lambda b: (round(b[1]), b[0])):
             _, _, text, colour, bold, _, size = max((t for t in said if abs(t[0] - x) < 1 and y < t[1] < y + 19), key=lambda t: t[1])
             out.append([round(x - chart.x0, 1), round(y - chart.y0, 1), round(box.width, 1), round(box.height, 1), text, colour, bold, size])
-        pages.append({"sheet": page.get_text("words")[0][4], "buttons": out})
+        sheet = page.get_text("words")[0][4]
+        pages.append({"sheet": sheet, "buttons": out})
+        if sheet.startswith("Legend"):
+            # A name of the legend has the names of its items and of its value in it, and no other text of the chart has both.
+            names = [t[2] for t in said if chart.contains((t[0], t[1])) and " - " in t[2]]
+            pages[-1]["legend"] = sorted(names)
     with open(os.path.join(own, "excel.json"), "w", encoding="utf-8", newline="\n") as out:
         out.write('{"build":"16.0.20625","pages":[\n%s\n]}\n' % ",\n".join(json.dumps(page, separators=(",", ":")) for page in pages))
 

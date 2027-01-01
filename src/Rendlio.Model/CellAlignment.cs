@@ -130,7 +130,7 @@ public sealed record CellAlignment(
         TextRotation: 0);
 
     /// <summary>
-    /// What the pivot table of the cell makes of its text: no attribute states it, and no reader sets it (FS-01 §6.11).
+    /// What the pivot table of the cell makes of its text: no attribute states it, and no reader sets it (FS-01 §6.12).
     /// </summary>
     public PivotLabelKind PivotLabel { get; init; }
 

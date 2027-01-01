@@ -51,7 +51,7 @@ public readonly record struct PivotLine(PivotLineKind Kind, int Level, int Label
     public bool Begins(int field) => Kind is PivotLineKind.Item && Level <= field && field < (long)Level + Labels;
 }
 
-/// <summary>What a cell of a pivot table is to the buttons that fold an item (FS-01 §6.11).</summary>
+/// <summary>What a cell of a pivot table is to the buttons that fold an item (FS-01 §6.12).</summary>
 public enum PivotLabelKind
 {
     /// <summary>No label with such a button, and what every cell outside a pivot table is.</summary>
@@ -90,6 +90,17 @@ public sealed record PivotAxis(IReadOnlyList<PivotAxisField> Fields, IReadOnlyLi
 /// <param name="Columns"><c>location/@colPageCount</c>: in how many groups they stand beside each other.</param>
 /// <param name="OverThenDown"><c>@pageOverThenDown</c>: the second stands beside the first and not under it.</param>
 public readonly record struct PivotPageFields(int Count, int Rows, int Columns, bool OverThenDown);
+
+/// <summary>
+/// A rule of the sheet that Excel works out for each group of a pivot table and not over all of its cells:
+/// <c>conditionalFormats/conditionalFormat</c> with <c>@type</c> <c>row</c> or <c>column</c> (FS-04 §5.5).
+/// </summary>
+/// <param name="Priority"><c>@priority</c>: the one of the <c>cfRule</c> on the sheet.</param>
+/// <param name="ByColumns">
+/// Whether a group is the cells of one row under one item on the columns, and not those of one column beside one item on
+/// the rows.
+/// </param>
+public readonly record struct PivotGroupedRule(int Priority, bool ByColumns);
 
 /// <summary>One pivot table of a sheet: <c>xl/pivotTables/pivotTableN.xml</c> (FS-01 §4.11).</summary>
 /// <param name="Name"><c>@name</c>, unescaped, or <see langword="null"/> when the part states none.</param>
@@ -143,13 +154,16 @@ public sealed record SheetPivotTable(
     /// <summary><c>@showDrill</c>: an item that can be folded has a button on the screen, and room for it on paper.</summary>
     public bool FoldButtons { get; init; } = true;
 
-    /// <summary>Whether Excel prints these buttons, too: <c>@printDrill</c>. This engine leaves them out (FS-01 §6.11).</summary>
+    /// <summary>Whether Excel prints these buttons, too: <c>@printDrill</c>. This engine leaves them out (FS-01 §6.12).</summary>
     public bool PrintsFoldButtons { get; init; }
 
     /// <summary>
     /// <c>@itemPrintTitles</c>: a page that begins between two labels has those of the items it goes on with in its first row.
     /// </summary>
     public bool RepeatsLabels { get; init; }
+
+    /// <summary>The rules of the sheet that are worked out group by group.</summary>
+    public IReadOnlyList<PivotGroupedRule> GroupedRules { get; init; } = [];
 
     /// <summary><c>@indent</c>: how many steps further right a field stands that shares the column of the one before it.</summary>
     public int Indent { get; init; } = 1;

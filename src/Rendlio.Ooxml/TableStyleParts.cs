@@ -2,7 +2,7 @@ using Rendlio.Model;
 
 namespace Rendlio.Ooxml;
 
-/// <summary>The parts of a table and of a pivot table by the names <c>ST_TableStyleType</c> gives them (FS-01 §6.9, §6.11).</summary>
+/// <summary>The parts of a table and of a pivot table by the names <c>ST_TableStyleType</c> gives them (FS-01 §6.9, §6.12).</summary>
 internal static class TableStyleParts
 {
     /// <summary>The part of a name.</summary>

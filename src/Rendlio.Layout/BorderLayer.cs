@@ -411,7 +411,7 @@ internal sealed class BorderLayer
         /// table's own format is on neither side but its own, and the cell beside it has none there, not even one that it
         /// states itself (sheets <c>FramesBreak</c> and <c>FramesArea</c>). Inside a pivot table it is alike: where a row or a
         /// column begins with nothing of its own, the line that the one before ends with is on that one's page only
-        /// (FS-01 §6.11, measured, a page for every row and every column).
+        /// (FS-01 §6.12, measured, a page for every row and every column).
         /// </remarks>
         private CellBorders BesideTables(CellBorders own, CellRef cell, int row, int column)
         {

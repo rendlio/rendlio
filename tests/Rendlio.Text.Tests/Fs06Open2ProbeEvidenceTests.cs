@@ -468,7 +468,7 @@ public sealed class Fs06Open2ProbeEvidenceTests
     private static readonly string[] Fs01RichValues = ["PARSE/rich-value-errors/input.xlsx"];
 
     /// <summary>
-    /// The workbooks of FS-01 §6.11, FS-03 §6.7 and FS-05 §4.10 (RE-1946): pivot tables as Excel itself lays them out,
+    /// The workbooks of FS-01 §6.12, FS-03 §6.7 and FS-05 §4.10 (RE-1946): pivot tables as Excel itself lays them out,
     /// and beside them its own pages. They have nothing to say on a row height.
     /// </summary>
     private static readonly string[] PivotTables =

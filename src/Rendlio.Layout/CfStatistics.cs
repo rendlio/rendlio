@@ -216,6 +216,21 @@ public sealed class CfRangeStatistics
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(ranges);
 
+        // Model order — FS-01 §4.1 makes the rows sparse and ascending and each row's cells sparse
+        // and ascending by column — which is what makes the Welford result a function of the input
+        // bytes alone (FS-00 §3 R4). Summation in a different order would answer differently in the
+        // last bits.
+        return Of(CfRangeCells.In(sheet, ranges, caps), domainCells);
+    }
+
+    /// <summary>Computes the statistics of some cells, in the order they come.</summary>
+    /// <param name="cells">The cells.</param>
+    /// <param name="domainCells">What to report as <see cref="DomainCells"/>.</param>
+    /// <returns>The statistics.</returns>
+    internal static CfRangeStatistics Of(IEnumerable<Cell> cells, long domainCells)
+    {
+        ArgumentNullException.ThrowIfNull(cells);
+
         List<double> values = [];
         int count = 0;
         double min = 0;
@@ -224,11 +239,7 @@ public sealed class CfRangeStatistics
         double sumOfSquares = 0;
         bool holdsAnError = false;
 
-        // Model order — FS-01 §4.1 makes the rows sparse and ascending and each row's cells sparse
-        // and ascending by column — which is what makes the Welford result a function of the input
-        // bytes alone (FS-00 §3 R4). Summation in a different order would answer differently in the
-        // last bits.
-        foreach (Cell cell in CfRangeCells.In(sheet, ranges, caps))
+        foreach (Cell cell in cells)
         {
             // §4: "using numeric cached values only (Text/Boolean/Error/Blank excluded)".
             if (cell.Value is not CellValue.Number number)
