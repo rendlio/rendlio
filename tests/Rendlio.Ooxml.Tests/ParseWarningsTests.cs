@@ -59,7 +59,7 @@ public sealed partial class ParseWarningsTests
         ("W2001", "Unknown numFmtId {0}; General used."),
         ("W2002", "Invalid colour on {0}; default substituted."),
         ("W2003", "Pattern fill '{0}' approximated as coverage blend."),
-        ("W2004", "Gradient fill approximated as midpoint solid."),
+        ("W2004", "Too many gradient fills on a page of sheet '{0}'; some are drawn in visible steps."),
         ("W2005", "Indexed colour {0} out of palette; default used."),
         ("W2006", "dxf index {0} out of range; differential format ignored."),
         ("W2007", "xfId {0} out of range; named-style membership unresolved (no effect on formatting)."),

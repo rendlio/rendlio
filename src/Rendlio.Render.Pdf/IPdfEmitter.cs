@@ -273,13 +273,15 @@ public interface IPdfEmitter : IDisposable
     /// <summary>Fills an axis-aligned rectangle.</summary>
     /// <param name="rect">The rectangle, pt.</param>
     /// <param name="rgba">Fill colour, 0xRRGGBBAA (FS-08 §4).</param>
-    public void FillRect(IrRect rect, uint rgba);
+    /// <param name="tile">The picture to fill it with, whose dots have that colour, or <see langword="null"/> for the colour alone.</param>
+    public void FillRect(IrRect rect, uint rgba, IrTile? tile = null);
 
     /// <summary>Fills a path.</summary>
     /// <param name="path">Path segments in the FS-08 §3.1 SVG subset — only M, L, C and Z.</param>
     /// <param name="rgba">Fill colour, 0xRRGGBBAA.</param>
     /// <param name="fillRule">Winding rule.</param>
-    public void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule);
+    /// <param name="tile">The picture to fill it with, whose dots have that colour, or <see langword="null"/> for the colour alone.</param>
+    public void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule, IrTile? tile = null);
 
     /// <summary>Strokes a path.</summary>
     /// <param name="path">Path segments in the FS-08 §3.1 SVG subset.</param>

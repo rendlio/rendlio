@@ -15,11 +15,10 @@ namespace Rendlio.Ooxml.Tests;
 /// so they can be rebuilt and inspected rather than excavated.
 /// </summary>
 /// <remarks>
-/// The expected colours in <see cref="ThemeTintCases"/>, <see cref="PatternFillCases"/> and
-/// <see cref="GradientCases"/> are <b>not</b> read back from Rendlio. They were computed from
-/// FS-01 §6.7.2's four steps and from §6.5's blend and interpolation rules by an independent
-/// implementation, and are recorded in each fixture's <c>README.md</c> — so a test comparing the
-/// engine against them is double entry rather than a tautology.
+/// The expected colours in <see cref="ThemeTintCases"/> are <b>not</b> read back from Rendlio. They
+/// were computed from FS-01 §6.7.2's four steps by an independent implementation, and are recorded
+/// in the fixture's <c>README.md</c> — so a test comparing the engine against them is double entry
+/// rather than a tautology.
 /// </remarks>
 internal static class StyleFixtures
 {
@@ -196,58 +195,50 @@ internal static class StyleFixtures
 
     /// <summary>
     /// <see cref="PatternFillsAll"/>'s nineteen fills, in the order the part writes them: FS-01
-    /// §6.5's coverage table with the M1 blend each one is expected to produce, one
-    /// <c>fills/fill</c> and one <c>cellXfs</c> entry each.
+    /// §6.5's nineteen patterns, one <c>fills/fill</c> and one <c>cellXfs</c> entry each.
     /// </summary>
     /// <remarks>
     /// <para>The first two entries are <c>none</c> and <c>gray125</c> carrying <b>no colour
     /// elements</b>, which is what fills 0 and 1 of an Excel-written workbook are. That is not
-    /// decoration: bare <c>gray125</c> is this fixture's <b>OPEN-7</b> case — its blend can only
-    /// come from §6.5's omitted-colour defaults (opaque black over opaque white), and
-    /// <c>#EFEFEF</c> is the only value those produce.</para>
+    /// decoration: bare <c>gray125</c> is this fixture's <b>OPEN-7</b> case — its dots are §6.5's
+    /// omitted-colour defaults, opaque black over opaque white.</para>
     /// <para>The remaining seventeen follow §6.5's table order and each declares
     /// <see cref="PatternForeground"/> and <see cref="PatternBackground"/>. All nineteen
-    /// <c>ST_PatternType</c> values appear exactly once, so <c>W2003</c> over the whole part is
-    /// 19 minus the two §6.5 renders faithfully — <b>17</b>.</para>
+    /// <c>ST_PatternType</c> values appear exactly once: seventeen of them are pictures of dots,
+    /// and <c>none</c> and <c>solid</c> are not.</para>
     /// </remarks>
     internal static IReadOnlyList<PatternFillCase> PatternFillCases { get; } =
     [
-        new("none", PatternType.None, 0, null) { StatesColors = false },
-        new("gray125", PatternType.Gray125, 0.0625, "EFEFEF") { StatesColors = false },
-        new("solid", PatternType.Solid, 1, "FF8000"),
-        new("gray0625", PatternType.Gray0625, 0.03125, "0842F7"),
-        new("lightGray", PatternType.LightGray, 0.125, "2048DF"),
-        new("mediumGray", PatternType.MediumGray, 0.25, "4050BF"),
-        new("darkGray", PatternType.DarkGray, 0.5, "806080"),
-        new("lightHorizontal", PatternType.LightHorizontal, 0.25, "4050BF"),
-        new("lightVertical", PatternType.LightVertical, 0.25, "4050BF"),
-        new("lightDown", PatternType.LightDown, 0.25, "4050BF"),
-        new("lightUp", PatternType.LightUp, 0.25, "4050BF"),
-        new("lightGrid", PatternType.LightGrid, 0.4375, "705C8F"),
-        new("lightTrellis", PatternType.LightTrellis, 0.4375, "705C8F"),
-        new("darkHorizontal", PatternType.DarkHorizontal, 0.5, "806080"),
-        new("darkVertical", PatternType.DarkVertical, 0.5, "806080"),
-        new("darkDown", PatternType.DarkDown, 0.5, "806080"),
-        new("darkUp", PatternType.DarkUp, 0.5, "806080"),
-        new("darkGrid", PatternType.DarkGrid, 0.5, "806080"),
-        new("darkTrellis", PatternType.DarkTrellis, 0.75, "BF7040"),
+        new("none", PatternType.None) { StatesColors = false },
+        new("gray125", PatternType.Gray125) { StatesColors = false },
+        new("solid", PatternType.Solid),
+        new("gray0625", PatternType.Gray0625),
+        new("lightGray", PatternType.LightGray),
+        new("mediumGray", PatternType.MediumGray),
+        new("darkGray", PatternType.DarkGray),
+        new("lightHorizontal", PatternType.LightHorizontal),
+        new("lightVertical", PatternType.LightVertical),
+        new("lightDown", PatternType.LightDown),
+        new("lightUp", PatternType.LightUp),
+        new("lightGrid", PatternType.LightGrid),
+        new("lightTrellis", PatternType.LightTrellis),
+        new("darkHorizontal", PatternType.DarkHorizontal),
+        new("darkVertical", PatternType.DarkVertical),
+        new("darkDown", PatternType.DarkDown),
+        new("darkUp", PatternType.DarkUp),
+        new("darkGrid", PatternType.DarkGrid),
+        new("darkTrellis", PatternType.DarkTrellis),
     ];
 
     /// <summary>
-    /// <see cref="GradientM1"/>'s seven <c>gradientFill</c> records: the geometry §6.5 says to keep
-    /// for M4, and the midpoint solid §6.5 says to paint now.
+    /// <see cref="GradientM1"/>'s seven <c>gradientFill</c> records: the geometry and the stops as
+    /// the file writes them.
     /// </summary>
     /// <remarks>
-    /// <para>Every stop position is a multiple of <c>1/8</c>, deliberately. A position like
-    /// <c>0.1</c> is not exactly representable, so <c>(0.5 - 0.1) / (0.9 - 0.1)</c> evaluates to
-    /// <c>0.49999999999999994</c> and a channel that should land on <c>127.5</c> lands just below
-    /// it — the fixture would then pin a rounding artefact of its own positions instead of §6.5's
-    /// rule. With dyadic positions the interpolation fraction is exact and a tie is a real tie.</para>
     /// <para>The seven cover: an absent <c>@type</c> (§6.5's <c>linear</c> default); a stop written
     /// exactly on 0.5; a <c>path</c> gradient with all four insets; every stop below 0.5; every stop
-    /// at or above 0.5; stops written in descending order, which must give the same colour as
-    /// ascending; and no stops at all, which paints nothing (FS-01 <b>OPEN-29</b>). All seven are
-    /// <c>approximated</c> occurrences carrying one <c>W2004</c> each.</para>
+    /// at or above 0.5; stops written in descending order, which must give the same colours as
+    /// ascending; and no stops at all, which Excel fills with black.</para>
     /// </remarks>
     internal static IReadOnlyList<GradientCase> GradientCases { get; } =
     [
@@ -255,20 +246,17 @@ internal static class StyleFixtures
             "no @type at all, two stops at 0 and 1",
             string.Empty,
             [(0.0, "FF0000FF"), (1.0, "FFFFFF00")],
-            GradientType.Linear,
-            "808080"),
+            GradientType.Linear),
         new(
             "linear @degree=90, three stops with the middle one exactly on 0.5",
             @"type=""linear"" degree=""90""",
             [(0.0, "FF112233"), (0.5, "FF44AA66"), (1.0, "FF998877")],
-            GradientType.Linear,
-            "44AA66") { ExpectedDegree = 90 },
+            GradientType.Linear) { ExpectedDegree = 90 },
         new(
             "path with all four insets, stops at 0.25 and 0.75",
             @"type=""path"" left=""0.25"" right=""0.5"" top=""0.75"" bottom=""0.125""",
             [(0.25, "FF102030"), (0.75, "FF90B0D0")],
-            GradientType.Path,
-            "506880")
+            GradientType.Path)
         {
             ExpectedLeft = 0.25,
             ExpectedRight = 0.5,
@@ -279,26 +267,22 @@ internal static class StyleFixtures
             "every stop strictly below 0.5",
             @"type=""linear""",
             [(0.0, "FFFF0000"), (0.25, "FF00FF00")],
-            GradientType.Linear,
-            "00FF00"),
+            GradientType.Linear),
         new(
             "every stop at or above 0.5",
             @"type=""linear""",
             [(0.625, "FF0000FF"), (1.0, "FFFFFFFF")],
-            GradientType.Linear,
-            "0000FF"),
+            GradientType.Linear),
         new(
             "stops written in descending position order",
             @"type=""linear""",
             [(0.875, "FFFF00FF"), (0.125, "FF00FFFF")],
-            GradientType.Linear,
-            "8080FF"),
+            GradientType.Linear),
         new(
             "no stops at all",
             @"type=""linear""",
             [],
-            GradientType.Linear,
-            null),
+            GradientType.Linear),
     ];
 
     /// <summary>
@@ -453,16 +437,7 @@ internal static class StyleFixtures
     /// <summary>One row of <see cref="PatternFillCases"/> — one <c>fills/fill</c> record.</summary>
     /// <param name="Spelling">The <c>@patternType</c> value the file writes.</param>
     /// <param name="Pattern">The <see cref="PatternType"/> §6.5 maps that spelling to.</param>
-    /// <param name="Coverage">§6.5's foreground coverage <c>c</c> for the pattern.</param>
-    /// <param name="ExpectedRgb">
-    /// The six-hex-digit colour §6.5's M1 blend produces, computed independently of Rendlio, or
-    /// <see langword="null"/> for <c>none</c>, which paints nothing.
-    /// </param>
-    internal sealed record PatternFillCase(
-        string Spelling,
-        PatternType Pattern,
-        double Coverage,
-        string? ExpectedRgb)
+    internal sealed record PatternFillCase(string Spelling, PatternType Pattern)
     {
         /// <summary>
         /// Whether the record writes <see cref="PatternForeground"/> and
@@ -483,16 +458,11 @@ internal static class StyleFixtures
     /// <c>color</c> child declares.
     /// </param>
     /// <param name="ExpectedType">The <see cref="GradientType"/> §6.5 resolves <c>@type</c> to.</param>
-    /// <param name="ExpectedMidpointRgb">
-    /// The six-hex-digit colour §6.5's M1 midpoint rule produces, computed independently of Rendlio,
-    /// or <see langword="null"/> when the record declares no stop and so names no colour.
-    /// </param>
     internal sealed record GradientCase(
         string Label,
         string Attributes,
         IReadOnlyList<(double Position, string Rgb)> Stops,
-        GradientType ExpectedType,
-        string? ExpectedMidpointRgb)
+        GradientType ExpectedType)
     {
         /// <summary><c>@degree</c>, or 0 when the element states none.</summary>
         internal double ExpectedDegree { get; init; }

@@ -52,7 +52,7 @@ public sealed record CfResolvedCell(CellRef Cell, CfResolvedFacets Facets);
 /// re-walks the cells without re-asking the engine — the pass is per sheet, not per enumeration.</para>
 /// <para><b>Almost nothing is reported here.</b> Every warning and every feature occurrence FS-04
 /// owes is raised while the sheet's rules are collected — W2502, W2503, W2504, W2505, W2509, W2510,
-/// W2511, W2514 and their occurrences — because each of them is a fact about a <em>rule</em>,
+/// W2514 and their occurrences — because each of them is a fact about a <em>rule</em>,
 /// and a rule covering ten thousand cells owes the report one entry rather than ten thousand. There
 /// are exactly two exceptions: §8's W2512, raised by the meter at the cell that passed the cap, and
 /// §5.9's bar whose bounds are further apart than a double holds, which only the values say, raised at

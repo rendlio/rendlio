@@ -21,7 +21,7 @@
       "detail": null
     },
     {
-      "id": "F-STY-fills-gradient",
+      "id": "F-LAY-halign-justify",
       "status": "rendered",
       "count": 2,
       "locations": [ { "sheet": "Summary", "ref": "B2:D9", "objectId": null } ],

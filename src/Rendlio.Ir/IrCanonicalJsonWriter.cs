@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Rendlio.Ir;
 
 /// <summary>
@@ -147,6 +149,7 @@ internal static class IrCanonicalJsonWriter
                 json.Name("rect");
                 WriteRect(json, fillRect.Rect);
                 WriteRgba(json, fillRect.Rgba);
+                WriteTile(json, fillRect.Tile);
                 break;
 
             case IrLineOp line:
@@ -170,6 +173,7 @@ internal static class IrCanonicalJsonWriter
                 WriteRgba(json, fillPath.Rgba);
                 json.Name("fillRule");
                 json.String(IrTokens.ToToken(fillPath.FillRule));
+                WriteTile(json, fillPath.Tile);
                 break;
 
             case IrStrokePathOp strokePath:
@@ -280,6 +284,27 @@ internal static class IrCanonicalJsonWriter
     {
         json.Name("rgba");
         json.String(IrColor.ToHex(rgba));
+    }
+
+    private static void WriteTile(CanonicalJsonBuilder json, IrTile? tile)
+    {
+        if (tile is null)
+        {
+            return;
+        }
+
+        json.Name("tile");
+        json.StartObject();
+        json.Name("dots");
+        json.String(tile.Dots.ToString("x16", CultureInfo.InvariantCulture));
+        WriteRgba(json, tile.Rgba);
+        json.Name("sizePt");
+        json.Pt(tile.SizePt);
+        json.Name("x");
+        json.Pt(tile.X);
+        json.Name("y");
+        json.Pt(tile.Y);
+        json.EndObject();
     }
 
     private static void WriteDash(CanonicalJsonBuilder json, IReadOnlyList<double>? dash)

@@ -17,7 +17,7 @@ namespace Rendlio.Layout;
 /// </para>
 /// <para>
 /// <b>This is where that number is stated.</b> FS-19 OPEN-7's reading is at most 64 strips
-/// (<see cref="GradientBands.MaxCount"/>) and a tolerance stated with the helper — the FS deliberately leaves the tolerance to the
+/// (<see cref="GradientBands.ShapeCount"/>) and a tolerance stated with the helper — the FS deliberately leaves the tolerance to the
 /// implementation and names the row that would move it. <see cref="TolerancePt"/> is it, and the
 /// row now quotes it.
 /// </para>

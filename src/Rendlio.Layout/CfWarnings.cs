@@ -86,7 +86,10 @@ public static class CfWarnings
     /// <summary>dxf content outside §6's facets; it is ignored.</summary>
     public const string DxfFacetNotApplicable = "W2510";
 
-    /// <summary>A <c>gradientFill</c> inside a dxf, drawn in its first stop's colour (§6).</summary>
+    /// <summary>
+    /// A <c>gradientFill</c> inside a dxf. Not raised any more: since RE-1952 it is drawn like a cell's own
+    /// (§6). The code stays allocated.
+    /// </summary>
     public const string DxfGradientFillApproximated = "W2511";
 
     /// <summary>One of §8's hostile-file caps was passed; the remaining rules are skipped.</summary>

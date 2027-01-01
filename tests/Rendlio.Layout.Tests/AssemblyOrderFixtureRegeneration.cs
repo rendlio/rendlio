@@ -102,15 +102,15 @@ public sealed class AssemblyOrderFixtureRegeneration
         // The unstyled default paints nothing, which is what makes the three filled sites the only
         // three: a default that painted would fill every cell of the page and hide the difference.
         formats[AssemblyOrderFixtures.PlainXf].FillId.ShouldBe(0);
-        fills[formats[AssemblyOrderFixtures.PlainXf].FillId].M1Solid.ShouldBeNull();
+        fills[formats[AssemblyOrderFixtures.PlainXf].FillId].Paints.ShouldBeFalse();
         formats[AssemblyOrderFixtures.PlainXf].BorderId.ShouldBe(0);
         formats[AssemblyOrderFixtures.PlainXf].Alignment.TextRotation.ShouldBe(0);
 
-        fills[formats[AssemblyOrderFixtures.FillXf].FillId].M1Solid
+        fills[formats[AssemblyOrderFixtures.FillXf].FillId].ShouldBeOfType<Fill.Pattern>().Foreground
             .ShouldBe(AssemblyOrderFixtures.FillColor);
         formats[AssemblyOrderFixtures.FillXf].BorderId.ShouldBe(0);
 
-        fills[formats[AssemblyOrderFixtures.MergeXf].FillId].M1Solid
+        fills[formats[AssemblyOrderFixtures.MergeXf].FillId].ShouldBeOfType<Fill.Pattern>().Foreground
             .ShouldBe(AssemblyOrderFixtures.FillColor);
         formats[AssemblyOrderFixtures.MergeXf].BorderId.ShouldBe(1);
 

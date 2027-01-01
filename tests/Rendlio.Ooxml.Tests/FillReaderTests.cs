@@ -6,7 +6,7 @@ namespace Rendlio.Ooxml.Tests;
 
 /// <summary>
 /// FS-01 §6.5 through the real reader: <c>patternFill</c> and <c>gradientFill</c> against
-/// hand-built style parts, the W2003/W2004 decisions, and every reading <b>OPEN-29</b> records.
+/// hand-built style parts, what the report says of them, and every reading <b>OPEN-29</b> records.
 /// </summary>
 /// <remarks>
 /// The arithmetic itself is <c>Rendlio.Model.Tests.FillsTests</c>'s subject. What is asserted here
@@ -64,25 +64,14 @@ public sealed class FillReaderTests
 
     [Theory]
     [MemberData(nameof(Spellings))]
-    public void Every_spelling_maps_to_its_own_pattern_and_quotes_itself_in_W2003(
+    public void Every_spelling_maps_to_its_own_pattern(
         string spelling,
         PatternType expected)
     {
         StyleRunResult run = Read($"""<fill><patternFill patternType="{spelling}">{Colors}</patternFill></fill>""");
 
         Pattern(run, 0).Type.ShouldBe(expected);
-
-        // The name W2003 quotes has to be the file's own vocabulary — an enum member name leaking
-        // into the message would name something no @patternType can carry.
-        if (PatternFills.IsApproximated(expected))
-        {
-            run.Warning(ParseWarnings.PatternFillApproximated).Message.ShouldBe(
-                $"Pattern fill '{spelling}' approximated as coverage blend.");
-        }
-        else
-        {
-            run.Has(ParseWarnings.PatternFillApproximated).ShouldBeFalse();
-        }
+        run.Warnings.ShouldBeEmpty();
     }
 
     [Fact]
@@ -105,7 +94,7 @@ public sealed class FillReaderTests
 
         Fill.Pattern fill = Pattern(run, 0);
         fill.Type.ShouldBe(PatternType.None);
-        fill.M1Solid.ShouldBeNull();
+        fill.Paints.ShouldBeFalse();
 
         // The colours are still parsed and still resolved — §6.5 ignores them when painting, which
         // is not the same as discarding them from the model.
@@ -124,9 +113,6 @@ public sealed class FillReaderTests
         Pattern(run, 0).Type.ShouldBe(PatternType.None);
         run.Warning(ParseWarnings.UnknownEnumValue).Message.ShouldBe(
             "Unknown enum value 'checkerboard' on patternFill/@patternType; default used.");
-
-        // No W2003: nothing was approximated, because the file named no pattern to approximate.
-        run.Has(ParseWarnings.PatternFillApproximated).ShouldBeFalse();
     }
 
     [Fact]
@@ -158,24 +144,24 @@ public sealed class FillReaderTests
                 $"""<fill><patternFill patternType="solid">{Colors}</patternFill><gradientFill><stop position="0"><color rgb="FF00FF00"/></stop></gradientFill></fill>""")
             .Table.Fills[0];
 
-        patternFirst.ShouldBeOfType<Fill.Pattern>().M1Solid.ShouldBe(Orange);
+        patternFirst.ShouldBeOfType<Fill.Pattern>().Foreground.ShouldBe(Orange);
 
         StyleRunResult gradientFirst = Read(
             $"""<fill><gradientFill><stop position="0"><color rgb="FF00FF00"/></stop></gradientFill><patternFill patternType="solid">{Colors}</patternFill></fill>""");
 
         gradientFirst.Table.Fills[0].ShouldBeOfType<Fill.Gradient>()
-            .M1Solid
-            .ShouldBe(Rgba.FromRgb(0x00, 0xFF, 0x00));
+            .Stops.ShouldHaveSingleItem()
+            .Color.ShouldBe(Rgba.FromRgb(0x00, 0xFF, 0x00));
 
-        // And the loser is consumed rather than half-read: exactly one fill, and only the winner's
-        // warning.
+        // And the loser is consumed rather than half-read: exactly one fill, and only the winner
+        // in the report.
         gradientFirst.Table.Fills.Count.ShouldBe(1);
-        gradientFirst.Count(ParseWarnings.GradientFillApproximated).ShouldBe(1);
-        gradientFirst.Has(ParseWarnings.PatternFillApproximated).ShouldBeFalse();
+        gradientFirst.Feature(Features.F_STY_FillsGradient, FeatureStatus.Rendered).Count.ShouldBe(1);
+        gradientFirst.HasFeature(Features.F_STY_FillsPattern, FeatureStatus.Rendered).ShouldBeFalse();
     }
 
     [Fact]
-    public void A_solid_fill_carrying_only_a_bgColor_paints_black()
+    public void A_solid_fill_carrying_only_a_bgColor_has_black_for_its_foreground()
     {
         // §6.5's headline trap, and the one real-world shape a producer gets wrong: the omitted
         // fgColor takes the black default and bgColor is NOT substituted for it. Excel's object
@@ -185,29 +171,20 @@ public sealed class FillReaderTests
         Fill.Pattern fill = Pattern(run, 0);
         fill.Foreground.ShouldBe(Rgba.Black);
         fill.Background.ShouldBe(Rgba.FromRgb(0xFF, 0x00, 0x00));
-        fill.M1Solid.ShouldBe(Rgba.Black);
     }
 
     [Fact]
     public void An_omitted_fgColor_is_black_and_an_omitted_bgColor_is_white()
     {
-        // §6.5's two defaults, on a pattern where both are visible in the blend rather than one
-        // being ignored (OPEN-7). darkGray is c = 0.5, so each channel is the mean.
+        // §6.5's two defaults, on a pattern that shows both colours (OPEN-7).
         StyleRunResult run = Read(
             """<fill><patternFill patternType="darkGray"><fgColor rgb="FF00FF00"/></patternFill></fill>""",
             """<fill><patternFill patternType="darkGray"><bgColor rgb="FFFF0000"/></patternFill></fill>""",
             """<fill><patternFill patternType="darkGray"/></fill>""");
 
-        // fg green over the white default: (0+255)/2, (255+255)/2, (0+255)/2.
-        Pattern(run, 0).Background.ShouldBe(Rgba.White);
-        Pattern(run, 0).M1Solid.ShouldBe(Rgba.FromRgb(0x80, 0xFF, 0x80));
-
-        // the black default over bg red: (0+255)/2, 0, 0.
-        Pattern(run, 1).Foreground.ShouldBe(Rgba.Black);
-        Pattern(run, 1).M1Solid.ShouldBe(Rgba.FromRgb(0x80, 0x00, 0x00));
-
-        // both defaults: mid grey.
-        Pattern(run, 2).M1Solid.ShouldBe(Rgba.FromRgb(0x80, 0x80, 0x80));
+        (Pattern(run, 0).Foreground, Pattern(run, 0).Background).ShouldBe((Rgba.FromRgb(0x00, 0xFF, 0x00), Rgba.White));
+        (Pattern(run, 1).Foreground, Pattern(run, 1).Background).ShouldBe((Rgba.Black, Rgba.FromRgb(0xFF, 0x00, 0x00)));
+        (Pattern(run, 2).Foreground, Pattern(run, 2).Background).ShouldBe((Rgba.Black, Rgba.White));
 
         run.Has(ParseWarnings.InvalidColour).ShouldBeFalse();
     }
@@ -227,7 +204,7 @@ public sealed class FillReaderTests
 
         StyleRunResult run = StyleRun.Build(StylePackage.With(body));
 
-        Pattern(run, 0).M1Solid.ShouldBe(Rgba.FromRgb(0x10, 0x20, 0x30));
+        Pattern(run, 0).Foreground.ShouldBe(Rgba.FromRgb(0x10, 0x20, 0x30));
         run.Feature(Features.F_STY_ColorsIndexed, FeatureStatus.Rendered).Count.ShouldBe(1);
     }
 
@@ -244,7 +221,7 @@ public sealed class FillReaderTests
         StyleRunResult run = StyleRun.Build(container);
 
         run.Theme.ShouldNotBeNull();
-        Pattern(run, 0).M1Solid.ShouldBe(Rgba.FromRgb(0x44, 0x72, 0xC4));
+        Pattern(run, 0).Foreground.ShouldBe(Rgba.FromRgb(0x44, 0x72, 0xC4));
         run.Has(ParseWarnings.InvalidColour).ShouldBeFalse();
 
         // Two occurrences, and both are right: ThemeReader records one for reading the clrScheme,
@@ -258,7 +235,7 @@ public sealed class FillReaderTests
         // §6.7.3, measured: the first accent of the theme of 2023, and nothing to report.
         StyleRunResult run = Read("""<fill><patternFill patternType="solid"><fgColor theme="4"/></patternFill></fill>""");
 
-        Pattern(run, 0).M1Solid.ShouldBe(Rgba.FromRgb(0x15, 0x60, 0x82));
+        Pattern(run, 0).Foreground.ShouldBe(Rgba.FromRgb(0x15, 0x60, 0x82));
         run.Has(ParseWarnings.InvalidColour).ShouldBeFalse();
         run.Feature(Features.F_STY_ColorsTheme, FeatureStatus.Rendered).Count.ShouldBe(1);
     }
@@ -272,17 +249,16 @@ public sealed class FillReaderTests
             """<fills><fill><patternFill patternType="solid"><fgColor theme="4"/></patternFill></fill></fills>""",
             """<a:dk1><a:srgbClr val="000000"/></a:dk1>"""));
 
-        Pattern(run, 0).M1Solid.ShouldBe(Rgba.Black);
+        Pattern(run, 0).Foreground.ShouldBe(Rgba.Black);
         run.Warning(ParseWarnings.InvalidColour).Message.ShouldBe(
             "Invalid colour on fills/fill[1]/patternFill/fgColor; default substituted.");
         run.HasFeature(Features.F_STY_ColorsTheme, FeatureStatus.Approximated).ShouldBeTrue();
     }
 
     [Fact]
-    public void Only_the_seventeen_approximated_patterns_report_and_they_report_once_each()
+    public void The_seventeen_pictures_of_dots_report_under_an_id_of_their_own()
     {
-        // The count STY/pattern-fills-all exists to pin, asserted here on a part that writes every
-        // spelling exactly once: 19 records, 17 W2003, 17 approximated occurrences and 2 rendered.
+        // A part that writes every spelling exactly once: 19 records, `none` and `solid` among them.
         string[] fills =
         [
             .. Spellings.Select(row =>
@@ -292,60 +268,24 @@ public sealed class FillReaderTests
         StyleRunResult run = Read(fills);
 
         run.Table.Fills.Count.ShouldBe(19);
-        run.Count(ParseWarnings.PatternFillApproximated).ShouldBe(17);
-        run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).Count.ShouldBe(17);
+        run.Feature(Features.F_STY_FillsPatternExact, FeatureStatus.Rendered).Count.ShouldBe(17);
         run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Rendered).Count.ShouldBe(2);
-
-        // The exact tiling is M4 and this WI must not claim it.
-        run.Report.Features.ShouldNotContain(entry =>
-            string.Equals(entry.Id, Features.F_STY_FillsPatternExact, StringComparison.Ordinal));
-
-        // §7's status policy: "rendered inexactly" is `approximated`, which is exit 1 and not 2.
-        run.ExitCode.ShouldBe(1);
-        run.Status.ShouldBe(ReportStatus.Warnings);
+        run.Warnings.ShouldBeEmpty();
+        run.ExitCode.ShouldBe(0);
     }
 
     [Fact]
-    public void A_pattern_blend_is_never_reported_as_rendered()
+    public void A_gradient_reports_that_it_is_drawn_and_raises_no_warning()
     {
-        // The sanctioned M1 approximation still has to read as one. A `rendered` occurrence here
-        // would put a false sentence in the compat report, which FS-09 makes a product defect.
-        StyleRunResult run = Read($"""<fill><patternFill patternType="darkTrellis">{Colors}</patternFill></fill>""");
-
-        run.HasFeature(Features.F_STY_FillsPattern, FeatureStatus.Rendered).ShouldBeFalse();
-        FeatureEntry entry = run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Approximated);
-        entry.Count.ShouldBe(1);
-        entry.Detail.ShouldBe(FillReader.PatternBlendDetail);
-    }
-
-    [Fact]
-    public void A_gradient_is_always_approximated_and_always_raises_W2004()
-    {
-        // §6.5's M1 rule has no faithful arm, and F-STY-fills-gradient is an M4 id — so a gradient
-        // never reports `rendered` at this milestone, not even the empty one.
+        // One without a stop too: Excel fills the cell with black, and so does the page.
         StyleRunResult run = Read(
             """<fill><gradientFill><stop position="0"><color rgb="FF000000"/></stop>"""
             + """<stop position="1"><color rgb="FFFFFFFF"/></stop></gradientFill></fill>""",
             """<fill><gradientFill type="path"/></fill>""");
 
-        // Two identical warnings, deliberately: §6.5's own fixtures count occurrences, not
-        // distinct sentences, and W2004's template carries no argument to tell them apart. The
-        // locations do that job, and the occurrence count is the number a reader wants.
-        run.Warnings.Where(warning =>
-                string.Equals(warning.Code, ParseWarnings.GradientFillApproximated, StringComparison.Ordinal))
-            .Select(static warning => warning.Message)
-            .ShouldBe([
-                "Gradient fill approximated as midpoint solid.",
-                "Gradient fill approximated as midpoint solid.",
-            ]);
-
-        FeatureEntry entry = run.Feature(Features.F_STY_FillsGradient, FeatureStatus.Approximated);
-        entry.Count.ShouldBe(2);
-        entry.Detail.ShouldBe(FillReader.GradientMidpointDetail);
-        run.HasFeature(Features.F_STY_FillsGradient, FeatureStatus.Rendered).ShouldBeFalse();
-
-        Gradient(run, 0).M1Solid.ShouldBe(Rgba.FromRgb(0x80, 0x80, 0x80));
-        Gradient(run, 1).M1Solid.ShouldBeNull();
+        run.Feature(Features.F_STY_FillsGradient, FeatureStatus.Rendered).Count.ShouldBe(2);
+        run.HasFeature(Features.F_STY_FillsGradient, FeatureStatus.Approximated).ShouldBeFalse();
+        run.Warnings.ShouldBeEmpty();
     }
 
     [Fact]
@@ -364,11 +304,9 @@ public sealed class FillReaderTests
         fill.Top.ShouldBe(0.75);
         fill.Bottom.ShouldBe(0.125);
 
-        // Document order, not sorted: the model records what the file wrote, and the midpoint rule
-        // does its own ordering (§6.5's M4 bands need the file's own stops).
+        // Document order, not sorted: the model records what the file wrote.
         fill.Stops.Select(stop => stop.Position).ShouldBe([0.875, 0.125]);
         fill.Stops[0].Color.ShouldBe(Rgba.FromRgb(0xFF, 0x00, 0xFF));
-        fill.M1Solid.ShouldBe(Rgba.FromRgb(0x80, 0x80, 0xFF));
     }
 
     [Fact]
@@ -406,21 +344,20 @@ public sealed class FillReaderTests
     }
 
     [Fact]
-    public void A_stop_with_no_position_is_dropped_and_the_gradients_own_entry_is_the_report()
+    public void A_stop_with_no_position_is_dropped()
     {
         // W2010's template quotes the value and there is none, so emitting it would produce the
-        // empty hole FS-01 OPEN-27 (a) refused for W1016. The gradient is `approximated` with a
-        // W2004 either way, and that is the whole record (OPEN-29).
+        // empty hole FS-01 OPEN-27 (a) refused for W1016. Excel refuses the file.
         StyleRunResult run = Read(
             """<fill><gradientFill><stop><color rgb="FFFF0000"/></stop>"""
             + """<stop position="1"><color rgb="FF00FF00"/></stop></gradientFill></fill>""");
 
         Fill.Gradient fill = Gradient(run, 0);
-        fill.Stops.ShouldHaveSingleItem().Position.ShouldBe(1.0);
-        fill.M1Solid.ShouldBe(Rgba.FromRgb(0x00, 0xFF, 0x00));
+        GradientStop left = fill.Stops.ShouldHaveSingleItem();
+        left.Position.ShouldBe(1.0);
+        left.Color.ShouldBe(Rgba.FromRgb(0x00, 0xFF, 0x00));
 
         run.Has(ParseWarnings.UnknownEnumValue).ShouldBeFalse();
-        run.Count(ParseWarnings.GradientFillApproximated).ShouldBe(1);
     }
 
     [Theory]
@@ -438,7 +375,6 @@ public sealed class FillReaderTests
 
         Fill.Gradient fill = Gradient(run, 0);
         fill.Stops.ShouldHaveSingleItem().Position.ShouldBe(0.5);
-        fill.M1Solid.ShouldBe(Rgba.FromRgb(0x00, 0xFF, 0x00));
         run.Warning(ParseWarnings.UnknownEnumValue).Message.ShouldBe(message);
     }
 
@@ -452,7 +388,6 @@ public sealed class FillReaderTests
 
         Fill.Gradient fill = Gradient(run, 0);
         fill.Stops.ShouldHaveSingleItem().Color.ShouldBe(Rgba.Black);
-        fill.M1Solid.ShouldBe(Rgba.Black);
     }
 
     [Fact]
@@ -460,10 +395,8 @@ public sealed class FillReaderTests
     {
         // OPEN-29 (k). Fill 1 of every workbook Excel authors is a bare
         // `<patternFill patternType="gray125"/>` that no `xf` names — 15 of the 16 workbooks under
-        // spec/fixtures carry exactly that — and §6.5 approximates `gray125`. Reporting per table
-        // SLOT would therefore put an `approximated` occurrence, a W2003 and exit 1 on every
-        // faithful conversion of a real workbook. A slot nothing can select paints nothing, so
-        // FS-00 §3 has no deviation to record.
+        // spec/fixtures carry exactly that. Reporting per table SLOT would say of each of them that
+        // it shows a pattern, and none does.
         //
         // Written as its own part rather than through Read(), because Read() gives every fill an xf
         // on purpose and the subject here is the fill that has none.
@@ -480,17 +413,15 @@ public sealed class FillReaderTests
         // All three slots are in the model — `fillId` has to index the table the part declared.
         run.Table.Fills.Count.ShouldBe(3);
         Pattern(run, 1).Type.ShouldBe(PatternType.Gray125);
-        Gradient(run, 2).M1Solid.ShouldBe(Rgba.FromRgb(0x10, 0x20, 0x30));
+        Gradient(run, 2).Stops.ShouldHaveSingleItem().Color.ShouldBe(Rgba.FromRgb(0x10, 0x20, 0x30));
 
-        // Only fill 0 is selectable, and only fill 0 is reported. Fill 0 is `solid`, so what it
-        // reports is `rendered` and no warning at all.
+        // Only fill 0 is selectable, and only fill 0 is reported.
         run.Warnings.ShouldBeEmpty();
         run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Rendered).Count.ShouldBe(1);
-        run.HasFeature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).ShouldBeFalse();
+        run.Report.Features.ShouldNotContain(entry =>
+            string.Equals(entry.Id, Features.F_STY_FillsPatternExact, StringComparison.Ordinal));
         run.Report.Features.ShouldNotContain(entry =>
             string.Equals(entry.Id, Features.F_STY_FillsGradient, StringComparison.Ordinal));
-
-        // And the whole point: a faithful conversion stays at exit 0.
         run.ExitCode.ShouldBe(0);
     }
 
@@ -510,10 +441,7 @@ public sealed class FillReaderTests
 
         StyleRunResult run = StyleRun.Build(StylePackage.With(body));
 
-        run.Count(ParseWarnings.PatternFillApproximated).ShouldBe(1);
-        run.Warning(ParseWarnings.PatternFillApproximated).Message.ShouldBe(
-            "Pattern fill 'darkTrellis' approximated as coverage blend.");
-        run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).Count.ShouldBe(1);
+        run.Feature(Features.F_STY_FillsPatternExact, FeatureStatus.Rendered).Count.ShouldBe(1);
     }
 
     [Fact]
@@ -526,8 +454,7 @@ public sealed class FillReaderTests
             """<fills><fill><patternFill patternType="darkGrid"><fgColor rgb="FFFF8000"/></patternFill></fill></fills>"""));
 
         run.Table.CellFormats.ShouldHaveSingleItem().ShouldBe(CellFormat.Default);
-        run.Count(ParseWarnings.PatternFillApproximated).ShouldBe(1);
-        run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).Count.ShouldBe(1);
+        run.Feature(Features.F_STY_FillsPatternExact, FeatureStatus.Rendered).Count.ShouldBe(1);
     }
 
     [Fact]
@@ -571,7 +498,7 @@ public sealed class FillReaderTests
 
         // Second: a solid whose fgColor is out of reach, so §6.5's omitted default stands.
         Pattern(run, 1).Type.ShouldBe(PatternType.Solid);
-        Pattern(run, 1).M1Solid.ShouldBe(Rgba.Black);
+        Pattern(run, 1).Foreground.ShouldBe(Rgba.Black);
     }
 
     [Fact]
@@ -590,11 +517,11 @@ public sealed class FillReaderTests
 
         StyleRunResult run = StyleRun.Build(StylePackage.With(body));
 
-        run.Table.Fills.ShouldHaveSingleItem().ShouldBeOfType<Fill.Pattern>().M1Solid.ShouldBe(Orange);
+        run.Table.Fills.ShouldHaveSingleItem().ShouldBeOfType<Fill.Pattern>().Foreground.ShouldBe(Orange);
         run.Table.DifferentialFormatCount.ShouldBe(1);
 
-        // And the dxf's own pattern raised nothing: the CF front owns dxf contents (§6.2).
-        run.Has(ParseWarnings.PatternFillApproximated).ShouldBeFalse();
+        // And the dxf's own pattern is not in the report: the CF front owns dxf contents (§6.2).
+        run.HasFeature(Features.F_STY_FillsPatternExact, FeatureStatus.Rendered).ShouldBeFalse();
     }
 
     [Theory]
@@ -634,12 +561,8 @@ public sealed class FillReaderTests
             fill.Bottom.ShouldBe(0.625);
             fill.Stops.Select(static stop => stop.Position).ShouldBe([0.25, 0.75]);
 
-            // (0.5 − 0.25) / (0.75 − 0.25) = 0.5, so each channel is round(255 × 0.5) = 128.
-            fill.M1Solid.ShouldBe(Rgba.FromRgb(0x80, 0x80, 0x80));
-
             // Nothing was unreadable, and the report reads exactly as the invariant run's does.
             run.Has(ParseWarnings.UnknownEnumValue).ShouldBeFalse();
-            run.Count(ParseWarnings.GradientFillApproximated).ShouldBe(1);
             run.Warnings.Select(static warning => (warning.Code, warning.Message))
                 .ShouldBe(invariant.Warnings.Select(static warning => (warning.Code, warning.Message)));
         }
@@ -671,7 +594,6 @@ public sealed class FillReaderTests
             Fill.Gradient fill = Gradient(run, 0);
             fill.Degree.ShouldBe(0.0);
             fill.Stops.ShouldBeEmpty();
-            fill.M1Solid.ShouldBeNull();
 
             // One W2010 per attribute, each quoting the value verbatim and in the order the reader
             // met them — @degree is an attribute of the element, the stop is a child of it. Both
@@ -700,10 +622,9 @@ public sealed class FillReaderTests
     /// select.
     /// </summary>
     /// <remarks>
-    /// <para>The per-fill <c>xf</c> is not decoration. §6.5's W2003/W2004 are raised only for a
-    /// fill some <c>cellXfs</c> or <c>cellStyleXfs</c> entry names (FS-01 <b>OPEN-29 (k)</b>), so a
-    /// helper that wrote one <c>xf</c> for a table of nineteen would silence eighteen of them and
-    /// every warning assertion below would pass vacuously. The one test whose subject <em>is</em>
+    /// <para>The per-fill <c>xf</c> is not decoration. A fill is in the report only when some
+    /// <c>cellXfs</c> or <c>cellStyleXfs</c> entry names it (FS-01 <b>OPEN-29 (k)</b>), so a
+    /// helper that wrote one <c>xf</c> for a table of nineteen would silence eighteen of them. The one test whose subject <em>is</em>
     /// the unselectable slot writes its own part.</para>
     /// <para>The <c>fills/@count</c> is deliberately absent: §6.1 takes the slot count from the
     /// elements, so a helper that computed one would be asserting a number the reader must not

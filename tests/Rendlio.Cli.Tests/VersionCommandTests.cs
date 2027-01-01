@@ -23,7 +23,7 @@ public sealed class VersionCommandTests
         lines.ShouldBe(
         [
             VersionBanner.Line,
-            $"{VersionBanner.IrVersionKey}: {IrJson.IrVersionWithLinks}",
+            $"{VersionBanner.IrVersionKey}: {IrJson.IrVersionWithTiles}",
             $"{VersionBanner.ReportSchemaVersionKey}: {CompatibilityReport.SchemaVersion}",
         ]);
     }
@@ -42,7 +42,7 @@ public sealed class VersionCommandTests
         root.GetProperty(VersionBanner.VersionKey).GetString().ShouldBe(RendlioBuild.Version);
         root.GetProperty(VersionBanner.ReleaseDateKey).GetString().ShouldBe(RendlioBuild.ReleaseDate);
         root.GetProperty(VersionBanner.CommitKey).GetString().ShouldBe(RendlioBuild.Commit);
-        root.GetProperty(VersionBanner.IrVersionKey).GetString().ShouldBe(IrJson.IrVersionWithLinks);
+        root.GetProperty(VersionBanner.IrVersionKey).GetString().ShouldBe(IrJson.IrVersionWithTiles);
         root.GetProperty(VersionBanner.ReportSchemaVersionKey).GetString()
             .ShouldBe(CompatibilityReport.SchemaVersion);
     }

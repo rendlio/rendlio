@@ -7,7 +7,7 @@ namespace Rendlio.Ir;
 /// </summary>
 public enum IrValidationErrorCode
 {
-    /// <summary><see cref="DocumentIr.IrVersion"/> is not the one its pages call for (<see cref="IrLinks.VersionOf"/>).</summary>
+    /// <summary><see cref="DocumentIr.IrVersion"/> is not the one its pages call for (<see cref="IrJson.VersionOf"/>).</summary>
     UnsupportedIrVersion,
 
     /// <summary>A hash field is not 64 lowercase hex characters.</summary>
@@ -40,7 +40,7 @@ public enum IrValidationErrorCode
     /// </summary>
     MagnitudeOutOfRange,
 
-    /// <summary>A width, height, size or dash length is negative.</summary>
+    /// <summary>A width, height, size or dash length is negative, or a picture that repeats (<see cref="IrTile"/>) has no size.</summary>
     NegativeLength,
 
     /// <summary>The page ends with unclosed <see cref="IrSaveOp"/> ops.</summary>

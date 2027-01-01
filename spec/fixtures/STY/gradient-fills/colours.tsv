@@ -1,0 +1,122 @@
+page	x	y	colour	what
+1	39.68	50.86	C71F00	0, 0.05 across, 0.5 down
+1	56.06	50.86	EBB701	0, 0.3 across, 0.5 down
+1	78.99	50.86	79705F	0, 0.65 across, 0.5 down
+1	98.65	50.86	122CB0	0, 0.95 across, 0.5 down
+1	174.01	42.18	DE6300	45, 0.1 across, 0.2 down
+1	226.44	42.18	9C8C42	45, 0.9 across, 0.2 down
+1	200.23	50.86	B59C39	45, 0.5 across, 0.5 down
+1	174.01	59.54	C6A529	45, 0.1 across, 0.8 down
+1	226.44	59.54	39429C	45, 0.9 across, 0.8 down
+1	305.07	42.18	A50821	60, 0.1 across, 0.2 down
+1	357.50	42.18	6B105A	60, 0.9 across, 0.2 down
+1	331.28	50.86	631063	60, 0.5 across, 0.5 down
+1	305.07	59.54	5A106B	60, 0.1 across, 0.8 down
+1	357.50	59.54	2118A5	60, 0.9 across, 0.8 down
+1	462.34	39.29	D14200	90, 0.5 across, 0.1 down
+1	462.34	45.65	EBBB04	90, 0.5 across, 0.32 down
+1	462.34	53.75	8B7D52	90, 0.5 across, 0.6 down
+1	462.34	62.43	2539A3	90, 0.5 across, 0.9 down
+1	42.95	100.02	1821AD	200, 0.1 across, 0.2 down
+1	95.38	100.02	8C0839	200, 0.9 across, 0.2 down
+1	69.16	108.70	631063	200, 0.5 across, 0.5 down
+1	42.95	117.38	39188C	200, 0.1 across, 0.8 down
+1	95.38	117.38	AD0818	200, 0.9 across, 0.8 down
+1	174.01	100.02	C6A529	-45, 0.1 across, 0.2 down
+1	226.44	100.02	39429C	-45, 0.9 across, 0.2 down
+1	200.23	108.70	AD9439	-45, 0.5 across, 0.5 down
+1	174.01	117.38	DE6300	-45, 0.1 across, 0.8 down
+1	226.44	117.38	9C8C4A	-45, 0.9 across, 0.8 down
+1	301.80	108.70	2F0000	20 to 80, 0.05 across, 0.5 down
+1	311.63	108.70	BE0000	20 to 80, 0.2 across, 0.5 down
+1	331.28	108.70	600F5F	20 to 80, 0.5 across, 0.5 down
+1	357.50	108.70	001163	20 to 80, 0.9 across, 0.5 down
+1	445.96	108.70	60501F	hard edge, 0.25 across, 0.5 down
+1	459.72	108.70	11933A	hard edge, 0.46 across, 0.5 down
+1	464.97	108.70	DEB40F	hard edge, 0.54 across, 0.5 down
+1	478.73	108.70	79705F	hard edge, 0.75 across, 0.5 down
+1	42.95	166.54	AD0000	one stop, 0.1 across, 0.5 down
+1	69.16	166.54	610000	one stop, 0.5 across, 0.5 down
+1	95.38	166.54	130000	one stop, 0.9 across, 0.5 down
+1	200.23	166.54	000000	no stop, 0.5 across, 0.5 down
+1	305.07	157.86	E77B00	absent insets, 0.1 across, 0.2 down
+1	357.50	157.86	2939A5	absent insets, 0.9 across, 0.2 down
+1	331.28	166.54	B59439	absent insets, 0.5 across, 0.5 down
+1	305.07	175.22	4A528C	absent insets, 0.1 across, 0.8 down
+1	357.50	175.22	2939A5	absent insets, 0.9 across, 0.8 down
+1	436.13	157.86	42528C	centre, 0.1 across, 0.2 down
+1	488.56	157.86	4A528C	centre, 0.9 across, 0.2 down
+1	462.34	166.54	CE1800	centre, 0.5 across, 0.5 down
+1	436.13	175.22	42528C	centre, 0.1 across, 0.8 down
+1	488.56	175.22	4A528C	centre, 0.9 across, 0.8 down
+1	42.95	215.70	2139AD	corner, 0.1 across, 0.2 down
+1	95.38	215.70	42528C	corner, 0.9 across, 0.2 down
+1	69.16	224.38	AD9439	corner, 0.5 across, 0.5 down
+1	42.95	233.06	2139AD	corner, 0.1 across, 0.8 down
+1	95.38	233.06	EF9400	corner, 0.9 across, 0.8 down
+1	174.01	215.70	AD9442	a box, 0.1 across, 0.2 down
+1	226.44	215.70	7B7363	a box, 0.9 across, 0.2 down
+1	200.23	224.38	C60000	a box, 0.5 across, 0.5 down
+1	174.01	233.06	AD9442	a box, 0.1 across, 0.8 down
+1	226.44	233.06	7B7363	a box, 0.9 across, 0.8 down
+1	305.07	215.70	31429C	crossed, 0.1 across, 0.2 down
+1	357.50	215.70	736B6B	crossed, 0.9 across, 0.2 down
+1	331.28	224.38	F7C600	crossed, 0.5 across, 0.5 down
+1	305.07	233.06	31429C	crossed, 0.1 across, 0.8 down
+1	357.50	233.06	7B7363	crossed, 0.9 across, 0.8 down
+1	436.13	215.70	2139AD	right top, 0.1 across, 0.2 down
+1	488.56	215.70	E77B00	right top, 0.9 across, 0.2 down
+1	462.34	224.38	AD9439	right top, 0.5 across, 0.5 down
+1	436.13	233.06	2139AD	right top, 0.1 across, 0.8 down
+1	488.56	233.06	4A528C	right top, 0.9 across, 0.8 down
+1	69.16	282.22	D86000	darkUp, 0.5 across, 0.5 down
+1	200.23	282.22	EDB400	gray125, 0.5 across, 0.5 down
+1	331.28	282.22	CC3000	darkTrellis, 0.5 across, 0.5 down
+1	462.34	282.22	DB6C00	lightGrid, 0.5 across, 0.5 down
+2	56.06	53.75	D65F00	merged, 0.1 across, 0.2 down
+2	213.33	53.75	9A8645	merged, 0.9 across, 0.2 down
+2	134.69	79.78	AA9236	merged, 0.5 across, 0.5 down
+2	56.06	105.81	BD9E28	merged, 0.1 across, 0.8 down
+2	213.33	105.81	334298	merged, 0.9 across, 0.8 down
+2	311.63	53.75	434D8A	merged over a hidden column, 0.1 across, 0.2 down
+2	416.47	53.75	474F88	merged over a hidden column, 0.9 across, 0.2 down
+2	364.05	79.78	C00400	merged over a hidden column, 0.5 across, 0.5 down
+2	311.63	105.81	434D8A	merged over a hidden column, 0.1 across, 0.8 down
+2	416.47	105.81	474F88	merged over a hidden column, 0.9 across, 0.8 down
+2	56.06	617.69	D04001	over a page's end, first page, 0.1 across, 0.1 down
+2	134.69	649.50	DEB50D	over a page's end, first page, 0.5 across, 0.2 down
+2	213.33	681.32	887B52	over a page's end, first page, 0.9 across, 0.3 down
+3	56.06	82.67	DEB50E	over a page's end, second page, 0.1 across, 0.6 down
+3	134.69	114.48	887B51	over a page's end, second page, 0.5 across, 0.7 down
+3	213.33	178.11	2236A4	over a page's end, second page, 0.9 across, 0.9 down
+2	42.95	157.86	DE6300	a row's style, first cell, 0.1 across, 0.2 down
+2	95.38	157.86	9C8C42	a row's style, first cell, 0.9 across, 0.2 down
+2	69.16	166.54	B59C39	a row's style, first cell, 0.5 across, 0.5 down
+2	42.95	175.22	C6A529	a row's style, first cell, 0.1 across, 0.8 down
+2	95.38	175.22	394A9C	a row's style, first cell, 0.9 across, 0.8 down
+2	108.48	157.86	DE6300	a row's style, second cell, 0.1 across, 0.2 down
+2	160.91	157.86	9C8C42	a row's style, second cell, 0.9 across, 0.2 down
+2	134.69	166.54	B59C39	a row's style, second cell, 0.5 across, 0.5 down
+2	108.48	175.22	C6A529	a row's style, second cell, 0.1 across, 0.8 down
+2	160.91	175.22	394A9C	a row's style, second cell, 0.9 across, 0.8 down
+2	42.95	215.70	DE6300	a rule's gradient over a colour, 0.1 across, 0.2 down
+2	95.38	215.70	9C8C42	a rule's gradient over a colour, 0.9 across, 0.2 down
+2	69.16	224.38	B59C39	a rule's gradient over a colour, 0.5 across, 0.5 down
+2	42.95	233.06	C6A529	a rule's gradient over a colour, 0.1 across, 0.8 down
+2	200.23	224.38	009F40	a rule's colour over a pattern, 0.5 across, 0.5 down
+2	56.06	285.11	434D8A	a rule's gradient over a range, 0.1 across, 0.2 down
+2	213.33	285.11	454E88	a rule's gradient over a range, 0.9 across, 0.2 down
+2	134.69	311.14	C10300	a rule's gradient over a range, 0.5 across, 0.5 down
+2	56.06	337.17	434D8A	a rule's gradient over a range, 0.1 across, 0.8 down
+4	39.68	39.29	DE5A00	45 at 50 %, 0.1 across, 0.2 down
+4	65.89	39.29	A58C42	45 at 50 %, 0.9 across, 0.2 down
+4	52.78	43.63	B59439	45 at 50 %, 0.5 across, 0.5 down
+4	39.68	47.97	C6A529	45 at 50 %, 0.1 across, 0.8 down
+4	65.89	47.97	394A9C	45 at 50 %, 0.9 across, 0.8 down
+4	105.21	39.29	414988	centre at 50 %, 0.1 across, 0.2 down
+4	131.42	39.29	54557A	centre at 50 %, 0.9 across, 0.2 down
+4	118.31	43.63	CD2204	centre at 50 %, 0.5 across, 0.5 down
+4	105.21	47.97	3C4B8A	centre at 50 %, 0.1 across, 0.8 down
+4	131.42	47.97	50557C	centre at 50 %, 0.9 across, 0.8 down
+4	183.84	43.63	D86000	darkUp at 50 %, 0.5 across, 0.5 down
+4	249.37	43.63	DB6C00	lightGrid at 50 %, 0.5 across, 0.5 down

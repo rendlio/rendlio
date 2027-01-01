@@ -227,13 +227,16 @@ internal sealed class PdfContentWriter
     /// </remarks>
     /// <param name="rect">The rectangle in points, IR coordinates (FS-07 §3).</param>
     /// <param name="rgba">Fill colour, 0xRRGGBBAA (FS-08 §4).</param>
+    /// <param name="pattern">
+    /// The name of the tiling pattern to fill with in place of the colour, its solidus included, or
+    /// <see langword="null"/>.
+    /// </param>
     /// <exception cref="InvalidOperationException">
     /// The document's table holds no <c>ExtGState</c> for the fill's alpha.
     /// </exception>
-    internal void FillRect(IrRect rect, uint rgba)
+    internal void FillRect(IrRect rect, uint rgba, string? pattern = null)
     {
-        EstablishAlpha(rgba);
-        Sequence(FillColor(rgba));
+        EstablishFill(rgba, pattern);
         Sequence(Rectangle(rect) + " re f");
     }
 
@@ -259,6 +262,7 @@ internal sealed class PdfContentWriter
     /// <param name="path">Path segments in the FS-08 §3.1 SVG subset — only <c>M</c>, <c>L</c>, <c>C</c> and <c>Z</c>.</param>
     /// <param name="rgba">Fill colour, 0xRRGGBBAA (FS-08 §4).</param>
     /// <param name="fillRule">The winding rule (FS-08 §3.1).</param>
+    /// <param name="pattern">The name of the tiling pattern to fill with, as in <see cref="FillRect"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">
     /// The document's table holds no <c>ExtGState</c> for the fill's alpha;
@@ -267,12 +271,11 @@ internal sealed class PdfContentWriter
     /// <see cref="IrFillRule"/> — FS-08 §7's <c>InvalidPathCommand</c>,
     /// <c>InvalidPathArgumentCount</c> and <c>UndefinedEnumValue</c>.
     /// </exception>
-    internal void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule)
+    internal void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule, string? pattern = null)
     {
         ArgumentNullException.ThrowIfNull(path);
-        EstablishAlpha(rgba);
 
-        Sequence(FillColor(rgba));
+        EstablishFill(rgba, pattern);
         AppendPath(path);
         Sequence(PaintOperator(fillRule));
     }
@@ -1033,6 +1036,16 @@ internal sealed class PdfContentWriter
     /// <param name="rgba">The colour, 0xRRGGBBAA.</param>
     /// <returns>The sequence, without a line terminator.</returns>
     private static string FillColor(uint rgba) => Color(rgba, "rg");
+
+    /// <summary>
+    /// What the next path is filled with: its colour behind FS-07 §4's <c>[gs]</c>, or a tiling pattern,
+    /// which carries its own alphas and is painted at full opacity.
+    /// </summary>
+    private void EstablishFill(uint rgba, string? pattern)
+    {
+        EstablishAlpha(pattern is null ? rgba : OpaqueNoColour);
+        Sequence(pattern is null ? FillColor(rgba) : "/Pattern cs " + pattern + " scn");
+    }
 
     /// <summary>The <c>R G B RG</c> paint-state sequence for one colour's three channels (FS-07 §5).</summary>
     /// <remarks>

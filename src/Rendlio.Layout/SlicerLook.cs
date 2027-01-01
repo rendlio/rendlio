@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Numerics;
 using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Text;
@@ -292,9 +293,8 @@ internal static class SlicerInk
                 into.Add(new IrFillRectOp(box, (fill.Background ?? Rgba.White).Value));
                 break;
 
-            case { Pattern: PatternType pattern }
-                when PatternFills.Blend(pattern, fill.Foreground ?? Rgba.Black, fill.Background ?? Rgba.White) is { } mixed:
-                into.Add(new IrFillRectOp(box, mixed.Value));
+            case { Pattern: PatternType pattern } when pattern != PatternType.None:
+                into.Add(new IrFillRectOp(box, Mixed(pattern, fill.Foreground ?? Rgba.Black, fill.Background ?? Rgba.White).Value));
                 break;
 
             default:
@@ -367,6 +367,17 @@ internal static class SlicerInk
         }
     }
 
+    /// <summary>The colour of a pattern seen from afar: each of its colours for as many of the 64 dots as it has.</summary>
+    private static Rgba Mixed(PatternType pattern, Rgba foreground, Rgba background)
+    {
+        double share = BitOperations.PopCount(PatternFills.Tile(pattern)) / 64.0;
+        return Rgba.FromRgb(
+            Channel(foreground.R, background.R), Channel(foreground.G, background.G), Channel(foreground.B, background.B));
+
+        byte Channel(byte front, byte back) =>
+            (byte)Math.Round((front * share) + (back * (1.0 - share)), MidpointRounding.AwayFromZero);
+    }
+
     private static void Gradient(List<IrOp> into, IrRect box, Fill.Gradient gradient)
     {
         ImmutableArray<GradientBandStop> stops =
@@ -377,7 +388,7 @@ internal static class SlicerInk
             : new GradientBandLayout.Linear(gradient.Degree * DegreeTrig.UnitsPerDegree, Scaled: false);
         ImmutableArray<(double X, double Y)> outline =
             [(box.X, box.Y), (box.X + box.W, box.Y), (box.X + box.W, box.Y + box.H), (box.X, box.Y + box.H)];
-        foreach (GradientBand band in GradientBands.Band(new BandedGradient(stops, layout), box, [outline], GradientBands.MaxCount))
+        foreach (GradientBand band in GradientBands.Band(new BandedGradient(stops, layout), box, [outline], GradientBands.ShapeCount))
         {
             List<IrPathSeg> path = [];
             foreach (ImmutableArray<(double X, double Y)> polygon in band.Painted.IsDefault ? [] : band.Painted)

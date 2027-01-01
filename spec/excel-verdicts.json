@@ -118,7 +118,7 @@
       "sha256": "535f16dc6f692a260d05b38034051b97896e522b26fc0d25934c159b0a3352fc",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/CF/dxf-merge/README.md §\"Excel verdict\" — an ordinary hand-authored six-part package whose subject is what a dxf may claim; nothing in it is meant to be refused. Every construct is legal CT_Dxf content: a differential font stating <b val=\"0\"/> and <i val=\"0\"/> (FS-04 §6's \"claimed facets replace\" turns on a facet claimed false), a gradientFill inside a dxf (§6 folds it to its first stop, W2511), and a dxf carrying alignment, protection, a diagonal border and the six font members §6 ignores with W2510. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 under FS-13 §2.2's settings and the package loaded with no repair prompt.",
+      "evidence": "spec/fixtures/CF/dxf-merge/README.md §\"Excel verdict\" — an ordinary hand-authored six-part package whose subject is what a dxf may claim; nothing in it is meant to be refused. Every construct is legal CT_Dxf content: a differential font stating <b val=\"0\"/> and <i val=\"0\"/> (FS-04 §6's \"claimed facets replace\" turns on a facet claimed false), a gradientFill inside a dxf (§6: the cell's own gradient), and a dxf carrying alignment, protection, a diagonal border and the six font members §6 ignores with W2510. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 under FS-13 §2.2's settings and the package loaded with no repair prompt.",
       "excelBuild": "16.0.20625"
     },
     {
@@ -2505,11 +2505,19 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/STY/gradient-fills/input.xlsx",
+      "sha256": "b1e282be9efe53b3885520abcf98e01a252c3e7668f627bc49da1c718224716a",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/gradient-fills/README.md §Excel verdict — Excel opened it and exported excel.pdf from it.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/STY/gradient-m1/input.xlsx",
       "sha256": "cbcab17daf545df5ccdedfe9d05989ee2bb7f5268bca56bef07b82456c827eac",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/STY/gradient-m1/README.md §Provenance declares \"Desktop Excel opens it\" — a valid hand-authored six-part package from StyleFixtures.BuildGradientM1 exercising FS-01 §6.5's gradientFill parse and its M1 midpoint solid; nothing in it is meant to be refused.",
+      "evidence": "spec/fixtures/STY/gradient-m1/README.md §Provenance declares \"Desktop Excel opens it\" — a valid hand-authored six-part package from StyleFixtures.BuildGradientM1 exercising FS-01 §6.5's gradientFill parse; nothing in it is meant to be refused.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -2549,7 +2557,7 @@
       "sha256": "51cdf124317f7e68ea59cbd5699ec2ffd3f4b920596bfb5a1f5633fe02895f9d",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/STY/pattern-fills-all/README.md §Provenance declares \"Desktop Excel opens it\" — a valid hand-authored six-part package from StyleFixtures.BuildPatternFillsAll exercising FS-01 §6.5's nineteen ST_PatternType values and the M1 coverage blend; nothing in it is meant to be refused.",
+      "evidence": "spec/fixtures/STY/pattern-fills-all/README.md §Provenance declares \"Desktop Excel opens it\" — a valid hand-authored six-part package from StyleFixtures.BuildPatternFillsAll exercising FS-01 §6.5's nineteen ST_PatternType values; nothing in it is meant to be refused.",
       "excelBuild": "16.0.20326"
     },
     {

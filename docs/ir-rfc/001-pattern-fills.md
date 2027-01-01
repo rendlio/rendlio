@@ -16,6 +16,13 @@ pre-registered OPEN-1 candidate), §9 findings 2, 3 and 7. Engine contract:
 `docs/FS/FS-08-layout-ir.md` (the IR) and `docs/FS/FS-01-parsing-model-styles.md` §6.5 (the fills
 this is about).
 
+**Since then (2026-12-31, RE-1952).** There is still no `patternRect` op. But the plan this document
+settled on, a rectangle for each run of dots, was not built. The pitch it calls established, 6 pt, is
+not Excel's: a tile of a cell is 0.96 pt wide, and by §2.8's own table a page of `gray125` then costs
+279 MiB. So IR 1.2 has an additive field, `tile`, on the two fill ops: eight rows of eight dots, their
+second colour, their size and their place on the page (FS-08 §3.1). A document without one keeps its
+bytes and its version. What follows is as it was written.
+
 ---
 
 ## 0. What this document does

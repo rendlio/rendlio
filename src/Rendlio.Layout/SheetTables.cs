@@ -1,5 +1,4 @@
 using Rendlio.Model;
-using Rendlio.Ooxml;
 using Rendlio.Report;
 
 namespace Rendlio.Layout;
@@ -12,10 +11,10 @@ namespace Rendlio.Layout;
 /// </remarks>
 public sealed class SheetTables
 {
-    /// <summary>The detail of a table's part whose fill is not one colour.</summary>
+    /// <summary>The detail of a table's part that is filled with a gradient.</summary>
     internal const string FillDetail =
-        "A part of the style of a table or a pivot table is filled with a pattern or a gradient. This release paints one "
-        + "colour in its place.";
+        "A part of the style of a table or a pivot table is filled with a gradient. This release draws it in each cell by "
+        + "itself; Excel draws it once over the whole part of a table.";
 
     /// <summary>
     /// The detail of a table or a pivot table that asks for something this release does otherwise. A report keeps one
@@ -78,7 +77,7 @@ public sealed class SheetTables
     /// <summary>Says what of the looks that a sheet's tables are given prints otherwise than in Excel.</summary>
     /// <param name="sheet">The sheet.</param>
     /// <param name="styles">The workbook's styles.</param>
-    /// <param name="report">The report accumulator; W2003, W2004 and an entry for <see cref="TextDetail"/> land here.</param>
+    /// <param name="report">The report accumulator; entries for <see cref="FillDetail"/> and <see cref="TextDetail"/> land here.</param>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     public static void Classify(Sheet sheet, StyleTable styles, ReportBuilder report)
     {
@@ -121,13 +120,7 @@ public sealed class SheetTables
 
             if (format.Fill?.Gradient is not null)
             {
-                report.Warn(ParseWarnings.GradientFillApproximated, WarningSeverity.Info, [], where);
                 report.Add(Features.F_STY_FillsGradient, FeatureStatus.Approximated, where, FillDetail);
-            }
-            else if (CfDxfReport.HatchOf(format) is string hatch)
-            {
-                report.Warn(ParseWarnings.PatternFillApproximated, WarningSeverity.Info, [hatch], where);
-                report.Add(Features.F_STY_FillsPattern, FeatureStatus.Approximated, where, FillDetail);
             }
         }
     }

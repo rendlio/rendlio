@@ -54,7 +54,7 @@ internal readonly record struct GradientInsets(double Left, double Top, double R
 }
 
 /// <summary>
-/// How a gradient's bands are laid out — the two constructions FS-01 §6.5's M4 rule names and FS-19
+/// How a gradient's bands are laid out — the two constructions FS-01 §6.5 names and FS-19
 /// §4 takes over: strips across an axis, and concentric bands toward a focus.
 /// </summary>
 /// <remarks>
@@ -115,12 +115,36 @@ internal abstract record GradientBandLayout
 /// <b>OPEN-29 (g)</b>). At least one, every position in <c>[0, 1]</c>.
 /// </param>
 /// <param name="Layout">How the bands are laid out.</param>
+/// <param name="Straight">
+/// Whether the colours run in straight lines from stop to stop whatever the stops are, as they do in a cell.
+/// </param>
 /// <remarks>
-/// <b>Two opaque stops, at the two ends of the band, are a gradient of their own</b> (FS-19 §4): Excel
-/// writes the colours between them as a bell in linear light, and those of every other gradient as straight
-/// lines from stop to stop.
+/// <b>Two opaque stops, at the two ends of the band, are a gradient of their own</b> in a shape and in a
+/// chart (FS-19 §4): Excel writes the colours between them as a bell in linear light, and those of every
+/// other gradient as straight lines from stop to stop.
 /// </remarks>
-internal sealed record BandedGradient(ImmutableArray<GradientBandStop> Stops, GradientBandLayout Layout);
+internal sealed record BandedGradient(ImmutableArray<GradientBandStop> Stops, GradientBandLayout Layout, bool Straight = false)
+{
+    private GradientBandStop[]? _ordered;
+    private double? _steepness;
+
+    /// <summary>What <c>with</c> copies: the gradient, and nothing that was worked out from it.</summary>
+    private BandedGradient(BandedGradient other)
+    {
+        Stops = other.Stops;
+        Layout = other.Layout;
+        Straight = other.Straight;
+    }
+
+    /// <summary>The stops in FS-01 <b>OPEN-29 (g)</b>'s order, put into it once however often they are read.</summary>
+    internal GradientBandStop[] Ordered => _ordered ??= GradientBands.Ordered(Stops);
+
+    /// <summary>
+    /// How far a channel of the colour would move from one end of the band to the other if it moved
+    /// everywhere as fast as where it moves fastest: what decides how many bands the gradient needs.
+    /// </summary>
+    internal double Steepness => _steepness ??= GradientBands.SteepnessOf(this);
+}
 
 /// <summary>
 /// One band of a gradient: the part of the target inside it, the part it is painted over, and its
@@ -149,20 +173,18 @@ internal readonly record struct GradientBand(
 }
 
 /// <summary>
-/// FS-19 §4's banding helper, written once for both of its consumers: a gradient turned into at most
-/// 64 bands of flat colour, each clipped to a target outline producer-side, because the IR has no
+/// The banding helper of shapes (FS-19 §4), cells (FS-01 §6.5) and charts (FS-05 §7): a gradient turned
+/// into bands of flat colour, each clipped to a target outline producer-side, because the IR has no
 /// gradient (FS-08 §3.2) and its only clip is an axis-aligned <c>clipRect</c> (FS-08 §3.1).
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>One helper, two fronts.</b> FS-19 §4 bands a shape's <c>a:gradFill</c> with "FS-01 §6.5's own
-/// M4 construction" and says the helper "lives where FS-01 §6.5's M4 cell gradients can call it — the
-/// colour interpolation and the band geometry are the same arithmetic". So nothing here knows what a
-/// shape is: the caller hands over the stops, the layout, the rectangle the gradient is laid over and
-/// the target polygons, all in one frame, and gets the bands back in that frame. A shape's caller is
-/// <see cref="ShapeFramePainter"/>, which decides the frame from <c>@rotWithShape</c> and the
-/// rectangle from <c>a:tileRect</c>; a cell's will pass the cell rectangle as both the rectangle and
-/// the one target polygon, which is the trivial case of everything below.
+/// <b>One helper, three fronts.</b> Nothing here knows what a shape is: the caller hands over the stops,
+/// the layout, the rectangle the gradient is laid over and the target polygons, all in one frame, and
+/// gets the bands back in that frame. A shape's caller is <see cref="ShapeFramePainter"/>, which decides
+/// the frame from <c>@rotWithShape</c> and the rectangle from <c>a:tileRect</c>; a cell's is
+/// <see cref="CellFillLayer"/>, which passes the cell, or the merged range, and the part of it that the
+/// page shows.
 /// </para>
 /// <para>
 /// <b>Linear: strips across the gradient vector.</b> ECMA-376 Part 1 §20.1.8.41 defines
@@ -204,7 +226,8 @@ internal readonly record struct GradientBand(
 /// over ink, exactly so wherever a band is at least as wide along the gradient as a pixel. The overlap
 /// stops at one band because the outline's own antialiased edge is composited once per band painted
 /// along it: at most twice at any point this way, where bands each painted on to the end of the
-/// gradient would be up to 64 times and would turn a curved outline's edge into a staircase. A band
+/// gradient would be up to 64 times and would turn a curved outline's edge into a staircase. Only where the
+/// bands are narrower than a pixel is it more (<see cref="OverFor"/>), as many as lie within one. A band
 /// followed by a translucent one is not painted under it, because it would show through; those two
 /// still abut. Where a ring ends at the gradient's rectangle and an opaque outermost band has ink beyond
 /// it, the ring is painted <see cref="Seam"/> further, and the
@@ -226,11 +249,35 @@ internal readonly record struct GradientBand(
 internal static class GradientBands
 {
     /// <summary>
-    /// The most bands a gradient is ever cut into. The count is chosen, not Excel's, which writes a smooth
-    /// shading: at 64 a band of a shape 100 pt high is two pixels at 96 dots per inch, and the committed
-    /// gradient's likeness to Excel's page goes from 0.960 with 32 to 0.974 (128 gives 0.976).
+    /// The most bands a gradient is ever cut into. Excel writes the gradient of a cell as strips of its own,
+    /// and never more of them than this (FS-01 §6.5, measured).
     /// </summary>
-    internal const int MaxCount = 64;
+    internal const int MaxCount = 128;
+
+    /// <summary>
+    /// How many bands the gradient of a shape is cut into. The count is chosen, not Excel's, which writes a
+    /// smooth shading there: at 64 a band of a shape 100 pt high is two pixels at 96 dots per inch, and the
+    /// committed gradient's likeness to Excel's page goes from 0.960 with 32 to 0.974 (128 gives 0.976).
+    /// </summary>
+    internal const int ShapeCount = 64;
+
+    /// <summary>How much a channel may change from one band to the next where the bands are as many as wished: Excel's own step.</summary>
+    private const double FineStep = 2.0;
+
+    /// <summary>The narrowest band worth drawing, in points: the narrowest strip of Excel's.</summary>
+    private const double FineWidthPt = 0.24;
+
+    /// <summary>The change from which an eye finds the edge between two bands.</summary>
+    private const double VisibleStep = 8.0;
+
+    /// <summary>A pixel at 96 dots per inch: a band no wider than this shows no step, however much its colour changes.</summary>
+    private const double PixelPt = 0.75;
+
+    /// <summary>
+    /// How far a side of the many-sided figure that stands for a circle may lie from the circle, in points:
+    /// an eighth of a pixel at 96 dots per inch.
+    /// </summary>
+    private const double CircleTolerancePt = 0.1;
 
     /// <summary>
     /// How far a ring is painted past the gradient's own rectangle, under the outermost band: 0.75 pt, a
@@ -249,6 +296,10 @@ internal static class GradientBands
     /// rule with the others (FS-19 <b>OPEN-32</b>).
     /// </param>
     /// <param name="count">How many bands: 1 to <see cref="MaxCount"/>.</param>
+    /// <param name="over">
+    /// Over how many of the bands after it a band is painted too: one, or as many as <see cref="OverFor"/>
+    /// says where the bands may be narrower than a pixel.
+    /// </param>
     /// <returns>
     /// Exactly <paramref name="count"/> bands in paint order — position ascending, from the colour
     /// band's beginning to its end — each with the target's polygons inside it and the polygons it is
@@ -260,19 +311,18 @@ internal static class GradientBands
     /// finite or has a negative side, or a stop's position is outside <c>[0, 1]</c>.
     /// </exception>
     /// <exception cref="ArgumentException">The gradient has no stop.</exception>
-    /// <remarks>
-    /// A single band is the whole plane at position 0.5, which makes FS-01 §6.5's M1 midpoint solid
-    /// this helper's one-band case rather than a second rule.
-    /// </remarks>
+    /// <remarks>A single band is the whole plane at position 0.5.</remarks>
     internal static ImmutableArray<GradientBand> Band(
         BandedGradient gradient,
         IrRect rectangle,
         ImmutableArray<ImmutableArray<(double X, double Y)>> target,
-        int count)
+        int count,
+        int over = 1)
     {
         ArgumentNullException.ThrowIfNull(gradient);
         ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(count, MaxCount);
+        ArgumentOutOfRangeException.ThrowIfLessThan(over, 1);
 
         if (!double.IsFinite(rectangle.X) || !double.IsFinite(rectangle.Y)
             || !double.IsFinite(rectangle.W) || !double.IsFinite(rectangle.H)
@@ -284,12 +334,14 @@ internal static class GradientBands
                 "The rectangle a gradient is laid over is finite and has no negative side.");
         }
 
-        GradientBandStop[] stops = Ordered(gradient.Stops);
+        // Asked before anything is cut, so that a gradient without a stop is refused at once.
+        _ = gradient.Ordered;
 
         Cut cut = gradient.Layout switch
         {
             GradientBandLayout.Linear linear => new StripCut(linear, rectangle, count),
             GradientBandLayout.Concentric concentric => new RingCut(concentric, rectangle, count),
+            GradientBandLayout.Circular circular => new DiscCut(circular, rectangle, count),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(gradient),
                 gradient.Layout,
@@ -299,21 +351,26 @@ internal static class GradientBands
         var colours = new Rgba[count];
         for (int k = 0; k < count; k++)
         {
-            colours[k] = Sample(stops, cut.Position(k));
+            colours[k] = Sample(gradient, cut.Position(k));
         }
 
         ImmutableArray<GradientBand>.Builder bands = ImmutableArray.CreateBuilder<GradientBand>(count);
         for (int k = 0; k < count; k++)
         {
-            ImmutableArray<ImmutableArray<(double X, double Y)>> shows = Clipped(target, cut.Between(k, k + 1));
+            ImmutableArray<ImmutableArray<(double X, double Y)>> shows = cut.Clip(target, k, k + 1);
 
-            // Painted on over the next band where that one is opaque and so covers what it is
+            // Painted on over the bands after it as long as they are opaque and so cover what they are
             // painted over; under a translucent one this band would show through, and a band that
             // shows nowhere is painted nowhere.
-            bool covered = k + 1 < count && colours[k + 1].A == byte.MaxValue;
-            ImmutableArray<ImmutableArray<(double X, double Y)>> painted = shows.IsEmpty || !covered
+            int end = k + 1;
+            while (end < count && end - k <= over && colours[end].A == byte.MaxValue)
+            {
+                end++;
+            }
+
+            ImmutableArray<ImmutableArray<(double X, double Y)>> painted = shows.IsEmpty || end == k + 1
                 ? shows
-                : Clipped(target, cut.Between(k, k + 2, seam: colours[count - 1].A == byte.MaxValue));
+                : cut.Clip(target, k, end, seam: colours[count - 1].A == byte.MaxValue);
 
             bands.Add(new GradientBand(shows, painted, colours[k]));
         }
@@ -344,7 +401,145 @@ internal static class GradientBands
         ArgumentOutOfRangeException.ThrowIfLessThan(position, 0.0);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(position, 1.0);
 
-        return Sample(Ordered([.. stops]), position);
+        return Sample(new BandedGradient([.. stops], new GradientBandLayout.Linear(0.0, Scaled: false)), position);
+    }
+
+    /// <summary>How many bands a gradient is worth over a rectangle.</summary>
+    /// <param name="gradient">The gradient.</param>
+    /// <param name="rectangle">The rectangle it is laid over, in points on the page.</param>
+    /// <returns>
+    /// <c>Wanted</c>: as many as Excel would draw, a colour's own step of two and never narrower than its
+    /// narrowest strip. <c>Enough</c>: from how many on the steps between them are not seen, because each is
+    /// small or no wider than a pixel. Both are 1 to <see cref="MaxCount"/>, and the second is not above the first.
+    /// </returns>
+    internal static (int Wanted, int Enough) CountFor(BandedGradient gradient, IrRect rectangle)
+    {
+        ArgumentNullException.ThrowIfNull(gradient);
+
+        double extent = ExtentPt(gradient.Layout, rectangle);
+        return (
+            Whole(Math.Min(gradient.Steepness / FineStep, extent / FineWidthPt)),
+            Whole(Math.Min(gradient.Steepness / VisibleStep, extent / PixelPt)));
+
+        static int Whole(double bands) => bands >= MaxCount ? MaxCount : bands > 1.0 ? (int)Math.Ceiling(bands) : 1;
+    }
+
+    /// <summary>
+    /// Over how many of the bands after it a band has to be painted, so that the page shows nowhere between
+    /// them however narrow they are.
+    /// </summary>
+    /// <param name="gradient">The gradient.</param>
+    /// <param name="rectangle">The rectangle it is laid over, in points on the page.</param>
+    /// <param name="count">How many bands.</param>
+    /// <returns>As many as lie within a pixel at 96 dots per inch, and one at least.</returns>
+    /// <remarks>
+    /// Where a pixel holds several bands, each of them covers only a part of it. What was painted there before
+    /// the first of them has to be one whole band, or the paper shows through all of them.
+    /// </remarks>
+    internal static int OverFor(BandedGradient gradient, IrRect rectangle, int count)
+    {
+        ArgumentNullException.ThrowIfNull(gradient);
+
+        double narrowest = ExtentPt(gradient.Layout, rectangle);
+        if (gradient.Layout is GradientBandLayout.Concentric { Focus: var focus })
+        {
+            // Each side has a way of its own; one that the focus touches has none and no bands.
+            foreach (double way in (ReadOnlySpan<double>)[
+                rectangle.W * focus.Left, rectangle.H * focus.Top, rectangle.W * focus.Right, rectangle.H * focus.Bottom])
+            {
+                narrowest = Math.Abs(way) > 0.0 ? Math.Min(narrowest, Math.Abs(way)) : narrowest;
+            }
+        }
+
+        double bands = PixelPt * count / narrowest;
+        return bands < count ? Math.Max(1, (int)Math.Ceiling(bands)) : count;
+    }
+
+    /// <summary>How long the way is from the gradient's beginning to its end, in the rectangle's own unit.</summary>
+    private static double ExtentPt(GradientBandLayout layout, IrRect rectangle)
+    {
+        switch (layout)
+        {
+            case GradientBandLayout.Linear linear:
+                (double dx, double dy) = VectorOf(linear, rectangle);
+                double length = Math.Sqrt((dx * dx) + (dy * dy));
+                return length > 0.0 ? ((Math.Abs(dx) * rectangle.W) + (Math.Abs(dy) * rectangle.H)) / length : 0.0;
+
+            case GradientBandLayout.Concentric { Focus: var focus }:
+                return Math.Max(
+                    rectangle.W * Math.Max(Math.Abs(focus.Left), Math.Abs(focus.Right)),
+                    rectangle.H * Math.Max(Math.Abs(focus.Top), Math.Abs(focus.Bottom)));
+
+            case GradientBandLayout.Circular circular:
+                return RadiusOf(rectangle, CentreOf(circular, rectangle));
+
+            default:
+                return 0.0;
+        }
+    }
+
+    /// <summary>
+    /// The way the colour changes along: <c>(cos x, sin x)</c>, or with <c>@scaled</c> what becomes of it when
+    /// the whole field is stretched with the rectangle.
+    /// </summary>
+    /// <remarks>
+    /// Measured: it is the line of constant colour that becomes (−w sin x, h cos x), and the vector stands at
+    /// right angles to it. A rectangle with no extent on the axis the vector needs has no scaled vector to
+    /// give; the unscaled one is kept, and the rectangle's zero extent then leaves every band empty.
+    /// </remarks>
+    private static (double Dx, double Dy) VectorOf(GradientBandLayout.Linear linear, IrRect rectangle)
+    {
+        // §20.1.8.41: the colour changes along (cos x, sin x), at right angles to the line of constant
+        // colour (−sin x, cos x) the section states.
+        double cos = DegreeTrig.Cos(linear.Angle);
+        double sin = DegreeTrig.Sin(linear.Angle);
+        if (linear.Scaled)
+        {
+            double sx = rectangle.H * cos;
+            double sy = rectangle.W * sin;
+            if (sx != 0.0 || sy != 0.0)
+            {
+                return (sx, sy);
+            }
+        }
+
+        return (cos, sin);
+    }
+
+    /// <summary>The point the circles of a gradient lie round: the middle of its focus.</summary>
+    private static (double X, double Y) CentreOf(GradientBandLayout.Circular circular, IrRect rectangle)
+    {
+        var focus = Box.Of(circular.Focus.Of(rectangle) ?? rectangle);
+        return (focus.CentreX, focus.CentreY);
+    }
+
+    /// <summary>How far the farthest corner of the rectangle is from a point.</summary>
+    private static double RadiusOf(IrRect rectangle, (double X, double Y) centre)
+    {
+        double farthest = 0.0;
+        foreach ((double x, double y) in Corners(rectangle))
+        {
+            farthest = Math.Max(farthest, ((x - centre.X) * (x - centre.X)) + ((y - centre.Y) * (y - centre.Y)));
+        }
+
+        return Math.Sqrt(farthest);
+    }
+
+    /// <summary><see cref="BandedGradient.Steepness"/>, read off <see cref="MaxCount"/> equal steps.</summary>
+    internal static double SteepnessOf(BandedGradient gradient)
+    {
+        int most = 0;
+        Rgba before = Sample(gradient, 0.0);
+        for (int step = 1; step <= MaxCount; step++)
+        {
+            Rgba here = Sample(gradient, (double)step / MaxCount);
+            most = Math.Max(most, Math.Max(
+                Math.Max(Math.Abs(here.R - before.R), Math.Abs(here.G - before.G)),
+                Math.Max(Math.Abs(here.B - before.B), Math.Abs(here.A - before.A))));
+            before = here;
+        }
+
+        return (double)most * MaxCount;
     }
 
     /// <summary><see cref="ColourAt"/> at every step of the way from the first colour to the last.</summary>
@@ -361,7 +556,7 @@ internal static class GradientBands
     /// The stops in FS-01 <b>OPEN-29 (g)</b>'s order — ascending position, ties as given — after the
     /// argument checks the public entry points promise.
     /// </summary>
-    private static GradientBandStop[] Ordered(ImmutableArray<GradientBandStop> stops)
+    internal static GradientBandStop[] Ordered(ImmutableArray<GradientBandStop> stops)
     {
         if (stops.IsDefaultOrEmpty)
         {
@@ -386,10 +581,12 @@ internal static class GradientBands
         return [.. stops.OrderBy(static stop => stop.Position)];
     }
 
-    /// <summary>The colour at one position, over stops already in <see cref="Ordered"/>'s order.</summary>
-    private static Rgba Sample(GradientBandStop[] stops, double position)
+    /// <summary>The colour at one position of a gradient.</summary>
+    private static Rgba Sample(BandedGradient gradient, double position)
     {
-        if (stops is [{ Position: 0.0, Color.IsOpaque: true } first, { Position: 1.0, Color.IsOpaque: true } last])
+        GradientBandStop[] stops = gradient.Ordered;
+        if (!gradient.Straight
+            && stops is [{ Position: 0.0, Color.IsOpaque: true } first, { Position: 1.0, Color.IsOpaque: true } last])
         {
             return DrawingMlColorTransforms.Bell(first.Color, last.Color, position);
         }
@@ -399,17 +596,23 @@ internal static class GradientBands
             return stops[0].Color;
         }
 
-        int upper = -1;
-        for (int at = 1; at < stops.Length; at++)
+        // Found by halving, because every band of every cell asks and a file may state any number of stops.
+        int under = 0;
+        int upper = stops.Length;
+        while (upper - under > 1)
         {
-            if (stops[at].Position >= position)
+            int middle = under + ((upper - under) / 2);
+            if (stops[middle].Position >= position)
             {
-                upper = at;
-                break;
+                upper = middle;
+            }
+            else
+            {
+                under = middle;
             }
         }
 
-        if (upper < 0)
+        if (upper == stops.Length)
         {
             return stops[^1].Color;
         }
@@ -603,6 +806,11 @@ internal static class GradientBands
         /// </param>
         /// <returns>The region.</returns>
         internal abstract ImmutableArray<ImmutableArray<HalfPlane>> Between(int from, int to, bool seam = false);
+
+        /// <summary>The target's polygons inside that region.</summary>
+        internal virtual ImmutableArray<ImmutableArray<(double X, double Y)>> Clip(
+            ImmutableArray<ImmutableArray<(double X, double Y)>> target, int from, int to, bool seam = false) =>
+            Clipped(target, Between(from, to, seam));
     }
 
     /// <summary>
@@ -734,6 +942,92 @@ internal static class GradientBands
                 (null, Box outer) => outer.IsEmpty ? [] : [outer.Planes()],
                 (null, null) => [[]],
             };
+        }
+    }
+
+    /// <summary>
+    /// The circles: <c>count</c> equal widths of the way from the middle of the focus to the rectangle's
+    /// farthest corner, the last ring unbounded.
+    /// </summary>
+    /// <remarks>
+    /// A ring is no union of a few convex pieces, so it is not returned as half-planes: it is what the target
+    /// has inside the outer circle, with what it has inside the inner one wound the other way round, which the
+    /// nonzero rule leaves out.
+    /// </remarks>
+    private sealed class DiscCut : Cut
+    {
+        private const int MostSides = 180;
+
+        private readonly int _count;
+        private readonly double _x;
+        private readonly double _y;
+        private readonly double _radius;
+        private readonly ImmutableArray<(double X, double Y)> _sides;
+
+        internal DiscCut(GradientBandLayout.Circular circular, IrRect rectangle, int count)
+        {
+            _count = count;
+            (_x, _y) = CentreOf(circular, rectangle);
+            _radius = RadiusOf(rectangle, (_x, _y));
+
+            // A side of a figure of n sides round a circle of radius r stands r (1 / cos (π/n) − 1) off it, about
+            // r π² / 2n².
+            double wanted = Math.PI * Math.Sqrt(_radius / (2.0 * CircleTolerancePt));
+            int sides = wanted >= MostSides ? MostSides : Math.Max(8, (int)Math.Ceiling(wanted));
+            ImmutableArray<(double X, double Y)>.Builder normals = ImmutableArray.CreateBuilder<(double X, double Y)>(sides);
+            for (int side = 0; side < sides; side++)
+            {
+                double angle = 360.0 * DegreeTrig.UnitsPerDegree * side / sides;
+                normals.Add((DegreeTrig.Cos(angle), DegreeTrig.Sin(angle)));
+            }
+
+            _sides = normals.MoveToImmutable();
+        }
+
+        internal override double Position(int band) => (band + 0.5) / _count;
+
+        internal override ImmutableArray<ImmutableArray<HalfPlane>> Between(int from, int to, bool seam = false) =>
+            throw new NotSupportedException("A ring between two circles is not a union of convex pieces; Clip answers for it.");
+
+        internal override ImmutableArray<ImmutableArray<(double X, double Y)>> Clip(
+            ImmutableArray<ImmutableArray<(double X, double Y)>> target, int from, int to, bool seam = false)
+        {
+            if (target.IsDefaultOrEmpty || !(_radius > 0.0) || !double.IsFinite(_radius))
+            {
+                return [];
+            }
+
+            ImmutableArray<ImmutableArray<(double X, double Y)>> outer = to >= _count ? target : Clipped(target, [Disc(to)]);
+            if (from == 0)
+            {
+                return outer;
+            }
+
+            ImmutableArray<ImmutableArray<(double X, double Y)>> inner = Clipped(target, [Disc(from)]);
+            double area = 0.0;
+            foreach (ImmutableArray<(double X, double Y)> polygon in outer)
+            {
+                area += PolygonClip.SignedArea(polygon);
+            }
+
+            foreach (ImmutableArray<(double X, double Y)> polygon in inner)
+            {
+                area -= PolygonClip.SignedArea(polygon);
+            }
+
+            return Math.Abs(area) < PolygonClip.DegenerateAreaPt2
+                ? []
+                : [.. outer, .. inner.Select(static polygon => polygon.Reverse().ToImmutableArray())];
+        }
+
+        /// <summary>The many-sided figure round the circle at a band's first boundary.</summary>
+        private ImmutableArray<HalfPlane> Disc(int boundary)
+        {
+            double radius = _radius * boundary / _count;
+            return ImmutableArray.CreateRange(
+                _sides,
+                static (side, at) => new HalfPlane(-side.X, -side.Y, -(side.X * at.X) - (side.Y * at.Y) - at.Radius),
+                (X: _x, Y: _y, Radius: radius));
         }
     }
 

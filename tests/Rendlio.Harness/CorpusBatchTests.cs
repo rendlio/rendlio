@@ -147,6 +147,9 @@ public sealed class CorpusBatchTests
         ["PUB-0345"] =
             "RE-1915 painted tables with their styles, which took F-PARSE-tables, this entry's only tag, from M4 to M1. "
             + "Its workbook is one table in TableStyleMedium2 and nothing else.",
+        ["PUB-0346"] =
+            "RE-1952 drew the gradients of cells, which took F-STY-fills-gradient, this entry's only tag, from M4 to "
+            + "M1. Its workbook is linear and path gradients and nothing else.",
         ["PUB-0351"] =
             "RE-1163 landed FS-05 §3.3's pie over the §4 pipeline, which took F-CHT-pie — this entry's "
             + "whole surface — from M1S to M1. Its workbook is a pie with its title and its legend "

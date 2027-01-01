@@ -1,5 +1,7 @@
 using Rendlio.Ir;
 using Rendlio.Model;
+using Rendlio.Ooxml;
+using Rendlio.Report;
 using static Rendlio.Layout.Tests.TestSheets;
 
 namespace Rendlio.Layout.Tests;
@@ -196,25 +198,190 @@ public sealed class CellFillLayerTests
         ]);
     }
 
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(0.5)]
+    public void A_pattern_is_its_dots_over_its_background_on_the_pages_own_grid(double scale)
+    {
+        // A1 and B1 hold one pattern, C1 the same one with its colours changed round. The picture is 0.96 pt wide and
+        // begins at the corner of the page, whatever the scale and wherever the cell lies.
+        StyleTable styles = Filled(
+            new Fill.Pattern(PatternType.DarkUp, Red, Green),
+            new Fill.Pattern(PatternType.DarkUp, Green, Red));
+        Sheet sheet = Of([PlainRow(1, Blank("A1", 1), Blank("B1", 1), Blank("C1", 2))]);
+        PagePlacement page = Page(1, 1, 1, 3, scale, originX: 7.0, originY: 9.0);
+
+        List<IrFillRectOp> ops = Draw(sheet, styles, page, Frame(sheet, page));
+
+        ops.Count.ShouldBe(2);
+        ops[0].Rect.ShouldBe(Filled(7.0, 9.0, 20.0 * scale, 20.0 * scale));
+        ops[0].Rgba.ShouldBe(Red.Value);
+        ops[0].Tile.ShouldBe(new IrTile(0x3C_78_F0_E1_C3_87_0F_1E, Green.Value, 0.96, 0.0, 0.0));
+        ops[1].Rgba.ShouldBe(Green.Value);
+        ops[1].Tile.ShouldBe(new IrTile(0x3C_78_F0_E1_C3_87_0F_1E, Red.Value, 0.96, 0.0, 0.0));
+    }
+
+    [Fact]
+    public void A_pattern_of_one_colour_is_that_colour()
+    {
+        Sheet sheet = Of([PlainRow(1, Blank("A1", 1))]);
+        PagePlacement page = Page(1, 1, 1, 1);
+
+        IrFillRectOp op = Draw(sheet, Filled(new Fill.Pattern(PatternType.DarkUp, Red, Red)), page, Frame(sheet, page))
+            .ShouldHaveSingleItem();
+        op.Rgba.ShouldBe(Red.Value);
+        op.Tile.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_gradient_runs_over_each_cell_anew_and_over_a_merged_range_once()
+    {
+        // A1 and B1 side by side: two gradients from black to white. A2:B2 merged: one, twice as wide.
+        Sheet sheet = Of(
+            [PlainRow(1, Blank("A1", 1), Blank("B1", 1)), PlainRow(2, Blank("A2", 1), Blank("B2", 1))],
+            merges: [Range("A2", "B2")]);
+        PagePlacement page = Page(1, 2, 1, 2);
+
+        List<IrFillRectOp> ops = Draw(sheet, Filled(ToTheRight), page, Frame(sheet, page));
+
+        List<IrFillRectOp> above = [.. ops.Where(static op => op.Rect.Y < RowPt)];
+        Grey(above, 1.0).ShouldBeLessThan(40);
+        Grey(above, 9.0).ShouldBeGreaterThan(215);
+        Grey(above, 11.0).ShouldBeLessThan(40);
+        Grey(above, 19.0).ShouldBeGreaterThan(215);
+
+        List<IrFillRectOp> below = [.. ops.Where(static op => op.Rect.Y >= RowPt)];
+        Grey(below, 1.0).ShouldBeLessThan(20);
+        Grey(below, 10.0).ShouldBeInRange(120, 135);
+        Grey(below, 19.0).ShouldBeGreaterThan(235);
+        below.Max(static op => op.Rect.X + op.Rect.W).ShouldBe(20.0 + CellFillLayer.OverlapPt, 1e-9);
+    }
+
+    [Fact]
+    public void A_page_that_shows_a_part_of_a_merged_range_shows_that_part_of_its_gradient()
+    {
+        // A1:D1 merged, two columns a page: the second page goes on where the first one ended.
+        Sheet sheet = Of([PlainRow(1, Blank("A1", 1))], merges: [Range("A1", "D1")]);
+        PagePlacement first = Page(1, 1, 1, 2);
+        PagePlacement second = Page(1, 1, 3, 4);
+        StyleTable styles = Filled(ToTheRight);
+
+        List<IrFillRectOp> left = Draw(sheet, styles, first, Frame(sheet, first));
+        List<IrFillRectOp> right = Draw(sheet, styles, second, Frame(sheet, second));
+
+        Grey(left, 0.5).ShouldBeLessThan(10);
+        Grey(left, 19.5).ShouldBeInRange(118, 128);
+        Grey(right, 0.5).ShouldBeInRange(127, 137);
+        Grey(right, 19.5).ShouldBeGreaterThan(245);
+    }
+
+    [Fact]
+    public void Neighbours_share_a_gradient_only_along_its_lines_of_one_colour()
+    {
+        // Straight down, a row of cells is one area; straight to the right, a column of cells is.
+        Sheet sheet = Of(
+            [PlainRow(1, Blank("A1", 1), Blank("B1", 1)), PlainRow(2, Blank("A2", 1), Blank("B2", 1))]);
+        PagePlacement page = Page(1, 2, 1, 2);
+        PageFrame frame = Frame(sheet, page);
+
+        List<IrFillRectOp> down = Draw(sheet, Filled(ToTheRight with { Degree = 270.0 }), page, frame);
+        down.ShouldAllBe(static op => op.Rect.X == 0.0 && op.Rect.W == 20.0 + CellFillLayer.OverlapPt);
+        down.Count(static op => op.Rect.Y >= RowPt).ShouldBe(down.Count / 2);
+
+        List<IrFillRectOp> right = Draw(sheet, Filled(ToTheRight with { Degree = 180.0 }), page, frame);
+        right.ShouldAllBe(static op => op.Rect.Y == 0.0 && op.Rect.H == 40.0 + CellFillLayer.OverlapPt);
+        right.Count(static op => op.Rect.X >= ColumnPt).ShouldBe(right.Count / 2);
+    }
+
+    [Fact]
+    public void A_page_with_too_many_gradients_draws_them_in_few_bands_and_the_sheet_says_so_once()
+    {
+        // 200 by 150 cells are 30,000 gradients, more than the bands of a page: each is one colour.
+        Row[] rows = [.. Enumerable.Range(1, 150).Select(static row => new Row(row, null, false, false, StyleXf: 1, CustomFormat: true, 0, []))];
+        Sheet sheet = Of(rows);
+        PagePlacement page = Page(1, 150, 1, 200);
+        PageFrame frame = Frame(sheet, page, gridRows: 150, gridColumns: 200);
+        var layer = new CellFillLayer(sheet, Filled(ToTheRight with { Degree = 45.0 }), MergeIndex.Empty, new BandBudget(CellGradients.DocumentBands));
+
+        layer.Page(page, frame).Count.ShouldBe(30_000);
+        layer.Page(page, frame).Count.ShouldBe(30_000);
+
+        CompatibilityReport report = Reported(layer);
+        ReportWarning warning = report.Warnings.ShouldHaveSingleItem();
+        warning.Code.ShouldBe(ParseWarnings.GradientFillApproximated);
+        warning.Message.ShouldContain(sheet.Name);
+        FeatureEntry entry = report.Features.ShouldHaveSingleItem();
+        entry.Id.ShouldBe(Features.F_STY_FillsGradient);
+        entry.Status.ShouldBe(FeatureStatus.Approximated);
+        entry.Detail.ShouldBe(CellFillLayer.CoarseDetail);
+    }
+
+    [Fact]
+    public void The_bands_are_shared_by_the_gradients_of_a_page_and_then_by_the_pages()
+    {
+        // Two cells, and the document has ten bands left: five for each, and none for the page after it, whose cells
+        // are one colour each.
+        Sheet sheet = Of([PlainRow(1, Blank("A1", 1), Blank("B1", 1))]);
+        PagePlacement page = Page(1, 1, 1, 2);
+        PageFrame frame = Frame(sheet, page);
+        var bands = new BandBudget(10);
+        var layer = new CellFillLayer(sheet, Filled(ToTheRight), MergeIndex.Empty, bands);
+
+        layer.Page(page, frame).Count.ShouldBe(10);
+        bands.Left.ShouldBe(0);
+        layer.Page(page, frame).Count.ShouldBe(2);
+        Reported(layer).Warnings.ShouldHaveSingleItem();
+
+        // With enough of them nothing is said.
+        var rich = new CellFillLayer(sheet, Filled(ToTheRight), MergeIndex.Empty, new BandBudget(1000));
+        rich.Page(page, frame);
+        CompatibilityReport report = Reported(rich);
+        report.Warnings.ShouldBeEmpty();
+        report.Features.ShouldBeEmpty();
+    }
+
     [Fact]
     public void Arguments_are_guarded()
     {
         Sheet sheet = Of([PlainRow(1, Blank("A1", 1))]);
         StyleTable styles = Styled();
-        var layer = new CellFillLayer(sheet, styles, MergeIndex.Empty);
+        var bands = new BandBudget(1);
+        var layer = new CellFillLayer(sheet, styles, MergeIndex.Empty, bands);
         PagePlacement page = Page(1, 1, 1, 1);
 
-        Should.Throw<ArgumentNullException>(() => new CellFillLayer(null!, styles, MergeIndex.Empty));
-        Should.Throw<ArgumentNullException>(() => new CellFillLayer(sheet, null!, MergeIndex.Empty));
-        Should.Throw<ArgumentNullException>(() => new CellFillLayer(sheet, styles, null!));
+        Should.Throw<ArgumentNullException>(() => new CellFillLayer(null!, styles, MergeIndex.Empty, bands));
+        Should.Throw<ArgumentNullException>(() => new CellFillLayer(sheet, null!, MergeIndex.Empty, bands));
+        Should.Throw<ArgumentNullException>(() => new CellFillLayer(sheet, styles, null!, bands));
+        Should.Throw<ArgumentNullException>(() => new CellFillLayer(sheet, styles, MergeIndex.Empty, null!));
+        Should.Throw<ArgumentNullException>(() => layer.Report(null!));
         Should.Throw<ArgumentNullException>(() => layer.Page(null!, Frame(sheet, page)));
         Should.Throw<ArgumentNullException>(() => layer.Page(page, null!));
+    }
+
+    /// <summary>A gradient from black on the left to white on the right.</summary>
+    private static readonly Fill.Gradient ToTheRight = new(
+        GradientType.Linear, 0, 0, 0, 0, 0, [new GradientStop(0.0, Rgba.Black), new GradientStop(1.0, Rgba.White)]);
+
+    /// <summary><c>cellXfs</c>: 0 unfilled, then one for each fill.</summary>
+    private static StyleTable Filled(params Fill[] fills) => Styles(
+        [Xf(), .. Enumerable.Range(1, fills.Length).Select(static at => Xf(fillId: at))],
+        fills: [Fill.None, .. fills]);
+
+    /// <summary>The red channel at a place across the page: that of the last op painted over it.</summary>
+    private static int Grey(List<IrFillRectOp> ops, double x) =>
+        (int)(ops.Last(op => op.Rect.X <= x && x < op.Rect.X + op.Rect.W).Rgba >> 24);
+
+    private static CompatibilityReport Reported(CellFillLayer layer)
+    {
+        var report = new ReportBuilder(CfRun.Messages);
+        layer.Report(report);
+        return CfRun.Seal(report);
     }
 
     /// <summary>One page's layer-3 ops, produced the way <see cref="LayoutEngine"/> produces them.</summary>
     private static List<IrFillRectOp> Draw(Sheet sheet, StyleTable styles, PagePlacement page, PageFrame frame) =>
     [
-        .. new CellFillLayer(sheet, styles, new MergeLayout(sheet, []).Index)
+        .. new CellFillLayer(sheet, styles, new MergeLayout(sheet, []).Index, new BandBudget(CellGradients.DocumentBands))
             .Page(page, frame)
             .Cast<IrFillRectOp>(),
     ];

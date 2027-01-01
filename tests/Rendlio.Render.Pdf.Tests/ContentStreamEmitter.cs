@@ -150,7 +150,7 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
     public void ClipRect(IrRect rect) => Current.ClipRect(rect);
 
     /// <inheritdoc/>
-    public void FillRect(IrRect rect, uint rgba) => Current.FillRect(rect, rgba);
+    public void FillRect(IrRect rect, uint rgba, IrTile? tile = null) => Current.FillRect(rect, rgba);
 
     /// <inheritdoc/>
     public void Link(IrLink link) => _ = Current;
@@ -203,7 +203,7 @@ internal sealed class ContentStreamEmitter : IPdfEmitter
         _images[payload.Id] = PdfImageXObject.For(payload, PinnedFlate.Instance);
 
     /// <inheritdoc/>
-    public void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule) =>
+    public void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule, IrTile? tile = null) =>
         Current.FillPath(path, rgba, fillRule);
 
     /// <inheritdoc/>

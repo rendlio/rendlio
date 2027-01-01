@@ -5,21 +5,21 @@ using Rendlio.Render.Pdf.Tests;
 namespace Rendlio.Engine.Tests;
 
 /// <summary>
-/// FS-01 §6.5 on the page: the colours a PDF of <c>STY/pattern-fills-all</c> paints, one cell for each of
-/// Excel's nineteen fills.
+/// FS-01 §6.5 on the page: the pictures that a PDF of <c>STY/pattern-fills-all</c> repeats over its cells, one
+/// cell for each of Excel's nineteen fills.
 /// </summary>
 /// <remarks>
-/// The other suites stop at the colour the style table answers. This one reads what a person sees, the
+/// The other suites stop at the dots the style table answers. This one reads what a person sees, the
 /// operands of the document itself, so a layer between the two that took another colour fails here.
 /// </remarks>
 public sealed class PatternFillConversionTests
 {
     /// <summary>
-    /// A colour and the rectangle it fills. The text of the cells sets a colour too, and no rectangle
-    /// follows it.
+    /// A colour or a pattern, and the rectangle it fills. The text of the cells sets a colour too, and no
+    /// rectangle follows it.
     /// </summary>
     private static readonly Regex FilledRectangle = new(
-        @"([\d.]+) ([\d.]+) ([\d.]+) rg\r?\n[-\d.]+ [-\d.]+ [\d.]+ ([\d.]+) re f\b",
+        @"(?:([\d.]+) ([\d.]+) ([\d.]+) rg|/Pattern cs /(Pt\d+) scn)\r?\n[-\d.]+ [-\d.]+ [\d.]+ [\d.]+ re f\b",
         RegexOptions.CultureInvariant);
 
     /// <summary>
@@ -54,7 +54,7 @@ public sealed class PatternFillConversionTests
     ];
 
     [Fact]
-    public void Every_dotted_and_hatched_cell_is_painted_in_the_mean_colour_of_Excels_own_picture()
+    public void Every_dotted_and_hatched_cell_repeats_a_picture_with_the_mean_colour_of_Excels_own()
     {
         using ConversionRunResult run = ConversionRun.Run(
             path: Path.Combine(RepoPaths.Fixture("STY/pattern-fills-all"), "input.xlsx"));
@@ -65,19 +65,29 @@ public sealed class PatternFillConversionTests
         PdfObject page = PdfStreams.PageContents(file).ShouldHaveSingleItem();
         string content = PdfStreams.InflateToText(PdfStreams.StreamBytes(file, page));
 
-        // The page itself is the first rectangle, and white. Rows of one colour under each other are one rectangle.
+        // The page itself is the first rectangle, and white.
         Match[] rectangles = FilledRectangle.Matches(content).ToArray();
         Hex(rectangles[0]).ShouldBe("FFFFFF");
-        double row = rectangles.Min(Height);
-        string[] painted =
-        [
-            .. rectangles.Skip(1).SelectMany(match => Enumerable.Repeat(Hex(match), (int)Math.Round(Height(match) / row))),
-        ];
-        painted.Zip(Rows, static (colour, row) => (row.Pattern, colour)).ShouldBe(Rows);
+        Match[] painted = rectangles[1..];
+        painted.Zip(Rows, (match, row) => (row.Pattern, Colour: match.Groups[4].Success ? MeanOf(file, match.Groups[4].Value) : Hex(match)))
+            .ShouldBe(Rows);
         painted.Length.ShouldBe(Rows.Length);
+        painted.Count(static match => match.Groups[4].Success).ShouldBe(Rows.Length - 1); // all but "solid"
     }
 
-    private static double Height(Match match) => double.Parse(match.Groups[4].Value, CultureInfo.InvariantCulture);
+    /// <summary>The mean of the picture that a pattern repeats.</summary>
+    private static string MeanOf(PdfFile file, string name)
+    {
+        PdfObject resources = file.Objects.First(one => Regex.IsMatch(one.Body, $@"/{name}\s+\d+ 0 R"));
+        PdfObject pattern = file.Object(NumberAfter(resources.Body, "/" + name));
+        PdfObject image = file.Object(NumberAfter(pattern.Dictionary, "/Im"));
+        byte[] samples = PdfStreams.Inflate(PdfStreams.StreamBytes(file, image));
+        return string.Concat(Enumerable.Range(0, 3).Select(channel =>
+            ((int)Math.Round(samples.Where((_, place) => place % 3 == channel).Average(static sample => sample), MidpointRounding.AwayFromZero)).ToString("X2", CultureInfo.InvariantCulture)));
+    }
+
+    private static int NumberAfter(string body, string key) =>
+        int.Parse(Regex.Match(body, key + @"\s+(\d+) 0 R").Groups[1].Value, CultureInfo.InvariantCulture);
 
     private static string Hex(Match match) => string.Concat(
         Enumerable.Range(1, 3).Select(channel =>

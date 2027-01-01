@@ -36,9 +36,8 @@ convention can produce by accident. This is the facet the parent grades CRITICAL
 format changes a numeric token (C-TEXT-NUM), and a changed display string changes measured width,
 so row heights and page breaks with it.
 
-**C — a `gradientFill` in a dxf (`C1`).** §6 folds it to "the first gradient stop", which is pure
-red; FS-01 §6.5's own M1 treatment of the *same* two stops is the midpoint sRGB(128,0,128), so the
-two readings cannot be confused for each other. **W2511**, and the occurrence is `approximated`.
+**C — a `gradientFill` in a dxf (`C1`).** §6: the cell shows the gradient as it would its own, with
+all its stops (FS-01 §6.5), here from pure red on the left to pure blue on the right.
 
 **D — dxf content outside the facets (`D1`).** One dxf claiming `font.bold`,
 `font.underline`, `font.color` and `border.left` beside every kind of content §6 ignores: the font's
@@ -48,7 +47,7 @@ draws more of it than that: FS-04 Open 47.
 
 ## Ground truth
 
-FS-04 §6 in full, plus the W2510 and W2511 rows of the Warning-codes table and the `F-CF-dxf`
+FS-04 §6 in full, plus the W2510 row of the Warning-codes table and the `F-CF-dxf`
 registry entry. Targeted assertions in `tests/Rendlio.Layout.Tests/DxfMergeFixtureTests.cs`.
 
 **`expected.ir.json`** is the canonical IR of this workbook's pages, written by `CfPageTests` and compared
@@ -90,20 +89,20 @@ Excel's own page on 2026-12-29 (*Against Excel's page*).
   bottom `dotted`, number format `#,##0.00`.
 - `A2` composes to its base, unchanged, with no claim.
 - `B1`'s composed number format is `0.00%` and its display text is `123450.00%`.
-- `C1`'s composed fill is `FFFF0000`; **W2511** once.
+- `C1`'s composed fill is the rule's gradient; no warning.
 - `D1` composes bold `true`, underline `double`, colour `FF002060`, left `thin`; **W2510** nine
   times, one per ignored facet.
-- `F-CF-dxf` is recorded once per rule whose dxf states content — `rendered` for the four that
-  compose faithfully, `approximated` for the gradient rule and the ignoring rule.
+- `F-CF-dxf` is recorded once per rule whose dxf states content — `rendered` for the five that are
+  drawn as the file states them, `approximated` for the ignoring rule.
 
 ## Against Excel's page
 
 Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
 of page 1, with Excel's own column widths and row heights put under this engine's page, because the
 grid is another module's. The whole page: **0.997**. The box round everything on it that is not text —
-fills, borders, bars, icons, sparklines: **0.905**. What is missing is `C1`'s gradient, which is one
-colour here (W2511), and what Excel draws of `D1`'s format beyond FS-04 §6 (W2510, Open 47); then the
-weight of the borders, which is Excel's since 2026-12-30 (FS-03 §9.2). With the text the box is 0.806: the letters are Carlito's and not Calibri's.
+fills, borders, bars, icons, sparklines: **0.905**. Both numbers are from before `C1`'s gradient was drawn, which stood there in one colour
+(RE-1952). What is missing since is what Excel draws of `D1`'s format beyond FS-04 §6 (W2510, Open 47),
+and the letters, which are Carlito's and not Calibri's.
 
 ## Rebuilding
 

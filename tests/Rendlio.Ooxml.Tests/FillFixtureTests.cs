@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using Rendlio.Model;
 using Rendlio.Report;
@@ -32,36 +31,20 @@ public sealed class FillFixtureTests
     /// <see cref="FillDefaults"/>'s matrix, in the order its <c>fills</c> table writes it: eight
     /// patternTypes × the four colour-omission variants, `fgColor` green and `bgColor` red.
     /// </summary>
-    /// <remarks>
-    /// Row 1 is the headline OPEN-7 case: <c>solid</c> with only a <c>bgColor</c> paints
-    /// <b>black</b>, not red and not white. Row 2 is <c>none</c>, which paints nothing whatever the
-    /// colours say.
-    /// </remarks>
-    public static TheoryData<OmissionCase> OmissionCases
-    {
-        get
-        {
-            var data = new TheoryData<OmissionCase>();
-            foreach (OmissionCase one in Omissions)
-            {
-                data.Add(one);
-            }
-
-            return data;
-        }
-    }
-
-    private static OmissionCase[] Omissions { get; } =
+    private static readonly PatternType[] Omissions =
     [
-        new("solid", "00FF00", "00FF00", "000000", "000000"),
-        new("none", null, null, null, null),
-        new("gray125", "EF1000", "EFFFEF", "EF0000", "EFEFEF"),
-        new("lightGray", "DF2000", "DFFFDF", "DF0000", "DFDFDF"),
-        new("mediumGray", "BF4000", "BFFFBF", "BF0000", "BFBFBF"),
-        new("darkGrid", "808000", "80FF80", "800000", "808080"),
-        new("lightHorizontal", "BF4000", "BFFFBF", "BF0000", "BFBFBF"),
-        new("darkVertical", "808000", "80FF80", "800000", "808080"),
+        PatternType.Solid,
+        PatternType.None,
+        PatternType.Gray125,
+        PatternType.LightGray,
+        PatternType.MediumGray,
+        PatternType.DarkGrid,
+        PatternType.LightHorizontal,
+        PatternType.DarkVertical,
     ];
+
+    /// <summary><see cref="Omissions"/>, one theory case each.</summary>
+    public static TheoryData<PatternType> OmissionCases => [.. Omissions];
 
     // ------------------------------------------------------------- STY/pattern-fills-all
 
@@ -80,7 +63,7 @@ public sealed class FillFixtureTests
     }
 
     [Fact]
-    public void Every_pattern_blends_to_the_bytes_its_README_tabulates()
+    public void Every_pattern_keeps_the_two_colours_it_states()
     {
         StyleTable table = Read(StyleFixtures.PatternFillsAll).Table;
 
@@ -89,9 +72,8 @@ public sealed class FillFixtureTests
             StyleFixtures.PatternFillCase one = StyleFixtures.PatternFillCases[fillId];
             Fill.Pattern fill = table.Fills[fillId].ShouldBeOfType<Fill.Pattern>();
 
-            // The coverage the blend used, from the FS table, and then the blend itself.
-            PatternFills.Coverage(one.Pattern).ShouldBe(one.Coverage, one.Spelling);
-            fill.M1Solid.ShouldBe(Expected(one.ExpectedRgb), one.Spelling);
+            fill.Foreground.ShouldBe(one.StatesColors ? Parse(StyleFixtures.PatternForeground[2..]) : Rgba.Black, one.Spelling);
+            fill.Background.ShouldBe(one.StatesColors ? Parse(StyleFixtures.PatternBackground[2..]) : Rgba.White, one.Spelling);
         }
     }
 
@@ -109,66 +91,40 @@ public sealed class FillFixtureTests
             bare.Background.ShouldBe(Rgba.White);
         }
 
-        table.Fills[1].M1Solid.ShouldBe(Rgba.FromRgb(0xEF, 0xEF, 0xEF));
+        table.Fills[0].Paints.ShouldBeFalse();
+        table.Fills[1].Paints.ShouldBeTrue();
     }
 
     [Fact]
     public void A_solid_fill_keeps_the_background_it_does_not_paint()
     {
         // §6.5 ignores a solid fill's bgColor when painting. Ignoring is not discarding: the model
-        // records what the file said, so the compat report and M4 both still see it.
+        // records what the file said.
         Fill.Pattern solid = Read(StyleFixtures.PatternFillsAll).Table.Fills[2].ShouldBeOfType<Fill.Pattern>();
 
         solid.Type.ShouldBe(PatternType.Solid);
         solid.Foreground.ShouldBe(Parse(StyleFixtures.PatternForeground[2..]));
         solid.Background.ShouldBe(Parse(StyleFixtures.PatternBackground[2..]));
-        solid.M1Solid.ShouldBe(solid.Foreground);
     }
 
     [Fact]
-    public void The_pattern_fixture_raises_exactly_seventeen_W2003()
+    public void The_pattern_fixture_reports_seventeen_pictures_of_dots_and_no_warning()
     {
-        // The count the fixture exists for: 19 records minus the two §6.5 renders faithfully. It is
-        // 17 under OPEN-29 (k) too, because the fixture gives all 19 fills a cellXfs entry of their
-        // own and cells A1:A19 to name them — asserted below, since the count would silently drop
-        // if that ever stopped being true.
+        // 19 records minus `none` and `solid`, each named by a cellXfs entry of its own (OPEN-29 (k)).
         StyleRunResult run = Read(StyleFixtures.PatternFillsAll);
 
         run.Table.CellFormats.Select(static format => format.FillId)
             .ShouldBe([.. Enumerable.Range(0, StyleFixtures.PatternFillCases.Count)]);
 
-        run.Count(ParseWarnings.PatternFillApproximated).ShouldBe(17);
-        run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).Count.ShouldBe(17);
+        run.Feature(Features.F_STY_FillsPatternExact, FeatureStatus.Rendered).Count.ShouldBe(17);
         run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Rendered).Count.ShouldBe(2);
-
-        // Every W2003 quotes its own patternType, in the order the part wrote the fills — FS-09 §6's
-        // warning sort is stable, so ties keep the order the pipeline recorded them in.
-        run.Warnings.Where(warning =>
-                string.Equals(warning.Code, ParseWarnings.PatternFillApproximated, StringComparison.Ordinal))
-            .Select(static warning => warning.Message)
-            .ShouldBe([
-                .. StyleFixtures.PatternFillCases
-                    .Where(one => PatternFills.IsApproximated(one.Pattern))
-                    .Select(one => $"Pattern fill '{one.Spelling}' approximated as coverage blend."),
-            ]);
-
-        // No colour and no enum deviation: every colour is a literal @rgb and every spelling is
-        // one of §6.5's nineteen.
-        run.Has(ParseWarnings.InvalidColour).ShouldBeFalse();
-        run.Has(ParseWarnings.UnknownEnumValue).ShouldBeFalse();
-    }
-
-    [Fact]
-    public void The_pattern_fixture_claims_neither_the_exact_tiling_nor_a_gradient()
-    {
-        // F-STY-fills-pattern-exact is M4: the dots are counted, and not drawn yet. The workbook
-        // declares no gradientFill either.
-        CompatibilityReport report = Read(StyleFixtures.PatternFillsAll).Report;
-
-        report.Features.ShouldNotContain(entry =>
-            string.Equals(entry.Id, Features.F_STY_FillsPatternExact, StringComparison.Ordinal));
-        report.Features.ShouldNotContain(entry =>
+        run.HasFeature(Features.F_STY_FillsPatternExact, FeatureStatus.Approximated).ShouldBeFalse();
+        run.HasFeature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).ShouldBeFalse();
+        run.Report.Features.ShouldNotContain(entry =>
             string.Equals(entry.Id, Features.F_STY_FillsGradient, StringComparison.Ordinal));
+
+        run.Warnings.ShouldBeEmpty();
+        run.ExitCode.ShouldBe(0);
     }
 
     // ------------------------------------------------------------- STY/gradient-m1
@@ -193,8 +149,8 @@ public sealed class FillFixtureTests
             fill.Top.ShouldBe(one.ExpectedTop, one.Label);
             fill.Bottom.ShouldBe(one.ExpectedBottom, one.Label);
 
-            // Document order, not sorted: §6.5's M4 bands read the file's own stops, and the
-            // midpoint rule does its own ordering.
+            // Document order, not sorted: which of two stops at one position is met first is a
+            // matter of it.
             fill.Stops.Select(static stop => stop.Position)
                 .ShouldBe([.. one.Stops.Select(static stop => stop.Position)], one.Label);
             fill.Stops.Select(static stop => stop.Color)
@@ -203,71 +159,39 @@ public sealed class FillFixtureTests
     }
 
     [Fact]
-    public void Every_gradient_paints_the_midpoint_solid_its_README_tabulates()
-    {
-        StyleTable table = Read(StyleFixtures.GradientM1).Table;
-
-        for (int index = 0; index < StyleFixtures.GradientCases.Count; index++)
-        {
-            StyleFixtures.GradientCase one = StyleFixtures.GradientCases[index];
-            Fill fill = table.Fills[index + StyleFixtures.BaseFillCount];
-
-            fill.M1Solid.ShouldBe(Expected(one.ExpectedMidpointRgb), one.Label);
-            if (fill.M1Solid is Rgba painted)
-            {
-                painted.IsOpaque.ShouldBeTrue(one.Label);
-            }
-        }
-    }
-
-    [Fact]
-    public void The_gradient_fixture_raises_one_W2004_per_record_and_nothing_faithful()
+    public void The_gradient_fixture_reports_seven_gradients_and_no_warning()
     {
         StyleRunResult run = Read(StyleFixtures.GradientM1);
 
-        run.Count(ParseWarnings.GradientFillApproximated).ShouldBe(StyleFixtures.GradientCases.Count);
-        run.Feature(Features.F_STY_FillsGradient, FeatureStatus.Approximated)
+        run.Feature(Features.F_STY_FillsGradient, FeatureStatus.Rendered)
             .Count
             .ShouldBe(StyleFixtures.GradientCases.Count);
-        run.HasFeature(Features.F_STY_FillsGradient, FeatureStatus.Rendered).ShouldBeFalse();
+        run.HasFeature(Features.F_STY_FillsGradient, FeatureStatus.Approximated).ShouldBeFalse();
 
-        // Including the record with no stops: the file asked for a gradient and M1 renders none
-        // either way, so it is an occurrence like the rest (OPEN-29 (f)).
-        StyleFixtures.GradientCases.Count(static one => one.ExpectedMidpointRgb is null).ShouldBe(1);
-
-        // Fill 1 — the bare `gray125` §6.5 approximates — reports NOTHING: no cellXfs entry and no
-        // cellStyleXfs entry names it, so it paints nothing and OPEN-29 (k) has no deviation to
-        // record. This fixture is where that rule is pinned end to end, and where the two halves of
-        // (k) are visible side by side: fill 0 (`none`) is named by cellStyleXfs[0] and nothing
-        // else, and a named-style reference is enough to make it selectable — so it reports
-        // `rendered`, which is the only F-STY-fills-pattern entry in the whole part.
+        // Fill 1 — the bare `gray125` — reports NOTHING: no cellXfs entry and no cellStyleXfs entry
+        // names it, so no cell shows it. This fixture is where the two halves of OPEN-29 (k) are
+        // visible side by side: fill 0 (`none`) is named by cellStyleXfs[0] and nothing else, and a
+        // named-style reference is enough — so it is the only pattern in the report.
         run.Table.Fills[1].ShouldBeOfType<Fill.Pattern>().Type.ShouldBe(PatternType.Gray125);
         run.Table.CellFormats.Select(static format => format.FillId)
             .ShouldBe([.. Enumerable.Range(StyleFixtures.BaseFillCount, StyleFixtures.GradientCases.Count)]);
         run.Table.NamedFormats.Select(static format => format.FillId).ShouldBe([0]);
 
-        run.Has(ParseWarnings.PatternFillApproximated).ShouldBeFalse();
-        run.HasFeature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).ShouldBeFalse();
+        run.HasFeature(Features.F_STY_FillsPatternExact, FeatureStatus.Rendered).ShouldBeFalse();
         run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Rendered).Count.ShouldBe(1);
 
-        run.Has(ParseWarnings.InvalidColour).ShouldBeFalse();
-        run.Has(ParseWarnings.UnknownEnumValue).ShouldBeFalse();
-
-        // §7's status policy: everything here is "rendered inexactly", which is exit 1 — a gradient
-        // must not escalate to the exit 2 an `unsupported` occurrence would produce.
-        run.ExitCode.ShouldBe(1);
-        run.Status.ShouldBe(ReportStatus.Warnings);
+        run.Warnings.ShouldBeEmpty();
+        run.ExitCode.ShouldBe(0);
     }
 
     // ------------------------------------------------------------- STY/fill-color-defaults
 
     [Theory]
     [MemberData(nameof(OmissionCases))]
-    public void Every_omission_variant_resolves_the_way_the_oracle_measured(OmissionCase one)
+    public void Every_omission_variant_resolves_the_way_the_oracle_measured(PatternType one)
     {
-        // README assertions 1-6, now executable: omitted fgColor = FF000000, omitted bgColor =
-        // FFFFFFFF, both present = the written colours unswapped, `solid` = fgColor with bgColor
-        // ignored, `solid` with only a bgColor = BLACK, `none` = nothing.
+        // The README's readings: omitted fgColor = FF000000, omitted bgColor = FFFFFFFF, both
+        // present = the written colours unswapped.
         StyleTable table = Read(FillDefaults).Table;
         int fillId = FillDefaultsBase + (Array.IndexOf(Omissions, one) * 4);
 
@@ -279,59 +203,27 @@ public sealed class FillFixtureTests
         var green = Rgba.FromRgb(0x00, 0xFF, 0x00);
         var red = Rgba.FromRgb(0xFF, 0x00, 0x00);
 
-        // The resolved pair, before §6.5 decides what to do with it.
-        both.Foreground.ShouldBe(green, one.PatternType);
-        both.Background.ShouldBe(red, one.PatternType);
-        foregroundOnly.Foreground.ShouldBe(green, one.PatternType);
-        foregroundOnly.Background.ShouldBe(Rgba.White, one.PatternType);
-        backgroundOnly.Foreground.ShouldBe(Rgba.Black, one.PatternType);
-        backgroundOnly.Background.ShouldBe(red, one.PatternType);
-        neither.Foreground.ShouldBe(Rgba.Black, one.PatternType);
-        neither.Background.ShouldBe(Rgba.White, one.PatternType);
-
-        // And what it paints.
-        both.M1Solid.ShouldBe(Expected(one.Both), one.PatternType);
-        foregroundOnly.M1Solid.ShouldBe(Expected(one.ForegroundOnly), one.PatternType);
-        backgroundOnly.M1Solid.ShouldBe(Expected(one.BackgroundOnly), one.PatternType);
-        neither.M1Solid.ShouldBe(Expected(one.Neither), one.PatternType);
+        both.Type.ShouldBe(one);
+        both.Foreground.ShouldBe(green, one.ToString());
+        both.Background.ShouldBe(red, one.ToString());
+        foregroundOnly.Foreground.ShouldBe(green, one.ToString());
+        foregroundOnly.Background.ShouldBe(Rgba.White, one.ToString());
+        backgroundOnly.Foreground.ShouldBe(Rgba.Black, one.ToString());
+        backgroundOnly.Background.ShouldBe(red, one.ToString());
+        neither.Foreground.ShouldBe(Rgba.Black, one.ToString());
+        neither.Background.ShouldBe(Rgba.White, one.ToString());
     }
 
     [Fact]
-    public void The_solid_fill_carrying_only_a_bgColor_prints_black()
+    public void The_defaults_fixture_reports_one_picture_of_dots_per_cell_that_has_one()
     {
-        // The one assertion its README calls out as worth a regression test on its own: D2 must not
-        // render red and must not render white. Located by markup rather than by index, so the
-        // claim survives a renumbering of the fixture.
-        StyleTable table = Read(FillDefaults).Table;
-
-        Fill.Pattern[] solids =
-        [
-            .. table.Fills.OfType<Fill.Pattern>().Where(static fill => fill.Type == PatternType.Solid),
-        ];
-
-        solids.Length.ShouldBe(4);
-        solids.Count(static fill => fill.M1Solid == Rgba.Black).ShouldBe(2);
-        solids.Where(static fill => fill.M1Solid == Rgba.Black)
-            .ShouldAllBe(fill => fill.Foreground == Rgba.Black);
-    }
-
-    [Fact]
-    public void The_defaults_fixture_raises_one_W2003_per_approximated_cell()
-    {
-        // README assertion 7's own number: **24**, one per non-solid cell. The part holds 25 records
-        // §6.5 approximates, but the 25th is the bare `gray125` at fillId 1 that no `xf` names — it
-        // paints nothing, so OPEN-29 (k) leaves it silent and the README's count is the right one.
+        // Six of the eight patternTypes, four cells each. The bare `gray125` at fillId 1 is a 25th
+        // record, and no `xf` names it (OPEN-29 (k)).
         StyleRunResult run = Read(FillDefaults);
 
-        int approximatedRecords = run.Table.Fills.Count(static fill =>
-            fill is Fill.Pattern pattern && PatternFills.IsApproximated(pattern.Type));
-
         run.Table.Fills.Count.ShouldBe(34);
-        approximatedRecords.ShouldBe(25);
         run.Table.CellFormats.ShouldNotContain(static format => format.FillId == 1);
-
-        run.Count(ParseWarnings.PatternFillApproximated).ShouldBe(24);
-        run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).Count.ShouldBe(24);
+        run.Feature(Features.F_STY_FillsPatternExact, FeatureStatus.Rendered).Count.ShouldBe(24);
 
         // The other nine selectable records: fill 0 `none` plus the four `solid` and four `none`
         // variants of the matrix.
@@ -369,8 +261,7 @@ public sealed class FillFixtureTests
         StyleRunResult first = Read(fixture);
         StyleRunResult second = Read(fixture);
 
-        first.Table.Fills.Select(static fill => fill.M1Solid)
-            .ShouldBe(second.Table.Fills.Select(static fill => fill.M1Solid));
+        first.Table.Fills.ShouldBe(second.Table.Fills);
         first.Warnings.Select(static warning => (warning.Code, warning.Message))
             .ShouldBe(second.Warnings.Select(static warning => (warning.Code, warning.Message)));
     }
@@ -378,34 +269,9 @@ public sealed class FillFixtureTests
     private static StyleRunResult Read(string fixture) =>
         StyleRun.BuildFile(RepoPaths.FixtureInput(fixture));
 
-    /// <summary>A six-hex-digit expectation as the colour it names, or null for "paints nothing".</summary>
-    private static Rgba? Expected(string? rgb) => rgb is null ? null : Parse(rgb);
-
     private static Rgba Parse(string rgb)
     {
         Rgba.TryParseRgb(rgb, out Rgba color).ShouldBeTrue(rgb);
         return color;
-    }
-
-    /// <summary>One row of <see cref="OmissionCases"/> — one patternType's four variants.</summary>
-    /// <param name="PatternType">The <c>@patternType</c> the row's four fills declare.</param>
-    /// <param name="Both">
-    /// The colour §6.5 paints when both colour elements are present, or <see langword="null"/> for
-    /// <c>none</c>, which paints nothing whatever they say.
-    /// </param>
-    /// <param name="ForegroundOnly">The same with <c>bgColor</c> omitted.</param>
-    /// <param name="BackgroundOnly">The same with <c>fgColor</c> omitted.</param>
-    /// <param name="Neither">The same with both omitted.</param>
-    public sealed record OmissionCase(
-        string PatternType,
-        string? Both,
-        string? ForegroundOnly,
-        string? BackgroundOnly,
-        string? Neither)
-    {
-        /// <summary>The row's patternType, so a theory case reads as its own subject.</summary>
-        /// <returns>The <c>@patternType</c>.</returns>
-        public override string ToString() =>
-            string.Create(CultureInfo.InvariantCulture, $"{PatternType}");
     }
 }

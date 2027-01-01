@@ -486,18 +486,15 @@ public sealed class XfResolutionFixtureTests
     [MemberData(nameof(FixtureWorkbooks))]
     public void The_unreferenced_gray125_every_workbook_carries_stays_silent(string path)
     {
-        // The assertions above that claim "no warnings at all" rest, since FS-01 §6.5 landed, on
         // OPEN-29 (k): fill 1 of a workbook Excel wrote is a bare
-        // `<patternFill patternType="gray125"/>` that no `xf` names, §6.5 approximates `gray125`,
-        // and reporting per table SLOT would put a W2003 and exit 1 on all four. Stated here as its
-        // own fact so the four stay readable and a regression names the right rule.
+        // `<patternFill patternType="gray125"/>` that no `xf` names, and reporting per table SLOT
+        // would say of all four that they show a pattern.
         StyleRunResult run = StyleRun.BuildFile(path);
 
         run.Table.Fills.Count.ShouldBeGreaterThan(1);
         run.Table.Fills[1].ShouldBeOfType<Fill.Pattern>().Type.ShouldBe(PatternType.Gray125);
         run.Table.CellFormats.ShouldNotContain(static format => format.FillId == 1);
-        run.Has(ParseWarnings.PatternFillApproximated).ShouldBeFalse();
-        run.HasFeature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).ShouldBeFalse();
+        run.HasFeature(Features.F_STY_FillsPatternExact, FeatureStatus.Rendered).ShouldBeFalse();
     }
 
     [Theory]

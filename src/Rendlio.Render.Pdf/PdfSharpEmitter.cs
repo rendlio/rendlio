@@ -206,6 +206,21 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// </summary>
     private readonly List<RegisteredImage> _pageImages = [];
 
+    /// <summary>
+    /// The tiling patterns the document fills with, each under the number of its name: <c>/Pt1</c> is the
+    /// first one a page asks for.
+    /// </summary>
+    private readonly Dictionary<PdfTile, int> _tiles = [];
+
+    /// <summary>Their objects, by the same numbers from nought; written at the end of the page that asked first.</summary>
+    private readonly List<PdfDictionary> _tileObjects = [];
+
+    /// <summary>The patterns the open page fills with, in first-use order: what its <c>/Pattern</c> resources name.</summary>
+    private readonly List<PdfTile> _pageTiles = [];
+
+    /// <summary>The numbers of <see cref="_pageTiles"/>, to ask whether one is among them.</summary>
+    private readonly HashSet<int> _pageTileNumbers = [];
+
     /// <summary>The link areas of the open page, in the order they were handed over (FS-07 §4.1).</summary>
     private readonly List<IrLink> _pageLinks = [];
 
@@ -847,6 +862,8 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         _openContent = new PdfContentWriter(heightPt, _extGStates);
         _pageFonts.Clear();
         _pageImages.Clear();
+        _pageTiles.Clear();
+        _pageTileNumbers.Clear();
         _pageLinks.Clear();
         _pagesBegun++;
     }
@@ -869,13 +886,13 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// constructed over never painted its alpha, so FS-07 §5's table holds no <c>ExtGState</c> for
     /// it (<c>PdfExtGStateTable.NameFor</c>) — the page being played is not that document's.
     /// </exception>
-    public void FillRect(IrRect rect, uint rgba) => Content.FillRect(rect, rgba);
+    public void FillRect(IrRect rect, uint rgba, IrTile? tile = null) => Content.FillRect(rect, rgba, PatternFor(rgba, tile));
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">No page is open, a segment is outside <c>M</c>/<c>L</c>/<c>C</c>/<c>Z</c> or carries the wrong argument count, <paramref name="fillRule"/> is outside its enum, or the alpha has no <c>ExtGState</c> — see <see cref="FillRect"/>.</exception>
-    public void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule) =>
-        Content.FillPath(path, rgba, fillRule);
+    public void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule, IrTile? tile = null) =>
+        Content.FillPath(path, rgba, fillRule, PatternFor(rgba, tile));
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
@@ -1028,6 +1045,25 @@ public sealed class PdfSharpEmitter : IPdfEmitter
             page.Resources.Elements["/XObject"] = xObjects;
         }
 
+        // FS-07 §4.2: the tiling patterns this page fills with. One that no page before it has asked for
+        // is written now, after the content stream (§8.3).
+        if (_pageTiles.Count > 0)
+        {
+            var patterns = new PdfDictionary(Document);
+            foreach (PdfTile tile in _pageTiles)
+            {
+                int number = _tiles[tile];
+                if (number > _tileObjects.Count)
+                {
+                    _tileObjects.Add(TilingPattern(tile));
+                }
+
+                patterns.Elements.SetReference(TileName(number), _tileObjects[number - 1]);
+            }
+
+            page.Resources.Elements["/Pattern"] = patterns;
+        }
+
         // FS-07 §4.1: one annotation per link, after the page's content stream (§8.3), and no entry at
         // all on a page without links.
         if (_pageLinks.Count > 0)
@@ -1044,7 +1080,82 @@ public sealed class PdfSharpEmitter : IPdfEmitter
         _openContent = null;
         _pageFonts.Clear();
         _pageImages.Clear();
+        _pageTiles.Clear();
+        _pageTileNumbers.Clear();
         _pageLinks.Clear();
+    }
+
+    /// <summary>A tile's name in the page's <c>/Resources /Pattern</c> and before <c>scn</c>.</summary>
+    private static string TileName(int number) => "/Pt" + number.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>The name of the pattern a fill of the open page is painted with, or <see langword="null"/> for one colour.</summary>
+    private string? PatternFor(uint rgba, IrTile? tile)
+    {
+        if (tile is null)
+        {
+            return null;
+        }
+
+        var pattern = new PdfTile(rgba, tile, Content.PageHeightPt);
+        if (!_tiles.TryGetValue(pattern, out int number))
+        {
+            number = _tiles.Count + 1;
+            _tiles.Add(pattern, number);
+        }
+
+        if (_pageTileNumbers.Add(number))
+        {
+            _pageTiles.Add(pattern);
+        }
+
+        return TileName(number);
+    }
+
+    /// <summary>Writes a tile's three objects: the pattern, its picture and, for a translucent one, the picture's soft mask.</summary>
+    private PdfDictionary TilingPattern(PdfTile tile)
+    {
+        PdfDocument document = Document;
+        var pattern = new PdfDictionary(document);
+        document.Internals.AddObject(pattern);
+        PdfDictionary picture = Samples("/DeviceRGB", tile.Colours());
+        if (tile.Alphas() is { } alphas)
+        {
+            picture.Elements.SetReference("/SMask", Samples("/DeviceGray", alphas));
+        }
+
+        var images = new PdfDictionary(document);
+        images.Elements.SetReference("/Im", picture);
+        var resources = new PdfDictionary(document);
+        resources.Elements["/XObject"] = images;
+
+        string side = PdfTile.Side.ToString(CultureInfo.InvariantCulture);
+        pattern.Elements.SetName("/Type", "/Pattern");
+        pattern.Elements.SetInteger("/PatternType", 1);
+        pattern.Elements.SetInteger("/PaintType", 1);
+        pattern.Elements.SetInteger("/TilingType", 2);
+        pattern.Elements["/BBox"] = new PdfLiteral($"[0 0 {side} {side}]");
+        pattern.Elements.SetInteger("/XStep", PdfTile.Side);
+        pattern.Elements.SetInteger("/YStep", PdfTile.Side);
+        pattern.Elements["/Matrix"] = new PdfLiteral(tile.Matrix);
+        pattern.Elements["/Resources"] = resources;
+        pattern.CreateStream(_flate.Compress(PdfTile.Content));
+        pattern.Elements["/Filter"] = new PdfName("/FlateDecode");
+        return pattern;
+
+        PdfDictionary Samples(string colours, byte[] samples)
+        {
+            var image = new PdfDictionary(document);
+            document.Internals.AddObject(image);
+            image.Elements.SetName("/Type", "/XObject");
+            image.Elements.SetName("/Subtype", "/Image");
+            image.Elements.SetInteger("/Width", PdfTile.Side);
+            image.Elements.SetInteger("/Height", PdfTile.Side);
+            image.Elements.SetName("/ColorSpace", colours);
+            image.Elements.SetInteger("/BitsPerComponent", 8);
+            image.CreateStream(_flate.Compress(samples));
+            image.Elements["/Filter"] = new PdfName("/FlateDecode");
+            return image;
+        }
     }
 
     /// <summary>The open page's <c>/Annots</c>: one link annotation (ISO 32000-1 §12.5.6.5) per link.</summary>

@@ -146,7 +146,7 @@ public static class IrPlayback
                 break;
 
             case IrFillRectOp fillRect:
-                emitter.FillRect(fillRect.Rect, fillRect.Rgba);
+                emitter.FillRect(fillRect.Rect, fillRect.Rgba, fillRect.Tile);
                 break;
 
             case IrLineOp line:
@@ -154,7 +154,7 @@ public static class IrPlayback
                 break;
 
             case IrFillPathOp fillPath:
-                emitter.FillPath(fillPath.Path, fillPath.Rgba, fillPath.FillRule);
+                emitter.FillPath(fillPath.Path, fillPath.Rgba, fillPath.FillRule, fillPath.Tile);
                 break;
 
             case IrStrokePathOp strokePath:

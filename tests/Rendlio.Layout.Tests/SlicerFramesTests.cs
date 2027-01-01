@@ -326,7 +326,7 @@ public sealed class SlicerFramesTests
 
         ops.Clear();
         SlicerInk.Fill(ops, Box, Shade(7u, 200u));
-        ops.Count.ShouldBe(GradientBands.MaxCount);
+        ops.Count.ShouldBe(GradientBands.ShapeCount);
     }
 
     [Fact]

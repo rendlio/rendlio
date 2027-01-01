@@ -1013,12 +1013,10 @@ public sealed class PrintRegionsTests
     }
 
     [Fact]
-    public void A_gradient_fill_makes_its_cell_significant_and_a_stopless_one_does_not()
+    public void A_gradient_fill_makes_its_cell_significant_with_and_without_a_stop()
     {
-        // FS-03 OPEN-20's implemented reading: §4.2(b) is stated over patternType and a
-        // gradientFill states none, so the rule is applied as "the fill paints something at M1".
-        // FS-01 §6.5 gives a gradient with no usable stop no M1Solid at all, which is the one
-        // gradient that paints nothing.
+        // §4.2(b): Excel prints as far as a cell with nothing but a gradient, and as far as one whose
+        // gradient has no stop, which it fills with black.
         var painting = new Fill.Gradient(
             GradientType.Linear,
             Degree: 0,
@@ -1039,7 +1037,7 @@ public sealed class PrintRegionsTests
         StyleTable table = Styles([Xf(), Xf(fillId: 1), Xf(fillId: 2)], [Fill.None, painting, empty]);
 
         Box(Of([PlainRow(2, Blank("B2", 1))]), table).ShouldBe(Range("A1", "B2"));
-        Box(Of([PlainRow(2, Blank("B2", 2))]), table).ShouldBeNull();
+        Box(Of([PlainRow(2, Blank("B2", 2))]), table).ShouldBe(Range("A1", "B2"));
     }
 
     [Fact]

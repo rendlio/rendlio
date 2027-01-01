@@ -230,7 +230,7 @@ public sealed class ColorScaleFixtureTests
         CfRunResult run = Run();
         Rgba scale = run.ScaleFill(reference).ShouldNotBeNull(reference);
 
-        run.ComposedAt(reference).Fill.M1Solid.ShouldBe(scale, customMessage: reference);
+        run.ComposedAt(reference).Fill.ShouldBeOfType<Fill.Pattern>().Foreground.ShouldBe(scale, customMessage: reference);
     }
 
     [Fact]
@@ -243,7 +243,7 @@ public sealed class ColorScaleFixtureTests
         // SET rather than that both agreed.
         CfCellFormat composed = Run().ComposedAt("A2");
 
-        composed.Fill.M1Solid.ShouldBe(Rgba.FromRgb(192, 0, 63));
+        composed.Fill.ShouldBeOfType<Fill.Pattern>().Foreground.ShouldBe(Rgba.FromRgb(192, 0, 63));
         composed.Bold.ShouldBe(true);
     }
 
@@ -259,7 +259,7 @@ public sealed class ColorScaleFixtureTests
         string reference,
         string what)
     {
-        Run().ComposedAt(reference).Fill.M1Solid.ShouldBe(Rgba.FromRgb(0xFF, 0xEB, 0x9C), customMessage: what);
+        Run().ComposedAt(reference).Fill.ShouldBeOfType<Fill.Pattern>().Foreground.ShouldBe(Rgba.FromRgb(0xFF, 0xEB, 0x9C), customMessage: what);
     }
 
     [Fact]

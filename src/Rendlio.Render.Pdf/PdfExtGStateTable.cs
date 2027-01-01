@@ -223,6 +223,8 @@ internal sealed class PdfExtGStateTable
     /// <returns>Its alpha channel.</returns>
     private static byte AlphaOf(IrOp op) => op switch
     {
+        // A tile's two colours carry their alphas in the picture's own soft mask (PdfTile).
+        IrFillRectOp { Tile: not null } or IrFillPathOp { Tile: not null } => Opaque,
         IrFillRectOp fillRect => Alpha(fillRect.Rgba),
         IrLineOp line => Alpha(line.Rgba),
         IrFillPathOp fillPath => Alpha(fillPath.Rgba),

@@ -205,10 +205,10 @@ public sealed class DifferentialFormatTests
         run.Table.DifferentialFormats[2].Fill.ShouldNotBeNull().Gradient.ShouldNotBeNull()
             .Stops[0].Color.ShouldBe(Rgba.Black);
 
-        // And the gradient arm of OPEN-33 (e): no `xf` can select a dxf, so §6.5's M1 midpoint
-        // warning does not fire here — FS-04 §6 owns what a differential gradient paints (W2511).
-        run.Has(ParseWarnings.GradientFillApproximated).ShouldBeFalse();
-        run.Has(ParseWarnings.PatternFillApproximated).ShouldBeFalse();
+        // And the gradient arm of OPEN-33 (e): no `xf` can select a dxf, so §6.5's occurrence is
+        // not recorded here.
+        run.HasFeature(Features.F_STY_FillsGradient, FeatureStatus.Rendered).ShouldBeFalse();
+        run.HasFeature(Features.F_STY_FillsPatternExact, FeatureStatus.Rendered).ShouldBeFalse();
     }
 
     [Fact]

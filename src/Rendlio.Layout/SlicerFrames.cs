@@ -23,7 +23,7 @@ internal sealed class SlicerFrames
     internal const int MaxBlocks = 10_000;
 
     /// <summary>What the bands of a gradient cost beside a button of one colour: a quarter of one for each.</summary>
-    private const int GradientCost = GradientBands.MaxCount / 4;
+    private const int GradientCost = GradientBands.ShapeCount / 4;
 
     private const string HiddenDetail =
         "Excel does not show a hidden slicer or timeline, on the screen or on paper.";
@@ -247,7 +247,7 @@ internal sealed class SlicerFrames
     {
         if ((whole.Fill is { } behind && SlicerInk.HasBands(behind)) || (header.Fill is { } above && SlicerInk.HasBands(above)))
         {
-            notes.Add($"The gradient behind it is drawn as {GradientBands.MaxCount} bands of one colour each.");
+            notes.Add($"The gradient behind it is drawn as {GradientBands.ShapeCount} bands of one colour each.");
         }
 
         bool pattern = SlicerInk.HasPattern(whole.Fill) || SlicerInk.HasPattern(header.Fill);

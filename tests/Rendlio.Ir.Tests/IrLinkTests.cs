@@ -14,7 +14,7 @@ public class IrLinkTests
         DocumentIr document = IrFixtures.RoundtripMinimal();
         DocumentIr empty = document with { Pages = [document.Pages[0] with { Links = [] }] };
 
-        Assert.Equal("1.0", IrLinks.VersionOf(document.Pages));
+        Assert.Equal("1.0", IrJson.VersionOf(document.Pages));
         Assert.Equal(IrJson.Write(document), IrJson.Write(empty));
         Assert.DoesNotContain("links", IrJson.Write(document), StringComparison.Ordinal);
     }

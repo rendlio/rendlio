@@ -13,7 +13,7 @@ namespace Rendlio.Ir;
 /// </para>
 /// <para>Frozen at <c>1.0</c> for M1 (FS-08 §2 rule 4); <c>1.1</c> adds <see cref="IrPage.Links"/>.</para>
 /// </remarks>
-/// <param name="IrVersion">IR semver: <c>"1.1"</c> if a page carries links, else <c>"1.0"</c>.</param>
+/// <param name="IrVersion">IR semver: what <see cref="IrJson.VersionOf"/> says of the pages.</param>
 /// <param name="Meta">Provenance and determinism metadata.</param>
 /// <param name="Fonts">Font table; <see cref="IrTextOp.FontId"/> indexes it.</param>
 /// <param name="Images">Image table; <see cref="IrImageOp.ImageId"/> indexes it.</param>

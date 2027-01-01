@@ -632,13 +632,13 @@ public static class Features
     /// <summary>differential formats for CF/table styles (FS-01, milestone M1).</summary>
     public const string F_STY_Dxf = "F-STY-dxf";
 
-    /// <summary>gradient fills (banded) (FS-01, milestone M4).</summary>
+    /// <summary>Gradient fills — every stop, any angle, from a corner (FS-01, milestone M1).</summary>
     public const string F_STY_FillsGradient = "F-STY-fills-gradient";
 
-    /// <summary>pattern fills — coverage blend (FS-01, milestone M1).</summary>
+    /// <summary>Pattern fills — `none` and `solid` (FS-01, milestone M1).</summary>
     public const string F_STY_FillsPattern = "F-STY-fills-pattern";
 
-    /// <summary>pattern fills — exact 8×8 tiling (FS-01, milestone M4).</summary>
+    /// <summary>Pattern fills — the seventeen others, dot by dot (FS-01, milestone M1).</summary>
     public const string F_STY_FillsPatternExact = "F-STY-fills-pattern-exact";
 
     /// <summary>font records incl. theme major/minor scheme (FS-01, milestone M1).</summary>
@@ -1137,9 +1137,9 @@ public static class Features
         new(F_STY_ColorsIndexed, "M1"),
         new(F_STY_ColorsTheme, "M1"),
         new(F_STY_Dxf, "M1"),
-        new(F_STY_FillsGradient, "M4"),
+        new(F_STY_FillsGradient, "M1"),
         new(F_STY_FillsPattern, "M1"),
-        new(F_STY_FillsPatternExact, "M4"),
+        new(F_STY_FillsPatternExact, "M1"),
         new(F_STY_Fonts, "M1"),
         new(F_STY_NumfmtTable, "M1"),
         new(F_STY_XfResolution, "M1"),

@@ -90,8 +90,8 @@ public enum CfFacet
 /// <remarks>
 /// <para><b>A dxf claim carries no value; a colour-scale claim carries the only one it can.</b> §3
 /// settles <em>which</em> rule owns a facet, and §6 settles what a dxf-sourced facet's value is —
-/// reading a <c>font/u</c> into an underline kind, folding a <c>gradientFill</c> to its first stop
-/// (W2511), ignoring the dxf content outside the thirteen (W2510) and composing the result over the
+/// reading a <c>font/u</c> into an underline kind, ignoring the dxf content outside the thirteen
+/// (W2510) and composing the result over the
 /// cell's own resolved style. All of that is a function of the dxf, so naming the record is enough.
 /// §5.8's colour is not: it is a function of the cell's own cached value, so the one thing a later
 /// stage could not recover from <see cref="Rule"/> is the thing that travels here.</para>

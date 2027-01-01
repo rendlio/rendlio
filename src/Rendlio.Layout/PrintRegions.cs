@@ -837,12 +837,7 @@ internal static class PrintRegions
             return false;
         }
 
-        return styles.Fills[fillId] switch
-        {
-            Fill.Pattern pattern => pattern.Type != PatternType.None,
-            Fill.Gradient gradient => gradient.M1Solid is not null,
-            _ => false,
-        };
+        return styles.Fills[fillId].Paints;
     }
 
     /// <summary>§4.1's clamp: every corner inside the sheet's addressable range.</summary>

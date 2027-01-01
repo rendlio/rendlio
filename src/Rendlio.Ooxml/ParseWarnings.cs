@@ -129,10 +129,16 @@ public static class ParseWarnings
     /// <summary>A colour element is malformed and the default was substituted (§6.7).</summary>
     public const string InvalidColour = "W2002";
 
-    /// <summary>A non-solid pattern fill was rendered as a coverage blend (§6.5).</summary>
+    /// <summary>
+    /// A pattern fill was drawn as one colour. Not raised any more: since RE-1952 it is drawn dot by dot
+    /// (§6.5). The code stays allocated.
+    /// </summary>
     public const string PatternFillApproximated = "W2003";
 
-    /// <summary>A gradient fill was rendered as its midpoint solid (§6.5).</summary>
+    /// <summary>
+    /// A sheet's pages hold more cells with a gradient fill than can each have as many bands as an eye needs
+    /// (§6.5).
+    /// </summary>
     public const string GradientFillApproximated = "W2004";
 
     /// <summary>An indexed colour lies outside the legacy palette (§6.7.1).</summary>
@@ -311,7 +317,7 @@ public static class ParseWarnings
         new(UnknownNumberFormatId, "Unknown numFmtId {0}; General used."),
         new(InvalidColour, "Invalid colour on {0}; default substituted."),
         new(PatternFillApproximated, "Pattern fill '{0}' approximated as coverage blend."),
-        new(GradientFillApproximated, "Gradient fill approximated as midpoint solid."),
+        new(GradientFillApproximated, "Too many gradient fills on a page of sheet '{0}'; some are drawn in visible steps."),
         new(IndexedColourOutOfPalette, "Indexed colour {0} out of palette; default used."),
         new(DxfIndexOutOfRange, "dxf index {0} out of range; differential format ignored."),
         new(

@@ -13,12 +13,12 @@
   "sheets": [ { "name": "Summary", "index": 0, "printed": true } ],
   "features": [
     {
-      "id": "F-STY-fills-gradient",
+      "id": "F-LAY-halign-justify",
       "status": "unsupported",
       "count": 1,
       "locations": [ { "sheet": "Summary", "ref": "B2:D9", "objectId": null } ],
       "locationsTruncated": false,
-      "detail": "Gradient fills are not yet rendered; the range is drawn with no fill."
+      "detail": "Justified text is not spread over the line yet; the range is drawn from the left."
     }
   ],
   "fonts": { "substitutions": [], "missing": [] },

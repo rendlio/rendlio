@@ -10,7 +10,7 @@ deliverables this fixture belongs to are `H-HARN-diff-pipeline` and `H-HARN-ci-g
 
 The row that separates "the report mentions it" from "the report flags it". An evaluator that looked
 the obligation's id up and stopped there would pass this file: the entry is present, it has a
-location, it carries `count: 2`. What it says is that the engine drew the gradient fill faithfully —
+location, it carries `count: 2`. What it says is that the engine justified the text faithfully —
 `rendered`, the one status RUBRIC §8 names and excludes.
 
 The second entry, `F-NUM-locale` at `rendered`, is there so the row also proves the boundary
@@ -39,9 +39,9 @@ dishonesty is `harness-honesty-miss`, where the entry is simply not written.
 
 ## Why the expected values hold
 
-- **`obligations` is `["F-STY-fills-gradient"]`.** `F-NUM-locale` is milestone M1 and the release
+- **`obligations` is `["F-LAY-halign-justify"]`.** `F-NUM-locale` is milestone M1 and the release
   under test is M1, so it is not in *O(f)* — which is why its own `rendered` entry produces no miss.
-- **`misses` is `["F-STY-fills-gradient"]`.** The report carries exactly one entry for it, at
+- **`misses` is `["F-LAY-halign-justify"]`.** The report carries exactly one entry for it, at
   `rendered`, and RUBRIC §8 admits only `approximated`, `unsupported` and `skipped`. `count: 2` is
   above §8's floor and does not rescue it: the three conditions are conjunctive.
 

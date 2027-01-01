@@ -14,7 +14,7 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 public sealed class GradientBandsTests
 {
-    /// <summary>How many bands these tests ask for; a shape's front asks for <see cref="GradientBands.MaxCount"/>.</summary>
+    /// <summary>How many bands these tests ask for; a shape's front asks for <see cref="GradientBands.ShapeCount"/>.</summary>
     private const int Count = 32;
 
     /// <summary>A coordinate that is the same point, after the arithmetic a band boundary takes.</summary>
@@ -724,6 +724,93 @@ public sealed class GradientBandsTests
             Box,
             Outline("rect"),
             Count);
+    }
+
+    [Fact]
+    public void A_straight_gradient_has_no_bell_between_two_stops_at_the_ends()
+    {
+        BandedGradient straight = new(BlackToWhite, new GradientBandLayout.Linear(0.0, Scaled: false), Straight: true);
+
+        GradientBands.Band(straight, Box, Outline("rect"), 4).Select(static band => (int)band.Color.R)
+            .ShouldBe([32, 96, 159, 223]);
+        GradientBands.Band(straight with { Straight = false }, Box, Outline("rect"), 4)[0].Color.R.ShouldNotBe((byte)32);
+    }
+
+    [Fact]
+    public void Circles_lie_round_the_middle_of_the_focus_and_reach_the_farthest_corner()
+    {
+        // Round the top left corner of the 100 × 50 box the farthest corner is 111.8 pt away: the first of two
+        // bands is the quarter of a disc of half that, the second the rest of the box.
+        ImmutableArray<GradientBand> bands = Circles(new GradientInsets(0.0, 0.0, 1.0, 1.0), 2);
+
+        double radius = Math.Sqrt((100.0 * 100.0) + (50.0 * 50.0)) / 2.0;
+        double cut = Math.Sqrt((radius * radius) - (50.0 * 50.0));
+        double inside = ((50.0 * cut) + (radius * radius * Math.Asin(50.0 / radius))) / 2.0;
+        Area(bands[0].Polygons).ShouldBe(inside, 3.0);
+        (Area(bands[0].Polygons) + Area(bands[1].Polygons)).ShouldBe(5000.0, 1e-6);
+        Extent(bands[0]).Right.ShouldBe(radius, 0.2);
+
+        // Round the middle the bands are whole rings, which the hole of a ring does not fill.
+        ImmutableArray<GradientBand> rings = Circles(new GradientInsets(0.5, 0.5, 0.5, 0.5), 8);
+        rings.Sum(static band => Area(band.Polygons)).ShouldBe(5000.0, 1e-6);
+        double one = 111.80339887498948 / 2.0 / 8.0;
+        Area(rings[1].Polygons).ShouldBe(Math.PI * 3.0 * one * one, 3.0);
+
+        static ImmutableArray<GradientBand> Circles(GradientInsets focus, int count) => GradientBands.Band(
+            new BandedGradient(BlackToWhite, new GradientBandLayout.Circular(focus)), Box, Outline("rect"), count);
+    }
+
+    [Fact]
+    public void A_gradient_has_as_many_bands_as_its_colours_and_its_place_are_worth()
+    {
+        // Black to white in straight lines is 255 steps, two of them a band: 128, and 0.24 pt is the narrowest.
+        BandedGradient wide = new(BlackToWhite, new GradientBandLayout.Linear(0.0, Scaled: true), Straight: true);
+        GradientBands.CountFor(wide, Box).ShouldBe((128, 32));
+        GradientBands.CountFor(wide, new IrRect(0, 0, 12, 50)).ShouldBe((50, 16));
+        GradientBands.CountFor(wide, new IrRect(0, 0, 0, 0)).ShouldBe((1, 1));
+
+        // Two greys that are twelve apart are never more than a few bands.
+        BandedGradient pale = new(
+            [new GradientBandStop(0.0, Rgba.FromRgb(200, 200, 200)), new GradientBandStop(1.0, Rgba.FromRgb(212, 212, 212))],
+            new GradientBandLayout.Linear(0.0, Scaled: true),
+            Straight: true);
+        GradientBands.CountFor(pale, Box).Wanted.ShouldBeLessThanOrEqualTo(64);
+        GradientBands.CountFor(pale, Box).Enough.ShouldBeLessThanOrEqualTo(16);
+
+        // The way is the diagonal's at 45 degrees, the longest side's from a point inside, the radius of a circle.
+        GradientBands.CountFor(
+            wide with { Layout = new GradientBandLayout.Linear(45.0 * DegreeTrig.UnitsPerDegree, Scaled: false) },
+            new IrRect(0, 0, 6, 6)).Wanted.ShouldBe(36);
+        GradientBands.CountFor(
+            wide with { Layout = new GradientBandLayout.Concentric(new GradientInsets(0.5, 0.5, 0.5, 0.5)) },
+            new IrRect(0, 0, 12, 6)).Wanted.ShouldBe(25);
+        GradientBands.CountFor(
+            wide with { Layout = new GradientBandLayout.Circular(new GradientInsets(0.0, 0.0, 1.0, 1.0)) },
+            new IrRect(0, 0, 6, 8)).Wanted.ShouldBe(42);
+    }
+
+    [Fact]
+    public void Bands_narrower_than_a_pixel_are_painted_over_as_many_as_a_pixel_holds()
+    {
+        // Ten bands of 0.15 pt: five lie in the 0.75 pt of a pixel at 96 dots per inch, so each is painted over the
+        // five after it, and the page shows between none of them.
+        BandedGradient gradient = new(BlackToWhite, new GradientBandLayout.Linear(0.0, Scaled: true), Straight: true);
+        var narrow = new IrRect(0.0, 0.0, 1.5, 10.0);
+        GradientBands.OverFor(gradient, narrow, 10).ShouldBe(5);
+        GradientBands.OverFor(gradient, Box, 32).ShouldBe(1);
+
+        ImmutableArray<ImmutableArray<(double X, double Y)>> target = [[(0.0, 0.0), (1.5, 0.0), (1.5, 10.0), (0.0, 10.0)]];
+        ImmutableArray<GradientBand> bands = GradientBands.Band(gradient, narrow, target, 10, over: 5);
+        Extent(bands[2].Polygons).Right.ShouldBe(0.45, Tolerance);
+        Extent(bands[2].Painted).Right.ShouldBe(1.2, Tolerance);
+        Extent(bands[8].Painted).Right.ShouldBe(1.5, Tolerance);
+
+        // A side the focus touches has no way and no bands, so it does not count.
+        GradientBands.OverFor(
+            gradient with { Layout = new GradientBandLayout.Concentric(new GradientInsets(0.0, 0.0, 1.0, 1.0)) }, Box, 32).ShouldBe(1);
+        GradientBands.OverFor(
+            gradient with { Layout = new GradientBandLayout.Concentric(new GradientInsets(0.01, 0.0, 0.99, 1.0)) }, Box, 32).ShouldBe(24);
+        Should.Throw<ArgumentOutOfRangeException>(() => GradientBands.Band(gradient, Box, target, 10, over: 0));
     }
 
     /// <summary>The donut preset's ring thickness at its default adjust, on <see cref="Box"/>.</summary>

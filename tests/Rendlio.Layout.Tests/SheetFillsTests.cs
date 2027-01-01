@@ -81,8 +81,7 @@ public sealed class SheetFillsTests
     /// <remarks>
     /// <c>none</c> paints nothing and is §6.5's "gridlines show through" in so many words; every
     /// other pattern paints, <c>gray125</c> included, which is why the fixtures leave that slot
-    /// unreferenced. The gradient arm is FS-03 <b>OPEN-20</b>'s implemented reading — a gradient
-    /// with a usable stop paints — and a ruling on that row moves this and §4.2(b) together.
+    /// unreferenced.
     /// </remarks>
     [Theory]
     [InlineData(PatternType.None, false)]
@@ -126,13 +125,8 @@ public sealed class SheetFillsTests
     [Fact]
     public void The_predicate_is_still_exactly_the_one_section_4_2b_asks()
     {
-        // §7's rule (b) used to BE `PrintRegions.StatesAFill`; since §12's layer 3 landed (RE-657)
-        // it is `ColorAt(…) is not null`, which is the same question only while every record the
-        // predicate admits also names a colour. That is FS-01 §6.5's doing and not this module's:
-        // `Blend` returns null for `none` alone, and a `gradientFill` with no usable stop is the one
-        // the predicate already refuses. Neither fact is stated in Rendlio.Layout, so a §6.5 arm that
-        // began returning null — a pattern the M4 rasteriser hands back unresolved, say — would move
-        // §7's suppression silently, under a cell that is still filled. This is where that shows up.
+        // §7's rule (b) asks the composed fill and §4.2(b) the cell's own record; without a rule over
+        // the cell the two are one question.
         foreach (Fill record in EveryRecordShape())
         {
             StyleTable styles = Styles([Xf(), Xf(fillId: 1)], fills: [Fill.None, record]);
@@ -145,28 +139,22 @@ public sealed class SheetFillsTests
     }
 
     [Fact]
-    public void The_colour_is_the_records_own_M1_solid_and_not_a_second_reading()
+    public void The_fill_is_the_record_itself()
     {
-        // §12's layer 3 paints "the FS-01 §6.2-resolved effective fill", and what a non-solid pattern
-        // or a gradient resolves TO is §6.5's arithmetic, computed into Fill.M1Solid before layout
-        // sees the record. So the layer's colour source is asserted against the model's own answer
-        // rather than against a literal: a resolver that re-derived the blend here, or reached for
-        // the foreground alone, would agree with a hand-written expectation for `solid` and differ
-        // for the seventeen approximated patterns and every gradient.
         foreach (Fill record in EveryRecordShape())
         {
             StyleTable styles = Styles([Xf(), Xf(fillId: 1)], fills: [Fill.None, record]);
             var fills = new SheetFills(Of([PlainRow(1, Blank("A1", 1))]), styles);
 
-            fills.ColorAt(Ref("A1")).ShouldBe(record.M1Solid, Describe(record));
+            fills.FillAt(Ref("A1")).ShouldBeSameAs(record.Paints ? record : Fill.None, Describe(record));
         }
 
-        // The two shapes that name no record at all answer null on the same terms the predicate
-        // answers false on: a slot past the `fills` table, and a reference off FS-01 §4.2's grid.
+        // The two shapes that name no record at all: a slot past the `fills` table, and a reference off
+        // FS-01 §4.2's grid.
         StyleTable past = Styles([Xf(), Xf(fillId: 9)], fills: [Fill.None, Solid]);
-        new SheetFills(Of([PlainRow(1, Blank("A1", 1))]), past).ColorAt(Ref("A1")).ShouldBeNull();
+        new SheetFills(Of([PlainRow(1, Blank("A1", 1))]), past).FillAt(Ref("A1")).Paints.ShouldBeFalse();
         new SheetFills(Of(columns: [StyledColumns(1, 16384, 1)]), Styles([Xf(), Xf(fillId: 1)], fills: [Fill.None, Solid]))
-            .ColorAt(new CellRef(0, 1)).ShouldBeNull();
+            .FillAt(new CellRef(0, 1)).Paints.ShouldBeFalse();
     }
 
     [Fact]

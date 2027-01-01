@@ -56,7 +56,6 @@ public sealed partial class Fs01StatusPolicyTests
         (Features.F_IMG_Transcode, [FeatureStatus.Unsupported], "§2.1's media table, the arm this front still records: a declared format §2.1 names no arm for is decoded by no stage and is absent from the printed output, which is §7's second band (OPEN-38). The raster arm's `rendered` and `approximated` readings are the images module's since RE-1253 — it opens the part, so it grades it — and this front's sources record neither"),
 
         // ---- §7 band 3: rendered inexactly → approximated ----
-        (Features.F_STY_FillsGradient, [FeatureStatus.Approximated], "§7 names the gradient midpoint"),
         (Features.F_NUM_Builtin, [FeatureStatus.Approximated], "§6.3's ladder substitutes FS-02 §16's fallback code and the cell still renders, which is §7's third band; §16 grades that path `approximated` itself, and StyleTableReader refuses `rendered` because this stage performs no rendering"),
         (Features.F_CF_ColorScale, [FeatureStatus.Approximated], "FS-04 §1's Open 45: a value object that stated its threshold in BOTH carriers renders from the one its own element carries, so the scale is drawn from a threshold the file also contradicted — §7's third band, and the row states that status word itself. The id is FS-04's; §7 binds it here because this front is what records it"),
         (Features.F_CF_DataBar, [FeatureStatus.Approximated, FeatureStatus.Unsupported], "a rule without its element is not drawn (FS-04 §5.9); "
@@ -65,7 +64,6 @@ public sealed partial class Fs01StatusPolicyTests
 
         // ---- ids that carry more than one band, because the file decides which ----
         (Features.F_PARSE_Tables, [FeatureStatus.Rendered, FeatureStatus.Unsupported], "§4.11: a table prints with its style; one whose part cannot be read prints without"),
-        (Features.F_STY_FillsPattern, [FeatureStatus.Rendered, FeatureStatus.Approximated], "§7 names pattern blends; §6.5 renders solid and none faithfully"),
         (Features.F_PARSE_RichText, [FeatureStatus.Rendered, FeatureStatus.Approximated], "§7 names legacy run properties; a run without them is faithful"),
         (Features.F_PARSE_Phonetic, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "§7 names phonetics *displayed*; present-but-not-displayed has no visual impact"),
 
@@ -100,6 +98,9 @@ public sealed partial class Fs01StatusPolicyTests
         (Features.F_PARSE_StrictOoxml, [FeatureStatus.Rendered], "§2.3: the strict form is read like the common one"),
         (Features.F_STY_XfResolution, [FeatureStatus.Rendered], "§6.2 read as written"),
         (Features.F_STY_Fonts, [FeatureStatus.Rendered], "§6.4 is a model contract"),
+        (Features.F_STY_FillsPattern, [FeatureStatus.Rendered], "§6.5 is a model contract"),
+        (Features.F_STY_FillsPatternExact, [FeatureStatus.Rendered], "§6.5 is a model contract"),
+        (Features.F_STY_FillsGradient, [FeatureStatus.Rendered], "§6.5 is a model contract; the `approximated` of too many gradients on a page is the layout's"),
         (Features.F_STY_Borders, [FeatureStatus.Rendered], "§6.6 is a model contract"),
         (Features.F_STY_Alignment, [FeatureStatus.Rendered], "§6.8 is a model contract"),
         (Features.F_STY_Dxf, [FeatureStatus.Rendered], "§6.2's dxf tail is a model contract"),
@@ -219,14 +220,6 @@ public sealed partial class Fs01StatusPolicyTests
     public void Every_construct_section_7_puts_in_the_approximated_band_is_approximated()
     {
         // §7's third list, one drive each, and each drive is the fixture built for that construct.
-        StyleRun.BuildFile(RepoPaths.FixtureInput(StyleFixtures.PatternFillsAll))
-            .Feature(Features.F_STY_FillsPattern, FeatureStatus.Approximated)
-            .Count.ShouldBe(17);
-
-        StyleRun.BuildFile(RepoPaths.FixtureInput(StyleFixtures.GradientM1))
-            .Feature(Features.F_STY_FillsGradient, FeatureStatus.Approximated)
-            .Count.ShouldBeGreaterThan(0);
-
         WorksheetRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.RichTextEscapes))
             .Feature(Features.F_PARSE_RichText, FeatureStatus.Approximated)
             .Count.ShouldBe(1);
@@ -235,10 +228,10 @@ public sealed partial class Fs01StatusPolicyTests
     [Fact]
     public void An_approximation_on_its_own_is_exit_one_and_never_two()
     {
-        // The other half of the band's contract. Driven on the gradient fixture, whose only finding
-        // is the midpoint: an approximation that reached exit 2 would tell a caller the file holds
-        // content Rendlio would not render, which is a different and false statement.
-        StyleRunResult run = StyleRun.BuildFile(RepoPaths.FixtureInput(StyleFixtures.GradientM1));
+        // The other half of the band's contract. Driven on a text with legacy run properties, whose
+        // only finding they are: an approximation that reached exit 2 would tell a caller the file
+        // holds content Rendlio would not render, which is a different and false statement.
+        WorksheetRunResult run = WorksheetRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.RichTextEscapes));
 
         run.Report.Features.ShouldAllBe(static entry => entry.Status != FeatureStatus.Unsupported);
         run.ExitCode.ShouldBe(1);

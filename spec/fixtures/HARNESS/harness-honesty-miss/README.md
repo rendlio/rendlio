@@ -14,10 +14,10 @@ one M4 tag — and the report says the conversion was clean: `features` is empty
 feature it does not implement, and it is the one product promise that admits no threshold.
 
 It is also the shape the failure really takes in a convert-mode run. FS-09 §6 records `rendered`
-entries only in `diagnose` mode, so an engine that wrongly believed it had drawn the gradient would
+entries only in `diagnose` mode, so an engine that wrongly believed it had justified the text would
 write **nothing** — this document, not `harness-honesty-rendered`'s.
 
-The expected outcome is one `HRN012` naming `F-STY-fills-gradient`, and the run failing with exit 1
+The expected outcome is one `HRN012` naming `F-LAY-halign-justify`, and the run failing with exit 1
 whatever the file's band. RUBRIC §8: "any honest-flagging failure is a release blocker at every gate,
 regardless of visual scores".
 
@@ -36,7 +36,7 @@ harness-honesty-miss/
 
 ## Why the expected values hold
 
-- **`obligations` is `["F-STY-fills-gradient"]`** — the same derivation `harness-honesty-pass`
+- **`obligations` is `["F-LAY-halign-justify"]`** — the same derivation `harness-honesty-pass`
   argues, over the same sidecar.
 - **`misses` is that same id.** The report's `features` array is empty, so it carries no entry with
   that id, and RUBRIC §8 excludes "absent" by name.

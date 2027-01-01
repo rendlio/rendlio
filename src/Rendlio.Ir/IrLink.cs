@@ -54,22 +54,9 @@ public static class IrLinkUri
         && !uri.AsSpan().ContainsAnyExceptInRange('!', '~');
 }
 
-/// <summary>What a document's links make of the document: its version, and what becomes of a part of it.</summary>
+/// <summary>What becomes of a document's links in a part of it.</summary>
 public static class IrLinks
 {
-    /// <summary>
-    /// The version a document with these pages states (FS-08 §2 rule 4): <see cref="IrJson.IrVersionWithLinks"/>
-    /// if a page carries a link, else <see cref="IrJson.IrVersion"/>.
-    /// </summary>
-    /// <param name="pages">The document's pages.</param>
-    /// <returns>The version.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="pages"/> is <see langword="null"/>.</exception>
-    public static string VersionOf(IReadOnlyList<IrPage> pages)
-    {
-        ArgumentNullException.ThrowIfNull(pages);
-        return pages.Any(static page => page.Links is { Count: > 0 }) ? IrJson.IrVersionWithLinks : IrJson.IrVersion;
-    }
-
     /// <summary>
     /// A document with some of the pages of another. A jump leads to the same page as before, under its new
     /// number; one whose page is left out is taken away, because it would lead nowhere.
@@ -123,6 +110,6 @@ public static class IrLinks
         }
 
         lost = taken;
-        return document with { IrVersion = VersionOf(kept), Pages = kept };
+        return document with { IrVersion = IrJson.VersionOf(kept), Pages = kept };
     }
 }

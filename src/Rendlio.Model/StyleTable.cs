@@ -210,7 +210,7 @@ public sealed class StyleTable
 
     /// <summary>
     /// <c>fills</c>, in document order (FS-01 §6.5). An <c>xf</c>'s <c>@fillId</c> indexes this
-    /// list; <see cref="Fill.M1Solid"/> is what M1 paints for each entry.
+    /// list.
     /// </summary>
     public IReadOnlyList<Fill> Fills => _fills;
 

@@ -4,8 +4,8 @@
   "exercises": "RUBRIC §8's absent entry",
   "release": "M1",
   "fontProfile": "ms-fonts",
-  "obligations": ["F-STY-fills-gradient"],
-  "misses": ["F-STY-fills-gradient"],
+  "obligations": ["F-LAY-halign-justify"],
+  "misses": ["F-LAY-halign-justify"],
   "passes": false,
   "counted": true
 }

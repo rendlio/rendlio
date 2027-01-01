@@ -78,6 +78,12 @@ public sealed record IrFillRectOp(IrRect Rect, uint Rgba) : IrOp
 {
     /// <inheritdoc/>
     public override string Op => IrOpNames.FillRect;
+
+    /// <summary>
+    /// The picture the rectangle is filled with, or <see langword="null"/> for one colour. A document
+    /// that has one is IR 1.2 (<see cref="IrJson.VersionOf"/>).
+    /// </summary>
+    public IrTile? Tile { get; init; }
 }
 
 /// <summary>A stroked segment: borders and gridlines.</summary>
@@ -112,6 +118,12 @@ public sealed record IrFillPathOp(
 {
     /// <inheritdoc/>
     public override string Op => IrOpNames.FillPath;
+
+    /// <summary>
+    /// The picture the path is filled with, or <see langword="null"/> for one colour. A document that has
+    /// one is IR 1.2 (<see cref="IrJson.VersionOf"/>).
+    /// </summary>
+    public IrTile? Tile { get; init; }
 }
 
 /// <summary>A stroked path: chart series lines, leader lines.</summary>

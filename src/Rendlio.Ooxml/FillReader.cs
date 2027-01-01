@@ -6,7 +6,7 @@ namespace Rendlio.Ooxml;
 
 /// <summary>
 /// Reads one <c>fills/fill</c> record — FS-01 §6.5's <c>patternFill</c> and <c>gradientFill</c> —
-/// and reports what rendering it at M1 costs (W2003, W2004).
+/// and reports that the workbook holds it.
 /// </summary>
 /// <remarks>
 /// <para><b>Reading and resolving are two steps, deliberately.</b> A fill's colours go through
@@ -20,9 +20,6 @@ namespace Rendlio.Ooxml;
 /// <para>What is <em>not</em> deferred is the markup's own W2010s — an unreadable
 /// <c>@patternType</c>, <c>@degree</c> or <c>@position</c> is decided while the element is in hand,
 /// because none of them needs the palette.</para>
-/// <para>The nineteen <c>ST_PatternType</c> spellings live in <see cref="PatternTypeOf"/> and
-/// <see cref="SpellingOf"/>, which are each other's inverse over one table — so the enum a fill
-/// parses to and the name W2003 quotes cannot drift apart.</para>
 /// </remarks>
 internal static class FillReader
 {
@@ -48,20 +45,6 @@ internal static class FillReader
     private const string PatternTypePath = "patternFill/@patternType";
     private const string GradientTypePath = "gradientFill/@type";
     private const string StopPositionPath = "gradientFill/stop/@position";
-
-    /// <summary>
-    /// The deviation wording for <c>F-STY-fills-pattern</c>. One sentence for every occurrence,
-    /// because <see cref="ReportBuilder.Add"/> keeps the first non-null detail for an aggregate and
-    /// a per-occurrence wording would make which one survives depend on read order.
-    /// </summary>
-    internal const string PatternBlendDetail =
-        "A pattern fill was painted as one flat colour, its foreground and background blended by the pattern's "
-        + "coverage, rather than as the pattern itself. The warning beside this entry names the patternType.";
-
-    /// <summary>The deviation wording for <c>F-STY-fills-gradient</c>, for the same reason.</summary>
-    internal const string GradientMidpointDetail =
-        "A gradient fill was painted as one flat colour, the one in the middle of the gradient, rather than as a "
-        + "gradient.";
 
     /// <summary>
     /// Lifts one <c>fill</c> element into a draft, leaving the reader on that element's end tag.
@@ -198,10 +181,10 @@ internal static class FillReader
     {
         GradientType type = GradientTypeOf(reader.GetAttribute(TypeAttribute), report, location, within);
         double degree = Numeric(reader, "degree", report, location, within);
-        double left = Numeric(reader, "left", report, location, within);
-        double right = Numeric(reader, "right", report, location, within);
-        double top = Numeric(reader, "top", report, location, within);
-        double bottom = Numeric(reader, "bottom", report, location, within);
+        double left = Edge(reader, "left", report, location, within);
+        double right = Edge(reader, "right", report, location, within);
+        double top = Edge(reader, "top", report, location, within);
+        double bottom = Edge(reader, "bottom", report, location, within);
 
         List<StopDraft> stops = [];
 
@@ -255,9 +238,8 @@ internal static class FillReader
     /// set, and OPEN-19's established reading.</description></item>
     /// <item><description>A value <em>absent</em> takes no warning: W2010's template quotes the
     /// value and there is none, so emitting it would produce the empty hole FS-01 OPEN-27 (a)
-    /// refused for W1016. The gradient's own <c>approximated</c> occurrence and its W2004 are the
-    /// whole report entry — the same reading OPEN-27 (a) takes for a <c>hyperlink</c> with no
-    /// <c>@ref</c>.</description></item>
+    /// refused for W1016 — the same reading OPEN-27 (a) takes for a <c>hyperlink</c> with no
+    /// <c>@ref</c>. Excel refuses a file with such a stop (measured).</description></item>
     /// </list>
     /// </remarks>
     private static StopDraft? ReadStop(XmlReader reader, ReportBuilder report, ReportLocation location, string within)
@@ -316,17 +298,14 @@ internal static class FillReader
     }
 
     /// <summary>
-    /// One of <c>gradientFill</c>'s five numeric attributes — the four insets and <c>@degree</c>,
-    /// which is an angle rather than an inset: the value, or <c>0</c> when it is absent or outside
-    /// <c>xsd:double</c>.
+    /// One of <c>gradientFill</c>'s five numeric attributes, the four edges and <c>@degree</c>: the
+    /// value, or <c>0</c> when it is absent or outside <c>xsd:double</c>.
     /// </summary>
     /// <remarks>
-    /// §6.5 lists the attributes and states no defaults, so <c>0</c> is a reading rather than a
-    /// quotation (FS-01 <b>OPEN-29</b>): an absent inset is no inset, and an absent
-    /// <c>@degree</c> leaves the axis horizontal. An unreadable value takes W2010 through
+    /// <c>0</c> for an absent one is Excel's too (§6.5, measured): the gradient runs to the right, and a
+    /// path begins at the cell's top left corner. An unreadable value takes W2010 through
     /// <see cref="XmlAttributes.ReadDouble"/> and then the same <c>0</c>, which is OPEN-19's
-    /// established reading. None of the five is read at M1 — the midpoint solid does not need
-    /// geometry — so nothing renders differently either way; they are parsed for the M4 bands.
+    /// established reading.
     /// </remarks>
     private static double Numeric(XmlReader reader, string attribute, ReportBuilder report, ReportLocation location, string within) =>
         XmlAttributes.ReadDouble(
@@ -334,6 +313,26 @@ internal static class FillReader
             within + "gradientFill/@" + attribute,
             report,
             location) ?? 0.0;
+
+    /// <summary>
+    /// One edge of the rectangle a path begins at: a share of the cell, <c>0..1</c>. A number outside it is one
+    /// Excel refuses the file for, and reads as an unreadable one does (FS-01 <b>OPEN-29 (c)</b>).
+    /// </summary>
+    private static double Edge(XmlReader reader, string attribute, ReportBuilder report, ReportLocation location, string within)
+    {
+        double edge = Numeric(reader, attribute, report, location, within);
+        if (edge is >= 0.0 and <= 1.0)
+        {
+            return edge;
+        }
+
+        report.Warn(
+            ParseWarnings.UnknownEnumValue,
+            WarningSeverity.Warn,
+            [reader.GetAttribute(attribute), within + "gradientFill/@" + attribute],
+            location);
+        return 0.0;
+    }
 
     /// <summary>
     /// <c>patternFill/@patternType</c>: one of §6.5's nineteen spellings, or
@@ -371,42 +370,6 @@ internal static class FillReader
             "darkTrellis" => PatternType.DarkTrellis,
             _ => OutOfSet(value, within + PatternTypePath, report, location, PatternType.None),
         };
-
-    /// <summary>
-    /// The spelling W2003 quotes for a pattern — the file's own vocabulary, so the warning reads
-    /// the way the markup does.
-    /// </summary>
-    /// <remarks>
-    /// The inverse of <see cref="PatternTypeOf"/> over the same nineteen pairs, and pinned as such
-    /// by a round-trip test: a spelling added to one and not the other would otherwise put a name
-    /// in the report that no <c>@patternType</c> can carry.
-    /// </remarks>
-    internal static string SpellingOf(PatternType pattern) => pattern switch
-    {
-        PatternType.None => "none",
-        PatternType.Solid => "solid",
-        PatternType.Gray0625 => "gray0625",
-        PatternType.Gray125 => "gray125",
-        PatternType.LightGray => "lightGray",
-        PatternType.MediumGray => "mediumGray",
-        PatternType.DarkGray => "darkGray",
-        PatternType.LightHorizontal => "lightHorizontal",
-        PatternType.LightVertical => "lightVertical",
-        PatternType.LightDown => "lightDown",
-        PatternType.LightUp => "lightUp",
-        PatternType.LightGrid => "lightGrid",
-        PatternType.LightTrellis => "lightTrellis",
-        PatternType.DarkHorizontal => "darkHorizontal",
-        PatternType.DarkVertical => "darkVertical",
-        PatternType.DarkDown => "darkDown",
-        PatternType.DarkUp => "darkUp",
-        PatternType.DarkGrid => "darkGrid",
-        PatternType.DarkTrellis => "darkTrellis",
-        _ => throw new ArgumentOutOfRangeException(
-            nameof(pattern),
-            pattern,
-            "Not one of FS-01 §6.5's nineteen ST_PatternType values."),
-    };
 
     /// <summary>
     /// <c>gradientFill/@type</c>: <c>linear</c> or <c>path</c>. Absent, or a value outside the two,
@@ -474,16 +437,16 @@ internal abstract record FillDraft
         new Pattern(PatternType.None, ColorAttributes.None, ColorAttributes.None, StatesType: false);
 
     /// <summary>
-    /// Resolves the record's colours through §6.7 and records what painting it at M1 costs.
+    /// Resolves the record's colours through §6.7 and records that the workbook holds it.
     /// </summary>
     /// <param name="theme">The workbook's theme, or <see langword="null"/> when the caller has none.</param>
     /// <param name="palette">The workbook's legacy palette, override already applied (§6.7.1).</param>
-    /// <param name="report">The run accumulator; W2003 and W2004 land here.</param>
+    /// <param name="report">The run accumulator.</param>
     /// <param name="location">Where the record was.</param>
     /// <param name="selectable">
     /// Whether some <c>cellXfs</c> or <c>cellStyleXfs</c> entry names this fill's slot — that is,
     /// whether any format the workbook declares can select it. <see langword="false"/> builds the
-    /// model record and reports <b>nothing</b> about how M1 paints it (FS-01 <b>OPEN-29 (k)</b>).
+    /// model record and reports <b>nothing</b> about it (FS-01 <b>OPEN-29 (k)</b>).
     /// </param>
     /// <param name="colorPathPrefix">
     /// What to put in front of this record's colour paths in a W2002/W2010 message — empty for a
@@ -501,12 +464,8 @@ internal abstract record FillDraft
     /// <para><b>An unselectable slot reports nothing, and that is the whole of what
     /// <paramref name="selectable"/> decides.</b> Excel writes a bare, unreferenced
     /// <c>&lt;patternFill patternType="gray125"/&gt;</c> at <c>fillId</c> 1 into every workbook it
-    /// authors — 15 of the 16 workbooks in <c>spec/fixtures</c> carry exactly that — and §6.5
-    /// approximates <c>gray125</c>. Reporting per <em>slot</em> would therefore put an
-    /// <c>approximated</c> occurrence, a W2003 and <c>ReportStatus.Warnings</c> (exit 1) on every
-    /// faithful conversion of a real workbook. FS-00 §3 asks for every <em>deviation from faithful
-    /// rendering</em> to be recorded, and a slot nothing can select renders nothing, so there is no
-    /// deviation to record.</para>
+    /// authors. Reporting per <em>slot</em> would therefore say of every real workbook that it
+    /// holds a pattern no page shows.</para>
     /// <para><b>The colours are resolved either way</b>, and their own W2002/W2010 still fire:
     /// §6.7's opening sentence is unconditional ("every <c>color</c> element … resolves at model
     /// build to opaque sRGB"), and a malformed <c>@rgb</c> on an unselectable fill is still a true
@@ -571,14 +530,10 @@ internal abstract record FillDraft
         /// <c>bgColor</c>.</b> §6.7's opening sentence is unconditional — "every <c>color</c>
         /// element … resolves at model build to opaque sRGB" — so a themed or malformed
         /// <c>bgColor</c> is reported wherever it is written, and the model records what the file
-        /// said rather than what §6.5 then paints. Which of the two paints is
-        /// <see cref="PatternFills.Blend"/>'s answer, not this method's.</para>
-        /// <para><b>W2003 fires once per selectable record, not once per patternType.</b> Two
-        /// fills naming the same pattern produce two byte-identical warnings, which is what §6.5's
-        /// own fixtures count (<c>STY/pattern-fills-all</c> expects 17 for its 19 records, all of
-        /// them selectable; <c>STY/fill-color-defaults</c> expects 24 for its 32 cells). The
-        /// occurrence count on <c>F-STY-fills-pattern</c> is the number a reader wants, and it is
-        /// the same number.</para>
+        /// said rather than what §6.5 then paints.</para>
+        /// <para><b>One occurrence for each selectable record, and two features.</b> <c>none</c> and
+        /// <c>solid</c> are <c>F-STY-fills-pattern</c>; the seventeen that are drawn dot by dot are
+        /// <c>F-STY-fills-pattern-exact</c>.</para>
         /// </remarks>
         internal override Fill Resolve(
             ResolvedTheme? theme,
@@ -613,28 +568,17 @@ internal abstract record FillDraft
             if (!selectable)
             {
                 // No format names this slot, so nothing paints it and there is nothing to say about
-                // how M1 paints it — not even `rendered` (OPEN-29 (k)).
+                // it — not even `rendered` (OPEN-29 (k)).
                 return new Fill.Pattern(Type, foreground, background);
             }
 
-            if (PatternFills.IsApproximated(Type))
+            if (Type is PatternType.None or PatternType.Solid)
             {
-                report.Warn(
-                    ParseWarnings.PatternFillApproximated,
-                    WarningSeverity.Info,
-                    [FillReader.SpellingOf(Type)],
-                    location);
-                report.Add(
-                    Features.F_STY_FillsPattern,
-                    FeatureStatus.Approximated,
-                    location,
-                    FillReader.PatternBlendDetail);
+                report.Add(Features.F_STY_FillsPattern, FeatureStatus.Rendered, location);
             }
             else
             {
-                // §6.5's table: `none` paints nothing and `solid` paints the fgColor, and both are
-                // what Excel paints too — so the occurrence is `rendered` and carries no warning.
-                report.Add(Features.F_STY_FillsPattern, FeatureStatus.Rendered, location);
+                report.Add(Features.F_STY_FillsPatternExact, FeatureStatus.Rendered, location);
             }
 
             return new Fill.Pattern(Type, foreground, background);
@@ -672,11 +616,9 @@ internal abstract record FillDraft
 
         /// <inheritdoc/>
         /// <remarks>
-        /// Every gradient is an <c>approximated</c> occurrence of <c>F-STY-fills-gradient</c> with a
-        /// <b>W2004</b> — §6.5's M1 rule has no faithful arm, so there is no branch here. The
-        /// feature is registered M4 (banded rendering); reporting the M1 midpoint under it is what
-        /// keeps one construct on one id, told apart from M4 by status. <c>F-STY-fills-gradient</c>
-        /// being an M4 id is also why a gradient never reports <c>rendered</c>: at M1 it never is.
+        /// Every gradient a format can select is an occurrence of <c>F-STY-fills-gradient</c>. One that a
+        /// page then draws in too few bands is reported there, with <b>W2004</b>
+        /// (<c>Rendlio.Layout.CellFillLayer</c>).
         /// A gradient in a slot no format can select reports nothing at all, for the reason
         /// <see cref="FillDraft.Resolve"/> gives.
         /// </remarks>
@@ -709,12 +651,7 @@ internal abstract record FillDraft
 
             if (selectable)
             {
-                report.Warn(ParseWarnings.GradientFillApproximated, WarningSeverity.Info, [], location);
-                report.Add(
-                    Features.F_STY_FillsGradient,
-                    FeatureStatus.Approximated,
-                    location,
-                    FillReader.GradientMidpointDetail);
+                report.Add(Features.F_STY_FillsGradient, FeatureStatus.Rendered, location);
             }
 
             return new Fill.Gradient(Type, Degree, Left, Right, Top, Bottom, stops);

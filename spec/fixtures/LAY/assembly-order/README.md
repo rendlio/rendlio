@@ -212,13 +212,9 @@ Exit **0**, and two `info` warnings: the `W3017` above, and the one `W5002` ever
 because each declares Calibri, which is not bundled and which FS-06 §3's table maps to the bundled
 Carlito. Neither reaches FS-09 §4's verdict, whose floor is `warn`.
 
-No occurrence is recorded for layer 3 itself. The layer paints what FS-01 §6.5 resolved, and which
-`fills/fill` records are faithful and which are the M1 approximation is decided and recorded by the
-reader that built them (`Rendlio.Ooxml.FillReader`, with `W2003`/`W2004` and the STY pattern and
-gradient ids); FS-03's registry has no fill row of its own and its `W3xxx` table no fill code.
-Inventing either would be an FS change rather than an implementation choice. This workbook's one
-painting fill is a `solid`, which FS-01 §6.5 renders faithfully at every milestone, so the run
-records no fill approximation of any kind.
+No occurrence is recorded for layer 3 itself: which fills the workbook holds is recorded by the reader
+that built them (`Rendlio.Ooxml.FillReader`), and the layer adds to it only where a page has too many
+gradients (`W2004`, FS-01 §6.5). This workbook's one painting fill is a `solid`.
 
 The occurrences the run does record are the ones the composed layers own: `F-LAY-gridlines`,
 `F-LAY-merge` (`A2:B2`), `F-LAY-borders`, `F-LAY-rotation` (`E5`) and `F-LAY-hf`, each `rendered`

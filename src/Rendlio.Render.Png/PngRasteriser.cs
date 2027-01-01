@@ -362,7 +362,7 @@ public static class PngRasteriser
                 }
                 else
                 {
-                    PlayOp(canvas, ops[at], fill, stroke, embolden, text, pictures);
+                    PlayOp(canvas, ops[at], PngGeometry.ScaleFor(dpi), fill, stroke, embolden, text, pictures);
                 }
             }
         }
@@ -389,6 +389,7 @@ public static class PngRasteriser
     /// <summary>One SkiaSharp call for one op — the FS-07 §11 table, row by row and in its order.</summary>
     /// <param name="canvas">The canvas to draw on.</param>
     /// <param name="op">The op to play.</param>
+    /// <param name="scale">Device pixels to a point, FS-07 §10.2's.</param>
     /// <param name="fill">The page's fill paint; its colour is set per op.</param>
     /// <param name="stroke">The page's stroke paint; colour, width and dash are set per op.</param>
     /// <param name="embolden">The page's fill-and-stroke paint, for a run FS-06 §14.1 emboldens.</param>
@@ -397,6 +398,7 @@ public static class PngRasteriser
     private static void PlayOp(
         SKCanvas canvas,
         IrOp op,
+        double scale,
         SKPaint fill,
         SKPaint stroke,
         SKPaint embolden,
@@ -418,6 +420,18 @@ public static class PngRasteriser
                 // that leaks into the rest of the page is a document defect and not this back-end's
                 // to compensate for — intersecting the current clip is the whole of the row.
                 canvas.ClipRect(RectOf(clipRect.Rect), SKClipOperation.Intersect, antialias: true);
+                break;
+
+            case IrFillRectOp { Tile: { } tile } hatched:
+                PngTileDraw.Draw(canvas, fill, hatched.Rgba, tile, RectOf(hatched.Rect), scale, (onto, paint) => onto.DrawRect(RectOf(hatched.Rect), paint));
+                break;
+
+            case IrFillPathOp { Tile: { } tile } hatched:
+                using (SKPath path = PathOf(hatched.Path, FillTypeOf(hatched.FillRule)))
+                {
+                    PngTileDraw.Draw(canvas, fill, hatched.Rgba, tile, path.Bounds, scale, (onto, paint) => onto.DrawPath(path, paint));
+                }
+
                 break;
 
             case IrFillRectOp fillRect:

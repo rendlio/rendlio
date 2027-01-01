@@ -333,20 +333,18 @@ public sealed class StyleRecordFixtureTests
     }
 
     [Fact]
-    public void A_dxfs_fill_makes_no_claim_about_how_M1_paints_it()
+    public void A_dxfs_fill_is_not_in_the_report_of_the_fills_table()
     {
-        // §6.5's W2003/W2004 are claims about a fill a *cell format* selects, and no xf can select
-        // a dxf. What a differential fill paints is FS-04 §6's — down to its own W2511 for a
-        // gradient — so a `darkGrid` dxf reports nothing here, while the same patternType in the
-        // `fills` table would take a W2003 (STY/pattern-fills-all pins that side).
+        // §6.5's occurrences are of a fill a *cell format* selects, and no xf can select a dxf, so a
+        // `darkGrid` dxf reports nothing here, while the same patternType in the `fills` table does
+        // (STY/pattern-fills-all pins that side).
         StyleRunResult run = Run(StyleFixtures.DxfRecords);
 
         run.Table.DifferentialFormats
             .Select(static dxf => dxf.Fill?.Pattern)
             .ShouldContain(PatternType.DarkGrid);
-        run.Count(ParseWarnings.PatternFillApproximated).ShouldBe(0);
-        run.Count(ParseWarnings.GradientFillApproximated).ShouldBe(0);
-        run.HasFeature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).ShouldBeFalse();
+        run.HasFeature(Features.F_STY_FillsPatternExact, FeatureStatus.Rendered).ShouldBeFalse();
+        run.HasFeature(Features.F_STY_FillsGradient, FeatureStatus.Rendered).ShouldBeFalse();
 
         // One `rendered` occurrence, and it is the `fills` table's slot 0 — the only fill an xf of
         // this workbook names. The dxfs contribute none.

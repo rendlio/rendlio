@@ -678,7 +678,7 @@ public sealed class ExportBenchmarksVerbTests
             "PUB-0001",
             SyntheticRepo.IdenticalPair,
             oracle: false,
-            features: [Tag, "F-STY-fills-gradient"]);
+            features: [Tag, "F-LAY-halign-justify"]);
         repo.WriteScore("PUB-0001", SyntheticScores.BandA("PUB-0001", Profile, repo.RubricVersion));
 
         (int exit, _, string stderr) = repo.Export(Now);
@@ -1251,9 +1251,9 @@ public sealed class ExportBenchmarksVerbTests
             id,
             SyntheticRepo.IdenticalPair,
             oracle: false,
-            features: [Tag, "F-STY-fills-gradient"]);
+            features: [Tag, "F-LAY-halign-justify"]);
         repo.WriteScore(id, SyntheticScores.BandA(id, Profile, repo.RubricVersion));
-        repo.WriteReport(id, SyntheticScores.Report("F-STY-fills-gradient", status));
+        repo.WriteReport(id, SyntheticScores.Report("F-LAY-halign-justify", status));
     }
 
     /// <summary>The two profiles of one written aggregate.</summary>

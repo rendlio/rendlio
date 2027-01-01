@@ -7,14 +7,12 @@ namespace Rendlio.Layout;
 
 /// <summary>
 /// What FS-04 §6 owes the compat report about one rule's differential format: the content it does
-/// not compose (<b>W2510</b>), the gradient it folds to a solid (<b>W2511</b>), the hatch it blends to one
-/// colour (FS-01's <b>W2003</b>), what FS-01 §6.3's
-/// ladder made of a format code it claims by <c>@numFmtId</c> alone (<b>W2001</b> / <b>W2103</b> /
+/// not compose (<b>W2510</b>), what FS-01 §6.3's ladder made of a format code it claims by <c>@numFmtId</c> alone (<b>W2001</b> / <b>W2103</b> /
 /// <b>W2112</b> / <b>W2113</b>), and the <c>F-CF-dxf</c> occurrence that grades the composition.
 /// </summary>
 /// <remarks>
-/// <para><b>Once per rule, not once per cell.</b> "This dxf carries an alignment" and "this dxf's
-/// fill is a gradient" are facts about the differential format, true before any cell is looked at
+/// <para><b>Once per rule, not once per cell.</b> "This dxf carries an alignment" is a fact about
+/// the differential format, true before any cell is looked at
 /// and unable to become false at one — the same shape as §3 step 6's W2504, which FS-04 already
 /// fires once per rule. A rule covering ten thousand cells owes the report one entry per ignored
 /// facet, not ten thousand, and that is also what keeps the occurrence count equal to the number
@@ -38,13 +36,13 @@ namespace Rendlio.Layout;
 internal static class CfDxfReport
 {
     /// <summary>
-    /// FS-09 §3 detail for a dxf whose composition deviates from the file — §6's three admitted
+    /// FS-09 §3 detail for a dxf whose composition deviates from the file — §6's admitted
     /// deviations, which their warnings name one by one because the entry aggregates over all of
     /// them.
     /// </summary>
     internal const string DeviationDetail =
         "a part of the format a conditional-formatting rule sets is not drawn as the file states it; the "
-        + "W2003/W2510/W2511/W2001/W2103 warnings name the parts";
+        + "W2510/W2001/W2103 warnings name the parts";
 
     /// <summary>
     /// The dxf font's <c>name</c> — §6's "font name". The names are spelt the way §6 spells the
@@ -155,39 +153,8 @@ internal static class CfDxfReport
         }
     }
 
-    /// <summary>Whether §6 folds this dxf's fill to a first stop, which is W2511's subject.</summary>
-    /// <param name="dxf">A differential format.</param>
-    /// <returns>Whether its <c>fill</c> is a <c>gradientFill</c>.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="dxf"/> is null.</exception>
-    internal static bool FoldsAGradient(DxfRecord dxf)
-    {
-        ArgumentNullException.ThrowIfNull(dxf);
-        return dxf.Fill?.Gradient is not null;
-    }
-
     /// <summary>
-    /// The <c>@patternType</c> of a dxf's hatched fill, which FS-01 §6.5 blends to one colour, or
-    /// <see langword="null"/> when its fill is solid, none or a gradient.
-    /// </summary>
-    /// <param name="dxf">A differential format.</param>
-    /// <returns>The type as the file spells it.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="dxf"/> is null.</exception>
-    /// <remarks>
-    /// The same hatch as a cell's own is the reader's W2003. A dxf's is said here, for the reason the
-    /// gradient's is: only this front knows that a rule reaches it.
-    /// </remarks>
-    internal static string? HatchOf(DxfRecord dxf)
-    {
-        ArgumentNullException.ThrowIfNull(dxf);
-        return dxf.Fill?.Pattern is PatternType type && PatternFills.IsApproximated(type)
-            ? char.ToLowerInvariant(type.ToString()[0]) + type.ToString()[1..]
-            : null;
-    }
-
-    /// <summary>
-    /// Reports one rule's differential format: W2510 per ignored facet, W2511 for a gradient fill, W2003
-    /// for a hatched one,
-    /// W2001 or W2103 for a format code §6.3's ladder substituted, and the <c>F-CF-dxf</c>
+    /// Reports one rule's differential format: W2510 per ignored facet, W2001 or W2103 for a format code §6.3's ladder substituted, and the <c>F-CF-dxf</c>
     /// occurrence that says whether §6 composed it faithfully.
     /// </summary>
     /// <param name="report">The run accumulator.</param>
@@ -256,18 +223,6 @@ internal static class CfDxfReport
         foreach (string facet in IgnoredBy(dxf))
         {
             CfWarnings.Warn(report, CfWarnings.DxfFacetNotApplicable, [facet], location);
-            deviates = true;
-        }
-
-        if (FoldsAGradient(dxf))
-        {
-            CfWarnings.Warn(report, CfWarnings.DxfGradientFillApproximated, [], location);
-            deviates = true;
-        }
-
-        if (HatchOf(dxf) is string hatch)
-        {
-            report.Warn(ParseWarnings.PatternFillApproximated, WarningSeverity.Info, [hatch], location);
             deviates = true;
         }
 
@@ -372,7 +327,7 @@ internal static class CfDxfReport
     /// <para><b>Per rule, which is the cadence that row does not give.</b> Two rules may share a
     /// <c>@dxfId</c>, and each substitutes the same code over a different range; one entry between
     /// them would name one range and say nothing about the other — the argument this type's own
-    /// remarks give for W2510 and W2511, and the reason a CF-side "once per id" would report less
+    /// remarks give for W2510, and the reason a CF-side "once per id" would report less
     /// than the style-table side does, not more.</para>
     /// <para>The codes, the wording and the severities are the publishing modules' own —
     /// <c>ParseWarnings</c> for FS-01's row and <c>NumberFormatMessages</c> for FS-02's — so this

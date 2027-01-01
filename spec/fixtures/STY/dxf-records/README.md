@@ -77,9 +77,9 @@ The main workbook warns exactly **twice** and no more:
   claim about reporting: a dxf is a different place in the file from the `fonts` table, and FS-09 §5
   asks a message to name the place.
 
-Nothing else warns, so the exit code is **1**. In particular the `darkGrid` dxf takes **no W2003**:
-§6.5's pattern-blend warning is a claim about a fill a *cell format* selects, and no `xf` can select
-a dxf. What a differential fill paints — down to its own **W2511** for a gradient — is FS-04 §6's.
+Nothing else warns, so the exit code is **1**. In particular the `darkGrid` dxf is **not** an
+occurrence of `F-STY-fills-pattern-exact`: §6.5 counts a fill a *cell format* selects, and no `xf` can
+select a dxf. What a differential fill paints is FS-04 §6's.
 
 The `F-STY-dxf` occurrences are all `rendered`, one per slot including the slot that claims nothing:
 §6.2's tail is a model contract, and `<dxf/>` is a differential format the file declared.
@@ -89,7 +89,7 @@ The `F-STY-dxf` occurrences are all `rendered`, one per slot including the slot 
 **FS-01 §6.2's own text, which is normative**, plus §6.4, §6.5, §6.6, §6.7 and §6.8 for the child
 grammars, and FS-04 §6's facet list for which content a consumer may claim. No oracle reading is
 involved in any expected record: what a differential format *does* to a cell — the facet-by-facet
-composition, W2510 for the content outside the facet list, W2511 for a gradient — is FS-04's, and
+composition, W2510 for the content outside the facet list — is FS-04's, and
 this fixture asserts none of it.
 
 The readings §6.2 does not state — what "per-property" means for a font and for a border, whether
@@ -134,7 +134,7 @@ markup they read is what FS-01 §6.2 is normative about.
    `fill`/`border` tripwire, both directions.
 5. `A_dxf_colour_resolves_through_the_same_section_6_7_ladder` — `@rgb`, `@indexed`, `@auto`, and a
    border side inside a dxf.
-6. `A_dxfs_fill_makes_no_claim_about_how_M1_paints_it` — no W2003/W2004 despite a `darkGrid`.
+6. `A_dxfs_fill_is_not_in_the_report_of_the_fills_table` — no occurrence despite a `darkGrid`.
 7. `A_malformed_colour_in_a_dxf_names_the_dxf_and_not_a_table_record` — the W2002 path.
 8. `An_out_of_set_enum_in_a_dxf_takes_the_readers_own_W2010` — the W2010 path, and the whole-workbook
    warning count.

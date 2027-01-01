@@ -1122,8 +1122,8 @@ public sealed class StyleTableReaderTests
     /// bodies are byte-for-byte the same size.
     /// </summary>
     /// <remarks>
-    /// <c>patternType="none"</c> deliberately: §6.5 renders it faithfully, so a table of ten
-    /// thousand of them raises no W2003 and the cadence is measured against an empty warning list.
+    /// <c>patternType="none"</c> deliberately: a table of ten thousand of them raises no warning, and
+    /// the cadence is measured against an empty warning list.
     /// </remarks>
     private static string Fills(string wrapper, int records) => string.Concat(
         FormattableString.Invariant($"<{wrapper} count=\"{records}\">"),

@@ -395,16 +395,16 @@ A rule stating **no** `formula` child, or **two or more**, states no single cond
 
 ## 6. dxf application and composition
 
-Facets a dxf may claim: `font.bold`, `font.italic`, `font.strike`, `font.underline`, `font.color`, `fill`, `fill.pattern`, `fill.patternColor`, `border.left`, `border.right`, `border.top`, `border.bottom`, `numFmt`. dxf content outside these (font name/size/family/scheme/vertical position, alignment, protection, diagonal borders) is not drawn, with W2510; Excel's own dialog cannot state it, and what Excel does with a file that does is **Open 47**. `gradientFill` in a dxf → solid fill of the first gradient stop, W2511. A matched colorScale claims the `fill` facet at its rule's priority.
+Facets a dxf may claim: `font.bold`, `font.italic`, `font.strike`, `font.underline`, `font.color`, `fill`, `fill.pattern`, `fill.patternColor`, `border.left`, `border.right`, `border.top`, `border.bottom`, `numFmt`. dxf content outside these (font name/size/family/scheme/vertical position, alignment, protection, diagonal borders) is not drawn, with W2510; Excel's own dialog cannot state it, and what Excel does with a file that does is **Open 47**. A `gradientFill` in a dxf is the cell's gradient, with all its stops and over a merged range once (FS-01 §6.5), measured on 2026-12-31 with Excel 16.0.20625. A matched colorScale claims the `fill` facet at its rule's priority.
 
 **A fill is three facets, and what no rule states of it is the cell's own.** `fill` is the colour of the cell: the dxf's `bgColor` — the element Excel writes for a highlight, the other way round from a cell's own solid fill (FS-01 §6.5) — or a colour scale's colour. `fill.pattern` is `@patternType`. `fill.patternColor`, the colour of a hatch's lines, is `fgColor`; a dxf that states a pattern claims it with or without one, and the lines are then black. So `<patternFill patternType="lightUp"/>` over a blue cell is a black hatch on blue, a `bgColor` alone over a hatched cell keeps the hatch, and a hatch from one rule goes over the colour of another, a scale's too. A cell without a fill, and one with a gradient, counts as solid; a colour nobody states is then white, and black behind a solid pattern over a gradient. Measured over five fills of a cell's own, thirteen spellings of a dxf's and forty-three lists of one to three rules (sheets `HatchOwn`, `HatchTwo`, `HatchMore`, `HatchNone`). Two shapes have rules of their own:
 
 - **`patternType="none"`** clears the cell, whatever other rules state of a fill — except that a `bgColor` which another rule states *without a pattern* is drawn all the same, before or after it. A colour scale is cleared too, unless the `none` states a `bgColor` of its own.
 - **`gradientFill`** claims all three facets, and gives way to a colour scale that came before it.
 
-**A hatch is blended to one colour**, as a cell's own is (FS-01 §6.5): W2003, `approximated`.
+**A hatch is drawn dot by dot**, as a cell's own is (FS-01 §6.5).
 
-**Status.** `F-CF-dxf` counts one occurrence per rule with a format: `rendered`, or `approximated` when a part of the format is not drawn as the file states it — the warnings W2003, W2510, W2511, W2001 and W2103 name the part.
+**Status.** `F-CF-dxf` counts one occurrence per rule with a format: `rendered`, or `approximated` when a part of the format is not drawn as the file states it — the warnings W2510, W2001 and W2103 name the part.
 
 Composition algorithm for cell C:
 1. `matched` = matching rules in priority order, truncated after the first match with stopIfTrue (§3).
@@ -848,7 +848,7 @@ mark on the page. It is counted where §9.6's status is decided. §8's caps are 
 | W2508 | info | Unknown icon set '{name}'; drawn as 3TrafficLights1, as in Excel | an `@iconSet` the classic element does not have (§5.10) |
 | W2509 | info | Whole-column CF range evaluated over rendered cells only | sqref covers full rows/columns |
 | W2510 | info | dxf facet '{facet}' of a conditional format not drawn | §6 non-facet content |
-| W2511 | info | dxf gradient fill drawn in the colour of its first stop | gradientFill in dxf |
+| W2511 | info | dxf gradient fill drawn in the colour of its first stop | not raised any more: §6 draws the gradient |
 | W2512 | error | CF limit exceeded ({what}); remaining rules skipped | §8 caps |
 | W2513 | warn | Pivot-table CF not supported; rule skipped | **no longer emitted since 2026-12-31** (RE-1946): the rules of a pivot table run like any other. Allocated, not reused |
 | W2514 | warn | x14 CF twin '{id}' matches no single classic rule ({detail}); classic attributes used | the id of §1's twin key names no classic rule, or several that its `xm:sqref` does not tell apart |
@@ -877,7 +877,7 @@ mark on the page. It is counted where §9.6's status is decided. §8's caps are 
 | CF/icon-sets-newer | §5.10's icon rules of the x14 half: the three sets it alone has, sets put together, an empty place, `reverse`, `showValue`, priorities beside classic rules, a rule without one, a first threshold that some values do not reach, and one of `min` or `max` | the ops of the page; the icon of every cell; `F-CF-icon-custom` `rendered` for the custom sets; W2514 for the rule without a priority |
 | CF/time-period | all 10 periods, pinned --reference-date | match windows; W2503 + approximated status |
 | CF/priority-stop | interleaved priorities across blocks incl. a tie, stopIfTrue on a matching and on a non-matching rule, two dataBars / two iconSets / two colorScales over one cell, a stopIfTrue on each visual kind, an unresolvable `@dxfId`, a merged region | §3 step 2's sort and its document-order tie-break; truncation and facet claiming order; step 5's one-per-kind and §3.4's ignored stopIfTrue; step 6's W2504 once per rule with no facet claimed; the anchor cell's value for a merged region |
-| CF/dxf-merge | multi-rule facet composition, numFmt, gradient dxf | facet-by-facet winner; W2510/W2511 |
+| CF/dxf-merge | multi-rule facet composition, numFmt, gradient dxf | facet-by-facet winner; the gradient; W2510 |
 | CF/text-parts *(assertions)* | §6 step 3 over parts of a text with fonts of their own: three rules, two cell fonts, parts with and without properties | every part is drawn in the font, colour and rules Excel's PDF has |
 | CF/expression-detect | expression rule present, at a priority that would claim everything if it matched | status=unsupported, W2502, feature counted; the ordinary rule below it still claims. §5.11 moves neither the status nor the code — what moves is the `{reason}` W2502 prints, once the front that evaluates the formula can say why it did not, and again once an engine is present to evaluate it |
 | CF/cellis-computed | §5.1's computed operands: absolute and relative arithmetic, `=TODAY()+7`, a Boolean-valued operand, a sheet-qualified reference, `between` with one literal and one computed operand, and one operand the formatting profile refuses | the per-cell operand value including the Δ shift; the engine's typed result entering `cmp` as a literal of its class, over cells of every value class so §5.1's coercion rows are read against a computed side; `Empty` taking the Blank-operand row; the refused operand's rule not applied with **one** W2502 naming that operand; `F-CF-cellis-expr` `rendered` for the rules that ran and `unsupported` for the one that did not |

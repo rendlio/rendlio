@@ -435,6 +435,7 @@ internal static class IrJsonParser
     {
         IrRect? rect = null;
         uint? rgba = null;
+        IrTile? tile = null;
         bool opSeen = false;
 
         foreach (JsonProperty property in element.EnumerateObject())
@@ -456,12 +457,80 @@ internal static class IrJsonParser
                     rgba = ReadRgba(property.Value, Member(path, property.Name));
                     break;
 
+                case "tile":
+                    RejectDuplicate(tile is not null, path, property.Name);
+                    tile = ReadTile(property.Value, Member(path, property.Name));
+                    break;
+
                 default:
                     throw UnknownMember(path, property.Name);
             }
         }
 
-        return new IrFillRectOp(Require(rect, path, "rect"), Require(rgba, path, "rgba"));
+        return new IrFillRectOp(Require(rect, path, "rect"), Require(rgba, path, "rgba")) { Tile = tile };
+    }
+
+    private static IrTile ReadTile(JsonElement element, string path)
+    {
+        RequireObject(element, path);
+
+        ulong? dots = null;
+        uint? rgba = null;
+        double? sizePt = null;
+        double? x = null;
+        double? y = null;
+
+        foreach (JsonProperty property in element.EnumerateObject())
+        {
+            switch (property.Name)
+            {
+                case "dots":
+                    RejectDuplicate(dots.HasValue, path, property.Name);
+                    dots = ReadDots(property.Value, Member(path, property.Name));
+                    break;
+
+                case "rgba":
+                    RejectDuplicate(rgba.HasValue, path, property.Name);
+                    rgba = ReadRgba(property.Value, Member(path, property.Name));
+                    break;
+
+                case "sizePt":
+                    RejectDuplicate(sizePt.HasValue, path, property.Name);
+                    sizePt = ReadDouble(property.Value, Member(path, property.Name));
+                    break;
+
+                case "x":
+                    RejectDuplicate(x.HasValue, path, property.Name);
+                    x = ReadDouble(property.Value, Member(path, property.Name));
+                    break;
+
+                case "y":
+                    RejectDuplicate(y.HasValue, path, property.Name);
+                    y = ReadDouble(property.Value, Member(path, property.Name));
+                    break;
+
+                default:
+                    throw UnknownMember(path, property.Name);
+            }
+        }
+
+        return new IrTile(
+            Require(dots, path, "dots"),
+            Require(rgba, path, "rgba"),
+            Require(sizePt, path, "sizePt"),
+            Require(x, path, "x"),
+            Require(y, path, "y"));
+    }
+
+    private static ulong ReadDots(JsonElement element, string path)
+    {
+        string text = ReadString(element, path);
+        return text.Length == 16
+            && text.All(static digit => char.IsAsciiDigit(digit) || digit is >= 'a' and <= 'f')
+            && ulong.TryParse(text, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out ulong dots)
+                ? dots
+                : throw new IrFormatException(FormattableString.Invariant(
+                    $"{Describe(path)}: '{text}' is not eight rows of eight dots, as sixteen lowercase hexadecimal digits (FS-08 §3.1)."));
     }
 
     private static IrLineOp ReadLineOp(JsonElement element, string path)
@@ -541,6 +610,7 @@ internal static class IrJsonParser
         IReadOnlyList<IrPathSeg>? segments = null;
         uint? rgba = null;
         IrFillRule? fillRule = null;
+        IrTile? tile = null;
         bool opSeen = false;
 
         foreach (JsonProperty property in element.EnumerateObject())
@@ -569,6 +639,11 @@ internal static class IrJsonParser
                         Describe(Member(path, property.Name)));
                     break;
 
+                case "tile":
+                    RejectDuplicate(tile is not null, path, property.Name);
+                    tile = ReadTile(property.Value, Member(path, property.Name));
+                    break;
+
                 default:
                     throw UnknownMember(path, property.Name);
             }
@@ -577,7 +652,10 @@ internal static class IrJsonParser
         return new IrFillPathOp(
             Require(segments, path, "path"),
             Require(rgba, path, "rgba"),
-            Require(fillRule, path, "fillRule"));
+            Require(fillRule, path, "fillRule"))
+        {
+            Tile = tile,
+        };
     }
 
     private static IrStrokePathOp ReadStrokePathOp(JsonElement element, string path)

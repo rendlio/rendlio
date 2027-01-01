@@ -275,7 +275,7 @@ public sealed class CfCompositionCultureInvarianceTests
         // Not vacuous: the sweep really did cross the cells whose composition varies. A fixture
         // that lost its rows would otherwise leave every comparison above true of nothing.
         cells.ShouldBe(5);
-        run.Warnings.Count.ShouldBe(10);
+        run.Warnings.Count.ShouldBe(9);
 
         return text.ToString();
     }

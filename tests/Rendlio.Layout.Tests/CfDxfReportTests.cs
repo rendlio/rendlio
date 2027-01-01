@@ -319,7 +319,7 @@ public sealed class CfDxfReportTests
         // distinct numFmtId per conversion" for the style-table path, where an id has no location
         // to name. A CF rule has one, and two rules sharing a @dxfId substitute the same code over
         // different ranges — one entry between them would name one range and say nothing about the
-        // other, which is why FS-04 fires W2504, W2510 and W2511 per rule too.
+        // other, which is why FS-04 fires W2504 and W2510 per rule too.
         var report = new ReportBuilder(CfRun.Messages);
         DxfRecord shared = NumberFormat(id: 27);
 
@@ -340,7 +340,7 @@ public sealed class CfDxfReportTests
         // between them would name one range and say nothing about the other — which is the same
         // reason §3 step 6 fires W2504 once per rule rather than once per dxfs slot.
         var report = new ReportBuilder(CfRun.Messages);
-        DxfRecord shared = DxfRecord.None with { Fill = DxfFill.None with { Gradient = Gradient() } };
+        DxfRecord shared = Everything();
 
         CfDxfReport.Report(report, "S", Rule(CfRuleType.NotContainsBlanks, "A1:A9"), shared, Styles());
         CfDxfReport.Report(report, "S", Rule(CfRuleType.NotContainsBlanks, "C1:C9"), shared, Styles());
@@ -349,8 +349,9 @@ public sealed class CfDxfReportTests
 
         built.Warnings
             .Where(warning => string.Equals(
-                warning.Code, CfWarnings.DxfGradientFillApproximated, StringComparison.Ordinal))
+                warning.Code, CfWarnings.DxfFacetNotApplicable, StringComparison.Ordinal))
             .Select(static warning => warning.Location?.Ref)
+            .Distinct()
             .ShouldBe(["A1:A9", "C1:C9"], ignoreOrder: true);
 
         FeatureEntry entry = built.Features.ShouldHaveSingleItem();
@@ -359,20 +360,15 @@ public sealed class CfDxfReportTests
     }
 
     [Fact]
-    public void A_dxf_that_both_ignores_content_and_folds_a_gradient_is_one_occurrence_and_ten_warnings()
+    public void A_gradient_and_a_hatch_in_a_dxf_are_drawn_and_owe_no_warning()
     {
-        // The two deviations are separate warnings — each names what happened where — and one
-        // occurrence, because the count answers "how many rules formatted these cells unfaithfully"
-        // and this is one rule. The detail is a fixed sentence naming both for the reason
-        // ReportBuilder.Add gives: an aggregate keeps the first detail and drops the rest, so a
-        // per-rule summary would describe whichever rule happened to be reported first.
-        CompatibilityReport report = Report(
-            Rule(CfRuleType.NotContainsBlanks),
-            Everything() with { Fill = DxfFill.None with { Gradient = Gradient() } });
+        foreach (DxfFill fill in (DxfFill[])[DxfFill.None with { Gradient = Gradient() }, new DxfFill(PatternType.LightUp, null, null)])
+        {
+            CompatibilityReport report = Report(Rule(CfRuleType.NotContainsBlanks), DxfRecord.None with { Fill = fill });
 
-        Count(report, CfWarnings.DxfFacetNotApplicable).ShouldBe(9);
-        Count(report, CfWarnings.DxfGradientFillApproximated).ShouldBe(1);
-        report.Features.ShouldHaveSingleItem().Count.ShouldBe(1);
+            report.Warnings.ShouldBeEmpty();
+            report.Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Rendered);
+        }
     }
 
     [Fact]
@@ -387,7 +383,6 @@ public sealed class CfDxfReportTests
         Should.Throw<ArgumentNullException>(() =>
             CfDxfReport.Report(report, "S", Rule(CfRuleType.NotContainsBlanks), DxfRecord.None, null!));
         Should.Throw<ArgumentNullException>(() => CfDxfReport.IgnoredBy(null!).ToList());
-        Should.Throw<ArgumentNullException>(() => CfDxfReport.FoldsAGradient(null!));
     }
 
     /// <summary>A dxf stating every kind of content §6 ignores, and nothing it claims.</summary>

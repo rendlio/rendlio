@@ -137,34 +137,20 @@ public sealed class DxfMergeFixtureTests
     }
 
     [Fact]
-    public void A_gradient_dxf_fill_is_its_first_stop_and_not_FS_01s_midpoint_of_the_same_stops()
+    public void A_gradient_dxf_fill_is_the_cells_gradient()
     {
-        // §6: "gradientFill in a dxf → solid fill of the first gradient stop". The fixture's stops
-        // are pure red then pure blue, whose FS-01 §6.5 M1 midpoint is sRGB(128,0,128) — asserted
-        // here as the value §6 must NOT produce, so a composition that reached for Fill.M1Solid
-        // fails rather than merely painting an odd colour.
+        // The fixture's stops are pure red then pure blue.
         CfRunResult run = Run();
 
-        run.ComposedAt("C1").Fill.M1Solid.ShouldBe(Rgba.FromRgb(0xFF, 0x00, 0x00));
-        GradientOfTheRuleOver(run, "C1").M1Solid.ShouldBe(Rgba.FromRgb(0x80, 0x00, 0x80));
+        Fill.Gradient gradient = run.ComposedAt("C1").Fill.ShouldBeOfType<Fill.Gradient>();
+        gradient.ShouldBeSameAs(GradientOfTheRuleOver(run, "C1"));
+        gradient.Stops.Select(static stop => stop.Color)
+            .ShouldBe([Rgba.FromRgb(0xFF, 0x00, 0x00), Rgba.FromRgb(0x00, 0x00, 0xFF)]);
     }
 
     [Fact]
-    public void The_gradient_dxf_reports_W2511_once_for_the_rule_that_carries_it()
-    {
-        // Once per rule, not once per cell it covers: "this dxf's fill is a gradient" is true
-        // before any cell is looked at. FS-04's table gives the row severity `info` and a template
-        // with no hole, both of which come from CfWarnings rather than from the call site.
-        CfRunResult run = Run();
-        ReportWarning warning = run.Warning(CfWarnings.DxfGradientFillApproximated);
-
-        warning.Severity.ShouldBe(WarningSeverity.Info);
-        warning.Message.ShouldBe("dxf gradient fill drawn in the colour of its first stop");
-
-        ReportLocation location = warning.Location.ShouldNotBeNull();
-        location.Ref.ShouldBe("C1");
-        location.Sheet.ShouldBe(CfFixtureNames.DxfMergeSheet);
-    }
+    public void The_gradient_dxf_owes_the_report_no_warning() =>
+        Run().Warnings.ShouldNotContain(static warning => warning.Code == CfWarnings.DxfGradientFillApproximated);
 
     [Fact]
     public void Every_kind_of_dxf_content_outside_the_facets_reports_W2510_by_name()
@@ -218,20 +204,20 @@ public sealed class DxfMergeFixtureTests
     }
 
     [Fact]
-    public void F_CF_dxf_is_graded_once_per_rule_rendered_for_the_faithful_and_approximated_for_the_two()
+    public void F_CF_dxf_is_graded_once_per_rule_rendered_for_the_faithful_and_approximated_for_the_one()
     {
-        // FS-09 §3: `approximated` is "rendered, but a documented deviation applies". Four of the
-        // fixture's six rules compose their dxf as written; the gradient rule and the ignoring rule
-        // do not, and each is one occurrence rather than one per ignored facet — the count is the
+        // FS-09 §3: `approximated` is "rendered, but a documented deviation applies". Five of the
+        // fixture's six rules compose their dxf as written; the ignoring rule
+        // does not, and it is one occurrence rather than one per ignored facet — the count is the
         // number of RULES whose formatting deviated, which is the number a reader can act on.
         CfRunResult run = Run();
 
-        run.Feature(Features.F_CF_Dxf, FeatureStatus.Rendered).Count.ShouldBe(4);
+        run.Feature(Features.F_CF_Dxf, FeatureStatus.Rendered).Count.ShouldBe(5);
 
         FeatureEntry approximated = run.Feature(Features.F_CF_Dxf, FeatureStatus.Approximated);
-        approximated.Count.ShouldBe(2);
+        approximated.Count.ShouldBe(1);
         approximated.Detail.ShouldNotBeNullOrWhiteSpace();
-        approximated.Locations.Select(static location => location.Ref).ShouldBe(["C1", "D1"], ignoreOrder: true);
+        approximated.Locations.Select(static location => location.Ref).ShouldBe(["D1"]);
 
         // A `rendered` occurrence carries no detail: FS-09 §3 spends `detail` on saying which
         // documented deviation applied, and nothing deviated.

@@ -29,8 +29,7 @@ namespace Rendlio.Layout;
 /// and this record keeps FS-01's distinction between a stated colour and none.
 /// </param>
 /// <param name="Fill">
-/// <c>fill</c> — the cell's own, or what the rules make of it (<see cref="CfComposition.FillOver"/>). What
-/// it paints is its <see cref="Rendlio.Model.Fill.M1Solid"/>.
+/// <c>fill</c> — the cell's own, or what the rules make of it (<see cref="CfComposition.FillOver"/>).
 /// </param>
 /// <param name="Left"><c>border.left</c> — the edge FS-03 §9.1's conflict pass ranks for this cell.</param>
 /// <param name="Right"><c>border.right</c>.</param>
@@ -65,10 +64,9 @@ public sealed record CfCellFormat(
 /// <see cref="CfResolvedFacets.Claims"/> — at most one claim per facet, in priority order. This
 /// type is §6 step 3 alone: read each winning claim's value off the dxf it names, and put it over
 /// the base.</para>
-/// <para><b>Nothing here reports.</b> The two deviations §6 admits — a <c>gradientFill</c> folded
-/// to its first stop (W2511) and dxf content outside the facets (W2510) — are facts about a
-/// <em>rule's dxf</em>, true before any cell is looked at, so they are raised once per rule while
-/// the sheet's rules are collected (see <see cref="CfDxfReport"/>). Raising them here would
+/// <para><b>Nothing here reports.</b> The deviation §6 admits — dxf content outside the facets
+/// (W2510) — is a fact about a <em>rule's dxf</em>, true before any cell is looked at, so it is
+/// raised once per rule while the sheet's rules are collected (see <see cref="CfDxfReport"/>). Raising it here would
 /// multiply one sentence about one dxf by the number of cells the rule covers.</para>
 /// <para>Pure and deterministic: no clock, no environment, no culture (FS-00 §3 R4).</para>
 /// </remarks>
@@ -198,9 +196,8 @@ public static class CfComposition
     /// <para>Two shapes do not follow from that. A rule's <c>none</c> clears the cell, but not where another
     /// rule states the colour alone; and it does clear a colour scale, unless it states a colour of its own.
     /// And a gradient gives way to a colour scale that came before it.</para>
-    /// <para>§6: "<c>gradientFill</c> in a dxf → solid fill of the <b>first</b> gradient stop, W2511" — the
-    /// first <c>stop</c> child, which is not FS-01 §6.5's midpoint. A gradient without a usable stop paints
-    /// nothing, as there (OPEN-29).</para>
+    /// <para>A rule's <c>gradientFill</c> is the cell's gradient, with all its stops, and over a merged range
+    /// it runs once, as a cell's own does (measured).</para>
     /// </remarks>
     internal static Fill FillOver(Fill own, CfResolvedFacets resolved)
     {
@@ -221,7 +218,7 @@ public static class CfComposition
         {
             if (!scale)
             {
-                return gradient.Stops.Count == 0 ? Fill.None : Solid(gradient.Stops[0].Color);
+                return gradient;
             }
 
             stated = null;

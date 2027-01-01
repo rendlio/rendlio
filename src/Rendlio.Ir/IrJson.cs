@@ -20,15 +20,20 @@ namespace Rendlio.Ir;
 /// </remarks>
 public static class IrJson
 {
-    /// <summary>The IR version of a document without links; frozen for M1 (FS-08 §2 rule 4).</summary>
+    /// <summary>The IR version of a document without links or tiles; frozen for M1 (FS-08 §2 rule 4).</summary>
     public const string IrVersion = "1.0";
 
     /// <summary>
-    /// The IR version of a document in which a page carries links (<see cref="IrPage.Links"/>), the one
-    /// addition since <see cref="IrVersion"/> (FS-08 §2 rule 4). Which of the two a document states follows
-    /// from its pages: <see cref="IrLinks.VersionOf"/>.
+    /// The IR version of a document in which a page carries links (<see cref="IrPage.Links"/>) and none a
+    /// tile (FS-08 §2 rule 4). Which version a document states follows from its pages: <see cref="VersionOf"/>.
     /// </summary>
     public const string IrVersionWithLinks = "1.1";
+
+    /// <summary>
+    /// The IR version of a document in which a fill repeats a picture (<see cref="IrTile"/>), whether or not
+    /// it carries links as well. The newest one there is.
+    /// </summary>
+    public const string IrVersionWithTiles = "1.2";
 
     /// <summary>
     /// Prefix of the harness image externalization form, e.g. <c>"$file:images/0.png"</c>. Accepted
@@ -39,6 +44,34 @@ public static class IrJson
 
     /// <summary>Decimal places kept for point values before serialization: 1e-4 pt (FS-08 §6).</summary>
     public const int CanonicalDecimalPlaces = 4;
+
+    /// <summary>
+    /// The version a document with these pages states (FS-08 §2 rule 4): the oldest one that has everything
+    /// the pages use, so that a document keeps its bytes when the IR grows.
+    /// </summary>
+    /// <param name="pages">The document's pages.</param>
+    /// <returns>The version.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="pages"/> is <see langword="null"/>.</exception>
+    public static string VersionOf(IReadOnlyList<IrPage> pages)
+    {
+        ArgumentNullException.ThrowIfNull(pages);
+
+        bool links = false;
+        foreach (IrPage page in pages)
+        {
+            foreach (IrOp op in page.Ops)
+            {
+                if (op is IrFillRectOp { Tile: not null } or IrFillPathOp { Tile: not null })
+                {
+                    return IrVersionWithTiles;
+                }
+            }
+
+            links |= page.Links is { Count: > 0 };
+        }
+
+        return links ? IrVersionWithLinks : IrVersion;
+    }
 
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 

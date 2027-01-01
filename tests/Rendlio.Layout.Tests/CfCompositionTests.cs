@@ -77,7 +77,7 @@ public sealed class CfCompositionTests
         // of a claimed fill are CfFillOverTests'.
         DxfRecord dxf = Dxf() with { Fill = new DxfFill(PatternType.None, null, null) };
 
-        Compose(dxf, CfFacet.FillPattern).Fill.M1Solid.ShouldBeNull();
+        Compose(dxf, CfFacet.FillPattern).Fill.Paints.ShouldBeFalse();
     }
 
     [Fact]
@@ -186,7 +186,7 @@ public sealed class CfCompositionTests
         DxfRecord dxf = Dxf() with { Fill = new DxfFill(null, null, Rgba.Black) };
         var claim = new CfFacetClaim(CfFacet.Fill, Rule(), dxf, Rgba.FromRgb(0xF8, 0x69, 0x6B));
 
-        Compose(claim).Fill.M1Solid.ShouldBe(Rgba.FromRgb(0xF8, 0x69, 0x6B));
+        Compose(claim).Fill.ShouldBe(Solid(Rgba.FromRgb(0xF8, 0x69, 0x6B)));
     }
 
     [Fact]

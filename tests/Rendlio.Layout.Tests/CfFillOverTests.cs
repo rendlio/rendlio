@@ -128,15 +128,17 @@ public sealed class CfFillOverTests
     }
 
     [Fact]
-    public void A_gradient_is_its_first_stop_child_and_nothing_without_a_stop()
+    public void A_rules_gradient_is_the_cells_gradient_with_all_its_stops()
     {
-        // Its stops stand in the file from the last position to the first, and §6 says "the first stop".
-        Fill.Gradient Of(params GradientStop[] stops) => new(GradientType.Linear, 0, 0, 0, 0, 0, stops);
+        Fill.Gradient Of(params GradientStop[] stops) => new(GradientType.Linear, 45, 0, 0, 0, 0, stops);
         Fill Painted(Fill.Gradient gradient) =>
-            CfComposition.FillOver(Fill.None, Resolved([(CfRuleType.CellIs, DxfFill.None with { Gradient = gradient })]));
+            CfComposition.FillOver(Own('S'), Resolved([(CfRuleType.CellIs, DxfFill.None with { Gradient = gradient })]));
 
-        Painted(Of(new GradientStop(1, Colours['B']), new GradientStop(0, Colours['R']))).M1Solid.ShouldBe(Colours['B']);
-        Painted(Of()).M1Solid.ShouldBeNull();
+        Fill.Gradient two = Of(new GradientStop(1, Colours['B']), new GradientStop(0, Colours['R']));
+        Painted(two).ShouldBeSameAs(two);
+
+        Fill.Gradient none = Of();
+        Painted(none).ShouldBeSameAs(none);
     }
 
     private static string Over(char own, string rules)
@@ -147,6 +149,7 @@ public sealed class CfFillOverTests
             Fill.Pattern { Type: PatternType.None } => string.Empty,
             Fill.Pattern { Type: PatternType.Solid } solid => Name(solid.Foreground),
             Fill.Pattern hatch => hatch.Type + " " + Name(hatch.Foreground) + Name(hatch.Background),
+            Fill.Gradient gradient => Name(gradient.Stops[0].Color),
             _ => "?",
         };
 

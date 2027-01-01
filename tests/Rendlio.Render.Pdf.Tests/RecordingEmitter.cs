@@ -107,12 +107,12 @@ internal sealed class RecordingEmitter : IPdfEmitter
     public void ClipRect(IrRect rect) => Record(nameof(IPdfEmitter.ClipRect), new IrClipRectOp(rect));
 
     /// <inheritdoc/>
-    public void FillRect(IrRect rect, uint rgba) =>
-        Record(nameof(IPdfEmitter.FillRect), new IrFillRectOp(rect, rgba));
+    public void FillRect(IrRect rect, uint rgba, IrTile? tile = null) =>
+        Record(nameof(IPdfEmitter.FillRect), new IrFillRectOp(rect, rgba) { Tile = tile });
 
     /// <inheritdoc/>
-    public void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule) =>
-        Record(nameof(IPdfEmitter.FillPath), new IrFillPathOp(path, rgba, fillRule));
+    public void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule, IrTile? tile = null) =>
+        Record(nameof(IPdfEmitter.FillPath), new IrFillPathOp(path, rgba, fillRule) { Tile = tile });
 
     /// <inheritdoc/>
     public void StrokePath(IReadOnlyList<IrPathSeg> path, uint rgba, double widthPt,

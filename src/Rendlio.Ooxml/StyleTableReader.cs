@@ -410,10 +410,10 @@ public static partial class StyleTableReader
             // here is §6.1's own table order — fonts, fills, borders.
             List<FontRecord> fonts = ResolveFonts(palette);
 
-            // Which fill slots a declared format can select. §6.5's W2003/W2004 are raised only
+            // Which fill slots a declared format can select. §6.5's occurrences are reported only
             // for these: a `fills` entry no `xf` names paints nothing, and Excel writes a bare
             // unreferenced `gray125` at fillId 1 into every workbook it authors, so reporting per
-            // slot would put an `approximated` deviation and exit 1 on every faithful conversion
+            // slot would say of every workbook that it shows a pattern
             // (FS-01 OPEN-29 (k)). Built from `cellFormats` rather than from `_cellFormats` so a
             // part declaring no cellXfs still counts §6.1's synthetic xf 0's fill 0 as selectable.
             //
@@ -427,8 +427,7 @@ public static partial class StyleTableReader
                 .. _namedFormats.Select(static format => format.FillId),
             ];
 
-            // Document order throughout: `fillId` indexes this list, and W2003/W2004 come out in
-            // the order the part wrote its fills, which FS-09 §6's stable warning sort preserves.
+            // Document order throughout: `fillId` indexes this list.
             List<Fill> fills = [];
             for (int fillId = 0; fillId < _fills.Count; fillId++)
             {
@@ -637,7 +636,7 @@ public static partial class StyleTableReader
             // §6.2's dxf tail is a model contract too, and `rendered` for the same reason: the
             // record carries what the file stated, and every question of what a differential format
             // then does to a cell — which facets it may claim, what its alignment and protection
-            // content cost (W2510), what its gradient paints (W2511) — is FS-04 §6's, under FS-04's
+            // content cost (W2510) — is FS-04 §6's, under FS-04's
             // own codes. A dxf slot no rule reaches is still an occurrence: unlike a `fills` entry,
             // whose occurrence is a claim about paint (OPEN-29 (k)), this one is the compat
             // report's answer to "what does this file declare", and nothing here claims a paint.
@@ -1086,14 +1085,12 @@ public static partial class StyleTableReader
         /// part decided.
         /// </summary>
         /// <remarks>
-        /// <para><b>A dxf's fill reports nothing about how M1 paints it</b>
-        /// (<see cref="FillDraft.ResolveDifferential"/>). §6.5's W2003 and W2004 are claims about a fill the
+        /// <para><b>A dxf's fill reports nothing about how it is painted</b>
+        /// (<see cref="FillDraft.ResolveDifferential"/>). §6.5's occurrences are claims about a fill the
         /// <em>cell format table</em> can select, and no <c>xf</c> can select a dxf: a differential
         /// fill is reached through a CF rule's <c>@dxfId</c>, and whether one reaches it, and what
-        /// it then paints, are FS-04 §6's — which gives a dxf gradient its own <b>W2511</b>
-        /// ("approximated as solid (first stop)") rather than §6.5's midpoint rule. Reporting here
-        /// would put FS-01's answer in the report for a decision FS-04 makes differently (FS-01
-        /// <b>OPEN-33</b>). The colours still resolve, and their own W2002/W2010 still fire, for the
+        /// it then paints, are FS-04 §6's (FS-01 <b>OPEN-33</b>).
+        /// The colours still resolve, and their own W2002/W2010 still fire, for the
         /// reason <see cref="FillDraft.Resolve"/> gives about an unselectable slot.</para>
         /// </remarks>
         private List<DxfRecord> ResolveDifferentialFormats(IndexedPalette palette, List<DxfDraft> drafts, string table)

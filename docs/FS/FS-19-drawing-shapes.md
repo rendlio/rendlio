@@ -518,11 +518,7 @@ admits:
 | `a:grpFill` | the nearest enclosing group's fill, resolved by this table and laid once over the group — §9.1 | as the inherited row | as the inherited row |
 | *absent* | the style matrix — see below | as the resolved row | as the resolved row |
 
-**Gradient banding, and why it is not FS-01's M1 shortcut.** FS-01 §6.5 renders an M1 cell gradient
-as a *solid* — the interpolation of the two stops around position 0.5, with W2004. That is defensible
-for a cell, whose gradient is small and usually decorative; it is not defensible for a shape, whose
-gradient is the shape's whole appearance and whose flat substitute fails RE-1162's SSIM acceptance.
-So this module bands at M1, using FS-01 §6.5's own **M4** construction:
+**Gradient banding.** The construction is the one FS-01 §6.5 draws a cell's gradient with:
 
 - per-channel sRGB interpolation between the `a:gsLst` stops, but for two stops at 0 % and 100 %, whose
   colours are mixed as Excel mixes them (below);
@@ -534,13 +530,9 @@ So this module bands at M1, using FS-01 §6.5's own **M4** construction:
   `LAY/shapes-basic`'s gradient, 80 pt high, is at a likeness of 0.960 with 32 strips, 0.974 with 64 and
   0.976 with 128 (~~OPEN-7~~).
 
-**The banding helper is written once and shared.** It lives where FS-01 §6.5's M4 cell gradients can
-call it — the colour interpolation and the band geometry are the same arithmetic — so that when that
-front lands there is one implementation and one set of goldens to move, not two. RE-1162 phase 4b put
-it in the layout stage beside FS-03's cell-fill layer, as `Rendlio.Layout.GradientBands`: it takes the
-stops, the layout, the rectangle the gradient is laid over and the polygons to fill, all in one frame,
-and knows nothing about shapes, so a cell's call is its trivial case — the cell rectangle as both the
-rectangle and the one polygon. FS-01 §6.5's M4 paragraph names it (FS-00 §15 rule 3).
+**The banding helper is written once and shared.** `Rendlio.Layout.GradientBands` takes the stops, the
+layout, the rectangle the gradient is laid over and the polygons to fill, all in one frame, and knows
+nothing about shapes: a cell's gradient (FS-01 §6.5) and a chart element's (FS-05 §7) go through it too.
 
 **The style matrix, which is how most real shapes get their fill.** An absent fill element defers to
 `xdr:style/a:fillRef` (ECMA-376 Part 1 §20.1.4.2.10). The census counts 685 `xdr:style` blocks against

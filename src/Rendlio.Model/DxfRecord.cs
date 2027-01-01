@@ -205,8 +205,7 @@ public sealed record DxfFill(
 /// <param name="NumberFormat"><c>numFmt</c>, or <see langword="null"/>.</param>
 /// <param name="Fill">
 /// <c>fill</c>, or <see langword="null"/> when the dxf states no fill override. FS-04 §6 claims its
-/// pattern and its two colours one at a time, and what a dxf's <c>gradientFill</c> paints is FS-04's own
-/// rule (its W2511) rather than §6.5's M1 midpoint.
+/// pattern and its two colours one at a time.
 /// </param>
 /// <param name="Border"><c>border</c>, or <see langword="null"/>.</param>
 /// <param name="Alignment">

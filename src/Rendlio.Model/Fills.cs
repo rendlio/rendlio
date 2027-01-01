@@ -1,5 +1,3 @@
-using System.Numerics;
-
 namespace Rendlio.Model;
 
 /// <summary>
@@ -102,10 +100,8 @@ public sealed record GradientStop(double Position, Rgba Color);
 /// <para>The hierarchy is closed — the constructor is inaccessible outside this type — the same
 /// shape <see cref="CellValue"/> takes and for the same reason: §6.5's vocabulary is two elements,
 /// and no later module can widen it without editing the section first.</para>
-/// <para><see cref="M1Solid"/> is the whole of what this milestone paints. A pattern's exact 8 × 8
-/// tiling (<c>F-STY-fills-pattern-exact</c>) and a gradient's 32 bands
-/// (<c>F-STY-fills-gradient</c>) are M4, and both read the members below rather than re-parsing —
-/// which is why <see cref="Gradient"/> carries the gradient geometry it cannot yet use.</para>
+/// <para>A fill is what the file states. The dots of a pattern are <see cref="PatternFills.Tile"/>, and
+/// how a gradient runs over a cell is the layout's work.</para>
 /// </remarks>
 public abstract record Fill
 {
@@ -121,17 +117,10 @@ public abstract record Fill
     public static Pattern None { get; } = new(PatternType.None, Rgba.Black, Rgba.White);
 
     /// <summary>
-    /// The single opaque sRGB colour this fill paints at M1, or <see langword="null"/> when it
-    /// paints nothing (FS-01 §6.5).
+    /// Whether the fill puts anything on the page: every one does but a pattern of
+    /// <see cref="PatternType.None"/> (FS-01 §6.5).
     /// </summary>
-    /// <remarks>
-    /// Milestone-named deliberately: for <see cref="PatternType.None"/> and
-    /// <see cref="PatternType.Solid"/> it is what Rendlio paints at every milestone, but for the
-    /// other seventeen patterns and for every gradient it is the <em>M1 approximation</em> that
-    /// W2003/W2004 report — so a consumer reading it after M4 lands would be reading the wrong
-    /// thing, and the name says so.
-    /// </remarks>
-    public abstract Rgba? M1Solid { get; }
+    public abstract bool Paints { get; }
 
     /// <summary>A <c>patternFill</c> (FS-01 §6.5).</summary>
     /// <param name="Type"><c>@patternType</c>; <see cref="PatternType.None"/> when the attribute is absent.</param>
@@ -142,8 +131,7 @@ public abstract record Fill
     /// <param name="Background">
     /// <c>bgColor</c> resolved through §6.7, or §6.7 rule 1's fill-background default
     /// <c>FFFFFFFF</c> when the element is omitted (§6.5, <b>OPEN-7</b> resolved). Kept even for
-    /// <see cref="PatternType.Solid"/>, where §6.5 ignores it: the model records what the file said
-    /// and <see cref="M1Solid"/> applies the rule.
+    /// <see cref="PatternType.Solid"/>, where §6.5 ignores it: the model records what the file said.
     /// </param>
     /// <remarks>
     /// §6.5's trap is worth restating here: a <c>solid</c> fill carrying <b>only</b> a
@@ -153,33 +141,23 @@ public abstract record Fill
     /// </remarks>
     public sealed record Pattern(PatternType Type, Rgba Foreground, Rgba Background) : Fill
     {
-        /// <summary>
-        /// §6.5's M1 treatment: nothing for <see cref="PatternType.None"/>, the foreground for
-        /// <see cref="PatternType.Solid"/>, and <see cref="PatternFills.Blend"/>'s coverage blend
-        /// for the other seventeen.
-        /// </summary>
-        public override Rgba? M1Solid { get; } = PatternFills.Blend(Type, Foreground, Background);
+        /// <inheritdoc/>
+        public override bool Paints => Type != PatternType.None;
     }
 
-    /// <summary>A <c>gradientFill</c> (FS-01 §6.5). Banded rendering is M4; M1 paints the midpoint.</summary>
+    /// <summary>A <c>gradientFill</c> (FS-01 §6.5).</summary>
     /// <param name="Type"><c>@type</c>; <see cref="GradientType.Linear"/> when the attribute is absent.</param>
-    /// <param name="Degree"><c>@degree</c> — the linear axis angle; <c>0</c> when absent.</param>
-    /// <param name="Left"><c>@left</c> — the path gradient's inset rectangle; <c>0</c> when absent.</param>
+    /// <param name="Degree"><c>@degree</c> — the linear axis angle, clockwise; <c>0</c> when absent.</param>
+    /// <param name="Left">
+    /// <c>@left</c> — the left edge of the rectangle a path gradient begins at, as a share of the cell's
+    /// width; <c>0</c> when absent. The other three edges are measured from the left and the top too.
+    /// </param>
     /// <param name="Right"><c>@right</c>; <c>0</c> when absent.</param>
     /// <param name="Top"><c>@top</c>; <c>0</c> when absent.</param>
     /// <param name="Bottom"><c>@bottom</c>; <c>0</c> when absent.</param>
     /// <param name="Stops">
     /// The <c>stop</c> children, in document order, each colour already resolved through §6.7.
     /// </param>
-    /// <remarks>
-    /// <para>Every member except <paramref name="Stops"/> is dead at M1 and parsed anyway, because
-    /// §6.5's M4 rule needs all of it and the front that lands the bands must not have to re-read
-    /// <c>styles.xml</c> to get it.</para>
-    /// <para>§6.5 states no default for the five numeric attributes, so the <c>0</c> the reader
-    /// substitutes for an absent or unreadable one is a documented reading rather than a quotation
-    /// (FS-01 <b>OPEN-29</b>): an absent inset is no inset, and an absent <c>@degree</c> leaves the
-    /// axis horizontal. Nothing renders differently at M1 either way.</para>
-    /// </remarks>
     public sealed record Gradient(
         GradientType Type,
         double Degree,
@@ -189,40 +167,37 @@ public abstract record Fill
         double Bottom,
         IReadOnlyList<GradientStop> Stops) : Fill
     {
-        /// <summary>
-        /// §6.5's M1 treatment: <see cref="GradientFills.MidpointSolid"/> — the sRGB interpolation
-        /// of the two stops surrounding position 0.5, or <see langword="null"/> when the element
-        /// declares no usable stop and therefore names no colour.
-        /// </summary>
-        /// <remarks>
-        /// Computed once, in the constructor, rather than on each read: it makes the argument check
-        /// on the stop list happen where the list was supplied instead of surfacing as a null
-        /// dereference inside a property getter three stages downstream.
-        /// </remarks>
-        public override Rgba? M1Solid { get; } = GradientFills.MidpointSolid(Stops);
+        /// <inheritdoc/>
+        /// <remarks>One without a stop paints too: Excel fills the cell with black (measured).</remarks>
+        public override bool Paints => true;
+
+        /// <summary>Whether another fill is the same gradient, stop by stop.</summary>
+        /// <param name="other">The other one.</param>
+        /// <returns><see langword="true"/> when the two state the same.</returns>
+        public bool Equals(Gradient? other) =>
+            ReferenceEquals(this, other)
+            || (other is not null
+                && (Type, Degree, Left, Right, Top, Bottom) == (other.Type, other.Degree, other.Left, other.Right, other.Top, other.Bottom)
+                && Stops.SequenceEqual(other.Stops));
+
+        /// <inheritdoc/>
+        public override int GetHashCode() => HashCode.Combine(Type, Degree, Left, Right, Top, Bottom, Stops.Count);
     }
 }
 
 /// <summary>
-/// FS-01 §6.5's pattern-fill arithmetic: the 8 × 8 picture Excel repeats for each of the nineteen
-/// <see cref="PatternType"/> values, the share of it the foreground covers, and the M1 coverage blend.
+/// The 8 × 8 picture Excel repeats for each of the nineteen <see cref="PatternType"/> values (FS-01 §6.5).
 /// </summary>
 /// <remarks>
 /// <para><b>Counted, not derived.</b> The pictures are the ones Excel 16.0.20625 writes into its own PDF
 /// (<c>tools/oracle-probe/fs01-pattern-fills.py</c>, 2026-12-29). They are the same at every page scale and
 /// for a fill that conditional formatting gives. The names do not say the share: <c>gray125</c> covers
 /// 6.25 % and <c>darkGray</c> no more than <c>darkGrid</c>.</para>
-/// <para>The share is counted from the picture, so the two cannot disagree. The hatches of shapes are
-/// other pictures with other shares and have a table of their own (FS-19 §4.1).</para>
-/// <para>Pure, deterministic and culture-free — no clock, no environment, no
-/// <see cref="System.Globalization.CultureInfo.CurrentCulture"/>. Reporting the approximation is
-/// the reader's job (<c>Rendlio.Ooxml.FillReader</c>, W2003), because <c>Rendlio.Report</c> is
-/// above this assembly.</para>
+/// <para>The hatches of shapes and of charts are other pictures and have tables of their own (FS-19 §4.1,
+/// FS-05 §7).</para>
 /// </remarks>
 public static class PatternFills
 {
-    private const int TileDots = 64;
-
     /// <summary>
     /// The 8 × 8 picture Excel repeats for a pattern: one bit per dot, set where the <c>fgColor</c> is
     /// and clear where the <c>bgColor</c> is.
@@ -265,192 +240,14 @@ public static class PatternFills
             pattern,
             "Not one of FS-01 §6.5's nineteen ST_PatternType values."),
     };
-
-    /// <summary>
-    /// §6.5's foreground coverage <c>c</c> for a pattern: the share of its <see cref="Tile"/> the
-    /// <c>fgColor</c> covers, 0 for <see cref="PatternType.None"/> and 1 for
-    /// <see cref="PatternType.Solid"/>.
-    /// </summary>
-    /// <param name="pattern">The pattern.</param>
-    /// <returns>The coverage, in <c>[0, 1]</c>.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="pattern"/> is not one of §6.5's nineteen values.
-    /// </exception>
-    /// <remarks>
-    /// Every value is a multiple of <c>1/64</c>, which is what makes <see cref="Blend"/> exact; see
-    /// its remarks.
-    /// </remarks>
-    public static double Coverage(PatternType pattern) =>
-        BitOperations.PopCount(Tile(pattern)) / (double)TileDots;
-
-    /// <summary>
-    /// Whether §6.5 renders a pattern faithfully at M1 — <see cref="PatternType.None"/> and
-    /// <see cref="PatternType.Solid"/> — or as the coverage blend the other seventeen report with
-    /// <b>W2003</b>.
-    /// </summary>
-    /// <param name="pattern">The pattern.</param>
-    /// <returns>
-    /// <see langword="true"/> when the pattern is one of the seventeen §6.5 approximates. The
-    /// question is asked here rather than spelled as a comparison at the call site so the reader's
-    /// warning and the report status cannot disagree about which patterns those are.
-    /// </returns>
-    public static bool IsApproximated(PatternType pattern) =>
-        pattern is not (PatternType.None or PatternType.Solid);
-
-    /// <summary>
-    /// §6.5's M1 blend: <c>out = fg×c + bg×(1−c)</c> per sRGB channel, rounded half away from zero,
-    /// alpha forced <c>FF</c>.
-    /// </summary>
-    /// <param name="pattern">The pattern, whose <see cref="Coverage"/> is <c>c</c>.</param>
-    /// <param name="foreground">The resolved <c>fgColor</c>.</param>
-    /// <param name="background">The resolved <c>bgColor</c>.</param>
-    /// <returns>
-    /// The colour to paint: <see langword="null"/> for <see cref="PatternType.None"/> (§6.5 paints
-    /// nothing and ignores both colours), <paramref name="foreground"/> for
-    /// <see cref="PatternType.Solid"/> (<paramref name="background"/> ignored), else the blend.
-    /// </returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pattern"/> is not one of the nineteen.</exception>
-    /// <remarks>
-    /// <b>The arithmetic is exact, not merely close.</b> Every <c>c</c> is a count of dots over 64,
-    /// so <c>c</c> and <c>1−c</c> are both exact binary fractions; a channel is at most 255, so each
-    /// product has denominator 64 and magnitude below 256 and is exactly representable in a
-    /// <see cref="double"/>, as is their sum. The rounding is therefore applied to the true value
-    /// rather than to a drifted one, and <see cref="MidpointRounding.AwayFromZero"/> is §6.5's
-    /// "rounded half away from zero" verbatim.
-    /// </remarks>
-    public static Rgba? Blend(PatternType pattern, Rgba foreground, Rgba background)
-    {
-        double coverage = Coverage(pattern);
-        return pattern switch
-        {
-            // §6.5: "none | 0 | no fill (gridlines show through)". Both colours are ignored — which
-            // is why this arm is null rather than the blend the coverage 0 would produce, since
-            // that would be an opaque bgColor painted over the gridlines.
-            PatternType.None => null,
-
-            // §6.5's solid rule, stated separately from the blend because bgColor is ignored rather
-            // than weighted: coverage 1 would give the same bytes, but only while the omitted-bg
-            // default is opaque, and the section states the rule rather than the arithmetic.
-            PatternType.Solid => foreground.ToOpaque(),
-
-            _ => Rgba.FromRgb(
-                Channel(foreground.R, background.R, coverage),
-                Channel(foreground.G, background.G, coverage),
-                Channel(foreground.B, background.B, coverage)),
-        };
-    }
-
-    private static byte Channel(byte foreground, byte background, double coverage) =>
-        (byte)Math.Round(
-            (foreground * coverage) + (background * (1.0 - coverage)),
-            MidpointRounding.AwayFromZero);
 }
 
-/// <summary>
-/// FS-01 §6.5's gradient-fill arithmetic: the M1 midpoint solid, and the per-channel sRGB
-/// interpolation both it and the M4 bands are built on.
-/// </summary>
-/// <remarks>
-/// Pure, deterministic and culture-free. Reporting the approximation is the reader's job
-/// (<c>Rendlio.Ooxml.FillReader</c>, W2004).
-/// </remarks>
+/// <summary>The colour between two stops of a gradient (FS-01 §6.5).</summary>
 public static class GradientFills
 {
-    /// <summary>The position §6.5's M1 rule interpolates at.</summary>
-    public const double Midpoint = 0.5;
-
     /// <summary>
-    /// §6.5's M1 treatment: "the sRGB linear interpolation of the two stops surrounding position
-    /// 0.5".
+    /// Per-channel sRGB linear interpolation, rounded half away from zero, alpha forced <c>FF</c>.
     /// </summary>
-    /// <param name="stops">The <c>stop</c> children, in document order.</param>
-    /// <returns>
-    /// The colour, or <see langword="null"/> when <paramref name="stops"/> is empty — a
-    /// <c>gradientFill</c> with no usable stop names no colour, so there is nothing to paint
-    /// (FS-01 <b>OPEN-29</b>).
-    /// </returns>
-    /// <exception cref="ArgumentNullException"><paramref name="stops"/> is null.</exception>
-    /// <remarks>
-    /// <para>§6.5 says "the two stops surrounding position 0.5" and leaves three shapes without a
-    /// rule, all recorded as FS-01 <b>OPEN-29</b> and each settled so that the answer is
-    /// independent of how a producer ordered its markup:</para>
-    /// <list type="bullet">
-    /// <item><description>Stops are taken in ascending <see cref="GradientStop.Position"/> order,
-    /// ties in document order (a stable sort), because §6.5 declares no ordering for the
-    /// <c>stop</c> children and reading them positionally would make the midpoint depend on the
-    /// order rather than on the positions.</description></item>
-    /// <item><description>The upper stop is the <em>first</em> at or above 0.5 and the lower is the
-    /// <em>last strictly below</em> it. So a stop sitting exactly on 0.5 is the answer outright,
-    /// duplicate positions cannot produce a zero denominator, and the interpolation only ever runs
-    /// with <c>upper.Position &gt; lower.Position</c>.</description></item>
-    /// <item><description>When every stop is on one side of 0.5 the nearest end stop is the whole
-    /// colour — the standard reading of a gradient outside its own stop range, and the degenerate
-    /// case of "the two stops surrounding 0.5" when only one of the two
-    /// exists.</description></item>
-    /// </list>
-    /// </remarks>
-    public static Rgba? MidpointSolid(IReadOnlyList<GradientStop> stops)
-    {
-        ArgumentNullException.ThrowIfNull(stops);
-
-        if (stops.Count == 0)
-        {
-            return null;
-        }
-
-        // OrderBy is a stable sort, so equal positions keep document order — which is what makes
-        // the index arithmetic below deterministic for a producer that wrote two stops at one
-        // position.
-        List<GradientStop> ordered = [.. stops.OrderBy(static stop => stop.Position)];
-
-        int upper = -1;
-        for (int index = 0; index < ordered.Count; index++)
-        {
-            if (ordered[index].Position >= Midpoint)
-            {
-                upper = index;
-                break;
-            }
-        }
-
-        if (upper < 0)
-        {
-            // Every stop is strictly below 0.5; the last of them is the nearest.
-            return ordered[^1].Color;
-        }
-
-        if (upper == 0)
-        {
-            // No stop is below 0.5, so the first is the nearest. A stop written exactly on 0.5
-            // reaches this arm only when nothing sits below it; with a lower stop present it takes
-            // the interpolation below instead, where `fraction` comes out exactly 1.0 and yields the
-            // same colour. Either way the stop on 0.5 wins outright.
-            return ordered[0].Color;
-        }
-
-        // `upper` is the FIRST index at or above 0.5, so its predecessor is strictly below it and
-        // the span is strictly positive.
-        GradientStop below = ordered[upper - 1];
-        GradientStop above = ordered[upper];
-        double span = above.Position - below.Position;
-        return Interpolate(below.Color, above.Color, (Midpoint - below.Position) / span);
-    }
-
-    /// <summary>
-    /// Per-channel sRGB linear interpolation, rounded half away from zero, alpha forced <c>FF</c> —
-    /// §6.5's "band colours = per-channel sRGB interpolation between stops", of which the M1
-    /// midpoint is the single-band case.
-    /// </summary>
-    /// <remarks>
-    /// <b>The rounding mode is a documented reading, not a quotation.</b> §6.5 states "rounded half
-    /// away from zero" for the <em>pattern</em> blend and says only "sRGB linear interpolation" for
-    /// the gradient, so the mode here was chosen rather than read off the section — and it is
-    /// byte-visible, since a channel landing on an odd <c>x.5</c> differs from
-    /// <see cref="MidpointRounding.ToEven"/> by one. Matching the blend is the reading implemented,
-    /// because two rounding modes for the same kind of arithmetic in the same section would be the
-    /// stranger answer; it is recorded as FS-01 <b>OPEN-29 (j)</b> and pinned by a test whose
-    /// expected byte the two modes disagree about.
-    /// </remarks>
     /// <param name="from">The colour at <paramref name="fraction"/> 0.</param>
     /// <param name="to">The colour at <paramref name="fraction"/> 1.</param>
     /// <param name="fraction">Where between them, in <c>[0, 1]</c>.</param>

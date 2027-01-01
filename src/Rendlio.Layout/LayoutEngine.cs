@@ -364,6 +364,9 @@ public sealed class LayoutEngine : ILayoutEngine
         // §15's links. After pass 1, because a jump leads to a page and all of them are known now.
         LinkLayer? links = options.Links ? new LinkLayer(model, paginated, report) : null;
 
+        // One number for all the sheets' gradients, so that no workbook makes a document without an end of them.
+        var bands = new BandBudget(CellGradients.DocumentBands);
+
         List<IrPage> pages = new(physicalTotal);
         for (int index = 0; index < paginated.Count; index++)
         {
@@ -447,9 +450,8 @@ public sealed class LayoutEngine : ILayoutEngine
 
             // §12's layer 3. Per sheet like the three above, and for the plainest of their reasons:
             // FS-01 §6.2's ladder memoises the covering `cols` span per column, which is the same
-            // answer on every page of the sheet. It records nothing — the fills' own feature ids and
-            // W2003/W2004 belong to the reader that resolved them (CellFillLayer's remarks).
-            var fills = new CellFillLayer(sheet.Sheet, _inputs.Styles, merges.Index, facets);
+            // answer on every page of the sheet.
+            var fills = new CellFillLayer(sheet.Sheet, _inputs.Styles, merges.Index, bands, facets);
 
             // §12's layer 4. It records nothing either: FS-04 reports a rule when it is collected and a
             // sparkline when it is planned, whether or not a page happens to show the cell.
@@ -543,6 +545,7 @@ public sealed class LayoutEngine : ILayoutEngine
                 report.Add(Features.F_LAY_Headings, FeatureStatus.Rendered, ReportLocation.ForSheet(sheet.Sheet.Name));
             }
 
+            fills.Report(report);
             borders.Report(report);
             merges.Report(report);
 
@@ -559,7 +562,7 @@ public sealed class LayoutEngine : ILayoutEngine
         // fontId the document does not declare (FS-08 §7). images[] is read after the walk for the
         // same reason: an entry exists once a page's image op has named it, and not before.
         var document = new DocumentIr(
-            IrLinks.VersionOf(pages),
+            IrJson.VersionOf(pages),
             // meta.title is FS-10's --title carried verbatim (FS-08 §3), null included: FS-07 §9's
             // rule 1 reads a non-null Title as the document's, and its later rules own the stem
             // fallback a null one asks for. Nothing is resolved here — the stem is a path fragment

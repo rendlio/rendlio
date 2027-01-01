@@ -1962,7 +1962,7 @@ internal sealed partial class ShapeFramePainter
     /// </summary>
     private static readonly string GradientSentence = string.Create(
         CultureInfo.InvariantCulture,
-        $"A gradient (a:gradFill) is drawn as at most {GradientBands.MaxCount} bands of flat colour, clipped to "
+        $"A gradient (a:gradFill) is drawn as at most {GradientBands.ShapeCount} bands of flat colour, clipped to "
         + $"the outline, which is followed to within {BezierFlattening.TolerancePt} pt. W4202 says how many bands "
         + $"were drawn.");
 

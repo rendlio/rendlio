@@ -40,21 +40,14 @@ public sealed class SheetTablesReportTests
     [Fact]
     public void A_table_that_prints_as_in_Excel_adds_nothing()
     {
-        CompatibilityReport report = Report(Red);
+        // A pattern too: it is drawn as in a cell (FS-01 §6.5).
+        foreach (DxfRecord part in new[] { Red, Hatched })
+        {
+            CompatibilityReport report = Report(part);
 
-        report.Warnings.ShouldBeEmpty();
-        report.Features.ShouldNotContain(static entry => entry.Status == FeatureStatus.Approximated);
-    }
-
-    [Fact]
-    public void A_hatched_part_is_named_with_its_pattern()
-    {
-        CompatibilityReport report = Report(Hatched);
-
-        ReportWarning warning = report.Warnings.ShouldHaveSingleItem();
-        warning.Code.ShouldBe(ParseWarnings.PatternFillApproximated);
-        warning.Message.ShouldContain("darkUp");
-        Approximated(report, Features.F_STY_FillsPattern).Detail.ShouldBe(SheetTables.FillDetail);
+            report.Warnings.ShouldBeEmpty();
+            report.Features.ShouldNotContain(static entry => entry.Status == FeatureStatus.Approximated);
+        }
     }
 
     [Fact]
@@ -62,7 +55,7 @@ public sealed class SheetTablesReportTests
     {
         CompatibilityReport report = Report(Blended);
 
-        report.Warnings.ShouldHaveSingleItem().Code.ShouldBe(ParseWarnings.GradientFillApproximated);
+        report.Warnings.ShouldBeEmpty();
         Approximated(report, Features.F_STY_FillsGradient).Detail.ShouldBe(SheetTables.FillDetail);
     }
 
@@ -102,7 +95,7 @@ public sealed class SheetTablesReportTests
     [Fact]
     public void A_part_that_the_table_has_switched_off_says_nothing()
     {
-        CompatibilityReport report = Report(Red, new TableStyleElement(TableStylePart.FirstColumn, Hatched));
+        CompatibilityReport report = Report(Red, new TableStyleElement(TableStylePart.FirstColumn, Blended));
 
         report.Warnings.ShouldBeEmpty();
         report.Features.ShouldNotContain(static entry => entry.Status == FeatureStatus.Approximated);
@@ -111,7 +104,7 @@ public sealed class SheetTablesReportTests
     [Fact]
     public void The_format_of_the_table_itself_is_asked_too()
     {
-        Report(Red, own: Hatched).Warnings.ShouldHaveSingleItem().Message.ShouldContain("darkUp");
+        Approximated(Report(Red, own: Blended), Features.F_STY_FillsGradient).Detail.ShouldBe(SheetTables.FillDetail);
     }
 
     [Theory]

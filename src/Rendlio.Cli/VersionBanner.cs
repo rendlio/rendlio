@@ -81,7 +81,7 @@ public static class VersionBanner
     public static IReadOnlyList<string> Lines =>
     [
         Line,
-        $"{IrVersionKey}: {IrJson.IrVersionWithLinks}",
+        $"{IrVersionKey}: {IrJson.IrVersionWithTiles}",
         $"{ReportSchemaVersionKey}: {CompatibilityReport.SchemaVersion}",
     ];
 
@@ -104,7 +104,7 @@ public static class VersionBanner
         new JsonObject
         {
             [CommitKey] = RendlioBuild.Commit,
-            [IrVersionKey] = IrJson.IrVersionWithLinks,
+            [IrVersionKey] = IrJson.IrVersionWithTiles,
             [NameKey] = EngineInfo.Name,
             [ReleaseDateKey] = RendlioBuild.ReleaseDate,
             [ReportSchemaVersionKey] = CompatibilityReport.SchemaVersion,

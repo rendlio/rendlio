@@ -325,7 +325,7 @@ public sealed class CfPageTests
     }
 
     [Fact]
-    public void A_hatched_fill_of_a_rule_is_a_blend_over_the_cells_own_colour_and_the_report_says_so()
+    public void A_hatched_fill_of_a_rule_lies_over_the_cells_own_colour()
     {
         // Page 3 of a workbook of Microsoft's: a pattern without a colour over cells that are blue and green.
         var blue = Rgba.FromRgb(0, 0, 200);
@@ -347,12 +347,10 @@ public sealed class CfPageTests
 
         (IReadOnlyList<IrOp> ops, CompatibilityReport report, _) = Page(sheet, styles);
 
-        ops.OfType<IrFillRectOp>().Last().Rgba.ShouldBe(Rgba.FromRgb(0, 0, 150).Value);
-        FeatureEntry entry = report.Features.Single(static entry => entry.Id == Features.F_CF_Dxf);
-        entry.Status.ShouldBe(FeatureStatus.Approximated);
-        entry.Detail.ShouldBe(CfDxfReport.DeviationDetail);
-        report.Warnings.Single(static warning => warning.Code == ParseWarnings.PatternFillApproximated)
-            .Message.ShouldContain("lightUp");
+        IrFillRectOp fill = ops.OfType<IrFillRectOp>().Last();
+        fill.Rgba.ShouldBe(Rgba.Black.Value);
+        fill.Tile.ShouldNotBeNull().Rgba.ShouldBe(blue.Value);
+        report.Features.Single(static entry => entry.Id == Features.F_CF_Dxf).Status.ShouldBe(FeatureStatus.Rendered);
     }
 
     [Fact]

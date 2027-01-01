@@ -39,14 +39,14 @@ public static class IrValidator
 
         List<IrValidationError> errors = [];
 
-        string version = IrLinks.VersionOf(document.Pages);
+        string version = IrJson.VersionOf(document.Pages);
         if (!string.Equals(document.IrVersion, version, StringComparison.Ordinal))
         {
             Add(
                 errors,
                 IrValidationErrorCode.UnsupportedIrVersion,
                 "irVersion",
-                FormattableString.Invariant($"'{document.IrVersion}' is not IR {version}: a document is {IrJson.IrVersionWithLinks} if a page of it carries links, else {IrJson.IrVersion} (FS-08 §2)."));
+                FormattableString.Invariant($"'{document.IrVersion}' is not IR {version}: a document is {IrJson.IrVersionWithTiles} if a fill of it repeats a picture, else {IrJson.IrVersionWithLinks} if a page of it carries links, else {IrJson.IrVersion} (FS-08 §2)."));
         }
 
         CheckSha256(errors, document.Meta.SourceSha256, "meta.sourceSha256");
@@ -169,6 +169,7 @@ public static class IrValidator
 
                 case IrFillRectOp fillRect:
                     CheckRect(errors, fillRect.Rect, opPath + ".rect");
+                    CheckTile(errors, fillRect.Tile, opPath + ".tile");
                     break;
 
                 case IrLineOp line:
@@ -183,6 +184,7 @@ public static class IrValidator
                 case IrFillPathOp fillPath:
                     CheckPath(errors, fillPath.Path, opPath + ".path");
                     CheckEnum(errors, fillPath.FillRule, opPath + ".fillRule");
+                    CheckTile(errors, fillPath.Tile, opPath + ".tile");
                     break;
 
                 case IrStrokePathOp strokePath:
@@ -359,6 +361,25 @@ public static class IrValidator
                 CheckFinite(errors, seg.Args[a], FormattableString.Invariant($"{segPath}.args[{a}]"));
             }
         }
+    }
+
+    private static void CheckTile(List<IrValidationError> errors, IrTile? tile, string path)
+    {
+        if (tile is null)
+        {
+            return;
+        }
+
+        if (CheckFinite(errors, tile.SizePt, path + ".sizePt") && tile.SizePt <= 0.0)
+        {
+            Add(
+                errors,
+                IrValidationErrorCode.NegativeLength,
+                path + ".sizePt",
+                FormattableString.Invariant($"{tile.SizePt} is no size of a picture that repeats (FS-08 §3.1)."));
+        }
+        CheckFinite(errors, tile.X, path + ".x");
+        CheckFinite(errors, tile.Y, path + ".y");
     }
 
     private static void CheckDash(List<IrValidationError> errors, IReadOnlyList<double>? dash, string path)
