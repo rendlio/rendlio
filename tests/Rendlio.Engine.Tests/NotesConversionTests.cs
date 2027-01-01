@@ -39,9 +39,9 @@ public sealed class NotesConversionTests
     [Theory]
     [InlineData(AtEnd, "", "", 1, 0)]
     [InlineData(AsDisplayed, "", "", 0, 0)]
-    [InlineData(AsDisplayed, "mso-direction-alt:auto", "layout-flow:vertical", 0, 12)]
+    [InlineData(AsDisplayed, "mso-direction-alt:auto", "layout-flow:vertical", 0, 17)]
     [InlineData(AsDisplayed, "cellComments=\"asDisplayed\"", "cellComments=\"none\"", 1, 0)]
-    [InlineData(AsDisplayed, "cellComments=\"asDisplayed\"", "cellComments=\"aside\"", 1, 13)]
+    [InlineData(AsDisplayed, "cellComments=\"asDisplayed\"", "cellComments=\"aside\"", 1, 18)]
     public void Diagnose_says_of_the_notes_what_convert_says(string fixture, string part, string changed, int notPrinted, int otherwise)
     {
         using var scratch = new OutputDirectory();
