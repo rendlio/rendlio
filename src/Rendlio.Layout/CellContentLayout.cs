@@ -1029,7 +1029,7 @@ internal sealed class CellContentLayout
             {
                 // The display stands where its alignment puts it with as many copies as it has, an italic one with room for
                 // the overhang of its last letter. What follows the fill ends at the right margin whatever the alignment is,
-                // and there a right indent keeps its place only if no skip ends the format (all measured).
+                // and there a right indent keeps its place only in a format without any skip (all measured).
                 double overhangPt = around.OverhangPx * pixelPt;
                 fillShiftPt = horizontal.Edge switch
                 {
@@ -1041,7 +1041,7 @@ internal sealed class CellContentLayout
                 {
                     behindFillPt = horizontal.Edge switch
                     {
-                        ContentEdge.Right => overhangPt + (segments is [.., OutSkip] ? indentPt : 0.0),
+                        ContentEdge.Right => overhangPt + (segments.Any(static part => part is OutSkip) ? indentPt : 0.0),
                         ContentEdge.Center => ((left.WidthPt + besidePt + overhangPt) / 2.0) - centerShiftPt,
                         _ => left.WidthPt,
                     };
