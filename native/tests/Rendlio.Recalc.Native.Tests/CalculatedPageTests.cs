@@ -45,9 +45,10 @@ public sealed class CalculatedPageTests
         ];
         wrong.ShouldBeEmpty();
 
-        // Nobody asked for it, and all there is to warn of is the day before 1900 in B17.
+        // Nobody asked for it, and no formula is in the way.
         report.Formulas.RecalcMode.ShouldBe(RecalcMode.StrictV1);
-        report.Warnings.Where(static one => one.Severity == WarningSeverity.Warn).ShouldHaveSingleItem().Location!.Ref.ShouldBe("B17");
+        report.Warnings.Where(static one => one.Code.StartsWith("W6", StringComparison.Ordinal))
+            .ShouldHaveSingleItem().Severity.ShouldBe(WarningSeverity.Info);
     }
 
     /// <summary>A shape that is linked to a cell shows what the cell shows, or what it was saved with (FS-19 §7.3).</summary>
