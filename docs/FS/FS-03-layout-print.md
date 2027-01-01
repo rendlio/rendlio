@@ -1432,8 +1432,8 @@ All ids live in `spec/features.yaml` before implementation (CONTRIBUTING.md rule
 |---|---|---|---|
 | W3001 | warn | `Unknown paperSize {code}; Letter substituted` | §5.1 unknown code, no explicit dimensions |
 | W3002 | info | `scale {value} outside 10–400; clamped to {clamped}` | §5.3 step 1 |
-| W3003 | info | `Column {col} ({pt} pt) is wider than the page; what does not fit on its page is not printed (matches Excel)` | §6.6 |
-| W3004 | info | `Row {row} ({pt} pt) is higher than the page; what does not fit on its page is not printed (matches Excel)` | §6.6 |
+| W3003 | info | `Column {col} ({pt} pt) does not fit on its page; the part past the edge is not printed (matches Excel)` | §6.6 |
+| W3004 | info | `Row {row} ({pt} pt) does not fit on its page; the part past the edge is not printed (matches Excel)` | §6.6 |
 | W3005 | info | `Manual page breaks ignored (fit-to-page active)` | §5.3 step 3 |
 | W3006 | warn | `The print area is no plain range of this sheet and was not used; used range substituted` | §4.1 |
 | W3008 | warn | `Header/footer picture (&G) not rendered: {reason}` | §11.5 |

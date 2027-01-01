@@ -260,9 +260,9 @@ public sealed class SheetPaginatorCompositionTests
 
         report.Warnings.Count.ShouldBe(2);
         report.Warnings(LayoutWarnings.ColumnExceedsPrintableWidth).ShouldHaveSingleItem().Message
-            .ShouldBe("Column B (859.44 pt) is wider than the page; what does not fit on its page is not printed (matches Excel)");
+            .ShouldBe("Column B (859.44 pt) does not fit on its page; the part past the edge is not printed (matches Excel)");
         report.Warnings(LayoutWarnings.RowExceedsPrintableHeight).ShouldHaveSingleItem().Message
-            .ShouldBe("Row 1 (398.52 pt) is higher than the page; what does not fit on its page is not printed (matches Excel)");
+            .ShouldBe("Row 1 (398.52 pt) does not fit on its page; the part past the edge is not printed (matches Excel)");
         report.Feature(Features.F_LAY_Pagination, FeatureStatus.Approximated).ShouldBeNull();
         report.Feature(Features.F_LAY_Pagination, FeatureStatus.Rendered)!.Count.ShouldBe(2);
     }

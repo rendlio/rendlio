@@ -36,7 +36,7 @@ public sealed class OversizeColumnFixtureTests
         ReportWarning warning = run.WarningsBeyondMetricSubstitution.ShouldHaveSingleItem();
         warning.Code.ShouldBe(LayoutWarnings.ColumnExceedsPrintableWidth);
         warning.Severity.ShouldBe(WarningSeverity.Info);
-        warning.Message.ShouldBe("Column B (859.44 pt) is wider than the page; what does not fit on its page is not printed (matches Excel)");
+        warning.Message.ShouldBe("Column B (859.44 pt) does not fit on its page; the part past the edge is not printed (matches Excel)");
         warning.Location.ShouldBe(ReportLocation.ForCell("Wide", "B1:B100"));
     }
 

@@ -242,7 +242,7 @@ public sealed class SheetPaginatorTests
         ReportWarning warning = report.Warnings.ShouldHaveSingleItem();
         warning.Code.ShouldBe(LayoutWarnings.ColumnExceedsPrintableWidth);
         warning.Severity.ShouldBe(WarningSeverity.Info);
-        warning.Message.ShouldBe("Column B (859.44 pt) is wider than the page; what does not fit on its page is not printed (matches Excel)");
+        warning.Message.ShouldBe("Column B (859.44 pt) does not fit on its page; the part past the edge is not printed (matches Excel)");
         warning.Location.ShouldBe(ReportLocation.ForCell("Sheet1", "B1:B100"));
 
         report.Feature(Features.F_LAY_Pagination, FeatureStatus.Approximated).ShouldBeNull();
@@ -286,7 +286,7 @@ public sealed class SheetPaginatorTests
         ReportWarning warning = report.Warnings.ShouldHaveSingleItem();
         warning.Code.ShouldBe(LayoutWarnings.RowExceedsPrintableHeight);
         warning.Message.ShouldBe(
-            "Row 1 (398.52 pt) is higher than the page; what does not fit on its page is not printed (matches Excel)");
+            "Row 1 (398.52 pt) does not fit on its page; the part past the edge is not printed (matches Excel)");
         warning.Location.ShouldBe(ReportLocation.ForCell("Sheet1", "A1:B1"));
         report.Feature(Features.F_LAY_Pagination, FeatureStatus.Approximated).ShouldBeNull();
     }

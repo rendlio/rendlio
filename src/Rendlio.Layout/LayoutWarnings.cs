@@ -128,11 +128,11 @@ public static class LayoutWarnings
         new(
             ColumnExceedsPrintableWidth,
             WarningSeverity.Info,
-            "Column {0} ({1} pt) is wider than the page; what does not fit on its page is not printed (matches Excel)"),
+            "Column {0} ({1} pt) does not fit on its page; the part past the edge is not printed (matches Excel)"),
         new(
             RowExceedsPrintableHeight,
             WarningSeverity.Info,
-            "Row {0} ({1} pt) is higher than the page; what does not fit on its page is not printed (matches Excel)"),
+            "Row {0} ({1} pt) does not fit on its page; the part past the edge is not printed (matches Excel)"),
         new(ManualBreaksIgnoredInFitMode, WarningSeverity.Info, "Manual page breaks ignored (fit-to-page active)"),
         new(InvalidPrintArea, WarningSeverity.Warn, "The print area is no plain range of this sheet and was not used; used range substituted"),
         new(

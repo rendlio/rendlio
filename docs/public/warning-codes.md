@@ -110,8 +110,8 @@ Pages, breaks, scaling, headers and footers.
 |---|---|---|
 | W3001 | warn | `Unknown paperSize {code}; Letter substituted` |
 | W3002 | info | `scale {value} outside 10–400; clamped to {clamped}` |
-| W3003 | info | `Column {col} ({pt} pt) is wider than the page; what does not fit on its page is not printed (matches Excel)` |
-| W3004 | info | `Row {row} ({pt} pt) is higher than the page; what does not fit on its page is not printed (matches Excel)` |
+| W3003 | info | `Column {col} ({pt} pt) does not fit on its page; the part past the edge is not printed (matches Excel)` |
+| W3004 | info | `Row {row} ({pt} pt) does not fit on its page; the part past the edge is not printed (matches Excel)` |
 | W3005 | info | `Manual page breaks ignored (fit-to-page active)` |
 | W3006 | warn | `The print area is no plain range of this sheet and was not used; used range substituted` |
 | W3008 | warn | `Header/footer picture (&G) not rendered: {reason}` |
