@@ -6,8 +6,9 @@
 .DESCRIPTION
     Writes `expected.tsv`, one fact on a line: `row`, its number on the sheet `Rows` and its height in points;
     `shape`, its number on the sheet `Board` and the text it shows; `chart`, its number on the sheet `Sales`, its
-    values, its categories, the name of its series and its title; `area`, a sheet and what its print area is. The
-    workbook does not say which Excel calculated it, so Excel calculates every formula when it opens it.
+    values, its categories, the name of its series and its title; `label`, the number of a chart and the texts of its
+    data labels; `area`, a sheet and what its print area is; `list`, a row of the sheet `List` and its height in
+    points. The workbook does not say which Excel calculated it, so Excel calculates every formula when it opens it.
 
     An Excel of its own, invisible, macros off, links not updated, and ended by its own number: an Excel
     somebody has open is not touched. It opens no other workbook, because one that states no mode of
@@ -55,9 +56,19 @@ try {
             $said = foreach ($points in $series.Values, $series.XValues) { @($points | ForEach-Object { [string]::Format($invariant, '{0}', $_) }) -join '|' }
             "chart`t$($shape.Name -replace 'Chart ')`t$($said -join "`t")`t$($series.Name)`t$($shape.Chart.ChartTitle.Text)"
         }
-        foreach ($name in 'Plan', 'Lines') {
+        foreach ($shape in $workbook.Worksheets.Item('Sales').Shapes) {
+            if (-not $shape.HasChart -or -not $shape.Chart.FullSeriesCollection(1).HasDataLabels) { continue }
+            $series = $shape.Chart.FullSeriesCollection(1)
+            $texts = foreach ($n in 1..$series.Points().Count) { $series.Points($n).DataLabel.Text }
+            "label`t$($shape.Name -replace 'Chart ')`t$($texts -join '|')"
+        }
+        foreach ($name in 'Plan', 'Lines', 'List') {
             $sheet = $workbook.Worksheets.Item($name)
             "area`t$name`t$($sheet.Range('Print_Area').Address($false, $false))"
+        }
+        $list = $workbook.Worksheets.Item('List')
+        foreach ($n in 1..$list.UsedRange.Rows.Count) {
+            "list`t$n`t" + ([double]$list.Rows.Item($n).RowHeight).ToString('0.##', $invariant)
         }
     )
     $workbook.Close($false)

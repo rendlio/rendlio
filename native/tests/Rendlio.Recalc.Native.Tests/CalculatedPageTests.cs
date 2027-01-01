@@ -14,7 +14,8 @@ namespace Rendlio.Recalc.Native.Tests;
 /// </summary>
 /// <remarks>
 /// <c>expected.tsv</c> is read off Excel by <c>tools/oracle-probe/fs11-calculated-page.ps1</c>: how high each row of the
-/// first sheet is, what each shape of the second and each chart of the fourth shows, and how far the other two print.
+/// first sheet and of the last one is, what each shape of the second and each chart of the fourth shows, with its labels,
+/// and how far the last three print.
 /// </remarks>
 public sealed class CalculatedPageTests
 {
@@ -93,6 +94,55 @@ public sealed class CalculatedPageTests
         ];
 
         ours.ShouldBe(Expected("chart"));
+    }
+
+    /// <summary>A label that takes its text from cells shows what they show now (FS-05 §4.8, FS-11 §3.6).</summary>
+    [Fact]
+    public void Every_label_shows_what_it_shows_in_Excel()
+    {
+        string[] ours =
+        [
+            .. Load().Charts.OrderBy(static part => part.Key.Length).ThenBy(static part => part.Key, StringComparer.Ordinal)
+                .Select(static part => part.Value.PlotArea.Plots[0].Series[0]).Where(static series => series.Labels is not null)
+                .Select(static series => string.Join('|', Enumerable.Range(0, series.Values!.PtCount!.Value).Select(at => LabelOf(series, at)))),
+        ];
+
+        ours.ShouldBe(Expected("label"));
+
+        static string LabelOf(ChartSeries series, int at) =>
+            series.LabelRange is { } list ? list.Points.Single(point => point.Idx == at).Text!
+            : series.Labels!.Points.FirstOrDefault(point => point.Idx == at)?.Labels is not { } own
+                ? series.Values!.Points[at].Number!.Value.ToString(CultureInfo.InvariantCulture)
+            : own.Link is { } cells ? TextsOf(cells)
+            : string.Concat(own.Runs!.Select(static run => run.Cells is { } cell ? TextsOf(cell) : run.Text));
+
+        static string TextsOf(DataRef cells) => string.Join(' ', cells.Points.Select(static point => point.Text));
+    }
+
+    /// <summary>The rows that Excel's window shows are fitted before the calculation, and those below it afterwards (FS-03 §3.2).</summary>
+    [Fact]
+    public void Every_row_of_a_list_longer_than_the_window_is_as_high_as_in_Excel()
+    {
+        (_, DocumentIr ir) = Convert();
+        double[] excel = [.. Expected("list").Select(static height => double.Parse(height, CultureInfo.InvariantCulture))];
+        excel.Distinct().Count().ShouldBe(2);
+
+        int asked = 0;
+        foreach (IrPage page in ir.Pages)
+        {
+            var tops = page.Ops.OfType<IrTextOp>().Where(static op => op.Unicode.StartsWith("entry ", StringComparison.Ordinal))
+                .ToDictionary(static op => int.Parse(op.Unicode["entry ".Length..], CultureInfo.InvariantCulture), static op => op.YBaselinePt);
+            foreach ((int row, double top) in tops)
+            {
+                if (tops.TryGetValue(row + 1, out double next))
+                {
+                    (next - top).ShouldBe(excel[row - 1], RoundingPt, $"entry {row}");
+                    asked++;
+                }
+            }
+        }
+
+        asked.ShouldBeGreaterThan(excel.Length - 3, "a page break hides the height of the row above it");
     }
 
     /// <summary>A print area that is a formula goes as far as the calculated cells say (FS-01 §4.6).</summary>
