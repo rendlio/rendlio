@@ -194,6 +194,12 @@ public sealed class ChartPartsTests
             Plot("<c:lineChart><c:ser/></c:lineChart>")
         },
         {
+            "no smooth on a series of a stock chart",
+            ChartConstruct.Smooth,
+            Features.F_CHT_Smooth,
+            Plot("<c:stockChart><c:ser/></c:stockChart>")
+        },
+        {
             "no smooth on a scatter series beside one that says no",
             ChartConstruct.Smooth,
             Features.F_CHT_Smooth,

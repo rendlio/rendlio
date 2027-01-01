@@ -1207,6 +1207,13 @@ public sealed class ChartReaderTests
         UpDownBars bars = plot.UpDownBars.ShouldNotBeNull();
         (bars.UpStatesEffectList, bars.DownStatesEffectList).ShouldBe((listed, false));
         plot.Series.ShouldAllBe(static one => one.Fill != null);
+
+        UpDownBars other = ChartRun.Model(Wrap($"""
+            <c:plotArea><c:stockChart>
+            <c:upDownBars><c:upBars>{without}</c:upBars><c:downBars>{with}</c:downBars></c:upDownBars>
+            </c:stockChart></c:plotArea>
+            """)).ShouldNotBeNull().PlotArea.Plots.ShouldHaveSingleItem().UpDownBars.ShouldNotBeNull();
+        (other.UpStatesEffectList, other.DownStatesEffectList).ShouldBe((false, listed));
     }
 
     /// <summary>
