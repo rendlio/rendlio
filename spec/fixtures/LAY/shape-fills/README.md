@@ -7,8 +7,8 @@ whole group shares.
 
 ## Provenance
 
-`python tools/oracle-probe/fs19-looks.py author <dir>` writes the workbook: 15 738 bytes, SHA-256
-`b68324f298fee86c2db5d9255baf9651cd04dea22cb282712236b535ecc34fc0`. Excel did not save it.
+`python tools/oracle-probe/fs19-looks.py author <dir>` writes the workbook: 138 988 bytes, SHA-256
+`3aae781823c5bbb0468ebede5ea340dbf3bb210cf85912db76f67202d8ad10dd`. Excel did not save it.
 
 `excel-1.png` to `excel-5.png` are Excel's own pages of it, one to a sheet, a pixel to a point: Excel 16.0.20625 exported the
 workbook on 2026-12-31, and `fs19-looks.py pages <dir>` made the pictures out of the PDF. `excel.json`, by the same command,

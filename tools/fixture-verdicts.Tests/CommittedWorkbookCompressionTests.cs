@@ -101,6 +101,10 @@ public sealed class CommittedWorkbookCompressionTests
     /// (2026-12-31, RE-1926), saved by Excel 16.0.20625: what it writes for a check box in a cell and for a form
     /// control is the evidence. <c>tools/oracle-probe/fs03-form-controls.ps1</c> is the driver that wrote them, without
     /// the names and the folder.</para>
+    /// <para><c>spec/fixtures/LAY/smartart/input.xlsx</c> is FS-19 §9.4's diagrams (2026-12-31, RE-1945), laid out and
+    /// saved by Excel 16.0.20625: what Excel writes beside a diagram, its finished drawing, is the evidence.
+    /// <c>tools/oracle-probe/fs19-diagrams.py</c> is the driver that wrote it, and it has emptied the names and the
+    /// folder there too.</para>
     /// <para>All of them are outside the defect this class exists for: no generator in this
     /// repository re-packs them, so their bytes cannot become a function of a .NET runtime.</para>
     /// </remarks>
@@ -137,6 +141,7 @@ public sealed class CommittedWorkbookCompressionTests
         "spec/fixtures/LAY/mdw-probes/input-times-new-roman-12-bold.xlsx",
         "spec/fixtures/LAY/mdw-probes/input-times-new-roman-12.xlsx",
         "spec/fixtures/LAY/mdw-probes/input.xlsx",
+        "spec/fixtures/LAY/smartart/input.xlsx",
         "spec/fixtures/PARSE/strict-form/common.xlsx",
         "spec/fixtures/PARSE/strict-form/input.xlsx",
         "spec/fixtures/REC/format-eval-certify-date/input-1904.xlsx",

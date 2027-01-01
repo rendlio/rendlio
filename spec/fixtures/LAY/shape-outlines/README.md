@@ -7,8 +7,8 @@ too many, and a line after a closed run; §7.1, where the text of a shape stands
 
 ## Provenance
 
-`python tools/oracle-probe/fs19-looks.py author <dir>` writes the workbook: 14 942 bytes, SHA-256
-`a956a1cdbdfaae818180d997ead1cb6eb824d2b3b1becf0d38a0ac1fa6bbf467`. Excel did not save it.
+`python tools/oracle-probe/fs19-looks.py author <dir>` writes the workbook: 209 843 bytes, SHA-256
+`2a10cc52c17c26fbebf26abe3f83498357b8827097c5c36e6fc44ff44407f3f4`. Excel did not save it.
 
 `excel-1.png` to `excel-4.png` are Excel's own pages of it, one to a sheet, a pixel to a point: Excel 16.0.20625 exported the
 workbook on 2026-12-31, and `fs19-looks.py pages <dir>` made the pictures out of the PDF. `excel.json`, by the same command,

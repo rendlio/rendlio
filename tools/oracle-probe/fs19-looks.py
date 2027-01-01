@@ -16,6 +16,7 @@ import os
 import shutil
 import struct
 import sys
+import zipfile
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -672,7 +673,7 @@ def author(directory):
         pages = make()
         used = {int(relation[0][4:]) for page in pages for relation in page.relations}
         parts = [("xl/media/image%d.png" % at, None, data) for at, data in enumerate(PICTURES, 1) if at in used]
-        shapes.write(os.path.join(directory, "in", name.split("/")[-1] + ".xlsx"), pages, parts=parts, theme=theme())
+        shapes.write(os.path.join(directory, "in", name.split("/")[-1] + ".xlsx"), pages, parts=parts, theme=theme(), method=zipfile.ZIP_STORED)
 
 
 def pages(directory):

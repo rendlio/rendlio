@@ -667,7 +667,7 @@
     },
     {
       "path": "spec/fixtures/IMG/picture-looks/input.xlsx",
-      "sha256": "b79b80ec2b6afaecd8d46c6bf56fa1f066f8ecde7deef81712227c3202932549",
+      "sha256": "eb7e38c7559ce3686ad33ad397d86bcad38181fd129f358b6f65c6caa2632a28",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/IMG/picture-looks/README.md §Excel verdict — ninety-seven pictures and shapes filled with one, turned, cut, framed, tiled and with effects, written by tools/oracle-probe/fs19-looks.py. Probed with the probe verb and Excel opened it; its own PDF export is what the page pictures beside the workbook are made of.",
@@ -1307,7 +1307,7 @@
     },
     {
       "path": "spec/fixtures/LAY/shape-fills/input.xlsx",
-      "sha256": "b68324f298fee86c2db5d9255baf9651cd04dea22cb282712236b535ecc34fc0",
+      "sha256": "3aae781823c5bbb0468ebede5ea340dbf3bb210cf85912db76f67202d8ad10dd",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/shape-fills/README.md §Excel verdict — the fifty-four patterns and a hundred gradients, patterns and pictures in shapes, lines and groups, written by tools/oracle-probe/fs19-looks.py. Probed with the probe verb and Excel opened it; its own PDF export is what the page pictures beside the workbook are made of.",
@@ -1315,7 +1315,7 @@
     },
     {
       "path": "spec/fixtures/LAY/shape-looks/input.xlsx",
-      "sha256": "441bacf863ad1a7c5ae84bf1375651c4f0833995ebf0db6b71026772f487fcd2",
+      "sha256": "837399d98417946379d37a71b33f2355e100e3c70e61c35dc8199b7af9355e5b",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/shape-looks/README.md §Excel verdict — a hundred and thirty-six shapes with effects, arcs, corners and turns, written by tools/oracle-probe/fs19-looks.py. Probed with the probe verb and Excel opened it; its own PDF export is what the page pictures beside the workbook are made of.",
@@ -1323,7 +1323,7 @@
     },
     {
       "path": "spec/fixtures/LAY/shape-outlines/input.xlsx",
-      "sha256": "a956a1cdbdfaae818180d997ead1cb6eb824d2b3b1becf0d38a0ac1fa6bbf467",
+      "sha256": "2a10cc52c17c26fbebf26abe3f83498357b8827097c5c36e6fc44ff44407f3f4",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/shape-outlines/README.md §Excel verdict — sixty-six presets at three sets of adjusts, and freeforms with a guide of four values, written by tools/oracle-probe/fs19-looks.py. Probed with the probe verb and Excel opened it; its own PDF export is what the page pictures beside the workbook are made of.",
@@ -1467,7 +1467,7 @@
     },
     {
       "path": "spec/fixtures/LAY/unknown-preset/input.xlsx",
-      "sha256": "1838cb9881c2ef9295e1c43c2f49143be4f57d546a2606ca214456ae2149a992",
+      "sha256": "6a18de94fdf9ff084f848be288585a123fb891c57f73ff7bfe5d1642d3dfb9bb",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/unknown-preset/README.md §Excel verdict — a shape whose a:prstGeom/@prst is no name of ST_ShapeType. @prst is an enumeration, and desktop Excel does not open a workbook with a name it does not have.",

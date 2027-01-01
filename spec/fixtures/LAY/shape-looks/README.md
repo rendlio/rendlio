@@ -7,8 +7,8 @@ arc count from; §5 rule 4, the presets whose lines have pointed corners; §3, a
 
 ## Provenance
 
-`python tools/oracle-probe/fs19-looks.py author <dir>` writes the workbook: 14 816 bytes, SHA-256
-`441bacf863ad1a7c5ae84bf1375651c4f0833995ebf0db6b71026772f487fcd2`. Excel did not save it.
+`python tools/oracle-probe/fs19-looks.py author <dir>` writes the workbook: 100 421 bytes, SHA-256
+`837399d98417946379d37a71b33f2355e100e3c70e61c35dc8199b7af9355e5b`. Excel did not save it.
 
 `excel-1.png` to `excel-6.png` are Excel's own pages of it, one to a sheet, a pixel to a point: Excel 16.0.20625 exported the
 workbook on 2026-12-31, and `fs19-looks.py pages <dir>` made the pictures out of the PDF. `excel.json`, by the same command,

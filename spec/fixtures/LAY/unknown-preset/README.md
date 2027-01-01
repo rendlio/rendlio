@@ -6,8 +6,8 @@
 
 ## Provenance
 
-`python tools/oracle-probe/fs19-looks.py author <dir>` writes the workbook: 4 100 bytes, SHA-256
-`1838cb9881c2ef9295e1c43c2f49143be4f57d546a2606ca214456ae2149a992`. Excel did not save it, and does not open it.
+`python tools/oracle-probe/fs19-looks.py author <dir>` writes the workbook: 8 905 bytes, SHA-256
+`6a18de94fdf9ff084f848be288585a123fb891c57f73ff7bfe5d1642d3dfb9bb`. Excel did not save it, and does not open it.
 
 ## The workbook
 

@@ -7,8 +7,8 @@ shape filled with a picture, and §6, the effects, on pictures.
 
 ## Provenance
 
-`python tools/oracle-probe/fs19-looks.py author <dir>` writes the workbook: 14 483 bytes, SHA-256
-`b79b80ec2b6afaecd8d46c6bf56fa1f066f8ecde7deef81712227c3202932549`. Excel did not save it. The pictures in it are made by that
+`python tools/oracle-probe/fs19-looks.py author <dir>` writes the workbook: 74 448 bytes, SHA-256
+`eb7e38c7559ce3686ad33ad397d86bcad38181fd129f358b6f65c6caa2632a28`. Excel did not save it. The pictures in it are made by that
 script: six PNG of 160 × 100 pixels and less in hard colours, one that fades from nothing to full, and one in three densities.
 
 `excel-1.png` to `excel-4.png` are Excel's own pages of it, one to a sheet, a pixel to a point: Excel 16.0.20625 exported the

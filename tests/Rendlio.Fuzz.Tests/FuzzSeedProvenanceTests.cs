@@ -1159,8 +1159,8 @@ public class FuzzSeedProvenanceTests
         // The same countable debt HandAuthored carries, and for the same reason: nothing forces a
         // fixture carrying these shapes to land, but a tenth generated seed should be a diff a
         // reviewer sees. The premise is checkable, so it is checked rather than left in prose —
-        // spec/fixtures/** holds no encoded image as a FILE at all, which is why every non-derived
-        // seed in these two corpora had to be written from the format specification.
+        // spec/fixtures/** holds no encoded image as a FILE at all but Excel's own pages, which is why
+        // every non-derived seed in these two corpora had to be written from the format specification.
         GeneratedImages.Length.ShouldBe(9);
         foreach (string seed in GeneratedImages)
         {
@@ -1172,6 +1172,7 @@ public class FuzzSeedProvenanceTests
             .. Directory
                 .EnumerateFiles(RepoTree.Absolute("spec/fixtures"), "*.*", SearchOption.AllDirectories)
                 .Where(path => Path.GetExtension(path) is ".png" or ".jpg" or ".jpeg")
+                .Where(static path => !IsAPageOfExcels(path))
                 .Select(path => Path.GetFileName(path))
                 .Order(StringComparer.Ordinal),
         ];
@@ -1216,6 +1217,7 @@ public class FuzzSeedProvenanceTests
             .. Directory
                 .EnumerateFiles(RepoTree.Absolute("spec"), "*.*", SearchOption.AllDirectories)
                 .Where(path => Path.GetExtension(path) is ".png" or ".jpg" or ".jpeg")
+                .Where(static path => !IsAPageOfExcels(path))
                 .Select(path => Path.GetRelativePath(RepoTree.Root(), path).Replace(Path.DirectorySeparatorChar, '/'))
                 .Select(path => path[..path.LastIndexOf('/')])
                 .Distinct(StringComparer.Ordinal)
@@ -1446,6 +1448,15 @@ public class FuzzSeedProvenanceTests
     private sealed record DrawingPartWalk(int UnderTheCeiling, string[] Qualifying);
 
     /// <summary>
+    /// Whether a picture under <c>spec/fixtures/</c> is Excel's own page of the workbook beside it, <c>excel-1.png</c>
+    /// and on. A tool wrote it for a test to compare with, all of them truecolour and in one form, tens of kilobytes
+    /// large: no workbook brings one, and as a seed it would reach nothing that a small one does not.
+    /// </summary>
+    private static bool IsAPageOfExcels(string path) =>
+        Regex.IsMatch(Path.GetFileName(path), @"^excel-\d+\.png$", RegexOptions.CultureInvariant)
+        && File.Exists(Path.Combine(Path.GetDirectoryName(path)!, "input.xlsx"));
+
+    /// <summary>
     /// Whether any <c>xdr:sp</c> in a drawing part states a geometry, a fill and a text body — the
     /// fitness test <c>spec/fuzz-seeds/README.md</c> closes its <c>DrawingXml</c> paragraph on.
     /// </summary>
@@ -1456,13 +1467,18 @@ public class FuzzSeedProvenanceTests
     /// fill while a separate bare shape states a geometry satisfies nothing, and a part-wide test
     /// for the three elements would call that a hit. Prefixes are the ones every committed drawing
     /// part uses; a part that bound these namespaces to other prefixes would read as a miss, which
-    /// errs towards keeping the hand-authored seed rather than dropping it.
+    /// errs towards keeping the hand-authored seed rather than dropping it. A shape of a name that is no
+    /// preset states no geometry: <c>LAY/unknown-preset</c> has one, and its outline and its fill are read no
+    /// further, which is what both seeds are there for.
     /// </remarks>
     private static bool StatesAShapeInterior(string drawingXml) =>
         Regex
             .Matches(drawingXml, "<xdr:sp[ >].*?</xdr:sp>", RegexOptions.Singleline | RegexOptions.CultureInvariant)
             .Any(shape =>
-                Regex.IsMatch(shape.Value, "<a:(prstGeom|custGeom)[ >/]", RegexOptions.CultureInvariant)
+                Regex.IsMatch(
+                    shape.Value,
+                    "<a:(prstGeom(?! prst=\"noSuchShape\")|custGeom)[ >/]",
+                    RegexOptions.CultureInvariant)
                 && Regex.IsMatch(
                     shape.Value,
                     "<a:(solidFill|gradFill|pattFill|blipFill|grpFill|noFill)[ >/]",
