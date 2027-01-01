@@ -151,6 +151,10 @@ public sealed class PackageTests(PackedLibrary package) : IClassFixture<PackedLi
             closed.ShouldNotBe(0);
             sandbox.ShouldContain("RENDLIO_SANDBOX=1 is set for this process");
 
+            (closed, sandbox) = Programs.Dotnet(program, [assembly, workbook, pdf, "strict"], ("RENDLIO_SANDBOX", "1"));
+            closed.ShouldNotBe(0);
+            sandbox.ShouldContain("RENDLIO_SANDBOX=1 is set for this process, and it refuses Recalculate StrictV1");
+
             // A limit that cannot be read is no reason to go on without it.
             (int mistyped, string timeout) = Programs.Dotnet(program, [assembly, workbook, pdf], ("RENDLIO_TIMEOUT", "soon"));
             mistyped.ShouldNotBe(0);
@@ -182,7 +186,7 @@ public sealed class PackageTests(PackedLibrary package) : IClassFixture<PackedLi
             </Project>
             """);
         // It says itself why it was refused. On Windows an exception that nobody catches goes through the system's error reporting
-        // first: about ten seconds for each of the eight refusals below, a fifth of a second when it is caught.
+        // first: about ten seconds for each of the ten refusals below, a fifth of a second when it is caught.
         File.WriteAllText(Path.Combine(program, "Program.cs"), """
             using Rendlio.Sheets;
             try
@@ -191,6 +195,7 @@ public sealed class PackageTests(PackedLibrary package) : IClassFixture<PackedLi
                 {
                     UseSystemFonts = args is [_, _, "system fonts"],
                     FontDirectories = args is [_, _, "folder", var fonts] ? [fonts] : [],
+                    Recalculate = args is [_, _, "strict"] ? SheetsRecalculation.StrictV1 : SheetsRecalculation.Auto,
                 });
                 Console.WriteLine($"{result.PageCount} pages");
                 return 0;

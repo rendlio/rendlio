@@ -29,12 +29,13 @@ public sealed class CommandLineParityTests
         ("profile", new() { RegionalProfile = "de-CH" }, ["--regional-profile", "de-CH"]),
         ("fonts", new() { FontDirectories = [Path.Combine(Programs.Root, "src", "Rendlio.Text", "Assets", "Fonts")] }, ["--fonts-dir", Path.Combine(Programs.Root, "src", "Rendlio.Text", "Assets", "Fonts")]),
         ("system", new() { UseSystemFonts = true }, ["--use-system-fonts"]),
+        ("recalculate", new() { Recalculate = SheetsRecalculation.Off }, ["--recalculate", "off"]),
         ("limits", new() { Timeout = TimeSpan.FromMinutes(2), MaxMemoryMegabytes = 8000 }, ["--timeout", "120", "--max-memory", "8000"]),
     ];
 
     // What every run here has, and what the library has no option for: FS-14 §4 says of each why.
     private static readonly string[] EveryRun = ["--output", "--report", "--deterministic", "--reference-date"];
-    private static readonly string[] NotInTheLibrary = ["--recalculate", "--emit-ir", "--quiet", "--verbose", "--log-json"];
+    private static readonly string[] NotInTheLibrary = ["--emit-ir", "--quiet", "--verbose", "--log-json"];
 
     [Fact]
     public void Every_option_the_command_line_has_is_here_or_is_left_out_on_purpose()
@@ -66,6 +67,26 @@ public sealed class CommandLineParityTests
         string workbook = folder.Workbook();
 
         Differences(folder, Cases.Select(one => (one.Name, workbook, one.Options, one.Arguments))).ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// A workbook that a program saved without results, in every mode, under the Turkish settings of these tests. Where the
+    /// formula library is not built both sides say so, and with <c>strict-v1</c> neither writes a document.
+    /// </summary>
+    [Fact]
+    public void Formulas_are_calculated_as_on_the_command_line()
+    {
+        string workbook = Path.Combine(Programs.Root, "spec", "fixtures", "REC", "calculated-page", "input.xlsx");
+        using var folder = new Folder();
+
+        Differences(
+            folder,
+            [
+                ("auto", workbook, new(), []),
+                ("off", workbook, new() { Recalculate = SheetsRecalculation.Off }, ["--recalculate", "off"]),
+                ("strict", workbook, new() { Recalculate = SheetsRecalculation.StrictV1 }, ["--recalculate", "strict-v1"]),
+                ("german", workbook, new() { Recalculate = SheetsRecalculation.Auto, Culture = "de-CH" }, ["--recalculate", "auto", "--culture", "de-CH"]),
+            ]).ShouldBeEmpty();
     }
 
     [Fact]

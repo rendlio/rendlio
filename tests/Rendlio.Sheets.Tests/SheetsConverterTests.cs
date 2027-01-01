@@ -241,6 +241,7 @@ public sealed class SheetsConverterTests
 
         // It would take the settings of the computer, which this project has and the command line has not.
         { "RegionalProfile 'windows-default:da-DK': the shipped profiles are ", new() { RegionalProfile = "windows-default:da-DK" } },
+        { "Recalculate: there is no such value", new() { Recalculate = (SheetsRecalculation)9 } },
         { "FontDirectories has an empty entry", new() { FontDirectories = [""] } },
         { "Timeout", new() { Timeout = TimeSpan.Zero } },
         { "Timeout", new() { Timeout = TimeSpan.FromSeconds(1.5) } },
@@ -356,6 +357,31 @@ public sealed class SheetsConverterTests
         Should.Throw<ArgumentException>(
                 () => SheetsConverter.Convert(new MemoryStream(workbook), new MemoryStream(new byte[9], writable: false)))
             .ParamName.ShouldBe("output");
+    }
+
+    /// <summary>
+    /// The one time that a workbook which can be read gives no document: every formula was to be calculated, and this one has
+    /// two that are not (FS-11 §3.3). It is no fault of the library and no fault of the file.
+    /// </summary>
+    [Fact]
+    public void A_workbook_that_cannot_be_calculated_is_converted_unless_StrictV1_is_asked_for()
+    {
+        using var folder = new Folder();
+        string workbook = Path.Combine(Programs.Root, "spec", "fixtures", "PARSE", "formula-cached", "input.xlsx");
+
+        SheetsConverter.Convert(workbook, folder.At("auto.pdf")).Report.Warnings.ShouldContain(static warning => warning.Code == "W6103");
+        SheetsConverter.Convert(workbook, folder.At("off.pdf"), new() { Recalculate = SheetsRecalculation.Off }).Report.Warnings
+            .ShouldNotContain(static warning => warning.Code.StartsWith("W61"));
+        SheetsConversionException refused = Should.Throw<SheetsConversionException>(() => SheetsConverter.Convert(
+            workbook, folder.At("strict.pdf"), new() { Recalculate = SheetsRecalculation.StrictV1 }));
+
+        refused.ShouldBeOfType<SheetsConversionException>();
+        refused.Message.ShouldBe(
+            "Not every formula of this workbook can be calculated as Excel does it, so no document was written.");
+        refused.Report.Status.ShouldBe(SheetsConversionStatus.UnsupportedContent);
+        refused.Report.Warnings.ShouldContain(static warning =>
+            warning.Code == "W6103" && warning.Severity == SheetsWarningSeverity.Warning && warning.Location!.Reference != null);
+        folder.FileNames.ShouldBe(["auto.pdf", "off.pdf"]);
     }
 
     [Fact]

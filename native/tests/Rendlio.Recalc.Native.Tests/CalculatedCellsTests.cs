@@ -186,6 +186,27 @@ public sealed partial class CalculatedCellsTests
         looks.ShouldBe(5);
     }
 
+    /// <summary>A calculation does not need the engine any more that read its formulas, and once it is closed it is gone.</summary>
+    [Fact]
+    public void A_calculation_outlives_its_engine_and_ends_once()
+    {
+        WorkbookModel book = Calculated(new DateOnly(2026, 12, 30)).Workbook;
+        var at = new SheetCell(0, new CellRef(1, 200));
+        NativeRecalcEngine engine = NativeShim.Engine();
+        IFormulaCalculation calculation = engine.LoadFormulas(book, [new FormulaCell(at, "SUM(40,2)")], static () => { });
+        TextFunction none = static (_, _) => null;
+
+        Should.Throw<ArgumentOutOfRangeException>(() => calculation.Calculate(0, none));
+        Should.Throw<ArgumentNullException>(() => calculation.Calculate(1, null!));
+        engine.Dispose();
+        calculation.Calculate(10, none).ShouldBe([new CalculatedCell(at, EngineValue.OfNumber(42))]);
+        calculation.Calculate(10, none).ShouldBeEmpty();
+
+        calculation.Dispose();
+        calculation.Dispose();
+        Should.Throw<ObjectDisposedException>(() => calculation.Calculate(10, none));
+    }
+
     private static (WorkbookModel Workbook, CompatibilityReport Report) Calculated(DateOnly date)
     {
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
