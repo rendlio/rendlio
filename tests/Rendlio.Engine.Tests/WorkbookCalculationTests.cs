@@ -242,6 +242,7 @@ public sealed class WorkbookCalculationTests
         series.Values!.PtCount.ShouldBe(5);
         series.Values.Points.Select(static point => (point.Idx, point.Number)).ShouldBe(
             [(0, 11), (1, 84), (2, null), (3, 1), (4, 0)]);
+        series.Values.Points.Single(static point => point.NotAvailable).Idx.ShouldBe(2, "a line runs on over it, as over no empty cell");
         series.Categories!.IsNumeric.ShouldBeTrue();
         series.Categories.Points.Select(static point => (point.Idx, point.Number, point.FormatCode)).ShouldBe(
             [(0, 42, null), (2, 6, null), (3, 7, null), (4, 8, "0%")]);

@@ -192,17 +192,21 @@ public sealed partial class ChartRendererTests
     [Fact]
     public void Zero_substitutes_a_blank_x_and_a_blank_y()
     {
-        ChartSeries series = ScatterSeriesOf(0, [1010, 1020, null, 1040, null, null, null, 1050], [1030, null, 1030, 1040, null, null, null, 1050], null);
+        ChartSeries series = ScatterSeriesOf(0, [1010, 1020, null, 1040, null, null, null, 1050, null, null], [1030, null, 1030, 1040, null, null, null, 1050, null, null], null);
         ChartSpace chart = ScatterChart([ScatterPlotOf(ScatterStyle.Line, series)]) with { DispBlanksAs = DisplayBlanks.Zero };
 
-        IrStrokePathOp line = SeriesPolylines(Plan(chart).ShouldNotBeNull()).ShouldHaveSingleItem();
+        IReadOnlyList<IrOp> ops = Paint(chart);
+        IrStrokePathOp line = Polylines(ops, Accent1).ShouldHaveSingleItem();
 
-        line.Path.Count.ShouldBe(6);
+        line.Path.Count.ShouldBe(7);
         double left = line.Path[2].Args[0];
         double foot = line.Path[1].Args[1];
         line.Path[4].Args[0].ShouldBe(left, "the three with neither, as one");
         line.Path[4].Args[1].ShouldBe(foot);
-        line.Path[0].Args[0].ShouldBeGreaterThan(left + 100.0, "the x axis begins at 0");
+        line.Path[6].Args[0].ShouldBe(left, "and the two at the end");
+        line.Path[6].Args[1].ShouldBe(foot);
+        left.ShouldBe(PlotRect(ops).X, 0.001, "the x axis begins at 0");
+        line.Path[0].Args[0].ShouldBeGreaterThan(left + 100.0);
         line.Path[2].Args[1].ShouldBeLessThan(foot - 50.0, "a point without an x keeps its y");
     }
 

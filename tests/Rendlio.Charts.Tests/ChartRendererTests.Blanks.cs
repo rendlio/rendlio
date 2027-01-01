@@ -1,4 +1,5 @@
 using Rendlio.Ir;
+using Rendlio.Report;
 
 namespace Rendlio.Charts.Tests;
 
@@ -114,8 +115,18 @@ public sealed partial class ChartRendererTests
             string.Join(" | ", Polylines(ops, Accent1).Select(run => string.Join(' ', run.Path.Select(segment => PointAt(segment.Args[0]))))).ShouldBe(runs, family);
             string.Join(' ', Circles(ops, Accent1).Select(static circle => Box(circle.Path).CentreX).Order().Select(PointAt)).ShouldBe(
                 rule == "gap" ? "1 2 4 6 9 10" : runs, $"the markers of the {family}");
+            one.Report().Features.ShouldNotContain(static entry => entry.Id == Features.F_CHT_Markers && entry.Status == FeatureStatus.Approximated, "no marker that Excel draws is left out");
         }
     }
+
+    /// <summary>§6: what points of <c>#N/A</c> leave of a stretch of empty cells, whose ends a line at zero is drawn between.</summary>
+    [Theory]
+    [InlineData(2, 8, "2-2 4-6 8-8")]
+    [InlineData(3, 7, "4-6")]
+    [InlineData(4, 6, "4-6")]
+    [InlineData(7, 7, "")]
+    public void Points_passed_over_leave_the_stretches_between_them(int from, int to, string stretches) =>
+        string.Join(' ', new PassedPoints([7, 3, 7]).Between(from, to).Select(static one => $"{one.First}-{one.Last}")).ShouldBe(stretches);
 
     /// <summary>§6: under <c>zero</c> an <c>#N/A</c> that a line runs on over counts on the axis all the same.</summary>
     [Theory]
