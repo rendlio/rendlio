@@ -73,3 +73,26 @@ shape	53	49.75
 shape	54	EUR 59.20
 shape	55	old
 shape	56	ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars ten chars 
+shape	57	EUR 59.20
+shape	58	EUR 59.20
+shape	59	EUR 59.20
+shape	60	EUR 59.20
+shape	61	EUR 59.20
+shape	62	EUR 59.20
+shape	63	EUR 59.20
+shape	64	EUR 59.20
+shape	65	old
+chart	1	20|30|40|50|60|70	Jan|Feb|Mar|Apr|May|Jun	Sales 2026	Sales 2026
+chart	2	20|30|40|50|60|70	Jan|Feb|Mar|Apr|May|Jun	Sales 2026	Sales 2026
+chart	3	20|30|40	Jan|Feb|Mar	Sales 2026	Sales 2026
+chart	4	20|30|40|50|60|70	Jan|Feb|Mar|Apr|May|Jun	Sales 2026	How many 6
+chart	5	20.5|30.5|40.5|50.5	Jan|Feb|Mar|Apr	Amount	Amount
+chart	6	20.5|30.5|40.5|50.5	Jan|Feb|Mar|Apr	How many 6	Sales 2026
+chart	7	20|30|60|70	Jan|Feb|Mar|Apr	Sales 2026	Sales 2026
+chart	8	9|8|7	old 1|old 2|old 3	old name	old title
+chart	9	9|8|7	old 1|old 2|old 3	old name	old title
+chart	10	9|8|7	1|2|3	Series1	old title
+chart	11	1	Jan	Sales 2026	Sales 2026
+chart	12	9|8|7	Jan|Feb|Mar	Sales 2026	Sales 2026
+area	Plan	A1:B23
+area	Lines	A1:B17

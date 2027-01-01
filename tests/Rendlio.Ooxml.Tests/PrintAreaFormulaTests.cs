@@ -215,6 +215,47 @@ public sealed class PrintAreaFormulaTests
     public void A_formula_that_cannot_be_told_gives_nothing(string formula) => AreasOf(formula).ShouldBeEmpty();
 
     /// <summary>
+    /// The parts of a table. <c>Orders</c> is A1:C12 with a header and a total row, <c>Bare</c> E1:F4 without either
+    /// (Excel 16.0.20625, 2026-12-31; the page is what its cells say).
+    /// </summary>
+    [Theory]
+    [InlineData("Orders[#All]", "A1:C12")]
+    [InlineData("Orders[Amount]", "B2:B11")]
+    [InlineData("orders[amount]", "B2:B11")]
+    [InlineData("Orders[]", "A2:C11")]
+    [InlineData("Orders[ [#Data], [Amount] ]", "B2:B11")]
+    [InlineData("Orders[[#Headers],[#Data],[Month]:[Amount]]", "A1:B11")]
+    [InlineData("Orders[[#Data],[#Totals]]", "A2:C12")]
+    [InlineData("Orders[[#All],[Amount]]", "B1:B12")]
+    [InlineData("Orders[[Month]:[Amount]]", "A2:B11")]
+    [InlineData("Orders[[Amount]:[Month]]", "A2:B11")]
+    [InlineData("Orders[Net '#]", "C2:C11")]
+    [InlineData("S!$A$1:Orders[[#Totals],[Amount]]", "A1:B12")]
+    [InlineData("OFFSET(S!$A$1,0,0,COUNTA(Orders[Amount])+1,2)", "A1:B11")]
+    [InlineData("S!$A$1:INDEX(Orders[Amount],3)", "A1:B4")]
+    [InlineData("OFFSET(Orders[[#Headers],[Month]],0,0,4,2)", "A1:B4")]
+    [InlineData("OFFSET(Orders[#Headers],1,0,5)", "A2:C6")]
+    [InlineData("INDIRECT(\"Orders[Amount]\")", "B2:B11")]
+    [InlineData("INDIRECT(\"Orders\")", "A2:C11")]
+    [InlineData("Bare[Column2]", "F1:F4")]
+    [InlineData("Bare[#All]", "E1:F4")]
+    [InlineData("Bare[#Headers]", "")]
+    [InlineData("Bare[[#Totals],[Column1]]", "")]
+    [InlineData("Orders[Nobody]", "")]
+    [InlineData("Nobody[Amount]", "")]
+    [InlineData("Orders[@Amount]", "")]
+    [InlineData("Orders[Amount", "")]
+    [InlineData("Orders[[Amount]", "")]
+    [InlineData("Orders[Net ']", "")]
+    public void A_part_of_a_table_is_the_cells_it_stands_for(string formula, string area)
+    {
+        WorkbookModel workbook = WithTables(Workbook("Global"));
+
+        new PrintAreaFormula(workbook).AreasOf(formula, workbook.Sheets[0]).Select(static one => A1Text.Range(one.Range))
+            .ShouldBe(area.Length == 0 ? [] : [area]);
+    }
+
+    /// <summary>
     /// An area of another sheet is an area, and it says which sheet it is on: that such a name is no print area is for
     /// FS-03 §4.1 to say, as it is for one that is written out.
     /// </summary>
@@ -323,7 +364,20 @@ public sealed class PrintAreaFormulaTests
         return [.. new PrintAreaFormula(workbook).AreasOf(formula, workbook.Sheets[0]).Select(static area => area.Sheet + "!" + A1Text.Range(area.Range))];
     }
 
-    private static WorkbookModel Workbook(string area) => Read(area).Workbook;
+    internal static WorkbookModel Workbook(string area) => Read(area).Workbook;
+
+    internal static WorkbookModel WithTables(WorkbookModel workbook)
+    {
+        var orders = new SheetTable("Orders", new CellRange(new CellRef(1, 1), new CellRef(12, 3)), HeaderRow: true, TotalRow: true, Style: null)
+        {
+            Columns = ["Month", "Amount", "Net #"],
+        };
+        var bare = new SheetTable("Bare", new CellRange(new CellRef(1, 5), new CellRef(4, 6)), HeaderRow: false, TotalRow: false, Style: null)
+        {
+            Columns = ["Column1", "Column2"],
+        };
+        return workbook with { Sheets = [workbook.Sheets[0] with { Tables = [orders, bare] }, .. workbook.Sheets.Skip(1)] };
+    }
 
     private static (WorkbookModel Workbook, CompatibilityReport Report) Read(string area)
     {
@@ -333,7 +387,8 @@ public sealed class PrintAreaFormulaTests
         using var package = GuardedPackage.Open(stream, governor);
         var report = new ReportBuilder(IntakeMessages.Messages);
         WorkbookIntake intake = WorkbookIntakeReader.Read(package, OpcPartGraph.Build(package, governor, report), governor, report);
-        return (intake.Workbook, report.Build(GuardedRun.Envelope(container, TerminalCondition.None) with { Mode = ReportMode.Diagnose }));
+        WorkbookModel workbook = WorkbookReader.WithPrintAreas(intake.Workbook, new NamedCells(intake.Workbook), report);
+        return (workbook, report.Build(GuardedRun.Envelope(container, TerminalCondition.None) with { Mode = ReportMode.Diagnose }));
     }
 
     private static byte[] Package(string area)

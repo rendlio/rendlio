@@ -250,9 +250,23 @@ Two runs over the same bytes and options give the same bits. A run that has to b
 1. Every formula cell holds its new result, and so does every cell an array formula fills. A cell keeps its style.
 2. Conditional formatting (FS-04) reads the new results.
 3. **Charts** (FS-05) hold a copy of the cells they were drawn from. Where the workbook was calculated, that copy is made again from the cells, or for the first time: a program often writes none. Hidden rows and columns are left out where the chart leaves them out (`plotVisOnly`), and with them the total row of a table, if it is the last row of a range that has others and lies in the table; an empty cell is a missing point; among values a text and every error but `#N/A` is 0. A title, the name of a series, and categories that are not all numbers are what their cells show in the language of the run (`Jan 2026`, not `46023`), and 255 characters of it. Categories in several columns and rows are names of several levels, a column to a level beside values that go down and a row beside values that go across; FS-05 §2 says what is drawn of them. All of it is what Excel 16.0.20625 writes into the copy (2026-12-30 and 31). A chart of a pivot table keeps its copy: its points are the pivot table's, without the grand totals among the cells, and nothing calculates a pivot table.
+
+   **The cells of a chart can have a name** (Excel 16.0.20625, 2026-12-31, over 130 charts and `REC/calculated-page`). `[0]!Sales` is the name of the workbook, and where it has none, that of the chart's own sheet or of another one; `Data!Sales` is the name of that sheet, or else of the workbook. The name can stand for cells, for a formula that gives cells (FS-01 §4.6), for another name or for a part of a table; a part of a table can stand in the chart itself (`Orders[Amount]`). So it is for the values, the categories, the name of a series and a title.
+
+   | What the reference leads to | Values | Categories | Name of the series | Title |
+   |---|---|---|---|---|
+   | Cells | their values, one column after the other | what they show | what they show, a blank between two cells | the same |
+   | Nothing: no such name, or its cells are gone (`#REF!`, a table or a part of one that is not there) | the copy | the copy | the copy | the copy |
+   | The cells of another workbook. Excel takes what the file keeps of that workbook (`externalLink`), which can be other than the copy | the copy | the copy | the copy | the copy |
+   | An error of the formula: no rows, or outside the sheet | one point of 1 | none is written | the copy, and it is reported | the copy, and it is reported |
+   | No reference at all: a name without a sheet, a formula, `Data!#REF!` | the copy | 1, 2, 3 | `Series1` | the copy |
+   | Anything that is not followed here: a number or a text, a calculation, whole columns, a function that is not read | the copy, and it is reported | the same | the same | the same |
+
+   There are as many categories as the longest series has points; names beyond that are not drawn. The name of a series over several cells of which the first is empty is not followed either: Excel writes one that stands in none of them. The charts of a workbook read 4,194,304 cells together, a text of more than 32 signs counting as several, and one reference 1,048,576; the copy of what goes beyond stays. What is reported is `F-REC-profile-violation`, `unsupported`, at the chart's place, for a chart that is printed: its copy can be older than the results. A linked shape is reported in the same way.
 4. **Shapes that are linked to a cell**, the number tiles of a report, hold a copy as well. It is made again from the cell, by FS-19 §7.3.
-5. **The rows stay as they are.** Excel fits them when it reads the file, before it calculates (FS-03 §3.2), so a long text that is calculated stands in a row of one line.
-6. `formulas` in the report is `{ cellsTotal, cachedMissing (as the file has them), recalcMode: "strict-v1", closureSize: <cells calculated> }`, with **W6106**, a remark that changes no exit code. `recalcMode` says what was done, `strict-v1` or `off`; which of the three modes was asked for is in `options.recalculate`.
+5. **A print area that is a formula** ends where the new results say (FS-01 §4.6): a loan plan prints the rows of the years that are typed into it, and not those of the last time.
+6. **The rows stay as they are.** Excel fits them when it reads the file, before it calculates (FS-03 §3.2), so a long text that is calculated stands in a row of one line.
+7. `formulas` in the report is `{ cellsTotal, cachedMissing (as the file has them), recalcMode: "strict-v1", closureSize: <cells calculated> }`, with **W6106**, a remark that changes no exit code. `recalcMode` says what was done, `strict-v1` or `off`; which of the three modes was asked for is in `options.recalculate`.
 
 ### 3.7 Failure handling
 
@@ -474,7 +488,7 @@ Exit codes follow the shared contract: a refusal is 2; missing results alone are
 | F-REC-strict-v1 | Every formula of a workbook calculated, or none | M4 |
 | F-REC-closure | The order the formulas need: dependencies, circles, cells picked while calculating | M4 |
 | F-REC-profile-preflight | Supported-profile preflight and collected refusal | M4 |
-| F-REC-profile-violation | Formulas that cannot be calculated as Excel does it (status `unsupported`) | M4 |
+| F-REC-profile-violation | Formulas that cannot be calculated as Excel does it, and old copies of cells that stay (status `unsupported`) | M4 |
 | F-REC-external-ref | External workbook references — evaluation (detection is M1 via §2.4) | OUT |
 | F-REC-iterative | Iterative calculation / circular references — evaluation | OUT |
 | F-REC-volatile | Excluded-by-design volatile/environment functions — evaluation (detection M1) | OUT |
@@ -517,7 +531,7 @@ All under `spec/fixtures/REC/<name>/` (input.xlsx + expected.ir.json and/or expe
 | REC-dynamic-array-cached | Spill range with XLDAPR metadata | Spill cells render from cache; classified dynamic, not CSE |
 | REC-error-cached | All cached error literals per FS-01 §4.3 | Exact literal strings in IR text runs |
 | REC-volatile-detect | `NOW()`/`RAND()` with cached values, off mode | F-REC-volatile occurrences for **both** — §2.4's list keeps the clock functions though §3.4 no longer refuses them; values still rendered from cache; exit ≤ 1 |
-| REC-calculated-page | A report as a program writes it that calculates nothing: no word on who calculated it, formulas without a result, with 0 and with the text of last year; rows to be fitted, and shapes linked to cells | Calculated without being asked; every row as high as in Excel, every shape shows what it shows there (`expected.tsv`) |
+| REC-calculated-page | A report as a program writes it that calculates nothing: no word on who calculated it, formulas without a result, with 0 and with the text of last year; rows to be fitted, shapes linked to cells, charts over names, and print areas that are formulas | Calculated without being asked; every row as high as in Excel, every shape and chart shows what it shows there, and every print area ends in the same row (`expected.tsv`) |
 | REC-calculated-cells | A workbook as a program writes it, 3,673 formulas without a result: every function of the profile, formulas nested at random, array formulas, tables, names, sheets, filters, a table that picks out of itself | Every cell equals the result Excel has for it (`results.tsv`), by §7's rule |
 | REC-format-eval-certify-logical | §6 rule 1's certification for AND/OR/NOT/IF/IFERROR/IFNA/NA and the eight IS predicates, with cached errors as inputs | Every row's engine result equals the value Excel SAVED, bit-identically for a number; the row's `verdict` column equals the measurement |
 | REC-format-eval-certify-math | The same, for MOD/ABS/the rounding four/INT/MIN/MAX/SUM/the conditional aggregates/COUNT/COUNTA/COUNTBLANK/AVERAGE/MEDIAN/LARGE/SMALL/RANK/ISEVEN/ISODD, plus two whole-column references | As above. **Two rows of ROUNDUP are `not-certified`**: their last bit differs, which no comparison sees (OPEN-9) |

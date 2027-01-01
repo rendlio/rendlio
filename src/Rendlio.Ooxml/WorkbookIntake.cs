@@ -103,7 +103,10 @@ public static class WorkbookIntakeReader
     /// carrier table books id → code resolution and therefore where a profile either composes a
     /// machine-composed id or leaves §16's pin standing.
     /// </param>
-    /// <returns>The model and the tables beside it.</returns>
+    /// <returns>
+    /// The model and the tables beside it. A print area that is a formula has no areas yet: it can depend on results that
+    /// the run calculates, so <see cref="WorkbookReader.WithPrintAreas"/> works it out once the cells have theirs.
+    /// </returns>
     /// <exception cref="ArgumentNullException">Any argument other than <paramref name="regional"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="graph"/> has no workbook part.</exception>
     /// <exception cref="InvalidContainerException">
@@ -185,7 +188,7 @@ public static class WorkbookIntakeReader
                 graph,
                 governor,
                 report,
-                WorkbookReader.WithPrintAreas(read.Workbook with { Sheets = sheets }, report),
+                read.Workbook with { Sheets = sheets },
                 read.SheetParts),
             styles,
             theme,
@@ -201,7 +204,10 @@ public static class WorkbookIntakeReader
     /// The container, already opened under <paramref name="governor"/>. Not disposed here.
     /// </param>
     /// <param name="governor">The run's FS-12 governor, charged exactly as above.</param>
-    /// <returns>The model and the tables beside it — the same values the reporting form returns.</returns>
+    /// <returns>
+    /// The model and the tables beside it — the same values the reporting form returns, and the print areas that are
+    /// formulas worked out from the results the file holds.
+    /// </returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     /// <exception cref="InvalidContainerException">
     /// A required part is missing or malformed (FS-01 §1.4). The workbook part's absence arrives
@@ -236,7 +242,8 @@ public static class WorkbookIntakeReader
 
         var report = new ReportBuilder(IntakeMessages.Messages);
 
-        return Read(package, OpcPartGraph.Build(package, governor, report), governor, report);
+        WorkbookIntake intake = Read(package, OpcPartGraph.Build(package, governor, report), governor, report);
+        return intake with { Workbook = WorkbookReader.WithPrintAreas(intake.Workbook, new NamedCells(intake.Workbook), report) };
     }
 }
 

@@ -189,6 +189,7 @@ This table is the single source of truth for every quantitative limit in Rendlio
 | Cells in one CF rule's statistics domain (FS-04) | `RENDLIO_MAX_CF_STATS_CELLS` | — | 4,000,000 | W2512 error; remaining rules skipped; conversion continues (defined in FS-04 §8) |
 | CF (rule × cell) evaluations per sheet (FS-04) | `RENDLIO_MAX_CF_EVALUATIONS` | — | 10,000,000 | W2512 error; remaining rules skipped; conversion continues (defined in FS-04 §8) |
 | Cells the sparklines of a sheet name (FS-04) | — (deliberate: the format's own length of a column) | — | 1,048,576 | none — the sparkline is not drawn and counts `unsupported`; conversion continues (defined in FS-04 §9.7) |
+| Cells that the charts of a workbook read, once its formulas are calculated (FS-11) | — | — | 4,194,304 | `F-REC-profile-violation`; the chart keeps its copy (defined in FS-11 §3.6) |
 | Formula length / depth / args (FS-11) | — | — | 8,192 chars / 64 / 255 | W6109; the workbook prints its saved results, or no document with `--recalculate=strict-v1` (defined in FS-11 §3.3) |
 | Number-format code length (FS-02) | — (deliberate, see below) | — | 255 UTF-16 units | W2109 warn; the code is rejected and `General` renders in its place; conversion continues; exit ≥ 1 (FS-10 §4) (defined in FS-02 §4) |
 | Compiled-format cache entries (FS-02) | — (deliberate, see below) | — | 10,000 | none — silent LRU eviction; output and report are unchanged (defined in FS-02 §5) |

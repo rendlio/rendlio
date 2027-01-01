@@ -1,0 +1,122 @@
+using Rendlio.Model;
+
+namespace Rendlio.Ooxml.Tests;
+
+/// <summary>
+/// FS-01 §4.6: where the reference of a chart and the link of a shape lead. What Excel 16.0.20625 makes of each form was
+/// read off its charts and shapes on 31 December 2026.
+/// </summary>
+public sealed class NamedCellsTests
+{
+    private static readonly (string Name, int? Sheet, string Text)[] Names =
+    [
+        ("Sales", null, "S!$A$2:$A$7"),
+        ("Sales", 1, "T!$A$1"),
+        ("Own", 1, "T!$A$1:$A$3"),
+        ("Two", null, "S!$A$1:$A$2,S!$A$5:$A$6"),
+        ("Grown", null, "OFFSET(S!$A$1,0,0,COUNTA(S!$G:$G),1)"),
+        ("OfAName", null, "Sales"),
+        ("OfATable", null, "Orders[Amount]"),
+        ("NoTotals", null, "Bare[[#Totals],[Column1]]"),
+        ("NoColumn", null, "Orders[Nobody]"),
+        ("NoTable", null, "Nobody[Amount]"),
+        ("Gone", null, "S!#REF!"),
+        ("GoneToo", null, "#REF!"),
+        ("GoneInside", null, "OFFSET(S!#REF!,0,0,3,1)"),
+        ("Empty", null, "OFFSET(S!$A$1,0,0,0,1)"),
+        ("Loose", null, "INDIRECT(\"A2\")"),
+        ("Five", null, "5"),
+        ("Copied", null, "IFERROR(S!$A$1:$A$5,1)"),
+        ("Counted", null, "OFFSET(S!$A$1,0,0,SUBTOTAL(2,S!$A:$A),1)"),
+        ("Row", null, "Orders[[#This Row],[Amount]]"),
+    ];
+
+    [Theory]
+    [InlineData("S!$A$2:$A$7", 0, NameTargetKind.Cells, "S!A2:A7")]
+    [InlineData("S!$A$1:$A$2,S!$A$5", 0, NameTargetKind.Cells, "S!A1:A2 S!A5:A5")]
+    [InlineData("[0]!Sales", 0, NameTargetKind.Cells, "S!A2:A7")]
+    [InlineData("[0]!sALES", 1, NameTargetKind.Cells, "S!A2:A7")]
+    [InlineData("S!Sales", 1, NameTargetKind.Cells, "S!A2:A7")]
+    [InlineData("T!Sales", 0, NameTargetKind.Cells, "T!A1:A1")]
+    [InlineData("'T'!Sales", 0, NameTargetKind.Cells, "T!A1:A1")]
+    [InlineData("[0]!Own", 0, NameTargetKind.Cells, "T!A1:A3")]
+    [InlineData("T!Own", 0, NameTargetKind.Cells, "T!A1:A3")]
+    [InlineData("S!Own", 0, NameTargetKind.Nowhere, "")]
+    [InlineData("[0]!Two", 0, NameTargetKind.Cells, "S!A1:A2 S!A5:A6")]
+    [InlineData("[0]!Grown", 0, NameTargetKind.Cells, "S!A1:A5")]
+    [InlineData("[0]!OfAName", 1, NameTargetKind.Cells, "S!A2:A7")]
+    [InlineData("[0]!OfATable", 0, NameTargetKind.Cells, "S!B2:B11")]
+    [InlineData("Orders[Amount]", 0, NameTargetKind.Cells, "S!B2:B11")]
+    [InlineData("[0]!NoTotals", 0, NameTargetKind.Nowhere, "")]
+    [InlineData("[0]!NoColumn", 0, NameTargetKind.Nowhere, "")]
+    [InlineData("[0]!NoTable", 0, NameTargetKind.Nowhere, "")]
+    [InlineData("[0]!Gone", 0, NameTargetKind.Nowhere, "")]
+    [InlineData("[0]!GoneToo", 0, NameTargetKind.Nowhere, "")]
+    [InlineData("[0]!NobodyKnows", 0, NameTargetKind.Nowhere, "")]
+    [InlineData("Nowhere!Sales", 0, NameTargetKind.Nowhere, "")]
+    [InlineData("[1]!Sales", 0, NameTargetKind.Nowhere, "")]
+    [InlineData("[1]S!$A$2:$A$7", 0, NameTargetKind.Nowhere, "")]
+    [InlineData("[0]!GoneInside", 0, NameTargetKind.Error, "")]
+    [InlineData("[0]!Empty", 0, NameTargetKind.Error, "")]
+    [InlineData("[0]!Loose", 0, NameTargetKind.Error, "")]
+    [InlineData("[0]!Five", 0, NameTargetKind.Value, "")]
+    [InlineData("[0]!Copied", 0, NameTargetKind.ValuesOfCells, "S!A1:A5")]
+    [InlineData("[0]!Counted", 0, NameTargetKind.NotTold, "")]
+    [InlineData("[0]!Row", 0, NameTargetKind.NotTold, "")]
+    [InlineData("'book.xlsx'!Sales", 0, NameTargetKind.NotTold, "")]
+    [InlineData("Sales", 0, NameTargetKind.NoReference, "")]
+    [InlineData("OFFSET(S!$A$1,0,0,3,1)", 0, NameTargetKind.NoReference, "")]
+    [InlineData("S!#REF!", 0, NameTargetKind.NoReference, "")]
+    [InlineData("S!$A$1+1", 0, NameTargetKind.NoReference, "")]
+    [InlineData("", 0, NameTargetKind.NoReference, "")]
+    public void A_chart_finds_the_cells_that_Excel_finds(string reference, int own, NameTargetKind kind, string areas)
+    {
+        WorkbookModel workbook = Workbook();
+
+        Said(new NamedCells(workbook).Follow(reference, workbook.Sheets[own])).ShouldBe((kind, areas));
+    }
+
+    /// <summary>The link of a shape needs no sheet, and it can be a formula.</summary>
+    [Theory]
+    [InlineData("$A$2", 1, NameTargetKind.Cells, "T!A2:A2")]
+    [InlineData("Sales", 0, NameTargetKind.Cells, "S!A2:A7")]
+    [InlineData("Sales", 1, NameTargetKind.Cells, "T!A1:A1")]
+    [InlineData("[0]!Sales", 1, NameTargetKind.Cells, "S!A2:A7")]
+    [InlineData("Orders[Amount]", 1, NameTargetKind.Cells, "S!B2:B11")]
+    [InlineData("OFFSET(S!$A$1,1,0)", 1, NameTargetKind.Cells, "S!A2:A2")]
+    [InlineData("OFFSET($A$1,1,0)", 1, NameTargetKind.Cells, "T!A2:A2")]
+    [InlineData("(S!$A$1,S!$A$2)", 0, NameTargetKind.Cells, "S!A1:A1 S!A2:A2")]
+    [InlineData("SUM(S!$A$1:$A$2)", 0, NameTargetKind.Value, "")]
+    [InlineData("S!$A$1+1", 0, NameTargetKind.NoReference, "")]
+    [InlineData("NobodyKnows", 0, NameTargetKind.Nowhere, "")]
+    [InlineData("SUBTOTAL(9,S!$A$1:$A$2)", 0, NameTargetKind.NotTold, "")]
+    public void A_shape_finds_the_cell_that_Excel_finds(string link, int own, NameTargetKind kind, string areas)
+    {
+        WorkbookModel workbook = Workbook();
+
+        Said(new NamedCells(workbook).FollowLink(link, workbook.Sheets[own])).ShouldBe((kind, areas));
+    }
+
+    /// <summary>A thousand charts can ask for one name that counts a column, and all names have one allowance of steps.</summary>
+    [Fact]
+    public void A_name_is_worked_out_once()
+    {
+        WorkbookModel workbook = Workbook();
+        var cells = new NamedCells(workbook);
+
+        cells.Follow("[0]!Grown", workbook.Sheets[1]).ShouldBeSameAs(cells.Follow("S!Grown", workbook.Sheets[0]));
+    }
+
+    private static (NameTargetKind Kind, string Areas) Said(NameTarget target) =>
+        (target.Kind, string.Join(' ', target.Areas.Select(static area => $"{area.Sheet}!{A1Text.Range(area.Range)}")));
+
+    private static WorkbookModel Workbook() =>
+        PrintAreaFormulaTests.WithTables(PrintAreaFormulaTests.Workbook("Global")) with
+        {
+            DefinedNames =
+            [
+                .. Names.Select(static name => new DefinedName(
+                    name.Name, name.Sheet, name.Text, DefinedNameGrammar.TryParse(name.Text, out IReadOnlyList<NameArea>? areas) ? areas : [])),
+            ],
+        };
+}

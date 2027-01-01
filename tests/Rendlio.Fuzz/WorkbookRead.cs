@@ -105,6 +105,7 @@ internal static class WorkbookRead
         DrawingFrames.Report(intake.Workbook, report);
         _ = ChartReader.Read(package, graph, governor, report, intake.Theme);
         _ = CachedValues.ReportOffMode(intake.Workbook, report);
+        _ = WorkbookReader.WithPrintAreas(intake.Workbook, new NamedCells(intake.Workbook), report);
         Staleness.Detect(package, graph, governor, report, intake.Workbook);
         detections.Report(report, ChartParts.NotRenderedDetail);
     }

@@ -88,19 +88,29 @@ public static class WorkbookReader
     }
 
     /// <summary>
-    /// §4.6: works out the print areas that are formulas, once the sheets have their cells, and reports each of them.
+    /// §4.6: works out the print areas that are formulas, once the cells have the values that are printed, and reports
+    /// each of them.
     /// </summary>
-    /// <param name="workbook">The model <see cref="ReadWithParts"/> returned, with its sheets read.</param>
+    /// <param name="workbook">The model with its sheets read, and its formulas calculated if the run does so.</param>
+    /// <param name="cells">Where the names of that model lead.</param>
     /// <param name="report">The run accumulator.</param>
     /// <returns>The model, with the areas of every such name that gives any.</returns>
-    internal static WorkbookModel WithPrintAreas(WorkbookModel workbook, ReportBuilder report)
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <remarks>
+    /// <see cref="WorkbookIntakeReader.Read"/> does not do it: how far a print area goes can be a result, and a run that
+    /// calculates the formulas has it only later.
+    /// </remarks>
+    public static WorkbookModel WithPrintAreas(WorkbookModel workbook, NamedCells cells, ReportBuilder report)
     {
+        ArgumentNullException.ThrowIfNull(workbook);
+        ArgumentNullException.ThrowIfNull(cells);
+        ArgumentNullException.ThrowIfNull(report);
+
         if (!workbook.DefinedNames.Any(IsPrintAreaByFormula))
         {
             return workbook;
         }
 
-        var formulas = new PrintAreaFormula(workbook);
         List<DefinedName> names = [.. workbook.DefinedNames];
         for (int at = 0; at < names.Count; at++)
         {
@@ -112,8 +122,9 @@ public static class WorkbookReader
 
             ReportLocation location = LocationOf(workbook.Sheets, name);
             IReadOnlyList<NameArea> areas = workbook.Sheets.FirstOrDefault(sheet => sheet.Index == name.LocalSheetId) is { } sheet
-                ? formulas.AreasOf(name.Text, sheet)
-                : [];
+                && cells.Of(name, sheet) is { Kind: NameTargetKind.Cells } target
+                    ? target.Areas
+                    : [];
             if (areas.Count == 0)
             {
                 ReportUnusedPrintName(report, location, name.Name);

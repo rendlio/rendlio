@@ -10,14 +10,17 @@ namespace Rendlio.Ooxml.Tests;
 /// beside the workbook says why it does not.
 /// </summary>
 /// <remarks>
-/// Nothing else notices. This engine draws a chart from the values cached in it and never reads the
-/// reference (FS-05 §2), so a chart that points nowhere has a green golden, while desktop Excel shows
+/// Nothing else notices. This engine draws a chart from the values cached in it and reads the reference
+/// only where it calculated the formulas (FS-05 §2), so a chart that points nowhere has a green golden, while desktop Excel shows
 /// <c>#REF!</c> and an empty plot, and a comparison with Excel's page says nothing. Four workbooks stood
 /// like that until RE-1263.
 /// </remarks>
 public sealed partial class ChartReferenceTests
 {
     private const string ChartExContentType = "application/vnd.ms-office.chartex+xml";
+
+    /// <summary>What stands before a name of the workbook itself.</summary>
+    private const string OwnWorkbook = "[0]!";
 
     /// <summary>The sheet a reference names, <c>'quoted''s'!</c> or <c>plain!</c>, wherever it stands in the formula.</summary>
     [GeneratedRegex("(?:'(?<name>(?:[^']|'')+)'|(?<name>[^'!,:()\\s]+))!", RegexOptions.CultureInvariant)]
@@ -63,6 +66,12 @@ public sealed partial class ChartReferenceTests
     [InlineData("_xlchart.v1.1", "Data")]
     [InlineData("Revenue!#REF!", "#REF")]
     [InlineData("$B$1:$B$3", "$B$1:$B$3")]
+    [InlineData("[0]!_xlchart.v1.0", null)]
+    [InlineData("[0]!_xlchart.v1.1", "Data")]
+    [InlineData("[0]!OfAName", null)]
+    [InlineData("[0]!Nobody", "Nobody")]
+    [InlineData("Orders[Amount]", null)]
+    [InlineData("Others[Amount]", "Others[Amount]")]
     public void A_reference_is_lost_when_no_sheet_of_the_file_has_the_name_it_states(string reference, string? missing)
     {
         byte[] workbook = ZipBuilder.BuildStored(
@@ -72,7 +81,8 @@ public sealed partial class ChartReferenceTests
                 $"""<Types xmlns="{OoxmlNamespaces.ContentTypes}"><Override PartName="/xl/charts/chart1.xml" ContentType="{ChartFixtures.ChartContentType}"/></Types>"""),
             ZipEntrySpec.Text(
                 "xl/workbook.xml",
-                $"""<workbook xmlns="{OoxmlNamespaces.SpreadsheetMl}"><sheets><sheet name="Revenue"/><sheet name="Kim's data"/></sheets><definedNames><definedName name="_xlchart.v1.0">Revenue!$A$1</definedName><definedName name="_xlchart.v1.1">Data!$A$1</definedName></definedNames></workbook>"""),
+                $"""<workbook xmlns="{OoxmlNamespaces.SpreadsheetMl}"><sheets><sheet name="Revenue"/><sheet name="Kim's data"/></sheets><definedNames><definedName name="_xlchart.v1.0">Revenue!$A$1</definedName><definedName name="_xlchart.v1.1">Data!$A$1</definedName><definedName name="OfAName">OFFSET(_xlchart.v1.0,1,0)</definedName></definedNames></workbook>"""),
+            ZipEntrySpec.Text("xl/tables/table1.xml", $"""<table xmlns="{OoxmlNamespaces.SpreadsheetMl}" displayName="Orders"/>"""),
             ZipEntrySpec.Text(
                 "xl/charts/chart1.xml",
                 $"""<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:f>{reference}</c:f></c:chartSpace>"""),
@@ -103,7 +113,7 @@ public sealed partial class ChartReferenceTests
     /// </summary>
     /// <remarks>
     /// A chart of Excel 2016's newer families refers to a hidden defined name, and the name to the
-    /// cells, so a name is followed to what it stands for.
+    /// cells, so a name is followed to what it stands for. So is <c>[0]!Name</c>, and a table is in the file where a part is.
     /// </remarks>
     private static List<(string Part, string Reference, string? Missing)> References(byte[] workbook)
     {
@@ -131,12 +141,24 @@ public sealed partial class ChartReferenceTests
             .Where(static one => one.Name.LocalName == "definedName")
             .ToLookup(static one => (string)one.Attribute("name")!, static one => one.Value, StringComparer.Ordinal);
 
+        string[] tables =
+        [
+            .. package.Entries.Where(static entry => entry.FullName.StartsWith("xl/tables/", StringComparison.Ordinal))
+                .SelectMany(static entry => Elements(entry, "table")).Select(static table => $"{(string?)table.Attribute("displayName")}["),
+        ];
         foreach (string part in charts)
         {
             foreach (string reference in Elements(package.GetEntry(part), "f").Select(static one => one.Value))
             {
-                string[] stated = names.Contains(reference) ? [.. names[reference]] : [reference];
-                found.Add((part, reference, stated.Select(one => Missing(one, sheets)).FirstOrDefault(static one => one is not null)));
+                string name = reference.StartsWith(OwnWorkbook, StringComparison.Ordinal) ? reference[OwnWorkbook.Length..] : reference;
+
+                // The formula of a name can be made of another name, OFFSET(Months,0,1).
+                string[] stated = names.Contains(name)
+                    ? [.. names[name].Where(one => !names.Any(other => one.Contains(other.Key, StringComparison.Ordinal)))]
+                    : [name];
+                found.Add((part, reference, stated
+                    .Where(one => !tables.Any(table => one.StartsWith(table, StringComparison.Ordinal)))
+                    .Select(one => Missing(one, sheets)).FirstOrDefault(static one => one is not null)));
             }
         }
 

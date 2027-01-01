@@ -1047,8 +1047,11 @@ edge and 3.57 pt further down than the same frame with all four insets at zero, 
   paragraph has to begin with an `a:fld` of type `TxLink`; that field takes the cell's text in its number
   format, and everything after it stays. A cell that shows nothing gives a space, and so does a day before
   1900. The link is a cell, or a range or a name for one, whose first cell counts; the name of a sheet goes
-  before that of the workbook, but for `[0]!Name`. Any other link, a formula or two ranges, keeps the copy.
-  Read in Excel 16.0.20625 on 2026-12-31 over 56 shapes (`REC/calculated-page`).
+  before that of the workbook, but for `[0]!Name`. A name can be a formula that gives cells (FS-01 §4.6), and so
+  can the link itself: `OFFSET`, `INDEX`, `INDIRECT`, `CHOOSE`, `IF`, a part of a table. Any other link, a number,
+  a calculation or two ranges, keeps the copy, and so does a name that is not there. A formula with something in it
+  that is not read here keeps it too, and is reported (FS-11 §3.6). Read in Excel 16.0.20625 on 2026-12-31 over 65
+  shapes (`REC/calculated-page`) and 60 more.
 - **`a:br`** is a hard break. **`a:tab`** is drawn as U+0020, which is FS-06 OPEN-6's reading; Excel goes to
   the next tab stop, one every `@defTabSz` (72 pt where absent; the same run, sheet "Wrapping").
 - **A pair of letters is kerned only where the run's `@kern` says so** (measured, the same run, sheet

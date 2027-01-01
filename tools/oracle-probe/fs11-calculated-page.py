@@ -5,8 +5,8 @@
 
 The workbook does not say which Excel calculated it, as Apache POI and NPOI write one, and its formulas hold what
 such programs leave behind: nothing, 0, or the result of last year. The first line writes it. The second, on a
-computer with Excel, opens it and writes `expected.tsv`: how high each row is, what each shape shows, and what each
-formula comes to. Nothing here says what they ought to be.
+computer with Excel, opens it and writes `expected.tsv`: how high each row is, what each shape and each chart shows,
+and how far each print area goes. Nothing here says what they ought to be.
 """
 
 import pathlib
@@ -21,6 +21,7 @@ R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 P = 'http://schemas.openxmlformats.org/package/2006'
 CT = 'application/vnd.openxmlformats-officedocument'
 A = 'http://schemas.openxmlformats.org/drawingml/2006/main'
+C = 'http://schemas.openxmlformats.org/drawingml/2006/chart'
 XDR = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing'
 HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 
@@ -153,9 +154,53 @@ TILES = [
     ('Rows!Both', [field()]),
     ('Board!$B$6,Board!$B$4', [field()]),
     ('Board!$B$18', [field()]),
+    *((name, [field()]) for name in ('ByOffset', 'ByIndex', 'ByMatch', 'ByIndirect', 'ByChoose', 'ByIf', 'OfAName', 'Block', 'Plus')),
 ]
 NAMES = [('ToPay', 'Board!$B$6'), ('Doubled', 'Board!$B$6*2'), ('Both', 'Board!$B$6'), ('Both', 'Board!$B$4', 1),
-         ('Local', 'Board!$B$4', 1)]
+         ('Local', 'Board!$B$4', 1),
+         ('ByOffset', 'OFFSET(Board!$B$1,5,0)'), ('ByIndex', 'INDEX(Board!$B:$B,6)'),
+         ('ByMatch', 'INDEX(Board!$B:$B,MATCH("To pay",Board!$A:$A,0))'), ('ByIndirect', 'INDIRECT("Board!B6")'),
+         ('ByChoose', 'CHOOSE(2,Board!$B$4,Board!$B$6)'), ('ByIf', 'IF(Board!$B$4>40,Board!$B$6,Board!$B$4)'), ('OfAName', 'ToPay'),
+         ('Block', 'Board!$B$6:$B$8'), ('Plus', 'Board!$B$6+0'),
+         # how many months there are is a result, and so is how long the plan is
+         ('Months', 'OFFSET(Sales!$A$2,0,0,Sales!$D$2,1)'), ('Amounts', 'OFFSET(Months,0,1)'), ('Caption', 'INDEX(Sales!$1:$1,2)'),
+         ('Amounts', 'Sales!$B$2:$B$4', 3), ('OfATable', 'Orders[Amount]'), ('Two', 'Sales!$B$2:$B$3,Sales!$B$6:$B$7'),
+         ('NoRows', 'OFFSET(Sales!$A$2,0,0,0,1)'), ('Broken', 'Sales!#REF!'), ('Words', 'Sales!$D$1:$D$2'),
+         ('_xlnm.Print_Area', 'OFFSET(Plan!$A$1,0,0,Plan!$D$1,2)', 4),
+         ('_xlnm.Print_Area', 'Lines!$A$1:INDEX(Lines!$B:$B,MATCH(9.9E+307,Lines!$B:$B))', 5)]
+
+# --- the sales: months, their amounts, and the charts that show them --------------------------------
+
+MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun']
+SALES = {(1, 1): ('Month', 'plain'), (1, 2): ('="Sales "&2026', 'plain', ZERO), (1, 4): ('How many', 'plain'), (2, 4): ('=COUNTA(A2:A13)', 'plain', ZERO),
+         (1, 6): ('Month', 'plain'), (1, 7): ('Amount', 'plain'),
+         **{(n, 1): (month, 'plain') for n, month in enumerate(MONTHS, 2)},
+         **{(n, 2): ('=10*ROW()', 'plain', ZERO) for n in range(2, 8)},
+         **{(n, 6): (month, 'plain') for n, month in enumerate(MONTHS[:4], 2)},
+         **{(n, 7): (f'=B{n}+0.5', 'plain', ZERO) for n in range(2, 6)}}
+
+# the values, the categories, the name of the series, the title; and the sheet the chart is on
+CHARTS = [
+    ('Sales!$B$2:$B$7', 'Sales!$A$2:$A$7', 'Sales!$B$1', 'Sales!$B$1'),
+    ('[0]!Amounts', '[0]!Months', '[0]!Caption', '[0]!Caption'),
+    ('Sales!Amounts', 'Sales!Months', 'Sales!Caption', 'Sales!Caption'),
+    ('Board!Amounts', 'Board!Months', '[0]!Caption', '[0]!Words'),
+    ('Orders[Amount]', 'Orders[Month]', 'Orders[[#Headers],[Amount]]', 'Orders[[#Headers],[Amount]]'),
+    ('[0]!OfATable', 'Sales!$A$2:$A$5', '[0]!Words', '[0]!Caption'),
+    ('[0]!Two', '[0]!Months', '[0]!Caption', '[0]!Caption'),
+    ('[0]!NobodyKnows', '[0]!NobodyKnows', '[0]!NobodyKnows', '[0]!NobodyKnows'),
+    ('[0]!Broken', '[0]!Broken', '[0]!Broken', '[0]!Broken'),
+    ('Amounts', 'Months', 'Caption', 'Caption'),
+    ('[0]!NoRows', '[0]!Months', '[0]!Caption', '[0]!Caption'),
+    ('[0]!NobodyKnows', '[0]!Months', '[0]!Caption', '[0]!Caption'),
+]
+
+# --- the plan and the lines: how far they go is told by a cell, and by the last number of a column --
+
+PLAN = {**{(n, 1): (f'line {n}', 'plain') for n in range(1, 61)}, **{(n, 2): ('=ROW()*2', 'plain', ZERO) for n in range(1, 61)},
+        (1, 4): ('=20+ROUND(2.5,0)', 'plain', ZERO)}
+LINES = {**{(n, 1): (f'line {n}', 'plain') for n in range(1, 41)},
+         **{(n, 2): ('=IF(ROW()>17,"",ROW()*3)', 'plain', ZERO) for n in range(1, 41)}}
 
 
 # --- the package -----------------------------------------------------------------------------------
@@ -211,20 +256,60 @@ def tile(n, link, paragraphs):
             f'{content}<xdr:clientData/></xdr:twoCellAnchor>')
 
 
+def copy(kind, reference, old):
+    points = ''.join(f'<c:pt idx="{n}"><c:v>{v}</c:v></c:pt>' for n, v in enumerate(old))
+    return (f'<c:{kind}Ref><c:f>{escape(reference)}</c:f><c:{kind}Cache>{"<c:formatCode>General</c:formatCode>" if kind == "num" else ""}'
+            f'<c:ptCount val="{len(old)}"/>{points}</c:{kind}Cache></c:{kind}Ref>')
+
+
+def chart(values, categories, name, title):
+    def axis(kind, own, other, at):
+        return (f'<c:{kind}><c:axId val="{own}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="{at}"/>'
+                f'<c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>'
+                f'<c:crossAx val="{other}"/><c:crosses val="autoZero"/></c:{kind}>')
+
+    return (f'<c:chartSpace xmlns:c="{C}" xmlns:a="{A}"><c:chart><c:title><c:tx>{copy("str", title, ["old title"])}</c:tx><c:overlay val="0"/></c:title>'
+            '<c:autoTitleDeleted val="0"/><c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>'
+            f'<c:ser><c:idx val="0"/><c:order val="0"/><c:tx>{copy("str", name, ["old name"])}</c:tx><c:invertIfNegative val="0"/>'
+            f'<c:cat>{copy("str", categories, ["old 1", "old 2", "old 3"])}</c:cat><c:val>{copy("num", values, [9, 8, 7])}</c:val></c:ser>'
+            f'<c:gapWidth val="150"/><c:axId val="1"/><c:axId val="2"/></c:barChart>{axis("catAx", 1, 2, "b")}{axis("valAx", 2, 1, "l")}</c:plotArea>'
+            '<c:legend><c:legendPos val="r"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>')
+
+
+def frame(n):
+    column, row = 5 * (n % 3), 14 + 12 * (n // 3)
+    return (f'<xdr:twoCellAnchor><xdr:from><xdr:col>{column}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>'
+            f'<xdr:to><xdr:col>{column + 5}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{row + 12}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>'
+            f'<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="{n + 2}" name="Chart {n + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>'
+            f'<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="{C}"><c:chart xmlns:c="{C}" xmlns:r="{R}" '
+            f'r:id="rId{n + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>')
+
+
 def parts():
     rows = {(n, 1): cell(n, 1, what, 'top') for n, (what, *_) in enumerate(ROWS, 1)}
     rows.update({(n, 2): cell(n, 2, *rest) for n, (_, *rest) in enumerate(ROWS, 1)})
     rows.update({at: cell(*at, *what) for at, what in BESIDE.items()})
     board = {(n, 1): cell(n, 1, what, 'plain') for n, (what, *_) in enumerate(BOARD, 1)}
     board.update({(n, 2): cell(n, 2, *rest, ZERO) for n, (_, *rest) in enumerate(BOARD, 1)})
-    page = '<pageSetup paperSize="8"/>'  # A3, so that every sheet is a page
+    page = '<pageSetup paperSize="8"/>'  # A3
     yield 'xl/worksheets/sheet1.xml', 'spreadsheetml.worksheet', sheet(rows, {1: 30, 2: 28, 6: 12}, page)
     yield 'xl/worksheets/sheet2.xml', 'spreadsheetml.worksheet', sheet(
         board, {1: 20, 2: 14}, page + '<drawing r:id="rId1"/>')
     yield 'xl/worksheets/sheet3.xml', 'spreadsheetml.worksheet', sheet({(2, 2): cell(2, 2, '=Board!B4*2', 'euro', ZERO)}, {2: 14}, page)
+    yield 'xl/worksheets/sheet4.xml', 'spreadsheetml.worksheet', sheet(
+        {at: cell(*at, *what) for at, what in SALES.items()}, {1: 10}, page + '<drawing r:id="rId1"/><tableParts count="1"><tablePart r:id="rId2"/></tableParts>')
+    yield 'xl/worksheets/sheet5.xml', 'spreadsheetml.worksheet', sheet({at: cell(*at, *what) for at, what in PLAN.items()}, {1: 10}, page)
+    yield 'xl/worksheets/sheet6.xml', 'spreadsheetml.worksheet', sheet({at: cell(*at, *what) for at, what in LINES.items()}, {1: 10}, page)
+    yield 'xl/tables/table1.xml', 'spreadsheetml.table', (
+        f'<table xmlns="{M}" id="1" name="Orders" displayName="Orders" ref="F1:G5" totalsRowShown="0"><autoFilter ref="F1:G5"/>'
+        '<tableColumns count="2"><tableColumn id="1" name="Month"/><tableColumn id="2" name="Amount"/></tableColumns></table>')
     yield 'xl/drawings/drawing1.xml', 'drawing', (
         f'<xdr:wsDr xmlns:xdr="{XDR}" xmlns:a="{A}">'
         + ''.join(tile(n, *one) for n, one in enumerate(TILES)) + '</xdr:wsDr>')
+    yield 'xl/drawings/drawing2.xml', 'drawing', (
+        f'<xdr:wsDr xmlns:xdr="{XDR}" xmlns:a="{A}">' + ''.join(frame(n) for n in range(len(CHARTS))) + '</xdr:wsDr>')
+    for n, one in enumerate(CHARTS, 1):
+        yield f'xl/charts/chart{n}.xml', 'drawingml.chart', chart(*one)
     yield 'xl/styles.xml', 'spreadsheetml.styles', (
         f'<styleSheet xmlns="{M}"><numFmts count="{len(FORMATS)}">'
         + ''.join(f'<numFmt numFmtId="{n}" formatCode={quoteattr(code)}/>' for n, code in FORMATS.items())
@@ -240,7 +325,8 @@ def parts():
     yield 'xl/workbook.xml', 'spreadsheetml.sheet.main', (
         f'<workbook xmlns="{M}" xmlns:r="{R}"><bookViews><workbookView/></bookViews><sheets>'
         '<sheet name="Rows" sheetId="1" r:id="rId1"/><sheet name="Board" sheetId="2" r:id="rId2"/>'
-        f'<sheet name="My data" sheetId="3" r:id="rId3"/></sheets><definedNames>{names}</definedNames></workbook>')
+        '<sheet name="My data" sheetId="3" r:id="rId3"/><sheet name="Sales" sheetId="4" r:id="rId4"/><sheet name="Plan" sheetId="5" r:id="rId5"/>'
+        f'<sheet name="Lines" sheetId="6" r:id="rId6"/></sheets><definedNames>{names}</definedNames></workbook>')
 
 
 def write():
@@ -261,8 +347,10 @@ def write():
 
     files['_rels/.rels'] = links(('officeDocument', 'xl/workbook.xml'))
     files['xl/_rels/workbook.xml.rels'] = links(
-        *(('worksheet', f'worksheets/sheet{n}.xml') for n in (1, 2, 3)), ('styles', 'styles.xml'))
+        *(('worksheet', f'worksheets/sheet{n}.xml') for n in range(1, 7)), ('styles', 'styles.xml'))
     files['xl/worksheets/_rels/sheet2.xml.rels'] = links(('drawing', '../drawings/drawing1.xml'))
+    files['xl/worksheets/_rels/sheet4.xml.rels'] = links(('drawing', '../drawings/drawing2.xml'), ('table', '../tables/table1.xml'))
+    files['xl/drawings/_rels/drawing2.xml.rels'] = links(*(('chart', f'../charts/chart{n}.xml') for n in range(1, len(CHARTS) + 1)))
     with zipfile.ZipFile(FIXTURE / 'input.xlsx', 'w') as package:
         for name in sorted(files, key=lambda n: (n != '[Content_Types].xml', n)):
             package.writestr(zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0)), HEAD + files[name])

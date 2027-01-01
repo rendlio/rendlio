@@ -81,10 +81,9 @@ public sealed class PrintedGridFixtureTests
     /// <summary>The workbook as the engine reads it, with the print areas that are formulas worked out.</summary>
     private static WorkbookModel Intake(byte[] container)
     {
-        var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
         using var package = GuardedPackage.Open(new MemoryStream(container, writable: false), governor);
-        return WorkbookIntakeReader.Read(package, OpcPartGraph.Build(package, governor, report), governor, report).Workbook;
+        return WorkbookIntakeReader.ReadWithoutReport(package, governor).Workbook;
     }
 
     private static int[] Edges(IEnumerable<double> points) => [.. points.Select(Pixel).Distinct().Order()];

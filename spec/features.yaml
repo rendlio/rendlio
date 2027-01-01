@@ -266,7 +266,7 @@ features:
   - { id: F-REC-iterative,              area: REC, title: "iterative calculation / circular references — evaluation",   milestone: OUT, fs: FS-11 }
   - { id: F-REC-missing-cache,          area: REC, title: "Formula cell without cached result rendered empty (status skipped)", milestone: M1, fs: FS-11, fixtures: [PARSE/formula-cached] }
   - { id: F-REC-profile-preflight,      area: REC, title: "supported-profile preflight and collected refusal",          milestone: M4,  fs: FS-11, fixtures: [REC/calculated-cells] }
-  - { id: F-REC-profile-violation,      area: REC, title: "Formulas that cannot be calculated as Excel does it (status unsupported)", milestone: M4, fs: FS-11 }
+  - { id: F-REC-profile-violation,      area: REC, title: "Formulas that cannot be calculated as Excel does it, and old copies of cells that stay (status unsupported)", milestone: M4, fs: FS-11 }
   - { id: F-REC-shared-formula,         area: REC, title: "shared formula groups rendered from per-cell caches",        milestone: M1,  fs: FS-11 }
   - { id: F-REC-stale-detect,           area: REC, title: "staleness detection (fullCalcOnLoad / calcChain inconsistency)", milestone: M1, fs: FS-11, fixtures: [REC/stale-calcchain, REC/stale-fullcalc] }
   - { id: F-REC-strict-v1,              area: REC, title: "every formula of a workbook calculated, or none",            milestone: M4,  fs: FS-11, fixtures: [REC/calculated-cells, REC/calculated-page] }

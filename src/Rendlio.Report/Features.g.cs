@@ -569,7 +569,7 @@ public static class Features
     /// <summary>supported-profile preflight and collected refusal (FS-11, milestone M4).</summary>
     public const string F_REC_ProfilePreflight = "F-REC-profile-preflight";
 
-    /// <summary>Formulas that cannot be calculated as Excel does it (status unsupported) (FS-11, milestone M4).</summary>
+    /// <summary>Formulas that cannot be calculated as Excel does it, and old copies of cells that stay (status unsupported) (FS-11, milestone M4).</summary>
     public const string F_REC_ProfileViolation = "F-REC-profile-violation";
 
     /// <summary>shared formula groups rendered from per-cell caches (FS-11, milestone M1).</summary>

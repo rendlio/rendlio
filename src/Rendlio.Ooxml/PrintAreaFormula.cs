@@ -1,18 +1,19 @@
 using System.Globalization;
+using System.Text;
 using Rendlio.Model;
 
 namespace Rendlio.Ooxml;
 
 /// <summary>
-/// FS-01 §4.6: the areas a print area gives that is a formula, <c>OFFSET(Data!$A$1,0,0,COUNTA(Data!$A:$A),5)</c>
-/// for one.
+/// FS-01 §4.6: the areas a name gives that is a formula, <c>OFFSET(Data!$A$1,0,0,COUNTA(Data!$A:$A),5)</c> for one.
+/// It is a print area, or what a chart or a linked shape shows (<see cref="NamedCells"/>).
 /// </summary>
 /// <remarks>
 /// <para>
-/// Excel works such a name out each time it prints. Here it is worked out from the values the file holds, with the
+/// Excel works such a name out each time it prints. Here it is worked out from the values that are printed, with the
 /// functions such names are written with. All of them were compared with Excel's own pages (FS-01 §4.6). Whatever
-/// else a formula has in it, or needs a value the file does not hold, is not guessed at: the name then has no areas,
-/// and the report says so.
+/// else a formula has in it, or needs a result that is not there, is not guessed at: the name then has no areas, and
+/// the report says so.
 /// </para>
 /// <para>
 /// One instance reads all the names of a workbook, on one allowance: a name can call other names and count whole
@@ -33,8 +34,12 @@ internal sealed class PrintAreaFormula
     private const int MaxAreas = 1_024;
 
     private readonly Dictionary<string, Sheet> _sheets = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string Sheet, SheetTable Table)> _tables = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Name, int? Sheet), DefinedName> _names = [];
     private long _steps;
+
+    /// <summary>Whether the last formula names cells that are not there: <c>#REF!</c>, a table or a part of one.</summary>
+    private bool _isGone;
 
     /// <summary>Binds the reader to a workbook whose sheets have been read.</summary>
     /// <param name="workbook">The workbook.</param>
@@ -45,6 +50,10 @@ internal sealed class PrintAreaFormula
         foreach (Sheet sheet in workbook.Sheets)
         {
             _sheets.TryAdd(sheet.Name, sheet);
+            foreach (SheetTable table in sheet.Tables)
+            {
+                _tables.TryAdd(table.Name, (sheet.Name, table));
+            }
         }
 
         foreach (DefinedName name in workbook.DefinedNames)
@@ -55,7 +64,7 @@ internal sealed class PrintAreaFormula
 
     private enum Kind
     {
-        /// <summary>Not to be told: a function that is not read, or a value the file does not hold.</summary>
+        /// <summary>Not to be told: a function that is not read, or a result that is not there.</summary>
         Unknown,
         Error,
 
@@ -72,9 +81,35 @@ internal sealed class PrintAreaFormula
     /// <param name="sheet">The sheet it is the print area of.</param>
     /// <returns>The areas in their order, or an empty list when the formula gives none, or none that can be told.</returns>
     internal IReadOnlyList<NameArea> AreasOf(string text, Sheet sheet) =>
-        Evaluate(text, sheet, depth: 0, inName: true) is { IsReference: true, Areas: { } areas } ? areas : [];
+        Find(text, sheet) is { Kind: NameTargetKind.Cells } cells ? cells.Areas : [];
 
-    private Value Evaluate(string text, Sheet sheet, int depth, bool inName)
+    /// <summary>What a formula comes to, areas or not.</summary>
+    /// <param name="text">The text of a name, or the formula a shape is linked to.</param>
+    /// <param name="sheet">
+    /// The sheet a reference without one is on: that of a print area. A chart and a shape have none for a name, and
+    /// <c>INDIRECT("B2")</c> gives an error there.
+    /// </param>
+    /// <param name="inName">Whether it is a name, where every reference that is written out states its sheet.</param>
+    /// <returns>Its areas, or what it is in place of them.</returns>
+    internal NameTarget Find(string text, Sheet? sheet, bool inName = true)
+    {
+        _isGone = false;
+        Value value = Evaluate(text, sheet, depth: 0, inName);
+
+        // Of cells that are gone Excel makes #REF! when it opens the file. That alone is no reference any more, and
+        // inside a function it is an error like any other.
+        bool isNowhere = _isGone && !text.Contains('(', StringComparison.Ordinal);
+        return value.Kind switch
+        {
+            Kind.Areas => new NameTarget(value.IsReference ? NameTargetKind.Cells : NameTargetKind.ValuesOfCells, value.Areas!),
+            Kind.Error or Kind.Unknown when isNowhere => new NameTarget(NameTargetKind.Nowhere, []),
+            Kind.Error => new NameTarget(NameTargetKind.Error, []),
+            Kind.Unknown => new NameTarget(NameTargetKind.NotTold, []),
+            _ => new NameTarget(NameTargetKind.Value, []),
+        };
+    }
+
+    private Value Evaluate(string text, Sheet? sheet, int depth, bool inName)
     {
         if (text.Length > MaxLength || depth > MaxDepth || !Charge(text.Length / 8))
         {
@@ -258,7 +293,7 @@ internal sealed class PrintAreaFormula
             case '"':
                 return at.TakeText() is { } text ? Value.Of(text) : at.Fail();
             case '#':
-                return at.TakeError() ? Value.Error : at.Fail();
+                return Gone(at);
             case (>= '0' and <= '9') or '.':
                 return at.TakeNumber() is { } number ? Value.Of(number) : at.Fail();
             default:
@@ -278,15 +313,25 @@ internal sealed class PrintAreaFormula
             word = at.TakeWord();
             if (word is null)
             {
-                return at.TakeError() ? Value.Error : at.Fail();
+                return Gone(at);
             }
         }
         else if (at.Next == '(')
         {
             return at.Deeper() ? Closed(at, inside => Call(word.ToUpperInvariant(), Arguments(inside), at)) : at.Fail();
         }
+        else if (at.Next == '[')
+        {
+            return at.TakeTablePart() is { } parts ? TablePart(word, parts) : at.Fail();
+        }
 
         return Reference(at, sheet, word) ?? Named(at, sheet, word);
+    }
+
+    private Value Gone(Cursor at)
+    {
+        _isGone = at.TakeError();
+        return _isGone ? Value.Error : at.Fail();
     }
 
     private static Value Closed(Cursor at, Func<Cursor, Value> read)
@@ -331,10 +376,10 @@ internal sealed class PrintAreaFormula
         }
 
         // In a name every reference states its sheet: Excel opens no file with one that does not.
-        string? on = sheet ?? (at.InName ? null : at.Sheet.Name);
+        string? on = sheet ?? (at.InName ? null : at.Sheet?.Name);
         if (on is null || NamedSheet(on) is null)
         {
-            return at.Next == ':' && kind != A1TokenKind.Cell ? at.Fail() : on is null ? default(Value) : Value.Error;
+            return at.Next == ':' && kind != A1TokenKind.Cell ? at.Fail() : on is null && at.InName ? default(Value) : Value.Error;
         }
 
         if (kind == A1TokenKind.Cell)
@@ -363,6 +408,92 @@ internal sealed class PrintAreaFormula
             : Area(on, Math.Min(row, toRow), 1, Math.Max(row, toRow), CellRef.MaxColumn);
     }
 
+    /// <summary>
+    /// The cells that a part of a table stands for: <c>Orders[Amount]</c>, <c>Orders[[#Headers],[#Data],[Amount]]</c>.
+    /// </summary>
+    /// <param name="name">The name of the table.</param>
+    /// <param name="parts">What stands in the brackets: columns, and <c>#All</c> and its like for rows.</param>
+    private Value TablePart(string name, List<string> parts)
+    {
+        if (!_tables.TryGetValue(name, out (string Sheet, SheetTable Table) found))
+        {
+            _isGone = true;
+            return default;
+        }
+
+        if (!Charge(found.Table.Columns.Count))
+        {
+            return default;
+        }
+
+        CellRange all = found.Table.Range;
+        (int From, int To) data = (
+            all.From.Row1 + (found.Table.HeaderRow ? 1 : 0),
+            all.To.Row1 - (found.Table.TotalRow ? 1 : 0));
+        (int From, int To)? rows = null;
+        (int From, int To)? columns = null;
+        foreach (string part in parts)
+        {
+            if (!part.StartsWith('#'))
+            {
+                if (ColumnOf(found.Table, part) is not { } column)
+                {
+                    _isGone = !part.StartsWith('@');
+                    return default;
+                }
+
+                columns = With(columns, (column, column));
+                continue;
+            }
+
+            (int From, int To)? these = part.ToUpperInvariant() switch
+            {
+                "#ALL" => (all.From.Row1, all.To.Row1),
+                "#DATA" => data,
+                "#HEADERS" when found.Table.HeaderRow => (all.From.Row1, all.From.Row1),
+                "#TOTALS" when found.Table.TotalRow => (all.To.Row1, all.To.Row1),
+                _ => null,
+            };
+            if (these is not { } span)
+            {
+                // A header or a total row that the table does not have is an error.
+                _isGone = part.ToUpperInvariant() is "#HEADERS" or "#TOTALS";
+                return _isGone ? Value.Error : default;
+            }
+
+            rows = With(rows, span);
+        }
+
+        (int top, int bottom) = rows ?? data;
+        (int left, int right) = columns ?? (all.From.Col1, all.To.Col1);
+        return Area(found.Sheet, top, left, bottom, right);
+
+        static (int From, int To) With((int From, int To)? before, (int From, int To) more) =>
+            before is { } known ? (Math.Min(known.From, more.From), Math.Max(known.To, more.To)) : more;
+    }
+
+    /// <summary>The column of a table with a name that is written as in a formula: <c>'</c> stands before a sign with a meaning.</summary>
+    private static int? ColumnOf(SheetTable table, string written)
+    {
+        var name = new StringBuilder();
+        for (int at = 0; at < written.Length; at++)
+        {
+            at += written[at] == '\'' && at + 1 < written.Length ? 1 : 0;
+            name.Append(written[at]);
+        }
+
+        string wanted = name.ToString().Trim();
+        for (int column = 0; column < table.Columns.Count; column++)
+        {
+            if (SameText(table.Columns[column].Trim(), wanted))
+            {
+                return table.Range.From.Col1 + column;
+            }
+        }
+
+        return null;
+    }
+
     private Value Named(Cursor at, string? sheet, string word)
     {
         if (sheet is null && (IsWord("TRUE") || IsWord("FALSE")))
@@ -384,7 +515,8 @@ internal sealed class PrintAreaFormula
 
         if (!_names.TryGetValue((word.ToUpperInvariant(), scope), out DefinedName? name))
         {
-            return default;
+            // A table without a part of it is a word that only INDIRECT is given.
+            return sheet is null && _tables.ContainsKey(word) ? TablePart(word, []) : default;
         }
 
         return name.Areas.Count > 0
@@ -920,12 +1052,12 @@ internal sealed class PrintAreaFormula
     }
 
     /// <summary>The place in one text, and what holds for all of it.</summary>
-    private sealed class Cursor(string text, Sheet sheet, int depth, bool inName)
+    private sealed class Cursor(string text, Sheet? sheet, int depth, bool inName)
     {
         private int _at;
 
         /// <summary>The sheet a reference without one is on.</summary>
-        internal Sheet Sheet { get; } = sheet;
+        internal Sheet? Sheet { get; } = sheet;
 
         internal int Depth { get; private set; } = depth;
 
@@ -1063,6 +1195,57 @@ internal sealed class PrintAreaFormula
             }
 
             return _at > from ? text[from.._at] : null;
+        }
+
+        /// <summary>
+        /// What stands in the brackets behind the name of a table, or <see langword="null"/> where one is missing. Two
+        /// columns with a colon between them are all from the one to the other.
+        /// </summary>
+        internal List<string>? TakeTablePart()
+        {
+            _at++;
+            SkipBlanks();
+            if (Next != '[')
+            {
+                return TakeToBracket() is not { } only ? null : string.IsNullOrWhiteSpace(only) ? [] : [only];
+            }
+
+            List<string> parts = [];
+            while (Next == '[')
+            {
+                _at++;
+                if (TakeToBracket() is not { } part)
+                {
+                    return null;
+                }
+
+                parts.Add(part);
+                if (Take(']'))
+                {
+                    return parts;
+                }
+
+                if (TakeAny(',', ':') is null)
+                {
+                    return null;
+                }
+
+                SkipBlanks();
+            }
+
+            return null;
+        }
+
+        /// <summary>Everything before the next bracket, which has to be a closing one. A <c>'</c> takes the meaning from a sign.</summary>
+        private string? TakeToBracket()
+        {
+            int from = _at;
+            while (Next is not ('[' or ']') && !AtEnd)
+            {
+                _at += Next == '\'' ? 2 : 1;
+            }
+
+            return Next == ']' ? text[from.._at++] : null;
         }
 
         internal double? TakeNumber()

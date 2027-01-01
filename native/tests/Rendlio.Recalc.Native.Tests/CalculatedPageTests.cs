@@ -1,4 +1,5 @@
 using System.Globalization;
+using Rendlio.Charts;
 using Rendlio.Engine;
 using Rendlio.Ir;
 using Rendlio.Model;
@@ -13,7 +14,7 @@ namespace Rendlio.Recalc.Native.Tests;
 /// </summary>
 /// <remarks>
 /// <c>expected.tsv</c> is read off Excel by <c>tools/oracle-probe/fs11-calculated-page.ps1</c>: how high each row of the
-/// first sheet is, and what each shape of the second shows.
+/// first sheet is, what each shape of the second and each chart of the fourth shows, and how far the other two print.
 /// </remarks>
 public sealed class CalculatedPageTests
 {
@@ -30,7 +31,7 @@ public sealed class CalculatedPageTests
     public void Every_row_is_as_high_as_in_Excel()
     {
         (CompatibilityReport report, DocumentIr ir) = Convert();
-        string[] names = [.. Load().Sheets[0].Rows.Select(static row => TextOf(row.Cells.Single(static cell => cell.Ref.Col1 == 1)))];
+        string[] names = [.. Load().Workbook.Sheets[0].Rows.Select(static row => TextOf(row.Cells.Single(static cell => cell.Ref.Col1 == 1)))];
         var tops = ir.Pages[0].Ops.OfType<IrTextOp>().GroupBy(static op => op.Unicode)
             .ToDictionary(static same => same.Key, static same => same.MinBy(static op => op.XPt)!.YBaselinePt);
 
@@ -57,7 +58,7 @@ public sealed class CalculatedPageTests
     {
         string[] ours =
         [
-            .. Load().Sheets[1].Drawings
+            .. Load().Workbook.Sheets[1].Drawings
                 .Select(static frame => frame.Content is GroupContent group ? group.Members[0].Content : frame.Content)
                 .Select(static content => string.Join("\\n", ((ShapeContent)content!).Text!.Paragraphs.Select(static paragraph =>
                     string.Concat(paragraph.Runs.Select(static run => run switch
@@ -71,17 +72,48 @@ public sealed class CalculatedPageTests
         ours.ShouldBe(Expected("shape"));
     }
 
+    /// <summary>A chart shows the cells its references lead to, by whatever name, or what it was saved with (FS-11 §3.6).</summary>
+    [Fact]
+    public void Every_chart_shows_what_it_shows_in_Excel()
+    {
+        IReadOnlyDictionary<string, ChartSpace> charts = Load().Charts;
+
+        string[] ours =
+        [
+            .. Enumerable.Range(1, charts.Count).Select(number => charts[$"xl/charts/chart{number}.xml"]).Select(static chart =>
+            {
+                ChartSeries series = chart.PlotArea.Plots[0].Series[0];
+                int count = series.Values!.PtCount!.Value;
+                string[] names = series.Categories is { } categories
+                    ? [.. categories.Points.Select(static point => point.Text!)]
+                    : [.. Enumerable.Range(1, count).Select(static number => number.ToString(CultureInfo.InvariantCulture))];
+                string values = string.Join('|', series.Values.Points.Select(static point => point.Number!.Value.ToString(CultureInfo.InvariantCulture)));
+                return $"{values}\t{string.Join('|', names)}\t{series.Name ?? "Series1"}\t{chart.Title!.Runs![0].Text}";
+            }),
+        ];
+
+        ours.ShouldBe(Expected("chart"));
+    }
+
+    /// <summary>A print area that is a formula goes as far as the calculated cells say (FS-01 §4.6).</summary>
+    [Fact]
+    public void Every_print_area_ends_where_it_ends_in_Excel() =>
+        Load().Workbook.DefinedNames.Where(static name => name.Name == DefinedName.PrintArea)
+            .Select(static name => name.Areas.ShouldHaveSingleItem().Range)
+            .Select(static range => $"{range.From.ToA1()}:{range.To.ToA1()}")
+            .ShouldBe(Expected("area"));
+
     private static string[] Expected(string kind) =>
     [
         .. File.ReadLines(Path.Combine(Path.GetDirectoryName(Input)!, "expected.tsv"))
             .Select(static line => line.Split('\t'))
             .Where(parts => parts[0] == kind)
-            .Select(static parts => parts[2]),
+            .Select(static parts => string.Join('\t', parts.Skip(2))),
     ];
 
     private static string TextOf(Cell cell) => string.Concat(((CellValue.Text)cell.Value).Value.Runs.Select(static run => run.Text));
 
-    private static WorkbookModel Load()
+    private static LoadedWorkbook Load()
     {
         NativeShim.Require();
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
@@ -90,7 +122,7 @@ public sealed class CalculatedPageTests
             package,
             governor,
             new ReportBuilder(EngineWarnings.Messages),
-            calculation: new WorkbookCalculationRequest(RecalcMode.Auto, NativeShim.ReferenceDate)).Workbook;
+            calculation: new WorkbookCalculationRequest(RecalcMode.Auto, NativeShim.ReferenceDate));
     }
 
     private static (CompatibilityReport Report, DocumentIr Ir) Convert()

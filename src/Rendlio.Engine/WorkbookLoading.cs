@@ -297,12 +297,16 @@ public static class WorkbookLoading
         // that is of no use once the cells are calculated.
         (workbook, FormulaReport formulas, bool isCalculated) =
             WorkbookCalculation.Apply(package, graph, governor, report, workbook, calculation);
+
+        // FS-01 §4.6: how far a print area goes that is a formula, and which cells a name stands for, can be results too.
+        var names = new NamedCells(workbook);
+        workbook = WorkbookReader.WithPrintAreas(workbook, names, report);
         if (isCalculated)
         {
             var texts = new CellTexts(workbook, intake.Styles, regional, calculation?.Culture ?? CultureSpec.EnUs);
             var cells = new WorkbookCells(workbook);
-            chartModels = ChartValues.FromCells(chartModels, cells, texts, governor);
-            workbook = ShapeTexts.FromCells(workbook, cells, texts, governor);
+            chartModels = ChartValues.FromCells(chartModels, workbook, cells, names, texts, governor, report);
+            workbook = ShapeTexts.FromCells(workbook, cells, names, texts, governor, report);
         }
 
         // FS-12 §3.1 step 8, once the last part anything is printed from has been read. The parts

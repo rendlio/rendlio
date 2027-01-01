@@ -26,6 +26,16 @@ public sealed class WorkbookCalculationTests
     private const string Version = """<fileVersion appName="xl" lastEdited="7"/>""";
     private const string Calculation = """<calcPr calcId="191029"/>""";
 
+    /// <summary>A drawing with the chart of the workbook at D4.</summary>
+    private const string ChartFrame = """
+        <xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+        <xdr:oneCellAnchor><xdr:from><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="900000" cy="400000"/>
+        <xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Chart"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>
+        <xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">
+        <c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1"/>
+        </a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>
+        """;
+
     private const string ChartOverB = """
         <c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea><c:barChart>
         <c:barDir val="col"/><c:grouping val="clustered"/><c:ser><c:idx val="0"/><c:order val="0"/>
@@ -229,6 +239,181 @@ public sealed class WorkbookCalculationTests
     }
 
     /// <summary>
+    /// How far a print area goes that is a formula can be a result (FS-01 §4.6). B2 is nothing, 0 or 7 in the file, and
+    /// 84 when it is calculated.
+    /// </summary>
+    [Theory]
+    [InlineData(RecalcMode.Auto, Missing, "", 84)]
+    [InlineData(RecalcMode.Auto, Zero, "", 84)]
+    [InlineData(RecalcMode.Auto, Saved, """<calcPr fullCalcOnLoad="1"/>""", 84)]
+    [InlineData(RecalcMode.Auto, Saved, Calculation, 7)]
+    [InlineData(RecalcMode.Off, Saved, "", 7)]
+    public void A_print_area_ends_where_the_calculated_cells_say(RecalcMode mode, string cell, string calculation, int rows)
+    {
+        string names = Names((DefinedName.PrintArea, "OFFSET(S!$A$1,0,0,S!$B$2,2)"))
+            .Replace("<definedName ", """<definedName localSheetId="0" """, StringComparison.Ordinal);
+        byte[] package = Package(cell, names + calculation, version: calculation == Calculation ? Version : "");
+
+        (LoadedWorkbook loaded, _) = Load(package, mode);
+
+        NameArea area = loaded.Workbook.DefinedNames.ShouldHaveSingleItem().Areas.ShouldHaveSingleItem();
+        area.Range.ShouldBe(new CellRange(new CellRef(1, 1), new CellRef(rows, 2)));
+        using ConversionRunResult run = Convert(package, mode, Calculated);
+        run.Report.PageCount.ShouldBe(rows > 50 ? 2 : 1);
+        run.Report.Result.ExitCode.ShouldBe(0);
+        Diagnose(package, mode, Calculated).Result.ExitCode.ShouldBe(0, "a print area that cannot be told is 2");
+    }
+
+    /// <summary>
+    /// What a chart takes from cells that have a name, and what it keeps (Excel 16.0.20625, 2026-12-31). B1:B6 are 11, 84,
+    /// 5, 6, 7 and 8 when they are calculated, and the chart holds one old value, two old categories and an old name.
+    /// There are no more categories than values.
+    /// </summary>
+    [Theory]
+    [InlineData("[0]!Sales", "84 5 6 7 8", "84 5 6 7 8", "84 5 6 7 8")]
+    [InlineData("S!Sales", "84 5 6 7 8", "84 5 6 7 8", "84 5 6 7 8")]
+    [InlineData(" =([0]!sales) ", "84 5 6 7 8", "84 5 6 7 8", "84 5 6 7 8")]
+    [InlineData("[0]!Grown", "11 84 5 6 7 8", "11 84 5 6 7 8", "11 84 5 6 7 8")]
+    [InlineData("[0]!Two", "11 84 6 7", "11 84 6 7", "11 84 6 7")]
+    [InlineData("[0]!Gone", "99", "a", "old")]
+    [InlineData("[0]!Broken", "99", "a", "old")]
+    [InlineData("Nowhere!Sales", "99", "a", "old")]
+    [InlineData("[1]!Sales", "99", "a", "old")]
+    [InlineData("[1]S!$B$2:$B$6", "99", "a", "old")]
+    [InlineData("[0]!Empty", "1", "", "old", true)]
+    [InlineData("Sales", "99", null, null)]
+    [InlineData("S!#REF!", "99", null, null)]
+    [InlineData("OFFSET(S!$B$2,0,0,5,1)", "99", null, null)]
+    [InlineData("[0]!Five", "99", "a", "old", true)]
+    [InlineData("[0]!Counted", "99", "a", "old", true)]
+    [InlineData("S!$B:$B", "99", "a", "old", true)]
+    [InlineData("S!$A$2:$B$2", "84", "84", "old", true)]
+    public void A_chart_reads_the_cells_a_name_stands_for(
+        string reference, string values, string? categories, string? name, bool isToldOf = false)
+    {
+        const string rows = """
+            <row r="1"><c r="B1"><f>1</f></c></row><row r="2"><c r="B2"><f>1</f></c></row><row r="3"><c r="B3"><v>5</v></c></row>
+            <row r="4"><c r="B4"><v>6</v></c></row><row r="5"><c r="B5"><v>7</v></c></row><row r="6"><c r="B6"><v>8</v></c></row>
+            """;
+        string chart = $"""
+            <c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea><c:layout/><c:barChart><c:ser><c:idx val="0"/><c:order val="0"/>
+            <c:tx><c:strRef><c:f>{reference}</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>old</c:v></c:pt></c:strCache></c:strRef></c:tx>
+            <c:cat><c:strRef><c:f>{reference}</c:f><c:strCache><c:ptCount val="2"/><c:pt idx="0"><c:v>a</c:v></c:pt><c:pt idx="1"><c:v>b</c:v></c:pt></c:strCache></c:strRef></c:cat>
+            <c:val><c:numRef><c:f>{reference}</c:f><c:numCache><c:ptCount val="1"/><c:pt idx="0"><c:v>99</c:v></c:pt></c:numCache></c:numRef></c:val>
+            </c:ser></c:barChart></c:plotArea></c:chart></c:chartSpace>
+            """;
+        string names = Names(
+            ("Sales", "S!$B$2:$B$6"),
+            ("Grown", "OFFSET(S!$B$1,0,0,COUNT(S!$B$1:$B$9),1)"),
+            ("Two", "S!$B$1:$B$2,S!$B$4:$B$5"),
+            ("Broken", "S!#REF!"),
+            ("Empty", "OFFSET(S!$B$1,0,0,0,1)"),
+            ("Five", "5"),
+            ("Counted", "OFFSET(S!$B$1,0,0,SUBTOTAL(2,S!$B$1:$B$9),1)"));
+        byte[] package = Package(rows, names, chart, drawing: ChartFrame);
+
+        (LoadedWorkbook loaded, CompatibilityReport report) = Load(package, RecalcMode.Auto);
+
+        ChartSeries series = loaded.Charts.Values.ShouldHaveSingleItem().PlotArea.Plots[0].Series[0];
+        Said(series.Values).ShouldBe(values);
+        Said(series.Categories).ShouldBe(categories);
+        series.Name.ShouldBe(name);
+        KeptCopies(report).Count.ShouldBe(isToldOf ? 1 : 0);
+        if (isToldOf)
+        {
+            KeptCopies(report).ShouldBe([new ReportLocation("S", "D4", "Chart")]);
+            KeptCopies(Diagnose(package, RecalcMode.Auto, Calculated)).Count.ShouldBe(1);
+            using ConversionRunResult run = Convert(package, RecalcMode.Auto, Calculated);
+            run.Report.Result.ExitCode.ShouldBe(2);
+        }
+
+        static string? Said(DataRef? data) =>
+            data is null ? null : string.Join(' ', data.Points.Select(static point => point.Text ?? point.Number?.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>The values of several columns are read one column after the other (Excel 16.0.20625, 2026-12-31).</summary>
+    [Fact]
+    public void The_values_of_a_block_go_down_its_columns()
+    {
+        const string rows = """
+            <row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c><c r="C1"><v>3</v></c></row>
+            <row r="2"><c r="A2"><v>4</v></c>%B2%<c r="C2"><v>6</v></c></row>
+            """;
+        string chart = ChartOverB.Replace("S!$B$1:$B$6", "S!$A$1:$C$2", StringComparison.Ordinal);
+
+        (LoadedWorkbook loaded, _) = Load(Package(rows.Replace("%B2%", Missing, StringComparison.Ordinal), chart: chart), RecalcMode.Auto);
+
+        loaded.Charts.Values.ShouldHaveSingleItem().PlotArea.Plots[0].Series[0].Values!.Points
+            .Select(static point => point.Number).ShouldBe([1, 4, 2, 84, 3, 6]);
+    }
+
+    /// <summary>The longest series says how many categories there are (Excel 16.0.20625, 2026-12-31).</summary>
+    [Theory]
+    [InlineData("S!$A$1:$A$2", "S!$A$1:$A$4", 4)]
+    [InlineData("S!$A$1:$A$2", "S!$A$1", 2)]
+    [InlineData("S!$A$1:$A$6", "S!$A$1:$A$2", 6)]
+    public void Names_beyond_the_longest_series_are_no_categories(string first, string second, int categories)
+    {
+        string series = ChartOverB[ChartOverB.IndexOf("<c:ser>", StringComparison.Ordinal)..ChartOverB.IndexOf("<c:axId", StringComparison.Ordinal)];
+        string chart = ChartOverB.Replace(series, Over(first) + Over(second), StringComparison.Ordinal);
+
+        (LoadedWorkbook loaded, _) = Load(Package(Missing, chart: chart), RecalcMode.Auto);
+
+        foreach (ChartSeries one in loaded.Charts.Values.ShouldHaveSingleItem().PlotArea.Plots[0].Series)
+        {
+            one.Categories!.PtCount.ShouldBe(categories);
+            one.Categories.Points.ShouldAllBe(point => point.Idx < categories);
+        }
+
+        string Over(string values) => series.Replace("S!$B$1:$B$6", values, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A small file can name a million cells a thousand times, or a thousand long texts. What goes beyond the 4,194,304
+    /// cells that the charts of a workbook read together keeps its copy, and the smaller rest is still read (FS-11 §3.6).
+    /// </summary>
+    [Fact]
+    public void Charts_read_a_limited_number_of_cells_together()
+    {
+        const string longest = "S!$B$1:$B$1048575";
+        string series = ChartOverB[ChartOverB.IndexOf("<c:ser>", StringComparison.Ordinal)..ChartOverB.IndexOf("<c:axId", StringComparison.Ordinal)];
+        string many = ChartOverB.Replace(series, string.Concat(new[] { longest, longest, longest, longest, "S!$B$1:$B$2" }.Select(Over)), StringComparison.Ordinal);
+
+        Values(Load(Package(Missing, chart: many, drawing: ChartFrame), RecalcMode.Auto)).ShouldBe([1_048_575, 1_048_575, 1_048_575, 1, 2]);
+
+        string rows = $"<row r=\"2\">{Missing}</row>" + string.Concat(Enumerable.Range(3, 1000).Select(static row =>
+            $"<row r=\"{row}\"><c r=\"C{row}\" t=\"str\"><v>{new string('x', 300)}</v></c></row>"));
+        string texts = ChartOverB.Replace("S!$A$1:$A$6", string.Join(',', Enumerable.Repeat("S!$C$3:$C$1002", 500)), StringComparison.Ordinal);
+        (LoadedWorkbook Loaded, CompatibilityReport Report) one = Load(Package(rows, chart: texts, drawing: ChartFrame), RecalcMode.Auto);
+
+        Values(one).ShouldBe([6]);
+        one.Loaded.Charts.Values.ShouldHaveSingleItem().PlotArea.Plots[0].Series[0].Categories!.Points.ShouldBeEmpty();
+
+        string Over(string values) => series.Replace("S!$B$1:$B$6", values, StringComparison.Ordinal);
+
+        static IEnumerable<int?> Values((LoadedWorkbook Loaded, CompatibilityReport Report) run)
+        {
+            KeptCopies(run.Report).Count.ShouldBe(1);
+            return run.Loaded.Charts.Values.ShouldHaveSingleItem().PlotArea.Plots[0].Series.Select(static one => one.Values!.PtCount);
+        }
+    }
+
+    /// <summary>Of a copy that stays nothing is said where it is not printed, or where no formula was calculated.</summary>
+    [Fact]
+    public void A_copy_that_stays_is_told_of_where_it_is_printed_and_can_be_old()
+    {
+        string names = Names(("Counted", "OFFSET(S!$B$1,0,0,SUBTOTAL(2,S!$B$1:$B$9),1)"));
+        string tiles = Shapes("[0]!Counted", "F");
+
+        Kept(tiles, RecalcMode.Auto).ShouldBe(2, "alone, and in a group");
+        Kept(tiles, RecalcMode.Off).ShouldBe(0);
+        Kept(tiles.Replace("<xdr:clientData/>", """<xdr:clientData fPrintsWithSheet="0"/>""", StringComparison.Ordinal), RecalcMode.Auto).ShouldBe(0);
+        Kept(tiles.Replace("name=\"Tile\"", "name=\"Tile\" hidden=\"1\"", StringComparison.Ordinal), RecalcMode.Auto).ShouldBe(0);
+
+        int Kept(string drawing, RecalcMode mode) => KeptCopies(Load(Package(Missing, names, drawing: drawing), mode).Report).Count;
+    }
+
+    /// <summary>
     /// How many points Excel 16.0.20625 takes (2026-12-30) beside a table in A1:B6 with a total row: that row is
     /// none where a range of the table ends in it.
     /// </summary>
@@ -256,7 +441,8 @@ public sealed class WorkbookCalculationTests
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
 
         var texts = new CellTexts(workbook, loaded.Styles, null, CultureSpec.EnUs);
-        ChartValues.FromCells(loaded.Charts, new WorkbookCells(workbook), texts, governor)
+        var cells = new WorkbookCells(workbook);
+        ChartValues.FromCells(loaded.Charts, workbook, cells, new NamedCells(workbook), texts, governor, new ReportBuilder(EngineWarnings.Messages))
             .Values.Single().PlotArea.Plots[0].Series[0].Values!.PtCount.ShouldBe(points);
     }
 
@@ -310,6 +496,14 @@ public sealed class WorkbookCalculationTests
     [InlineData("'S'!Both", "F", "42")]
     [InlineData("[0]!Both", "F", "84.0 kg")]
     [InlineData("[0]!Own", "F", "42")]
+    [InlineData("Larger", "F", "84.0 kg")]
+    [InlineData("[0]!Larger", "F", "84.0 kg")]
+    [InlineData("OFFSET(S!$A$1,1,1)", "F", "84.0 kg")]
+    [InlineData("OFFSET($A$1,1,1)", "F", "84.0 kg")]
+    [InlineData("OFFSET(Nowhere!$A$1,1,1)", "F", "old")]
+    [InlineData("SUM(S!$A$1:$B$2)", "F", "old")]
+    [InlineData("[0]!Loose", "F", "old")]
+    [InlineData("[0]!Gone", "F", "old")]
     [InlineData("Twice", "F", "old")]
     [InlineData("S!$B$2*2", "F", "old")]
     [InlineData("(S!$B$2,S!$A$1)", "F", "old")]
@@ -329,7 +523,8 @@ public sealed class WorkbookCalculationTests
         const string names = """
             <definedNames><definedName name="Pay">S!$B$2</definedName><definedName name="Twice">S!$B$2*2</definedName>
             <definedName name="Both">S!$B$2</definedName><definedName name="Both" localSheetId="0">S!$A$1</definedName>
-            <definedName name="Own" localSheetId="0">S!$A$1</definedName></definedNames>
+            <definedName name="Own" localSheetId="0">S!$A$1</definedName><definedName name="Loose">INDIRECT("B2")</definedName>
+            <definedName name="Larger">IF(S!$B$2&gt;S!$A$1,S!$B$2,S!$A$1)</definedName></definedNames>
             """;
         string cells = Missing.Replace("<c ", """<c s="1" """, StringComparison.Ordinal)
             + """<c r="C2" t="str"><v></v></c><c r="D2" s="2"><v>-1</v></c>""";
@@ -468,6 +663,18 @@ public sealed class WorkbookCalculationTests
         texts.Write(EngineValue.OfText("abc"), "\"<\"@\">\"")!.Text.ShouldBe("<abc>");
         texts.Write(EngineValue.OfText("abc"), string.Empty)!.Text.ShouldBe("abc");
     }
+
+    /// <summary>Where a chart or a shape stands that is reported to keep the copy the file holds.</summary>
+    private static IReadOnlyList<ReportLocation> KeptCopies(CompatibilityReport report)
+    {
+        FeatureEntry? entry = report.Features.SingleOrDefault(
+            static one => one.Id == Features.F_REC_ProfileViolation && one.Status == FeatureStatus.Unsupported);
+        entry?.Detail.ShouldNotBeNull().ShouldContain("keeps the copy of them that the file holds");
+        return entry?.Locations ?? [];
+    }
+
+    private static string Names(params (string Name, string Text)[] names) =>
+        $"<definedNames>{string.Concat(names.Select(static name => $"<definedName name=\"{name.Name}\">{SecurityElement.Escape(name.Text)}</definedName>"))}</definedNames>";
 
     private static CellValue B2(LoadedWorkbook loaded) =>
         loaded.Workbook.Sheets[0].Rows.SelectMany(static row => row.Cells).Single(static cell => cell.Ref.ToA1() == "B2").Value;

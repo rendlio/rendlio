@@ -1,8 +1,8 @@
 # REC/calculated-page
 
-**Exercises:** FS-11 §3.1 and §3.6, FS-03 §3.2 and FS-19 §7.3: what a page looks like once its formulas are
-calculated. Which workbook is calculated without being asked, how high its rows are, and what the shapes show that are
-linked to a cell.
+**Exercises:** FS-11 §3.1 and §3.6, FS-01 §4.6, FS-03 §3.2 and FS-19 §7.3: what a page looks like once its formulas
+are calculated. Which workbook is calculated without being asked, how high its rows are, what the charts show and the
+shapes that are linked to a cell, and how far a print area goes that is a formula.
 
 **Registered under:** `F-REC-strict-v1`.
 
@@ -11,18 +11,26 @@ linked to a cell.
 `input.xlsx` is a report as a program writes it that calculates nothing. It has no `fileVersion` and no `calcPr`, as
 the streaming writers of Apache POI and NPOI leave them out, and its formulas hold nothing, 0, or the text of last year.
 `expected.tsv` is what Excel makes of it: `row`, its number on `Rows` and its height in points; `shape`, its number on
-`Board` and the text it shows (`\n` ends a line).
+`Board` and the text it shows (`\n` ends a line); `chart`, its number on `Sales`, its values, its categories, the name of
+its series and its title; `area`, a sheet and what of it is printed.
 
 | Sheet | What it holds |
 |---|---|
 | `Rows` | Nineteen rows that state no height. Column A says what each is for: a long wrapped text that is typed, calculated, saved as 0, saved long and saved short; line feeds, large letters and turned text from a formula and typed |
-| `Board` | Nineteen cells that a report shows, all saved as 0, and 56 shapes beside them, each linked to one of them in another way: by its place, with and without a sheet, by a name, a range or a whole column, by something that is no place, and with other text before and after the field. The first shape is alone in a group |
+| `Board` | Nineteen cells that a report shows, all saved as 0, and 65 shapes beside them, each linked to one of them in another way: by its place, with and without a sheet, by a name, also one that is a formula, by a range or a whole column, by something that is no place, and with other text before and after the field. The first shape is alone in a group |
 | `My data` | A cell that takes its number from `Board`, for a link to a sheet in quotation marks |
+| `Sales` | Six months and their amounts, saved as 0, and the cell that counts them; a table; and twelve charts that name the cells in another way each: by their places, by a name of the workbook, of a sheet or of another one, by a name that is an `OFFSET` over the count, by a column of the table, and by names that are not there, have no sheet, lead nowhere or give an error. Each holds another old copy of three points |
+| `Plan`, `Lines` | Lists whose print area is a formula. How long it is says a cell that is saved as 0, and the last number of a column that is saved as nothing but 0 |
+
+**Not in the file: `NobodyKnows`.** The eighth chart asks for a name that the workbook does not have, and so does the twelfth for its values. Excel keeps the old copy there.
+
+**Not in the file: `#REF`.** The cells behind the name of the ninth chart are gone. Excel keeps the old copy there too.
 
 ## Expected
 
 `auto` calculates it. Every row is as high as in Excel, to a point, and every shape shows what it shows there: the cell
-in its number format, or the old text where the link leads to no cell or the text does not begin with its field.
+in its number format, or the old text where the link leads to no cell or the text does not begin with its field. Every
+chart has the points, the names and the title it has there, and both lists end in the same row.
 `native/tests/Rendlio.Recalc.Native.Tests/CalculatedPageTests.cs`, in the native lane, because it needs the formula
 library:
 
