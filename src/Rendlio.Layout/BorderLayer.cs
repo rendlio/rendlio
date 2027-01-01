@@ -409,7 +409,9 @@ internal sealed class BorderLayer
         /// page break, at the end of the print area, at a repeated title. The line it ends with stands only at its own
         /// cells, and so does every line that is a cell's own (FS-01 §6.9, measured, sheets <c>Beside…</c>). A line of the
         /// table's own format is on neither side but its own, and the cell beside it has none there, not even one that it
-        /// states itself (sheets <c>FramesBreak</c> and <c>FramesArea</c>).
+        /// states itself (sheets <c>FramesBreak</c> and <c>FramesArea</c>). Inside a pivot table it is alike: where a row or a
+        /// column begins with nothing of its own, the line that the one before ends with is on that one's page only
+        /// (FS-01 §6.11, measured, a page for every row and every column).
         /// </remarks>
         private CellBorders BesideTables(CellBorders own, CellRef cell, int row, int column)
         {
@@ -434,6 +436,11 @@ internal sealed class BorderLayer
 
             static CellBorders Beside(CellBorders cell, CellSides side, CellBorders next, CellSides opposite)
             {
+                if (cell.Borrowed.HasFlag(side))
+                {
+                    return cell.With(side, CellBorders.None, opposite);
+                }
+
                 if (next.Framed.HasFlag(opposite))
                 {
                     return cell.Framed.HasFlag(side) ? cell : cell.With(side, CellBorders.None, opposite);

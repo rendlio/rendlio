@@ -351,7 +351,7 @@ Four silences in §5.1–§5.5 that this table and its neighbours do not settle 
 
 ### 6.2 Manual breaks
 
-`rowBreaks`/`colBreaks` with `brk` children. `@id` is zero-based per ECMA-376 §18.3.1.3 — "breaks occur above the specified row / left of the specified column" — which means: **a break after 1-based row/column number `@id`**. Only `@man="1"` breaks are honored (non-manual ones are Excel's cached auto-breaks; we recompute our own). `@min/@max` spans are ignored — every break is treated as full-width/full-height. Breaks at or outside the print range edges are no-ops. In fit mode they count on an axis without a target only (§5.3 step 3). A break referencing a hidden row/col is still honored positionally.
+`rowBreaks`/`colBreaks` with `brk` children. `@id` is zero-based per ECMA-376 §18.3.1.3 — "breaks occur above the specified row / left of the specified column" — which means: **a break after 1-based row/column number `@id`**. Only `@man="1"` breaks are honored (non-manual ones are Excel's cached auto-breaks; we recompute our own). `@min/@max` spans are ignored — every break is treated as full-width/full-height. Breaks at or outside the print range edges are no-ops. In fit mode they count on an axis without a target only (§5.3 step 3). A break referencing a hidden row/col is still honored positionally. The breaks of a pivot table are not among them (§6.7).
 
 ### 6.3 Automatic pagination algorithm
 
@@ -400,13 +400,31 @@ Measured 2026-12-30, Excel 16.0.20625, the unpublished oracle-probe record FS-03
 
 `W3003` and `W3004` name such a column and such a row once, not once per page. They are information: Excel prints the same, so nothing is approximated.
 
+### 6.7 The pages of a pivot table
+
+Two things that a pivot table does to the pages stand in its own part (FS-01 §4.11) and nowhere on the sheet.
+
+**A field with `pivotField/@insertPageBreak` ends a page behind each of its items**, together with the subtotals and the empty row that follow the item. The last item stays with the grand totals. This holds on a fitted sheet too, whatever the number of pages. An item of one row ends none, so the innermost field never does, and neither does a folded item. It is a rule of one field on the rows; on the columns Excel has none (sheet `EndsColumn`).
+
+Excel does not know all of these ends beforehand. It asks for the next one where a page begins by itself: at the start of the sheet or of the print area, behind a full page and behind such an end, and **not** behind a manual break. The answer is the end of the item that the page goes on with; where the page begins with a subtotal, an empty row or a total, it is that of the first item after it. If only one row is left of that item, there is no end on this page at all, and none of the later ones that would follow on it either: they come back with the next page that begins by itself (sheets `Left…`, `Singles…`, `EndsBoth`).
+
+**With `@itemPrintTitles` a page begins with the labels of the items it goes on with.** Where the first row of a page, behind the titles it repeats, is not the first of an item, the labels of the outer row fields stand in it once more, each in its own column. The first column of a page has those of the outer column fields in the same way, each in its own row. What counts is the row or the column the page begins with, also a hidden one, and then nobody sees them (sheets `Hidden`, `ColumnsHidden`).
+
+- There are none for a field that shares its column with the next one, as in the compact form, none in a row of grand totals, and none over a cell that shows something already.
+- Such a label is the cell of the item: its text, its alignment, its own font and number format. Fill, lines and the font of the style are those of the place where it stands now (sheet `Formats`).
+- Before the label of a row field there is the room of §8.11 when the row is one of an item, also for a field whose own labels have none. Over the columns only the label of the outermost field has it, when the column is one of an item, and only where the outermost row field has buttons, whatever the column fields have.
+
+`@fieldPrintTitles`, which repeats the head of the pivot table, needs no rule: Excel writes it into the workbook as print titles (§6.1).
+
+Measured on 2026-12-31, Excel 16.0.20625, `tools/oracle-probe/fs01-pivot-paint.py`, book `pages`, on 54 sheets. The fixture is `LAY/pivot-pages`; `PivotBreaks` and `PivotTitles` in `Rendlio.Layout` are this section. A page that a pivot table ends is one `F-LAY-breaks` `rendered`.
+
 ## 7. Gridlines and headings
 
 **Gridlines** (`printOptions/@gridLines="1"`, M1): drawn as `line` ops on every interior and boundary edge of the cells the page shows: its slice of §4.2's used range (auto), the empty first rows and columns included, or of the full explicit print area, and the title rows and columns it repeats (§6.1). Never outside them.
 
 - Color: **sRGB (0,0,0)**, width **0.12 pt** (one printer pixel), solid, at every scale. **Measured** (OPEN-5). The constant lives in one place (`LayoutConstants.GridlineRgba`). The grey Excel draws gridlines in *on screen* is not on paper.
 - **The outline.** On every page of a sheet that prints its gridlines Excel draws a heavier line round the printed block, **0.96 pt** (eight printer pixels) and black, centred on the block's outermost edges, over fills and borders, with closed corners (`GridlinePage.Outline`). Measured on every exported page, at every scale.
-- Suppression: an edge is not drawn as a gridline where (a) a border (any style ≠ none, incl. CF borders) paints that edge, or (b) either adjacent cell of the **sheet** has an effective fill, on this page or not (measured 2026-12-30, sheets `GridColumn` and `GridRow`), and a cell of a merged range has its first cell's (§8.9); edges adjacent to hidden rows/cols with zero extent don't exist. (c) A vertical line that a text runs over is left out in that row, on every page the text reaches, also where one page ends and the next begins: from four pixels of the printer (0.48 pt) before the text arrives at it (2026-12-31, at 9, 11 and 12 pt, texts set to the left, to the right and in the middle). At the edge of the text's own cell Excel leaves the line out from the same distance on (2026-12-31, Calibri 11, five scales from 50 to 200 %); here it goes only where the text comes nearer than two pixels to it (§8.10). Under a text centred across several cells (§8.2) every line between two of them is left out, however short the text is, on each page that shows the text's own cell (measured, RE-1890, RE-1940; sheets `TextOver` and `GridColumn`).
+- Suppression: an edge is not drawn as a gridline where (a) a border (any style ≠ none, incl. CF borders) paints that edge, or (b) either adjacent cell of the **sheet** has an effective fill, on this page or not (measured 2026-12-30, sheets `GridColumn` and `GridRow`), and a cell of a merged range has its first cell's (§8.9); edges adjacent to hidden rows/cols with zero extent don't exist. (c) A vertical line that a text runs over is left out in that row, on every page the text reaches, also where one page ends and the next begins: from four pixels of the printer (0.48 pt) before the text arrives at it (2026-12-31, at 9, 11 and 12 pt, texts set to the left, to the right and in the middle). At the edge of the text's own cell Excel leaves the line out from the same distance on (2026-12-31, Calibri 11, five scales from 50 to 200 %); here it goes only where the text comes nearer than two pixels to it (§8.10). A text that an indent sets as a whole beyond the edge of its own cell takes the line there away too (sheet `FourDeep` of `STY/pivot-style-parts`). Under a text centred across several cells (§8.2) every line between two of them is left out, however short the text is, on each page that shows the text's own cell (measured, RE-1890, RE-1940; sheets `TextOver` and `GridColumn`).
 - **Where the repeated titles meet the page's own cells** two edges of the sheet lie on one line, the one after the last title and the one before the first cell. The line is there when either of them has one and the first cell has no fill of its own, and it lies **over** the fills: a dark heading over a plain cell has it at its edge (measured 2026-12-30, Excel 16.0.20625, `tools/oracle-probe/fs03-borders.py`, sheets `GridColumn` and `GridRow`; `LAY/page-windows` holds them).
 
 **Headings** (`printOptions/@headings="1"`): row numbers in a band to the left of the cells and column letters in one above them, on every page, whether the gridlines print or not.
@@ -630,6 +648,25 @@ A cell whose format shows check boxes (FS-01 §6.11) prints one in the place of 
 - A box that does not fit its cell is cut by the edges of the cell.
 
 It is recorded as `F-LAY-cell-checkbox`, `rendered`.
+
+### 8.11 The room before a label of a pivot table
+
+An item of a pivot table that can be folded has a button on the screen, a small plus or minus. Paper does not show it, but Excel keeps its room before the label all the same. So the steps of the compact form are wider in print than the indent of the cells says.
+
+**Which cells have it** (FS-01 §4.11): the label of an item, on the rows or on the columns, whose field has another one behind it. The place of the value fields is no field in this sense, neither as the one nor as the other. In a column that several fields share, as in the compact form, the innermost has it as well. The head, the subtotals and the totals have none, nor do the items of a lone field, nor anything with `@showDrill="0"`. Where a table repeats the labels of its items on every row, each of them has it.
+
+**How wide it is,** in whole printer pixels at every scale of the page:
+
+```
+side = Min(rowHeight / 2, 69)                         // the height of the cell's row, rounded down; 69 is eleven pixels of the screen
+room = side + 2 * Ceiling(d / 4)                      // d: the widest digit of the cell's font at the size on the page
+```
+
+With `@indent="0"`, where the fields of the compact form stand under each other, an item that does not begin a new outer one has `side / 2` more for each step of its cell's indent.
+
+**What it moves.** It narrows the box of the text from the left: for a text or a number that stands at the left, that is justified or that fills its cell, and in a cell that wraps for one in the middle too. A text at the right, and one in the middle of a cell that does not wrap, stays where it is. The height of a row is fitted without it. In a merged cell the height is that of its first row.
+
+Measured on 2026-12-31, Excel 16.0.20625: eighteen sizes, five faces, and rows of twenty heights at six scales between 50 and 130 %, within a pixel. The fixtures are `STY/pivot-style-parts` and `STY/pivot-style-built-in` (sheets `Buttons`, `Steps` and `Over`), and `FoldButton` and `PivotLabels` in `Rendlio.Layout` are this section. Excel prints the buttons themselves with `@printDrill`; here they are left out, and the report says so (FS-01 §6.11).
 
 ## 9. Borders
 
@@ -1469,6 +1506,7 @@ All under `spec/fixtures/LAY/<id>/` with `input.xlsx`, `README.md`, and golden `
 | col-width-mdw | §2.2 formula, Calibri 11 | width 10.7109375 → 139 display px → 503 printer px → 60.36 pt |
 | mdw-probes | §2.1, over bytes **desktop Excel wrote** | eight workbooks of the sweep that first read Excel's digits (the unpublished oracle-probe record FS-03-open-1-mdw §7). `input.xlsx` is the Calibri 11 member and carries the golden: seven columns typed in Excel at 1, 2, 5, 8, 10, 20 and 50 characters, so §2.2 runs over stored widths **Excel** chose. The other seven are the same seven columns under three more families and the four bold slopes; they carry no golden of their own |
 | printed-grid *(assertions)* | §2, §3, §6.3, §7 | five workbooks, one per grid font — Calibri 11, Arial 10 and 11, Aptos 11, Times New Roman 12 — each with six sheets: stated widths, default columns three ways, stated heights, and rows Excel fits. `excel.json` holds every gridline of every page of Excel's own export, in printer pixels, and the assertion is that every column and row edge here is the same pixel |
+| pivot-pages *(assertions)* | §6.7, §8.11 | fifty-four sheets, each with one pivot table and what it does to the pages: ends behind its items, beside manual breaks, full pages, hidden rows, a print area and a fitted sheet; and the labels that stand once more, on the rows and over the columns. `excel.json` holds the texts and every rectangle of Excel's 278 pages, and the assertion is that ours have the same ones |
 | page-windows *(assertions)* | §7, §9.3, §12 layers 2, 3 and 5 | one workbook of twenty-one sheets: what a page shows at its ends, what it repeats of its titles, which cells of one colour are one area, which lines a text takes away, and what a text at a slant opens. `excel.json` holds every rectangle Excel paints on the 75 pages, and the assertion is that both pages show the same colours along every one of them |
 | printed-pages *(assertions)* | §3.2, §4.1, §4.2, §5.3, §6.1, §6.3, §6.4, §6.6, §8.3 | seven workbooks of 124 sheets: pages at the end of a sheet, columns wider and rows higher than the page, sheets fitted to three pages and more, repeated columns and rows of every size inside and outside the print area, drawings that end on an edge, rows too low for their text, print areas that are formulas. `excel.json` holds the last gridline across and down of every page Excel printed, and every sheet here has those pages |
 | print-headings *(assertions)* | §7, §5.3, §6.3, §6.5, §6.6 | 29 sheets that print their row numbers and column letters, at three scales, over several pages, fitted, centered, with titles, hidden rows and columns and print areas, and read from the right. `excel.json` holds the heavy lines of every page Excel printed and which letters and numbers stand on it, and every page here has the same |

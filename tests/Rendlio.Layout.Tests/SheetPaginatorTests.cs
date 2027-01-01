@@ -311,6 +311,22 @@ public sealed class SheetPaginatorTests
         LayoutReport.Seal(fit).Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_Breaks);
     }
 
+    /// <summary>§6.7: the page ends behind the first item and its rows, and the report names the row as it does for a break.</summary>
+    [Fact]
+    public void A_page_that_a_pivot_table_ends_is_recorded_at_its_row()
+    {
+        Sheet sheet = Of([.. Enumerable.Range(1, 8).Select(static row => PlainRow(row, TestSheets.Text("A" + row, "x"), TestSheets.Text("C" + row, "x")))]) with
+        {
+            PivotTables = [PivotTitlesTests.TwoItems(breaksPages: true)],
+        };
+        ReportBuilder report = LayoutReport.Builder();
+
+        Paginate(sheet, [], report).Areas[0].RowBands.ShouldBe([new PageBand(1, 4), new PageBand(5, 8)]);
+
+        LayoutReport.Seal(report).Feature(Features.F_LAY_Breaks, FeatureStatus.Rendered).ShouldNotBeNull()
+            .Locations.ShouldBe([ReportLocation.ForCell("Sheet1", "A4:C4")]);
+    }
+
     [Fact]
     public void Title_rows_the_print_area_excludes_are_measured_from_the_sheet_and_repeated_on_every_page()
     {

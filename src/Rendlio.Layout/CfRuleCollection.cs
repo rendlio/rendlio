@@ -145,11 +145,6 @@ internal static class CfRuleCollection
         "a custom icon of an icon set names a set or a place in it that does not exist; the icon the rule's own "
         + "set has at that place is drawn";
 
-    /// <summary>FS-09 §3 detail for a pivot-table conditional-formatting block.</summary>
-    internal const string PivotDetail =
-        "the conditional formatting of a pivot table (conditionalFormatting/@pivot) is not drawn yet; the "
-        + "block's rules are skipped";
-
     /// <summary>FS-09 §3 detail for a <c>top10</c> rule that states no usable <c>@rank</c>.</summary>
     internal const string RankAbsentDetail =
         "a top10 conditional-format rule states no usable @rank, so how many cells it marks is not known; the "
@@ -233,14 +228,16 @@ internal static class CfRuleCollection
         // one list" — document order, block by block, which is what step 2's tie-break is defined
         // over. The range union is already on each rule (FS-04 §2), so nothing is attached here.
         var collected = new List<CfRule>();
-        var skipped = new HashSet<string>(CfTwinKey.IdComparer);
         foreach (CfBlock block in sheet.ConditionalFormatting)
         {
+            // §Scope's pivot row: the ranges of the block are the cells of the pivot table that the rule stands for, so
+            // it is a rule as every other. The feature is counted once for each.
             if (block.Pivot)
             {
-                ReportPivotBlock(sheet.Name, block, report);
-                skipped.UnionWith(block.Rules.Select(static rule => rule.TwinId).OfType<string>());
-                continue;
+                foreach (CfRule rule in block.Rules)
+                {
+                    report.Add(Features.F_CF_Pivot, FeatureStatus.Rendered, CfRanges.Locate(sheet.Name, rule.Ranges));
+                }
             }
 
             collected.AddRange(block.Rules);
@@ -249,16 +246,19 @@ internal static class CfRuleCollection
         // §1: an icon set of the newer part that states a priority is a rule of its own, whatever its id.
         // Behind the classic ones, which is where the sort leaves it when two priorities are the same.
         var own = new List<CfRule>();
-        foreach (CfRuleExtension extension in sheet.ConditionalFormattingExtensions.Where(IsRule))
+        foreach (CfRuleExtension extension in sheet.ConditionalFormattingExtensions)
         {
+            if (!IsRule(extension) || extension.Ranges.Count == 0)
+            {
+                continue;
+            }
+
             if (extension.Pivot)
             {
-                ReportPivotRule(CfRanges.Locate(sheet.Name, extension.Ranges), report);
+                report.Add(Features.F_CF_Pivot, FeatureStatus.Rendered, CfRanges.Locate(sheet.Name, extension.Ranges));
             }
-            else if (extension.Ranges.Count > 0)
-            {
-                own.Add(RuleOf(extension));
-            }
+
+            own.Add(RuleOf(extension));
         }
 
         // FS-04 §1's twin merge, between collection and the sort: it rewrites a rule's DataBar and
@@ -267,13 +267,8 @@ internal static class CfRuleCollection
         IReadOnlyList<CfRule> merged = (twinMerge ?? new CfTwinMerge(caps.MayLookUp)).Merge(
             collected,
 
-            // A twin of a rule in a pivot block is skipped with that rule, which W2513 has said. Handing
-            // it to the merge would draw W2514's "no classic rule states this id" about a file in
-            // which one does. And a rule of its own is nobody's twin.
-            [
-                .. sheet.ConditionalFormattingExtensions
-                    .Where(twin => !IsRule(twin) && (twin.Id is null || !skipped.Contains(twin.Id))),
-            ],
+            // A rule of its own is nobody's twin.
+            [.. sheet.ConditionalFormattingExtensions.Where(static twin => !IsRule(twin))],
             sheet.Name,
             report);
 
@@ -471,32 +466,6 @@ internal static class CfRuleCollection
     }
 
     /// <summary>
-    /// FS-04 §Scope's pivot row: a <c>conditionalFormatting</c> block declaring <c>@pivot="1"</c>
-    /// has its rules skipped, each reported W2513 and counted against
-    /// <c>F-CF-pivot</c>.
-    /// </summary>
-    /// <remarks>
-    /// Once per skipped rule, which is how W2513's own template words it ("rule skipped") and what
-    /// makes the feature's occurrence count the number of rules that did not run. A pivot block
-    /// carrying no rule at all formats nothing and so skips nothing; there is no occurrence to
-    /// record for it, and inventing one would put a count in the report that no rule stands behind.
-    /// </remarks>
-    private static void ReportPivotBlock(string sheetName, CfBlock block, ReportBuilder report)
-    {
-        ReportLocation location = CfRanges.Locate(sheetName, block.Ranges);
-        foreach (CfRule _ in block.Rules)
-        {
-            ReportPivotRule(location, report);
-        }
-    }
-
-    private static void ReportPivotRule(ReportLocation location, ReportBuilder report)
-    {
-        CfWarnings.Warn(report, CfWarnings.PivotUnsupported, [], location);
-        report.Add(Features.F_CF_Pivot, FeatureStatus.Unsupported, location, PivotDetail);
-    }
-
-    /// <summary>
     /// Whether an <c>x14:cfRule</c> is a rule of its own that is applied: an icon set with a priority, and
     /// with nothing beside its set that §1 does not read.
     /// </summary>
@@ -545,8 +514,7 @@ internal static class CfRuleCollection
     /// the file's defect and W2505's <c>{detail}</c> hole exists to say which value object it is, so
     /// suppressing the second would tell an operator the rule has one problem where it has two. The
     /// occurrence is the rendering consequence, and there is one of those however many cfvos caused
-    /// it — the cadence W2513 already sets, where "the F-CF-pivot occurrence count is the number of
-    /// rules that did not run".</para>
+    /// it.</para>
     /// </remarks>
     private static bool ReportValueObjects(
         Sheet sheet,
@@ -1375,7 +1343,7 @@ internal static class CfRuleCollection
     /// is looked at, so a rule covering ten thousand cells owes the report one entry, and "a rule
     /// stating two unevaluable operands is one refusal with one cause to quote, not two". The
     /// occurrence count of <c>F-CF-cellis-expr</c> is therefore the number of <c>cellIs</c> rules
-    /// that did not run for that reason — the same reading W2513's row gives <c>F-CF-pivot</c>.</para>
+    /// that did not run for that reason.</para>
     /// <para><b>A rule with a computed operand that <em>did</em> run is <c>rendered</c> here.</b>
     /// §5.1: "one <c>rendered</c> occurrence per rule with a computed operand that did". A rule whose
     /// operands are all literals or cell references asks no engine, and is <c>rendered</c> against

@@ -395,6 +395,8 @@ public static class ChartReader
             bool statesRounded = false;
             int? style = null;
             bool userShapes = false;
+            string? pivotTable = null;
+            PivotChart? pivot = null;
             bool visibleOnly = true;
             bool ofPivotTable = false;
 
@@ -419,10 +421,6 @@ public static class ChartReader
                         txPr = ChartStyleReader.ReadTextProperties(reader, theme);
                         return true;
 
-                    case "pivotSource":
-                        ofPivotTable = true;
-                        return false;
-
                     case "roundedCorners":
                         rounded = ChartXml.Flag(reader);
                         statesRounded = true;
@@ -435,6 +433,41 @@ public static class ChartReader
                     case "userShapes":
                         userShapes = true;
                         return false;
+
+                    case "pivotSource":
+                        ofPivotTable = true;
+                        ChartXml.Children(reader, () =>
+                        {
+                            if (!IsChart(reader) || !Is(reader, "name"))
+                            {
+                                return false;
+                            }
+
+                            pivotTable = ChartXml.Text(reader);
+                            return true;
+                        });
+
+                        return true;
+
+                    case "extLst":
+                        ChartXml.Children(reader, () =>
+                        {
+                            ChartXml.Children(reader, () =>
+                            {
+                                if (!Is(reader, "pivotOptions")
+                                    || !string.Equals(reader.NamespaceURI, Chart2010Namespace, StringComparison.Ordinal))
+                                {
+                                    return false;
+                                }
+
+                                pivot = PivotOptions(reader);
+                                return true;
+                            });
+
+                            return true;
+                        });
+
+                        return true;
 
                     default:
                         return false;
@@ -459,6 +492,7 @@ public static class ChartReader
                 Style = style,
                 StatesEffects = _effects,
                 StatesUserShapes = userShapes,
+                Pivot = pivotTable is null ? null : (pivot ?? NoButtons) with { Table = pivotTable },
                 RotationY = _rotationY,
                 LabelsOverMax = _labelsOverMax,
                 PlotsVisibleOnly = visibleOnly,
@@ -468,6 +502,31 @@ public static class ChartReader
 
         /// <summary>Whether a value outside a stated scale keeps its data label (<c>c:showDLblsOverMax</c>).</summary>
         private bool _labelsOverMax = true;
+
+        private static PivotChart NoButtons { get; } =
+            new(string.Empty, Filters: false, Categories: false, Values: false, Series: false, Visible: false);
+
+        /// <summary><c>c14:pivotOptions</c>: which field buttons a pivot chart shows; what is not stated is not shown.</summary>
+        private static PivotChart PivotOptions(XmlReader reader)
+        {
+            PivotChart options = NoButtons;
+            ChartXml.Children(reader, () =>
+            {
+                bool on = ChartXml.Flag(reader) ?? true;
+                options = reader.LocalName switch
+                {
+                    "dropZoneFilter" => options with { Filters = on },
+                    "dropZoneCategories" => options with { Categories = on },
+                    "dropZoneData" => options with { Values = on },
+                    "dropZoneSeries" => options with { Series = on },
+                    "dropZonesVisible" => options with { Visible = on },
+                    _ => options,
+                };
+                return false;
+            });
+
+            return options;
+        }
 
         private (ChartTitle? Title, bool? AutoTitleDeleted, PlotArea Plot, ChartLegend? Legend, DisplayBlanks? Blanks,
             bool VisibleOnly) ReadChart(XmlReader reader)

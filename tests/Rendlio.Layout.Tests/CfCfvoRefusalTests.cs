@@ -142,7 +142,7 @@ public sealed class CfCfvoRefusalTests
         // The warning is the file's defect and W2505's {detail} names which value object it is, so
         // suppressing the second would tell an operator the rule has one problem where it has two.
         // The occurrence is the rendering consequence, and there is one of those however many cfvos
-        // caused it — the cadence W2513 already sets for a skipped pivot rule.
+        // caused it — the cadence of every rule that is skipped.
         CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
         CfRule scale = Rule(run, CfRuleType.ColorScale);
         ColorScaleSpec spec = scale.ColorScale.ShouldNotBeNull();

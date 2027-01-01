@@ -6,28 +6,33 @@ namespace Rendlio.Ooxml;
 
 /// <summary>
 /// Reads the pivot tables of a sheet, <c>xl/pivotTables/pivotTableN.xml</c>, into the model (FS-01
-/// §4.11): where each stands and the style it asks for.
+/// §4.11): where each stands, the style it asks for, and what its rows and columns are.
 /// </summary>
 /// <remarks>
-/// Nothing else of the part is read. The cells of a pivot table are ordinary cells of the sheet and print
-/// from there; its fields, its cache and its refresh change no page. The style does, and no page has it yet:
-/// a pivot table that names one is W1026.
+/// The cells of a pivot table are ordinary cells of the sheet and print from there. Its cache, its filters and its
+/// refresh change no page and are not read; what each row and column is decides which part of the style lies on it.
 /// </remarks>
 internal static class PivotTableReader
 {
+    /// <summary>
+    /// How many fields of one axis are looked at. A field takes a look at every row of the table; Excel's own window
+    /// has no room for more than a dozen of them.
+    /// </summary>
+    internal const int MaxAxisFields = 64;
+
     private const string PivotTableElement = "pivotTableDefinition";
     private const string LocationElement = "location";
     private const string StyleInfoElement = "pivotTableStyleInfo";
 
     private const string StyleDetail =
-        "The style of a pivot table is not applied. Its cells print with their values and their own formats, and "
-        + "without the lines, the fills and the bold that the style gives them.";
+        "A pivot table prints with the parts of its style that the table switches on, under the formats of its cells.";
 
     /// <summary>Reads the pivot tables that hang off one worksheet part.</summary>
     /// <param name="package">The container.</param>
     /// <param name="graph">The part graph.</param>
     /// <param name="governor">The run's governor.</param>
-    /// <param name="report">The run accumulator; W1005, W1026 and W2010 land here.</param>
+    /// <param name="report">The run accumulator; W1005, W2010 and an entry for each pivot table with a style land here.</param>
+    /// <param name="budget">The workbook's cells: each line of a pivot table counts as one.</param>
     /// <param name="worksheetPart">The name of the worksheet part.</param>
     /// <returns>The pivot tables in the order the sheet's relationships state them, each part once.</returns>
     /// <remarks>
@@ -39,6 +44,7 @@ internal static class PivotTableReader
         OpcPartGraph graph,
         ResourceGovernor governor,
         ReportBuilder report,
+        UsedRangeBudget budget,
         string worksheetPart)
     {
         var pivots = new List<SheetPivotTable>();
@@ -47,35 +53,20 @@ internal static class PivotTableReader
         {
             if (one.Part is { } part
                 && OpcPartName.Comparer.Equals(one.Source, worksheetPart)
-                && read.Add(part.Name))
+                && read.Add(part.Name)
+                && PartReader.Read(package, governor, report, part, PartRequirement.Optional, reader => Parse(reader, report, part.Name))
+                    is { } pivot)
             {
-                _ = PartReader.Read(package, governor, report, part, PartRequirement.Optional, reader =>
+                budget.Commit((long)pivot.Rows.Lines.Count + pivot.Columns.Lines.Count);
+                pivots.Add(pivot);
+                if (pivot.Style?.Name is not null)
                 {
-                    if (Parse(reader, report, part.Name) is not { } pivot)
-                    {
-                        return null;
-                    }
-
-                    pivots.Add(pivot);
-                    Report(report, pivot, part.Name);
-                    return pivots;
-                });
+                    report.Add(Features.F_PARSE_Tables, FeatureStatus.Rendered, ReportLocation.ForObject(null, part.Name), StyleDetail);
+                }
             }
         }
 
         return pivots;
-    }
-
-    private static void Report(ReportBuilder report, SheetPivotTable pivot, string partName)
-    {
-        if (pivot.Style?.Name is null)
-        {
-            return;
-        }
-
-        var where = ReportLocation.ForObject(null, partName);
-        report.Warn(ParseWarnings.TableFormattingNotApplied, WarningSeverity.Warn, [partName], where);
-        report.Add(Features.F_PARSE_Tables, FeatureStatus.Unsupported, where, StyleDetail);
     }
 
     /// <summary>Reads one pivot table part.</summary>
@@ -86,56 +77,176 @@ internal static class PivotTableReader
     /// The pivot table, or <see langword="null"/> when the part holds none or its <c>location/@ref</c>
     /// names no rectangle of the grid.
     /// </returns>
-    internal static SheetPivotTable? Parse(XmlReader reader, ReportBuilder report, string partName)
+    internal static SheetPivotTable? Parse(XmlReader reader, ReportBuilder report, string partName) =>
+        XmlChildren.MoveToRoot(reader, PivotTableElement) ? new Pass(reader, report, partName).Run() : null;
+
+    /// <summary>One pass over one part: what an axis is made of stands in three places of it.</summary>
+    private sealed class Pass(XmlReader reader, ReportBuilder report, string partName)
     {
-        if (!XmlChildren.MoveToRoot(reader, PivotTableElement))
+        private readonly ReportLocation _where = ReportLocation.ForObject(null, partName);
+        private readonly List<PivotAxisField> _fields = [];
+        private SheetPivotTable? _pivot;
+        private PivotTableStyleInfo? _style;
+        private (List<int> Fields, List<PivotLine> Lines) _rows = ([], []);
+        private (List<int> Fields, List<PivotLine> Lines) _columns = ([], []);
+        private int _pageFields;
+        private bool _hasValues;
+
+        internal SheetPivotTable? Run()
         {
-            return null;
+            string? name = reader.GetAttribute("name") is { Length: > 0 } stated ? XStringEscapes.Decode(stated) : null;
+            var values = new PivotAxisField(
+                IsValues: true,
+                Flag("outlineData", "pivotTableDefinition"),
+                Flag("compactData", "pivotTableDefinition", fallback: true),
+                BreaksPages: false);
+            bool overThenDown = Flag("pageOverThenDown", "pivotTableDefinition");
+            bool foldButtons = Flag("showDrill", "pivotTableDefinition", fallback: true);
+            bool printsButtons = Flag("printDrill", "pivotTableDefinition");
+            bool grandTotals = Flag("colGrandTotals", "pivotTableDefinition", fallback: true);
+            bool repeatsLabels = Flag("itemPrintTitles", "pivotTableDefinition");
+            int indent = Count("indent", "pivotTableDefinition") ?? 1;
+
+            XmlChildren.Each(reader, child =>
+            {
+                switch (child)
+                {
+                    case LocationElement when _pivot is null
+                        && reader.GetAttribute("ref") is { } reference
+                        && A1Reference.TryParseRectangle(reference, out CellRange range):
+                        _pivot = new SheetPivotTable(
+                            name,
+                            range,
+                            Count("firstHeaderRow", LocationElement) ?? 0,
+                            Count("firstDataRow", LocationElement) ?? 0,
+                            Count("firstDataCol", LocationElement) ?? 0,
+                            Style: null)
+                        {
+                            PageFields = new PivotPageFields(
+                                0,
+                                Count("rowPageCount", LocationElement) ?? 0,
+                                Count("colPageCount", LocationElement) ?? 0,
+                                overThenDown),
+                            FoldButtons = foldButtons,
+                            PrintsFoldButtons = printsButtons,
+                            PartName = partName,
+                            GrandTotals = grandTotals,
+                            RepeatsLabels = repeatsLabels,
+                            Indent = indent,
+                        };
+                        break;
+
+                    case "pivotFields":
+                        XmlChildren.Each(reader, ReadField);
+                        break;
+
+                    case "rowFields":
+                        XmlChildren.Each(reader, one => ReadAxisField(one, _rows.Fields));
+                        break;
+
+                    case "colFields":
+                        XmlChildren.Each(reader, one => ReadAxisField(one, _columns.Fields));
+                        break;
+
+                    case "rowItems":
+                        XmlChildren.Each(reader, one => ReadLine(one, _rows.Lines, CellRef.MaxRow));
+                        break;
+
+                    case "colItems":
+                        XmlChildren.Each(reader, one => ReadLine(one, _columns.Lines, CellRef.MaxColumn));
+                        break;
+
+                    case "pageFields":
+                        XmlChildren.Each(reader, one => _pageFields += string.Equals(one, "pageField", StringComparison.Ordinal) ? 1 : 0);
+                        break;
+
+                    case "dataFields":
+                        XmlChildren.Each(reader, one => _hasValues |= string.Equals(one, "dataField", StringComparison.Ordinal));
+                        break;
+
+                    case StyleInfoElement when _style is null:
+                        _style = new PivotTableStyleInfo(
+                            TableReader.StyleName(reader),
+                            Flag("showRowHeaders", StyleInfoElement),
+                            Flag("showColHeaders", StyleInfoElement),
+                            Flag("showRowStripes", StyleInfoElement),
+                            Flag("showColStripes", StyleInfoElement),
+                            Flag("showLastColumn", StyleInfoElement));
+                        break;
+
+                    default:
+                        break;
+                }
+            });
+
+            return _pivot is null
+                ? null
+                : _pivot with
+                {
+                    Style = _style,
+                    Rows = Axis(_rows, values),
+                    Columns = Axis(_columns, values),
+                    HasValues = _hasValues,
+                    PageFields = _pivot.PageFields with { Count = _pageFields },
+                };
         }
 
-        var where = ReportLocation.ForObject(null, partName);
-        string? name = reader.GetAttribute("name") is { Length: > 0 } stated ? XStringEscapes.Decode(stated) : null;
+        private PivotAxis Axis((List<int> Fields, List<PivotLine> Lines) axis, PivotAxisField values) =>
+            axis is { Fields.Count: 0, Lines.Count: 0 }
+                ? PivotAxis.None
+                : new PivotAxis(
+                    [.. axis.Fields.Select(index => index < 0 ? values : index < _fields.Count ? _fields[index] : Plain)],
+                    axis.Lines);
 
-        SheetPivotTable? pivot = null;
-        PivotTableStyleInfo? style = null;
-        XmlChildren.Each(reader, child =>
+        /// <summary>What a field is that the part says nothing of: the schema's own defaults.</summary>
+        private static PivotAxisField Plain { get; } = new(IsValues: false, Outline: true, Compact: true, BreaksPages: false);
+
+        private void ReadField(string element)
         {
-            switch (child)
+            if (string.Equals(element, "pivotField", StringComparison.Ordinal))
             {
-                case LocationElement when pivot is null
-                    && reader.GetAttribute("ref") is { } reference
-                    && A1Reference.TryParseRectangle(reference, out CellRange range):
-                    pivot = new SheetPivotTable(
-                        name,
-                        range,
-                        Count("firstHeaderRow"),
-                        Count("firstDataRow"),
-                        Count("firstDataCol"),
-                        Style: null);
-                    break;
-
-                case StyleInfoElement when style is null:
-                    style = new PivotTableStyleInfo(
-                        TableReader.StyleName(reader),
-                        Flag("showRowHeaders"),
-                        Flag("showColHeaders"),
-                        Flag("showRowStripes"),
-                        Flag("showColStripes"),
-                        Flag("showLastColumn"));
-                    break;
-
-                default:
-                    break;
+                _fields.Add(new PivotAxisField(
+                    IsValues: false,
+                    Flag("outline", element, fallback: true),
+                    Flag("compact", element, fallback: true),
+                    Flag("insertPageBreak", element)));
             }
-        });
+        }
 
-        return pivot is null ? null : pivot with { Style = style };
+        private void ReadAxisField(string element, List<int> fields)
+        {
+            if (string.Equals(element, "field", StringComparison.Ordinal) && fields.Count < MaxAxisFields)
+            {
+                // The one number of the schema's signed ones that Excel writes: -2 is the place of the value fields.
+                fields.Add(reader.GetAttribute("x") is "-2" ? -1 : Count("x", element) ?? int.MaxValue);
+            }
+        }
 
-        int Count(string attribute) =>
-            XmlAttributes.ReadIndex(reader.GetAttribute(attribute), "location/@" + attribute, report, where) ?? 0;
+        private void ReadLine(string element, List<PivotLine> lines, int most)
+        {
+            if (!string.Equals(element, "i", StringComparison.Ordinal) || lines.Count >= most)
+            {
+                return;
+            }
 
-        bool Flag(string attribute) =>
-            XmlAttributes.ReadBoolean(
-                reader.GetAttribute(attribute), "pivotTableStyleInfo/@" + attribute, report, where);
+            PivotLineKind kind = reader.GetAttribute("t") switch
+            {
+                null or "data" => PivotLineKind.Item,
+                "grand" => PivotLineKind.GrandTotal,
+                "blank" => PivotLineKind.Blank,
+                _ => PivotLineKind.Subtotal,
+            };
+            int level = Count("r", element) ?? 0;
+            int value = Count("i", element) ?? 0;
+            int labels = 0;
+            XmlChildren.Each(reader, one => labels += string.Equals(one, "x", StringComparison.Ordinal) ? 1 : 0);
+            lines.Add(new PivotLine(kind, level, labels, value));
+        }
+
+        private int? Count(string attribute, string element) =>
+            XmlAttributes.ReadIndex(reader.GetAttribute(attribute), element + "/@" + attribute, report, _where);
+
+        private bool Flag(string attribute, string element, bool fallback = false) =>
+            XmlAttributes.ReadBoolean(reader.GetAttribute(attribute), element + "/@" + attribute, report, _where, fallback);
     }
 }

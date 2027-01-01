@@ -248,7 +248,13 @@ public static class WorkbookLoading
         // independently and neither is the other's guard — what holds them to one list is
         // ChartParts.ChartTypeElements, which both dispatch on.
         IReadOnlyDictionary<string, ChartSpace> chartModels =
-            ChartReader.Read(package, graph, governor, report, intake.Theme);
+            PivotChart.WithFields(
+                ChartReader.Read(package, graph, governor, report, intake.Theme),
+                workbook,
+                package,
+                graph,
+                governor,
+                report);
 
         // FS-01 §2.1's images module, over the model's frames: the media each anchored picture that
         // prints reaches, onto WorkbookModel.Media — a JPEG or PNG verbatim, a BMP, GIF or TIFF as

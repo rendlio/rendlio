@@ -35,9 +35,8 @@ public sealed class CfBlocksFixtureTests
     [Fact]
     public void No_block_declares_itself_a_pivot_table_conditional_format()
     {
-        // @pivot is carried for FS-04 §Scope's detection and its W2513, which this reader never
-        // raises. Every block here is an ordinary one, so the flag must be false everywhere —
-        // a reader defaulting it the other way would make the CF module report every file.
+        // @pivot is carried for the report's count of FS-04 §Scope's pivot row. Every block here is an ordinary one, so the
+        // flag must be false everywhere.
         Blocks().ShouldAllBe(static block => !block.Pivot);
     }
 

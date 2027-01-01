@@ -4,7 +4,7 @@ using Rendlio.Report;
 
 namespace Rendlio.Layout;
 
-/// <summary>The tables of one sheet with their styles, asked cell by cell (FS-01 §6.9).</summary>
+/// <summary>The tables and the pivot tables of one sheet with their styles, asked cell by cell (FS-01 §6.9, §6.11).</summary>
 /// <remarks>
 /// The answer is the style's alone. Which of it a cell shows is up to its own format: <see cref="SheetFills"/> and
 /// <see cref="SheetBorders"/> take the fill and the lines where the cell states none, whether or not the file has the
@@ -14,25 +14,26 @@ public sealed class SheetTables
 {
     /// <summary>The detail of a table's part whose fill is not one colour.</summary>
     internal const string FillDetail =
-        "A part of a table's style is filled with a pattern or a gradient. This release paints one colour in its "
-        + "place.";
+        "A part of the style of a table or a pivot table is filled with a pattern or a gradient. This release paints one "
+        + "colour in its place.";
 
     /// <summary>
-    /// The detail of a table that asks for more than Excel's own dialogue for a style offers. A report keeps one
+    /// The detail of a table or a pivot table that asks for something this release does otherwise. A report keeps one
     /// sentence for all of them.
     /// </summary>
     internal const string TextDetail =
-        "The look of a table asks for more than Excel's own dialogue for a table style offers. A size of the "
-        + "text: Excel leaves the row as high as it was, where this release fits a row without a height of its own "
-        + "to the text. A number format or an alignment: not applied. A fill or a font of the table's own, beside "
-        + "its style: Excel lays them over those of the cells, this release under them.";
+        "A table or a pivot table asks for a look that this release does not give it as Excel does. A size of the text in "
+        + "its style: Excel leaves the row as high as it was, where this release fits a row without a height of its own to "
+        + "the text. A number format or an alignment there: not applied. A fill or a font of a table's own, beside its "
+        + "style: Excel lays them over those of the cells, this release under them. The buttons that fold the items of a "
+        + "pivot table, where Excel prints them: left out.";
 
     private static readonly SheetTables None = new(MergeIndex.Empty, []);
 
     private readonly MergeIndex _ranges;
-    private readonly Dictionary<CellRange, StyledTable> _tables;
+    private readonly Dictionary<CellRange, IStyledRange> _tables;
 
-    private SheetTables(MergeIndex ranges, Dictionary<CellRange, StyledTable> tables)
+    private SheetTables(MergeIndex ranges, Dictionary<CellRange, IStyledRange> tables)
     {
         _ranges = ranges;
         _tables = tables;
@@ -50,20 +51,25 @@ public sealed class SheetTables
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(styles);
-        if (sheet.Tables.Count == 0)
+        if (sheet.Tables.Count == 0 && sheet.PivotTables.Count == 0)
         {
             return None;
         }
 
         var rows = HiddenLines.Rows(sheet);
         var columns = HiddenLines.Columns(sheet);
-        var tables = new Dictionary<CellRange, StyledTable>();
+        var tables = new Dictionary<CellRange, IStyledRange>();
         foreach (SheetTable table in sheet.Tables)
         {
             if (StyledTable.Of(table, styles, rows, columns) is { } styled)
             {
                 _ = tables.TryAdd(table.Range, styled);
             }
+        }
+
+        foreach (StyledPivot styled in sheet.PivotTables.SelectMany(pivot => StyledPivot.Of(pivot, styles, rows, columns)))
+        {
+            _ = tables.TryAdd(styled.Range, styled);
         }
 
         return tables.Count == 0 ? None : new SheetTables(new MergeIndex([.. tables.Keys]), tables);
@@ -88,23 +94,40 @@ public sealed class SheetTables
                 report.Add(Features.F_PARSE_Tables, FeatureStatus.Approximated, where, TextDetail);
             }
 
-            foreach (DxfRecord format in StyledTable.FormatsOf(table, styles))
-            {
-                if (format is not { Font: null or { SizePt: null }, NumberFormat: null, Alignment: null })
-                {
-                    report.Add(Features.F_PARSE_Tables, FeatureStatus.Approximated, where, TextDetail);
-                }
+            Classify(StyledTable.FormatsOf(table, styles), where, report);
+        }
 
-                if (format.Fill?.Gradient is not null)
-                {
-                    report.Warn(ParseWarnings.GradientFillApproximated, WarningSeverity.Info, [], where);
-                    report.Add(Features.F_STY_FillsGradient, FeatureStatus.Approximated, where, FillDetail);
-                }
-                else if (CfDxfReport.HatchOf(format) is string hatch)
-                {
-                    report.Warn(ParseWarnings.PatternFillApproximated, WarningSeverity.Info, [hatch], where);
-                    report.Add(Features.F_STY_FillsPattern, FeatureStatus.Approximated, where, FillDetail);
-                }
+        foreach (SheetPivotTable pivot in sheet.PivotTables)
+        {
+            var where = ReportLocation.ForCell(sheet.Name, CfRanges.ToA1(pivot.Range));
+            if (pivot is { FoldButtons: true, PrintsFoldButtons: true }
+                && (PivotLabels.Folds(pivot.Rows.Fields, 0) || PivotLabels.Folds(pivot.Columns.Fields, 0)))
+            {
+                report.Add(Features.F_PARSE_Tables, FeatureStatus.Approximated, where, TextDetail);
+            }
+
+            Classify(StyledPivot.FormatsOf(pivot, styles), where, report);
+        }
+    }
+
+    private static void Classify(IEnumerable<DxfRecord> formats, ReportLocation where, ReportBuilder report)
+    {
+        foreach (DxfRecord format in formats)
+        {
+            if (format is not { Font: null or { SizePt: null }, NumberFormat: null, Alignment: null })
+            {
+                report.Add(Features.F_PARSE_Tables, FeatureStatus.Approximated, where, TextDetail);
+            }
+
+            if (format.Fill?.Gradient is not null)
+            {
+                report.Warn(ParseWarnings.GradientFillApproximated, WarningSeverity.Info, [], where);
+                report.Add(Features.F_STY_FillsGradient, FeatureStatus.Approximated, where, FillDetail);
+            }
+            else if (CfDxfReport.HatchOf(format) is string hatch)
+            {
+                report.Warn(ParseWarnings.PatternFillApproximated, WarningSeverity.Info, [hatch], where);
+                report.Add(Features.F_STY_FillsPattern, FeatureStatus.Approximated, where, FillDetail);
             }
         }
     }

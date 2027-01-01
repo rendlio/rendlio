@@ -112,7 +112,7 @@ public sealed class CfEvaluator
 
     /// <summary>
     /// The sheet's rules, ascending by <see cref="CfRule.Priority"/> and stable in document order
-    /// — §3 step 2's list, with the rules of any <c>@pivot="1"</c> block already skipped.
+    /// — §3 step 2's list.
     /// </summary>
     public IReadOnlyList<CfRule> Rules { get; }
 
@@ -122,7 +122,7 @@ public sealed class CfEvaluator
     /// <summary>Builds the evaluator for one sheet.</summary>
     /// <param name="sheet">The sheet, from the FS-01 §4.1 model.</param>
     /// <param name="styles">The workbook's style table, for §3 step 6's <c>@dxfId</c> resolution.</param>
-    /// <param name="report">The run accumulator; W2502, W2503, W2504 and W2513 land here.</param>
+    /// <param name="report">The run accumulator; W2502, W2503 and W2504 land here.</param>
     /// <param name="context">
     /// §5.7's resolved reference date and the workbook's date system. Required rather than
     /// defaulted: the date a <c>timePeriod</c> rule is evaluated against is not in the file, and a

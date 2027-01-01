@@ -126,8 +126,8 @@ public enum PartRole
     FormControl,
 
     /// <summary>
-    /// A pivot table part. Read for its range and its style (§4.11), which no page applies yet. Its cells
-    /// are the sheet's own and print from there.
+    /// A pivot table part. Read for its range, its style and what its rows and columns are (§4.11). Its cells are the
+    /// sheet's own and print from there.
     /// </summary>
     PivotTable,
 

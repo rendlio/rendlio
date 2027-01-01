@@ -136,6 +136,9 @@ public sealed record ChartSpace(
     /// </summary>
     public bool LabelsOverMax { get; init; } = true;
 
+    /// <summary>The pivot table a pivot chart stands for, and its field buttons; <see langword="null"/> for any other chart.</summary>
+    public PivotChart? Pivot { get; init; }
+
     /// <summary><c>c:view3D/c:rotY/@val</c> in degrees, or <see langword="null"/>: where a 3-D pie's first slice starts.</summary>
     public double? RotationY { get; init; }
 

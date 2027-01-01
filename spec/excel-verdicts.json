@@ -514,6 +514,14 @@
       "excelBuild": "16.0.20625"
     },
     {
+      "path": "spec/fixtures/CHT/pivot-field-buttons/input.xlsx",
+      "sha256": "42265da8215c6251e9222ee2ef528ac0a6a2e776c1eef71f5744270d82d859e6",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CHT/pivot-field-buttons/README.md §Excel verdict — 31 pivot charts that Excel made itself, with who made them and the printer taken out. Observed, not argued: desktop Excel 16.0.20625 opened the committed file and exported its pages on 2026-12-31 (tools/oracle-probe/fs01-pivot-paint.py).",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/CHT/radar/input.xlsx",
       "sha256": "a8616d9c93fae5097c11852abde485ec00b93f30aac0b517bb3539067eab8efb",
       "verdict": "opens",
@@ -1152,6 +1160,14 @@
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/paper-orientation/README.md §Intent — four sheets of FS-03 §5.1/§5.2 markup, all of it schema-valid: paperSize 9 and 99 are both xsd:unsignedInt, paperWidth/paperHeight are ST_PositiveUniversalMeasure, and the §10 artefacts (tabColor, frozen pane, zoom, view type) are ordinary sheetView/sheetPr content. Nothing here is out of contract, so an open was expected and observed.",
       "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/pivot-pages/input.xlsx",
+      "sha256": "e44e02becd8a77a7c6e2f99d8c05bcb4e89b7a8d3780841c11dc89fa52992021",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/pivot-pages/README.md §Excel verdict — 54 pivot tables that Excel made itself, with who made them and the printer taken out. Observed, not argued: desktop Excel 16.0.20625 opened the committed file and exported its pages on 2026-12-31 (tools/oracle-probe/fs01-pivot-paint.py).",
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/LAY/print-area-multi/input.xlsx",
@@ -2535,6 +2551,30 @@
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/pattern-fills-all/README.md §Provenance declares \"Desktop Excel opens it\" — a valid hand-authored six-part package from StyleFixtures.BuildPatternFillsAll exercising FS-01 §6.5's nineteen ST_PatternType values and the M1 coverage blend; nothing in it is meant to be refused.",
       "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/STY/pivot-style-breaks/input.xlsx",
+      "sha256": "80e7dc90259e017deb4e39d263ce10c41e821ca87b47d6065a3bdf48aa4f3350",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/pivot-style-breaks/README.md §Excel verdict — eight pivot tables that Excel made itself, with the styles of the probe written in. Observed, not argued: desktop Excel 16.0.20625 opened the committed file and exported its pages on 2026-12-31 (tools/oracle-probe/fs01-pivot-paint.py).",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/STY/pivot-style-built-in/input.xlsx",
+      "sha256": "ddc7997c6d1236d20f3facd1a22ff8ebd818549143127be00632b7e3c42b1f9a",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/pivot-style-built-in/README.md §Excel verdict — pivot tables that Excel made itself in fourteen of its own styles. Observed, not argued: desktop Excel 16.0.20625 opened the committed file and exported its pages on 2026-12-31 (tools/oracle-probe/fs01-pivot-paint.py).",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/STY/pivot-style-parts/input.xlsx",
+      "sha256": "9a9e65557c7576bfe42bdb8f7d24cca43feaa74553b8befdd84cda55bd09641b",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/pivot-style-parts/README.md §Excel verdict — pivot tables that Excel made itself, with the styles of the probe written in. Observed, not argued: desktop Excel 16.0.20625 opened the committed file and exported its pages on 2026-12-31 (tools/oracle-probe/fs01-pivot-paint.py).",
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/STY/rowcol-precedence/input.xlsx",

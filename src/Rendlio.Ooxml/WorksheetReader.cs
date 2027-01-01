@@ -275,7 +275,7 @@ public static class WorksheetReader
                     graph.RelatedTo(content.LegacyDrawing?.Part?.Name),
                     OfControl),
                 Tables = TableReader.Read(package, graph, governor, report, part.Name, pass.TableRelationshipIds),
-                PivotTables = PivotTableReader.Read(package, graph, governor, report, part.Name),
+                PivotTables = PivotTableReader.Read(package, graph, governor, report, budget, part.Name),
                 HeaderPictures = HeaderPictureReader.Read(
                     package, graph, governor, report, part.Name, pass.HeaderPicturesRelationshipId),
                 Notes = printed == NotePrinting.None

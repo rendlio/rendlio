@@ -838,16 +838,23 @@ internal sealed class CellContentLayout
         // number that fits the cell but not beside the icon becomes `#`. Centred text, across a selection
         // too, is still centred in the whole cell, so there the icon narrows what may fit and moves nothing.
         double iconPt = site.Look?.IconSidePt ?? 0.0;
+
+        // §8.11: so does the button that folds an item of a pivot table, only that text in a cell that wraps is centred in
+        // what it leaves.
+        double buttonPt = alignment.PivotLabel is PivotLabelKind.None ? 0.0
+            : FoldButton.RoomPt(excel, font.SizePt, OwnRowPt(site), site.Scale)
+                + (alignment.PivotLabel is PivotLabelKind.FoldableInSteps && horizontal is { TakesIndent: true, Edge: ContentEdge.Left }
+                    ? FoldButton.StepPt(OwnRowPt(site), site.Scale) * alignment.Indent
+                    : 0.0);
+        double takenPt = iconPt + buttonPt;
         double besidePt = 0.0;
         if (horizontal is { Kind: HorizontalKind.Edge or HorizontalKind.CenterContinuous, Edge: ContentEdge.Center })
         {
-            besidePt = iconPt;
+            besidePt = divided ? iconPt : takenPt;
         }
-        else
-        {
-            innerLeft += iconPt;
-            innerWidth -= iconPt;
-        }
+
+        innerLeft += takenPt - besidePt;
+        innerWidth -= takenPt - besidePt;
 
         var inner = new InnerBox(innerLeft, innerWidth, innerTop, innerHeight);
         var advances = new CellAdvances(printed, font, display.ColorOverride);
@@ -870,7 +877,7 @@ internal sealed class CellContentLayout
         // Only text is divided: a number in a cell that wraps is hashed like any other.
         bool wraps = WrapApplies(alignment) && !display.NumericHashEligible;
         bool shrinks = ShrinkApplies(alignment);
-        double shrinkToPt = ContentGeometry.InnerWidth(site.WidthPt) - iconPt - indentPt;
+        double shrinkToPt = ContentGeometry.InnerWidth(site.WidthPt) - takenPt - indentPt;
         int? acrossTo = null;
         double? acrossPt = null;
 
@@ -893,14 +900,14 @@ internal sealed class CellContentLayout
         {
             NumberRoom room = angle is int turned
                 ? NumberRoom.OfTurned(excel, font.Key.Italic, font.SizePt, site.HeightPt, turned, site.Scale)
-                : NumberRoom.Of(excel, font.Key.Italic, font.SizePt, (acrossPt ?? site.WidthPt) - iconPt, site.Scale);
+                : NumberRoom.Of(excel, font.Key.Italic, font.SizePt, (acrossPt ?? site.WidthPt) - takenPt, site.Scale);
             double Advance(Rune character) => printed.WidthPt([CellFonts.Run(character.ToString(), font, display.ColorOverride, props: null)]);
 
             // What a formula comes to leaves a column without room for one sign empty, also under General (measured).
             bool typed = cell.Formula is null;
             bool one = typed && display.IsGeneralCharacter;
-            double takenPt = angle is null ? indentPt : 0.0;
-            bool holds = segments is not [OutFill { Ch: '#' }] && room.Holds(segments, takenPt, Advance);
+            double stepsPt = angle is null ? indentPt : 0.0;
+            bool holds = segments is not [OutFill { Ch: '#' }] && room.Holds(segments, stepsPt, Advance);
             bool centred = false;
 
             // FS-04 §5.10: a value of one character beside an icon stays, in the place of the `#`.
@@ -932,7 +939,7 @@ internal sealed class CellContentLayout
 
                 // It is shortened as though there were no indent, by counting characters, and then has to fit with it: in a bold
                 // face an E and a plus are wider than a digit (measured).
-                if (shown is not null && !(roomless && takenPt == 0.0) && !room.Holds([new OutText(shown)], takenPt, Advance))
+                if (shown is not null && !(roomless && stepsPt == 0.0) && !room.Holds([new OutText(shown)], stepsPt, Advance))
                 {
                     shown = null;
                 }
@@ -946,7 +953,7 @@ internal sealed class CellContentLayout
             {
                 // Without the first # for a leading skip, but not in a cell that wraps; there an indent divides them (measured).
                 segments = stays ? segments
-                    : alignment.WrapText ? room.Hashes([], typed && display.ShowsAtLeastOne, Advance, takenPt)
+                    : alignment.WrapText ? room.Hashes([], typed && display.ShowsAtLeastOne, Advance, stepsPt)
                     : room.Hashes(segments, typed && display.ShowsAtLeastOne, Advance);
                 centred = angle is null;
             }
@@ -968,13 +975,9 @@ internal sealed class CellContentLayout
             {
                 // In the middle of the column, whatever alignment and indent the cell states, and whatever icon stands in it
                 // (FS-04 §5.10): the hashes, and a value of one character that has no room either (measured).
-                if (besidePt == 0.0)
-                {
-                    innerLeft -= iconPt;
-                    innerWidth += iconPt;
-                    inner = new InnerBox(innerLeft, innerWidth, innerTop, innerHeight);
-                }
-
+                innerLeft -= takenPt - besidePt;
+                innerWidth += takenPt - besidePt;
+                inner = new InnerBox(innerLeft, innerWidth, innerTop, innerHeight);
                 centerShiftPt = inLines ? 0.0 : room.HashShiftPt;
                 if (acrossTo is null)
                 {
@@ -1048,8 +1051,8 @@ internal sealed class CellContentLayout
             if (sizePt < font.SizePt)
             {
                 margins = CellMargins.Of(excel, sizePt, site.Scale, divided);
-                innerLeft = margins.LeftPt + iconPt - besidePt;
-                innerWidth = site.WidthPt - margins.LeftPt - margins.RightPt - iconPt + besidePt;
+                innerLeft = margins.LeftPt + takenPt - besidePt;
+                innerWidth = site.WidthPt - margins.LeftPt - margins.RightPt - takenPt + besidePt;
                 inner = new InnerBox(innerLeft, innerWidth, innerTop, innerHeight);
             }
         }
@@ -1266,10 +1269,12 @@ internal sealed class CellContentLayout
             // runs over, and the first of them may be one that shows no more than its end (§8.8).
             if (spill.Any)
             {
-                // Excel leaves a line out from four pixels before the text arrives at it (measured).
+                // Excel leaves a line out from four pixels before the text arrives at it, and that at the end of its own cell
+                // also where an indent sets the whole text beyond it (measured, sheet FourDeep of STY/pivot-style-parts).
                 double near = ClipPx * pixelPt;
+                double from = spill.RightPt > 0.0 ? Math.Min(contentLeft, site.WidthPt) : contentLeft;
                 reach = new CellReach(
-                    Math.Max(contentLeft - near, -spill.LeftPt),
+                    Math.Max(from - near, -spill.LeftPt),
                     Math.Min(contentRight + near, site.WidthPt + spill.RightPt));
                 record.Arm(CellRecordArm.SpillNeighbour).Add(Features.F_LAY_Spill, FeatureStatus.Rendered);
             }
@@ -1281,7 +1286,7 @@ internal sealed class CellContentLayout
 
         // FS-06 §8, over the placements §8.2 has just settled: each run's text ops, then its rules.
         ContentBox ruled = pieces.Decorated && upright
-            ? UnderlinedBox(segments, display, filled, horizontal, new ContentBox(contentLeft, contentRight - contentLeft), site.WidthPt, margins, pixelPt, iconPt - besidePt, indentPt, advances)
+            ? UnderlinedBox(segments, display, filled, horizontal, new ContentBox(contentLeft, contentRight - contentLeft), site.WidthPt, margins, pixelPt, takenPt - besidePt, indentPt, advances)
             : ContentSpanOf(horizontal, inner, indentPt);
         if (ruled.WidthPt > 0.0
             && pieces.Decorations.Any(static line => line.Any(static run => run.Underline is UnderlineKind.SingleAccounting or UnderlineKind.DoubleAccounting)))
@@ -1738,6 +1743,13 @@ internal sealed class CellContentLayout
         };
     }
 
+    /// <summary>The height of the row a cell stands in, of a merged range that of its first.</summary>
+    private static double OwnRowPt(CellSite site)
+    {
+        int at = site.Row.Index1 - (site.Grid.Rows.Count > 0 ? site.Grid.Rows[0].Index : 0);
+        return site.Merge is not null && at >= 0 && at < site.Grid.Rows.Count ? site.Grid.Rows[at].HeightPt : site.HeightPt;
+    }
+
     /// <summary>What an accounting underline of the cell's font runs under (FS-06 §8), cell-local.</summary>
     /// <param name="segments">The display as it is drawn.</param>
     /// <param name="display">The display it came from.</param>
@@ -1747,7 +1759,7 @@ internal sealed class CellContentLayout
     /// <param name="widthPt">The cell's width.</param>
     /// <param name="margins">What the text leaves free beside it.</param>
     /// <param name="pixelPt">One printer pixel at the size the cell is laid out in.</param>
-    /// <param name="iconPt">What an icon takes off the left side.</param>
+    /// <param name="takenPt">What an icon or a button takes off the left side.</param>
     /// <param name="indentPt">The indent.</param>
     /// <param name="advances">The advances of the cell's font.</param>
     /// <returns>The box.</returns>
@@ -1764,7 +1776,7 @@ internal sealed class CellContentLayout
         double widthPt,
         CellMargins margins,
         double pixelPt,
-        double iconPt,
+        double takenPt,
         double indentPt,
         CellAdvances advances)
     {
@@ -1772,7 +1784,7 @@ internal sealed class CellContentLayout
         double last = segments[^1] is OutSkip closing ? advances.Of(closing.Ch) : 0.0;
         if (filled || display.Class != ValueClass.Number)
         {
-            double left = margins.LeftPt + iconPt + first + (horizontal.Edge == ContentEdge.Left ? indentPt : 0.0);
+            double left = margins.LeftPt + takenPt + first + (horizontal.Edge == ContentEdge.Left ? indentPt : 0.0);
             double right = widthPt - margins.LeftPt + (UnderlinePastPx * pixelPt) - last - (horizontal.Edge == ContentEdge.Right ? indentPt : 0.0);
             return new ContentBox(left, Math.Max(0.0, right - left));
         }

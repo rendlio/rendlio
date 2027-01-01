@@ -2,25 +2,6 @@ using Rendlio.Model;
 
 namespace Rendlio.Layout;
 
-/// <summary>What a table's style makes of one of its cells, before the cell's own format has its say.</summary>
-/// <param name="Font">What it says of the font, property by property; <see cref="DxfFont.None"/> for nothing.</param>
-/// <param name="Fill">The fill, <see cref="Rendlio.Model.Fill.None"/> for none.</param>
-/// <param name="Left">The line on the cell's left edge, <see cref="BorderEdge.None"/> for none.</param>
-/// <param name="Right">The one on its right edge.</param>
-/// <param name="Top">The one on its top edge.</param>
-/// <param name="Bottom">The one on its bottom edge.</param>
-internal sealed record TableLook(
-    DxfFont Font,
-    Fill Fill,
-    BorderEdge Left,
-    BorderEdge Right,
-    BorderEdge Top,
-    BorderEdge Bottom)
-{
-    /// <summary>Which of the four are lines of <c>table/@tableBorderDxfId</c>: these lie over the cell's own.</summary>
-    internal CellSides Framed { get; init; }
-}
-
 /// <summary>
 /// One table with its style: which parts of the style cover a cell, and what they come to (FS-01 §6.9).
 /// </summary>
@@ -45,7 +26,7 @@ internal sealed record TableLook(
 /// <see cref="TableLook.Framed"/> says which they are.
 /// </para>
 /// </remarks>
-internal sealed class StyledTable
+internal sealed class StyledTable : IStyledRange
 {
     /// <summary>The place of <c>@tableBorderDxfId</c>: behind every part of a style.</summary>
     private const int Own = (int)TableStylePart.LastTotalCell + 1;
@@ -92,7 +73,8 @@ internal sealed class StyledTable
         {
             foreach (TableStyleElement element in StyleOf(table, styles)?.Elements ?? [])
             {
-                if (IsOn(asked, element.Part))
+                // A part that only a pivot table has says nothing about a table.
+                if (element.Part <= TableStylePart.LastTotalCell && IsOn(asked, element.Part))
                 {
                     yield return ((int)element.Part, element.Format);
                 }
@@ -143,10 +125,11 @@ internal sealed class StyledTable
         return any ? styled : null;
     }
 
-    /// <summary>What the style makes of one cell.</summary>
-    /// <param name="cell">A cell of the table.</param>
-    /// <returns>The look, always the same object for cells that lie alike.</returns>
-    internal TableLook At(CellRef cell)
+    /// <inheritdoc/>
+    public CellRange Range => _range;
+
+    /// <inheritdoc/>
+    public TableLook At(CellRef cell)
     {
         if (_lastRow.Row != cell.Row1)
         {
@@ -240,29 +223,32 @@ internal sealed class StyledTable
         {
             if (_parts[part] is DxfRecord format && Joins.Of(part, row.Here, column.Here) is not null)
             {
-                font = format.Font is DxfFont stated ? Over(font, stated) : font;
-                fill = format.Fill is DxfFill painted ? Over(fill, painted) : fill;
+                font = format.Font is DxfFont stated ? TableLook.Over(font, stated) : font;
+                fill = format.Fill is DxfFill painted ? TableLook.Over(fill, painted) : fill;
             }
         }
 
         CellSides framed = CellSides.None;
         return new TableLook(
             font,
-            Painted(fill),
+            TableLook.Painted(fill),
             Edge(CellSides.Left, column.Before is Spot before ? (row.Here, before) : null),
             Edge(CellSides.Right, column.After is Spot after ? (row.Here, after) : null),
             Edge(CellSides.Top, row.Before is Spot above ? (above, column.Here) : null),
             Edge(CellSides.Bottom, row.After is Spot below ? (below, column.Here) : null)) with
         {
             Framed = framed,
+            Borrowed = Unsaid(CellSides.Left) | Unsaid(CellSides.Top),
         };
+
+        CellSides Unsaid(CellSides side) => Stated(row.Here, column.Here, side) is { Edge.IsDrawn: true } ? CellSides.None : side;
 
         // What the later of the parts says that cover this cell or the one across the edge.
         BorderEdge Edge(CellSides side, (Spot Row, Spot Column)? across)
         {
             (int Part, BorderEdge Edge)? own = Stated(row.Here, column.Here, side);
             (int Part, BorderEdge Edge)? other = across is (Spot theRow, Spot theColumn)
-                ? Stated(theRow, theColumn, Opposite(side))
+                ? Stated(theRow, theColumn, TableLook.Opposite(side))
                 : null;
             (int Part, BorderEdge Edge)? last = other?.Part > (own?.Part ?? -1) ? other : own;
             framed |= last?.Part == Own ? side : CellSides.None;
@@ -277,13 +263,7 @@ internal sealed class StyledTable
         {
             if (_parts[part]?.Border is DxfBorder border && Joins.Of(part, row, column) is Joins joins)
             {
-                BorderEdge? edge = side switch
-                {
-                    CellSides.Left => joins.Left ? border.Vertical : border.Left,
-                    CellSides.Right => joins.Right ? border.Vertical : border.Right,
-                    CellSides.Top => joins.Top ? border.Horizontal : border.Top,
-                    _ => joins.Bottom ? border.Horizontal : border.Bottom,
-                };
+                BorderEdge? edge = TableLook.EdgeOf(border, side, joins.On(side));
 
                 // The table's own format takes no line away: only what it draws counts (measured, sheet BorderLines).
                 if (edge is not null && (part != Own || edge.IsDrawn))
@@ -295,49 +275,6 @@ internal sealed class StyledTable
 
         return null;
     }
-
-    private static CellSides Opposite(CellSides side) => side switch
-    {
-        CellSides.Left => CellSides.Right,
-        CellSides.Right => CellSides.Left,
-        CellSides.Top => CellSides.Bottom,
-        _ => CellSides.Top,
-    };
-
-    private static DxfFont Over(DxfFont under, DxfFont over) => new(
-        over.Name ?? under.Name,
-        over.SizePt ?? under.SizePt,
-        over.Bold ?? under.Bold,
-        over.Italic ?? under.Italic,
-        over.Underline ?? under.Underline,
-        over.Strike ?? under.Strike,
-        over.VertAlign ?? under.VertAlign,
-        over.Color ?? under.Color,
-        over.Name is null ? under.Family : over.Family,
-        over.Name is null ? under.Charset : over.Charset,
-        over.Name is null ? under.Scheme : over.Scheme);
-
-    /// <summary>One part's fill over what the parts before it come to: the pattern and its two colours one at a time.</summary>
-    /// <remarks>
-    /// One that takes the pattern away leaves the colours, and a later part that names a pattern shows them (measured,
-    /// sheet <c>Fills</c>).
-    /// </remarks>
-    private static DxfFill Over(DxfFill? under, DxfFill over) =>
-        under is null || over.Gradient is not null
-            ? over
-            : new DxfFill(
-                over.Pattern ?? (under.Pattern is PatternType.None ? null : under.Pattern),
-                over.Foreground ?? under.Foreground,
-                over.Background ?? under.Background);
-
-    /// <summary>The fill of a cell that the parts come to: a solid one is the colour behind the pattern.</summary>
-    private static Fill Painted(DxfFill? fill) => fill switch
-    {
-        null or { Pattern: PatternType.None } => Fill.None,
-        { Gradient: Fill.Gradient gradient } => gradient,
-        { Pattern: null or PatternType.Solid } => new Fill.Pattern(PatternType.Solid, fill.Background ?? Rgba.White, Rgba.White),
-        { Pattern: PatternType hatch } => new Fill.Pattern(hatch, fill.Foreground ?? Rgba.Black, fill.Background ?? Rgba.White),
-    };
 
     private enum Kind
     {
@@ -410,6 +347,14 @@ internal sealed class StyledTable
     /// </remarks>
     private readonly record struct Joins(bool Left, bool Right, bool Top, bool Bottom)
     {
+        internal bool On(CellSides side) => side switch
+        {
+            CellSides.Left => Left,
+            CellSides.Right => Right,
+            CellSides.Top => Top,
+            _ => Bottom,
+        };
+
         /// <summary>The sides, or <see langword="null"/> when the part does not cover the cell.</summary>
         internal static Joins? Of(int part, Spot row, Spot column)
         {

@@ -90,7 +90,7 @@ internal static class ExcelPages
     /// <returns>The pages.</returns>
     internal static ILookup<string, Page> Ours(byte[] container)
     {
-        LayoutFixtureRunResult parse = LayoutFixtureRun.Parse(container);
+        LayoutFixtureRunResult parse = LayoutFixtureRun.ParseWhole(container);
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create(report);
         LayoutInputs inputs = LayoutEngineRun.Inputs(parse, container, text) with
@@ -134,6 +134,13 @@ internal static class ExcelPages
         }
     }
 
+    /// <summary>How many of the places that <see cref="ShouldBeAlike"/> asks for are not alike.</summary>
+    /// <param name="our">Our page.</param>
+    /// <param name="excel">Excel's.</param>
+    /// <returns>Their number, each side's own.</returns>
+    internal static int Unlike(Page our, Page excel) =>
+        Missing(excel.Painted, our.Painted, unlike: 0, corners: false).Count + Missing(our.Painted, excel.Painted, unlike: 0, corners: false).Count;
+
     /// <summary>Holds the texts of a sheet's pages against Excel's: the place, the colour, the size, bold and italic.</summary>
     /// <param name="ours">Our pages of it.</param>
     /// <param name="excels">Excel's.</param>
@@ -157,6 +164,12 @@ internal static class ExcelPages
         for (int at = 0; at < page.Length; at++)
         {
             Painted rect = page[at];
+            if (!corners && rect is { Width: <= Thick, Height: <= Thick })
+            {
+                // The end of a line that reaches over from the column before the page.
+                continue;
+            }
+
             foreach (double y in Points(rect.Y, rect.Height))
             {
                 foreach (double x in Points(rect.X, rect.Width))
@@ -239,7 +252,7 @@ internal static class ExcelPages
                 line.X1 - (line.WidthPt / 2.0), Math.Min(line.Y1, line.Y2), line.WidthPt, Math.Abs(line.Y2 - line.Y1), line.Rgba),
             _ => new Painted(0, 0, 0, 0, -1),
         }).Where(static rect => rect.Color >= 0)],
-        [.. page.Ops.OfType<IrTextOp>().Select(text => new Written(
+        [.. Shown(page.Ops).Select(text => new Written(
             text.XPt,
             text.YBaselinePt,
             text.Unicode.Trim(),
@@ -247,6 +260,28 @@ internal static class ExcelPages
             fonts[text.FontId].Weight >= 600,
             fonts[text.FontId].Italic,
             text.SizePt))]);
+
+    /// <summary>The texts of a page without those that lie beside their clip: nobody sees them.</summary>
+    private static IEnumerable<IrTextOp> Shown(IEnumerable<IrOp> ops)
+    {
+        IrRect? shown = null;
+        foreach (IrOp op in ops)
+        {
+            switch (op)
+            {
+                case IrRestoreOp:
+                    shown = null;
+                    break;
+                case IrClipRectOp clip:
+                    shown = clip.Rect;
+                    break;
+                case IrTextOp text when shown is not IrRect rect
+                    || (text.XPt < rect.X + rect.W && text.XPt + text.Glyphs.Sum(static glyph => glyph.AdvPt) > rect.X):
+                    yield return text;
+                    break;
+            }
+        }
+    }
 
     private static Painted At(double x, double y, double width, double height, uint rgba) => new(
         x / PrintedGrid.PrinterPixelPt,

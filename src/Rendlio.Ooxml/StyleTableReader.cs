@@ -178,7 +178,7 @@ public static partial class StyleTableReader
         ArgumentNullException.ThrowIfNull(governor);
         ArgumentNullException.ThrowIfNull(report);
 
-        bool hasTables = graph.OfRole(PartRole.Table).Any();
+        bool hasTables = graph.OfRole(PartRole.Table).Any() || graph.OfRole(PartRole.PivotTable).Any();
         bool slicers = HasSlicers(graph);
         if (FindStyles(graph) is not OpcPart part)
         {
@@ -935,8 +935,7 @@ public static partial class StyleTableReader
             Dictionary<TableStylePart, (int Dxf, int Size)> parts = [];
             foreach (string child in Children(reader))
             {
-                // Excel refuses a style with two elements for one part, so the first one stands for both here. An
-                // element for a part that only a pivot table has says nothing about a table.
+                // Excel refuses a style with two elements for one part, so the first one stands for both here.
                 if (string.Equals(child, TableStylePartElement, StringComparison.Ordinal)
                     && TableStyleParts.Named(reader.GetAttribute("type")) is TableStylePart part
                     && Number("dxfId") is int dxf)

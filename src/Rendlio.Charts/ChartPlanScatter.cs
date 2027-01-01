@@ -76,6 +76,7 @@ internal sealed partial class ChartPlanBuilder
 
         PaintTitle(inner);
         PaintLegend(legend);
+        PaintButtons();
     }
 
     /// <summary>§9's entries: one a series, or one a point of the one series whose colours vary.</summary>

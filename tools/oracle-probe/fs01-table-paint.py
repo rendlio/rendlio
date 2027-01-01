@@ -417,6 +417,21 @@ def own_book():
     looks(b)
     odd(b)
 
+    # A number format that states a colour: which cells then keep their own from the style.
+    records = {"first font": dict(), "once more": dict(font=b.new(b.fonts, b.fonts[0])), "its parent's": dict(parent=2), "bold": dict(font=fonts["bold"]),
+               "size": dict(font=fonts["size"]), "green": dict(font=fonts["green"]), "fill": dict(fill=fills["blue"])}
+    coloured(b, records)
+
+
+def coloured(b, records):
+    """Each of the records with a format that states no colour and with two that do, for a number and for a text."""
+    s = Sheet(b, "Coloured", widths={1: 24}, scale=60)
+    for r, (name, says) in enumerate(records.items(), 3):
+        s.put(r, 1, name, 0)
+        for c, (code, value) in enumerate(((3, 250), (38, 250), (38, -250), (38, "word")), 2):
+            s.put(r, c, value, b.index(b.formats, b.formats[b.format(**says)].replace('numFmtId="0"', 'numFmtId="%d"' % code)))
+    s.table("Coloured", 2, 2, len(records) + 1, 4, "Loud", "", fill=False)
+
 
 def normal_book():
     """The first font, the Normal style and the parent of a cell's format name three fonts: which one is `no format`?"""
@@ -449,6 +464,7 @@ def normal_book():
         s.put(n, 1, name)
         s.put(n, 2, "Text", style)
     s.table("Again", 2, 2, len(cases) + 1, 1, "Whole", "", fill=False)
+    coloured(b, {"first font": dict(), "Normal's": dict(font=red), "first of its own": dict(parent=2)})
 
 
 def filled_book():
@@ -950,25 +966,30 @@ def texts(page):
 
 
 def fixture(directory, target):
-    """The workbook and Excel's pages of it: [x, y, width, height, colour] in pixels of 0.12 pt, as painted, and the texts."""
-    import pymupdf
+    """The workbooks and Excel's pages of them."""
     for name in FIXTURES:
         own = os.path.join(target, "table-style-" + name)
         os.makedirs(own, exist_ok=True)
         next(b for b in books if b.name == name).write(own, "input.xlsx")
-        pages = []
-        for page in pymupdf.open(os.path.join(directory, name + ".pdf")):
-            boxes = []
-            for box, colour in painted(page):
-                x, y, w, h = (round(v / 0.12) for v in (box.x0, box.y0, box.width, box.height))
-                # The export strokes the rectangle of a line once more along its middle. A stroke alone strikes a text out.
-                if min(w, h) > 1 or not any(c == colour and a - 1 <= x and x + w <= a + d + 1 and b - 1 <= y and y + h <= b + e + 1
-                                            for a, b, d, e, c in boxes):
-                    boxes.append([x, y, w, h, colour])
-            pages.append({"sheet": page.get_text("words")[0][4], "painted": boxes, "texts": list(texts(page))})
-        with open(os.path.join(own, "excel.json"), "w", encoding="utf-8", newline="\n") as answers:
-            answers.write('{"build":"16.0.20625","unitPt":0.12,"pages":[\n%s\n]}\n' % ",\n".join(
-                json.dumps(page, separators=(",", ":")) for page in pages))
+        answers(os.path.join(directory, name + ".pdf"), own)
+
+
+def answers(pdf, own):
+    """Excel's pages as excel.json: [x, y, width, height, colour] in pixels of 0.12 pt, as painted, and the texts."""
+    import pymupdf
+    pages = []
+    for page in pymupdf.open(pdf):
+        boxes = []
+        for box, colour in painted(page):
+            x, y, w, h = (round(v / 0.12) for v in (box.x0, box.y0, box.width, box.height))
+            # The export strokes the rectangle of a line once more along its middle. A stroke alone strikes a text out.
+            if min(w, h) > 1 or not any(c == colour and a - 1 <= x and x + w <= a + d + 1 and b - 1 <= y and y + h <= b + e + 1
+                                        for a, b, d, e, c in boxes):
+                boxes.append([x, y, w, h, colour])
+        pages.append({"sheet": page.get_text("words")[0][4], "painted": boxes, "texts": list(texts(page))})
+    with open(os.path.join(own, "excel.json"), "w", encoding="utf-8", newline="\n") as out:
+        out.write('{"build":"16.0.20625","unitPt":0.12,"pages":[\n%s\n]}\n' % ",\n".join(
+            json.dumps(page, separators=(",", ":")) for page in pages))
 
 
 def colours_of(directory, name):

@@ -9,6 +9,7 @@
 | `Loud`, `Quiet` | one cell for each way to state a font or a fill, with and without `apply…`, based on Normal and on other named styles, under a style that switches everything on and under one that switches everything off |
 | `Runs` | texts of several runs |
 | `Over` | a number format with a colour, a rule, a row's format |
+| `Coloured` | number formats that state a colour, over the first font of the file, over the same font in a record of its own, over others |
 | `Looks` | the table's own format, `table/@tableBorderDxfId`, with a style and without |
 | `Places` | the five other formats a table can name, which paint nothing; a table without a style, with an unknown one, without `tableStyleInfo` |
 | `Fills` | the two colours of a pattern stated and left out, `none`, and what a later part makes of them |
@@ -18,10 +19,10 @@
 
 ## Ground truth
 
-`excel.json` is Excel's answer: for each of its 26 pages the name of the sheet, every rectangle and line Excel paints on it, in the
+`excel.json` is Excel's answer: for each of its 27 pages the name of the sheet, every rectangle and line Excel paints on it, in the
 order of painting, as x, y, width and height in printer pixels of 0.12 pt from the paper's corner with the colour, and
 every text with its place, size, colour, bold and italic. It was read off the PDF that Excel 16.0.20625 exported from
-this very file on 2026-12-31, through "Microsoft Print to PDF". `tools/oracle-probe/fs01-table-paint.py` writes the
+this very file on 2027-01-01, through "Microsoft Print to PDF". `tools/oracle-probe/fs01-table-paint.py` writes the
 workbook, drives Excel and writes the answers.
 
 ## Excel verdict

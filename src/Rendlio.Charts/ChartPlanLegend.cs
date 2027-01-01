@@ -182,7 +182,8 @@ internal sealed partial class ChartPlanBuilder
             entries = Entries(items, look, size.W - look.Sample.LeadPt - ChartDefaults.OwnLegendTextPadPt);
         }
 
-        plan = OwnPlace(plan with { Entries = entries }, legend);
+        plan = OwnPlace(plan with { Entries = entries }, legend, OwnLegendHead(rows));
+        PlaceSeriesButtons(plan.Box, rows);
         if (plan.Placed.Count < entries.Count)
         {
             Warn(ChartWarnings.LegendEntriesClipped, [plan.Placed.Count]);
@@ -231,8 +232,11 @@ internal sealed partial class ChartPlanBuilder
         LegendPosition position,
         LegendLook look)
     {
-        double bandTop = _titleHeightPt > 0.0 ? _frame.Y + _titleHeightPt + ChartDefaults.TitleToLegendPt : _frame.Y;
-        double available = _frame.Y + _frame.H - bandTop;
+        // The buttons of a pivot chart's column fields stand on the first entry, and the column with them in the middle.
+        // They are as wide as it is, and it is at least as wide as the widest of them.
+        double head = _seriesButtons.Count * ChartDefaults.ButtonHeightPt;
+        double bandTop = _titleHeightPt > 0.0 ? _room.Y + _titleHeightPt + ChartDefaults.TitleToLegendPt : _room.Y;
+        double available = _room.Y + _room.H - bandTop - head;
 
         // An entry taller than the whole band is still drawn rather than dropped — the answer
         // FS-03 §8.5 gives a wrap unit that fits on no line. The column is as wide as its widest entry,
@@ -243,18 +247,34 @@ internal sealed partial class ChartPlanBuilder
             look.Sample.LeadPt + (entries.Any(static entry => entry.Lines.Count > 1)
                 ? ChartDefaults.LegendWrappedColumn * _frame.W
                 : double.PositiveInfinity));
+        if (_seriesButtons.Count > 0)
+        {
+            widest = Math.Max(widest, _seriesButtons.Max(ButtonWidth) - ChartDefaults.LegendBoxPadPt);
+        }
+
         int drawn = (int)Math.Clamp(
-            Math.Floor((available + ChartDefaults.LegendRowsSparePt) / (pitch + ChartDefaults.LegendFitPitchPt)),
-            1.0,
+            Math.Floor(
+                (available + head - (_seriesButtons.Count * ChartDefaults.ButtonFitPt) + ChartDefaults.LegendRowsSparePt)
+                / (pitch + ChartDefaults.LegendFitPitchPt)),
+            _seriesButtons.Count > 0 ? 0.0 : 1.0,
             entries.Count);
         double used = drawn * pitch;
 
         double left = position == LegendPosition.Left
-            ? _frame.X + ChartDefaults.InnerInsetPt - look.Sample.TrimPt
-            : _frame.X + _frame.W - ChartDefaults.LegendTextEdgePt - widest;
+            ? _room.X + ChartDefaults.InnerInsetPt - look.Sample.TrimPt
+            : _room.X + _room.W - ChartDefaults.LegendTextEdgePt - widest;
         double top = position == LegendPosition.TopRight
             ? inner.Y - ChartDefaults.LegendRowRisePt
-            : bandTop + ((_frame.Y + _frame.H - bandTop - used) / 2.0);
+            : bandTop + ((available - used) / 2.0);
+        top += head;
+        double corner = used;
+        if (position == LegendPosition.TopRight && _seriesButtons.Count > 0)
+        {
+            // With its buttons a legend that is high for its chart starts lower, and the plot does not begin under it.
+            bool isHigh = used + head > ChartDefaults.ButtonCornerShare * _room.H;
+            top += isHigh ? ChartDefaults.ButtonEdgePt + ChartDefaults.ButtonPixelPt : ChartDefaults.ButtonPixelPt;
+            corner = isHigh ? ChartDefaults.ButtonEdgePt - ChartDefaults.LegendRowPadPt : used + head + ChartDefaults.ButtonPixelPt;
+        }
 
         var placed = new List<PlacedEntry>(drawn);
         double y = top;
@@ -274,9 +294,9 @@ internal sealed partial class ChartPlanBuilder
             // Excel keeps a corner legend's height free as well as its width.
             (_, LegendPosition.TopRight) => new IrRect(
                 inner.X,
-                inner.Y + used,
+                inner.Y + corner,
                 width,
-                Math.Max(0.0, inner.H - used - ChartDefaults.LegendRowPadPt)),
+                Math.Max(0.0, inner.H - corner - ChartDefaults.LegendRowPadPt)),
             _ => new IrRect(inner.X, inner.Y, width, inner.H),
         };
 
@@ -323,13 +343,20 @@ internal sealed partial class ChartPlanBuilder
         }
 
         double stacked = heights.Sum();
+        double head = _seriesButtons.Count == 0 ? 0.0
+            : ChartDefaults.ButtonHeightPt + (position == LegendPosition.Top ? ChartDefaults.ButtonPixelPt : 0.0);
         double gap = single ? RowGap(entries, look.SizePt) : 0.0;
         double width = single ? all + (gap * (entries.Count - 1)) : cell * columns;
-        double left = _frame.X + ((_frame.W - width) / 2.0) + (single ? ChartDefaults.LegendRowShiftPt : ChartDefaults.LegendCellLeftPt);
+        double buttons = _seriesButtons.Sum(ButtonWidth);
+        double before = single ? gap : ChartDefaults.LegendCellLeftPt;
+        double boxed = Math.Max(buttons, single ? width + gap + ChartDefaults.LegendRowBoxPadPt : width);
+        double left = buttons == boxed
+            ? _room.X + ((_room.W - buttons) / 2.0) + before
+            : _room.X + ((_room.W - width) / 2.0) + (single ? ChartDefaults.LegendRowShiftPt : ChartDefaults.LegendCellLeftPt);
         double edge = single ? ChartDefaults.LegendRowEdgePt : ChartDefaults.LegendRowsEdgePt;
         double top = position == LegendPosition.Top
-            ? inner.Y - ChartDefaults.LegendRowRisePt
-            : _frame.Y + _frame.H - edge - stacked;
+            ? inner.Y - ChartDefaults.LegendRowRisePt + head
+            : _room.Y + _room.H - edge - stacked;
 
         var placed = new List<PlacedEntry>();
         double y = top;
@@ -345,7 +372,7 @@ internal sealed partial class ChartPlanBuilder
             y += heights[row];
         }
 
-        double reserve = stacked + pad;
+        double reserve = stacked + pad + head;
         IrRect remaining = legend.Overlay
             ? inner
             : new IrRect(
@@ -354,9 +381,7 @@ internal sealed partial class ChartPlanBuilder
                 inner.W,
                 Math.Max(0.0, inner.H - reserve));
 
-        IrRect box = single
-            ? new IrRect(left - gap, top, width + gap + ChartDefaults.LegendRowBoxPadPt, stacked)
-            : new IrRect(left - ChartDefaults.LegendCellLeftPt, top, width, stacked);
+        var box = new IrRect(left - before, top, boxed, stacked);
         return new LegendPlan(remaining, entries, placed, look, box);
     }
 
@@ -390,7 +415,10 @@ internal sealed partial class ChartPlanBuilder
     /// The legend where its own <c>c:manualLayout</c> puts it (§4.5): the plot keeps the room it would have
     /// had, and the entries go to the stated corner — spread over the stated size, when there is one.
     /// </summary>
-    private LegendPlan OwnPlace(LegendPlan plan, ChartLegend legend)
+    /// <param name="plan">The legend where its position puts it.</param>
+    /// <param name="legend">What the file says of it.</param>
+    /// <param name="head">What the field buttons of a pivot chart take of the stated place, from its top.</param>
+    private LegendPlan OwnPlace(LegendPlan plan, ChartLegend legend, double head)
     {
         if (OwnCorner(legend.Layout, (plan.Box.X, plan.Box.Y)) is not { } corner)
         {
@@ -400,15 +428,15 @@ internal sealed partial class ChartPlanBuilder
         if (OwnSize(legend.Layout) is not { } size)
         {
             double right = corner.X - plan.Box.X;
-            double down = corner.Y - plan.Box.Y;
+            double down = corner.Y + head - plan.Box.Y;
             return plan with
             {
                 Placed = [.. plan.Placed.Select(one => one with { LeftPt = one.LeftPt + right, TopPt = one.TopPt + down })],
-                Box = plan.Box with { X = corner.X, Y = corner.Y },
+                Box = plan.Box with { X = corner.X, Y = corner.Y + head },
             };
         }
 
-        var box = new IrRect(corner.X, corner.Y, size.W, size.H);
+        var box = new IrRect(corner.X, corner.Y + head, size.W, Math.Max(0.0, size.H - head));
         IReadOnlyList<LegendEntry> entries = plan.Entries;
         double half = (ChartDefaults.LegendEntryGapPt + plan.Look.LineHeightPt) / 2.0;
         var placed = new List<PlacedEntry>(entries.Count);

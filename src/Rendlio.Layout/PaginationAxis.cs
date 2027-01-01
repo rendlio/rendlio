@@ -245,6 +245,8 @@ internal sealed class PaginationAxis
     /// the 1-based index and the extent in sheet-space points, in axis order. The caller raises
     /// W3003/W3004 — once per column or row, which is what one call per entry is.
     /// </param>
+    /// <param name="pivots">§6.7: the pivot tables of the sheet, which end pages too.</param>
+    /// <param name="pivotEnd">Called for each row after which one of them does.</param>
     /// <returns>The bands, in axis order, meeting exactly and covering the area.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="breaksAfter"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">See <see cref="BudgetPt"/>.</exception>
@@ -252,12 +254,14 @@ internal sealed class PaginationAxis
         double printablePt,
         int scalePercent,
         IReadOnlySet<int> breaksAfter,
-        Action<int, double>? oversize)
+        Action<int, double>? oversize,
+        PivotBreaks? pivots = null,
+        Action<int>? pivotEnd = null)
     {
         ArgumentNullException.ThrowIfNull(breaksAfter);
 
         List<PageBand> bands = [];
-        Walk(BudgetPt(printablePt, scalePercent), scalePercent, breaksAfter, oversize, bands.Add);
+        Walk(BudgetPt(printablePt, scalePercent), scalePercent, breaksAfter, oversize, bands.Add, pivots, pivotEnd);
         return bands;
     }
 
@@ -390,7 +394,9 @@ internal sealed class PaginationAxis
         int scalePercent,
         IReadOnlySet<int>? breaksAfter,
         Action<int, double>? oversize,
-        Action<PageBand>? emit)
+        Action<PageBand>? emit,
+        PivotBreaks? pivots = null,
+        Action<int>? pivotEnd = null)
     {
         int count = 0;
         bool open = false;
@@ -398,6 +404,7 @@ internal sealed class PaginationAxis
         int stripLast = 0;
         double used = 0.0;
         double avail = 0.0;
+        int nextEnd = pivots?.After(_first) ?? PivotBreaks.None;
 
         // §5.3: on a scaled page an entry is a whole number of printer pixels too. An axis that was cut from the
         // scaled grid already is one, and does not change.
@@ -421,6 +428,7 @@ internal sealed class PaginationAxis
                 // Step 3: close BEFORE this entry, never splitting it, and start the next strip at it.
                 Close();
                 Open(index, extent);
+                nextEnd = pivots?.After(index) ?? PivotBreaks.None;
             }
             else
             {
@@ -433,6 +441,17 @@ internal sealed class PaginationAxis
             if (breaksAfter is not null && breaksAfter.Contains(index))
             {
                 Close();
+            }
+
+            if (index == nextEnd)
+            {
+                if (open)
+                {
+                    Close();
+                }
+
+                pivotEnd?.Invoke(index);
+                nextEnd = pivots?.After(index + 1) ?? PivotBreaks.None;
             }
         }
 

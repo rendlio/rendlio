@@ -518,7 +518,7 @@ Implemented by `SandboxPolicy` in `Rendlio.Ooxml`: the flag (read once, through 
 | W8105 | error | "Sheet '{sheet}' has more than {max} images (RENDLIO_MAX_IMAGES_PER_SHEET)" | Drawing parse | 4 |
 | W8106 | warn | "Image '{objectId}' on sheet '{sheet}' is {w}x{h} px, over the {max}-pixel decode cap; skipped" | Pre-decode bounds check | ≥ 1, continues |
 | W8107 | error | "Workbook has {n} sheets; limit is {max} (RENDLIO_MAX_SHEETS)" | workbook.xml parse | 4 |
-| W8108 | error | "Cells {where} total {n}; limit is {max} (RENDLIO_MAX_CELLS)" | `where` is "in the file" when a cell read from a worksheet part passes the limit, "on the pages" when a print area cut into pages does (§5) | 4 |
+| W8108 | error | "Cells {where} total {n}; limit is {max} (RENDLIO_MAX_CELLS)" | `where` is "in the file" when a cell read from a worksheet part, or a line of a pivot table (FS-01 §4.11), passes the limit, "on the pages" when a print area cut into pages does (§5) | 4 |
 | W8109 | error | "Conversion exceeded the {t}-second timeout" | Governor / watchdog | 4 |
 | W8110 | error | "Memory use exceeded the {max}-byte cap" | Governor memory check | 4 |
 | W8111 | info | "Conversion cancelled by host request" | Cancellation observed | 4 |

@@ -129,6 +129,11 @@ public sealed record CellAlignment(
         TextReadingOrder.Context,
         TextRotation: 0);
 
+    /// <summary>
+    /// What the pivot table of the cell makes of its text: no attribute states it, and no reader sets it (FS-01 §6.11).
+    /// </summary>
+    public PivotLabelKind PivotLabel { get; init; }
+
     /// <summary>Whether the text runs vertically stacked (<c>@textRotation="255"</c>).</summary>
     public bool IsStacked => TextRotation == StackedRotation;
 

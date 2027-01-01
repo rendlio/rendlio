@@ -106,7 +106,7 @@ public static class ParseWarnings
     public const string PhoneticGuidePresent = "W1025";
 
     /// <summary>
-    /// The cells of a table print without the look of its style (§4.11): the table cannot be read, or it is a pivot table.
+    /// The cells of a table print without the look of its style, because the table cannot be read (§4.11).
     /// </summary>
     public const string TableFormattingNotApplied = "W1026";
 

@@ -402,6 +402,8 @@ internal static class SheetPaginator
                         Oversize(report, LayoutWarnings.ColumnExceedsPrintableWidth, Letters(column), width, ColumnAt(sheet.Name, area, column));
                     }
                 });
+
+            // §6.7: a pivot table ends its pages on a fitted sheet too, whatever the number of pages.
             IReadOnlyList<PageBand> bands = rows.Split(
                 PageGeometry.Beside(printableHeight, lettersPx),
                 setup.ScalePercent,
@@ -417,7 +419,9 @@ internal static class SheetPaginator
                             height,
                             RowAt(sheet.Name, area, row));
                     }
-                });
+                },
+                new PivotBreaks(sheet, area.To.Row1),
+                row => report.Add(Features.F_LAY_Breaks, FeatureStatus.Rendered, RowAt(sheet.Name, area, row)));
 
             // FS-12 §5's page cap, charged here and not per emitted page: the count is known the
             // moment both axes are cut, and charging it before Emit is what keeps a breaching area

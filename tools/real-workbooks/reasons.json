@@ -183,14 +183,6 @@
     "wordsMissing": 15,
     "wordsExtra": 0
   },
-  "PUB-0188": {
-    "reason": "The pivot tables have no bands and no bold totals",
-    "area": "table and pivot styles",
-    "likeness": 79.9,
-    "pages": 3,
-    "wordsMissing": 0,
-    "wordsExtra": 0
-  },
   "PUB-0191": {
     "reason": "The columns are too narrow",
     "area": "column widths and row heights",
@@ -264,11 +256,11 @@
     "wordsExtra": 0
   },
   "PUB-0238": {
-    "reason": "The pivot tables have no bands and no bold totals",
-    "area": "table and pivot styles",
-    "likeness": 48.8,
-    "pages": 8,
-    "wordsMissing": 31,
+    "reason": "The second row of the chart's labels, the years, is missing",
+    "area": "charts",
+    "likeness": 95.6,
+    "pages": 9,
+    "wordsMissing": 3,
     "wordsExtra": 0
   },
   "PUB-0255": {

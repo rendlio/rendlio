@@ -92,7 +92,10 @@ public static class CfWarnings
     /// <summary>One of §8's hostile-file caps was passed; the remaining rules are skipped.</summary>
     public const string LimitExceeded = "W2512";
 
-    /// <summary>A <c>conditionalFormatting</c> block declaring <c>@pivot="1"</c> (§Scope).</summary>
+    /// <summary>
+    /// A rule of a pivot table that was left out. No run raises it since such rules are drawn (§Scope); the code is kept
+    /// for the reports of earlier versions.
+    /// </summary>
     public const string PivotUnsupported = "W2513";
 
     /// <summary>An <c>x14:cfRule</c> whose twin key selects no single classic rule (§1).</summary>

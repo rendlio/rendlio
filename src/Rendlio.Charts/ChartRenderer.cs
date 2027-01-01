@@ -165,7 +165,7 @@ internal sealed partial class ChartPlanBuilder
         "This chart has shapes of its own drawn over it (c:userShapes), which are not drawn.";
 
     /// <summary>The detail categories with several levels of names carry, on an axis and in a legend.</summary>
-    private const string OuterLevelsDetail =
+    internal const string OuterLevelsDetail =
         "The categories of this chart have names in several levels, and only the innermost of them are drawn.";
 
     /// <summary>The detail §9's overflow arm carries.</summary>
@@ -332,7 +332,7 @@ internal sealed partial class ChartPlanBuilder
 
         // §4 steps 1–3 first: how many labels the value axis has room for depends on what the title and
         // the legend leave.
-        IrRect inner = PaintFrameAndInner();
+        IrRect inner = PaintFrameAndInner(selection.First.Transposed);
         inner = ReserveTitle(inner);
         LegendPlan? legend = PlanLegend(inner, SeriesItems(groups, categories, inner));
         if (groups.Any(static group => group.All.Any()))
@@ -343,6 +343,7 @@ internal sealed partial class ChartPlanBuilder
         // A chart with no series at all has no plot and no axes in Excel either (measured).
         PaintTitle(inner);
         PaintLegend(legend);
+        PaintButtons();
 
         Flush();
         return new ChartPlan(_ops);
@@ -1092,8 +1093,10 @@ internal sealed partial class ChartPlanBuilder
 
     // --------------------------------------------------------------- §4 step 1 ---
 
-    /// <summary>§4 step 1: the chart-area fill and border, and the inner rect they leave.</summary>
-    private IrRect PaintFrameAndInner()
+    /// <summary>§4 step 1: the chart-area fill and border, and the inner rect they and the field buttons leave.</summary>
+    /// <param name="transposed">Whether the categories stand on the left.</param>
+    /// <param name="listed">Whether the legend lists them.</param>
+    private IrRect PaintFrameAndInner(bool transposed = false, bool listed = false)
     {
         // "default theme bg1" — FS-01 §6.7.2's lt1 slot, or what the chart's style says. An explicit c:spPr
         // on the chart space overrides either way.
@@ -1125,7 +1128,8 @@ internal sealed partial class ChartPlanBuilder
             Warn(ChartWarnings.ChartStylePartIgnored, []);
         }
 
-        return Deflate(_frame, ChartDefaults.InnerInsetPt);
+        ReserveButtons(transposed, listed);
+        return Deflate(_room, ChartDefaults.InnerInsetPt);
     }
 
     /// <summary>§4 step 1's chart area with its corners rounded, as Excel's own four arcs draw it.</summary>
@@ -1350,7 +1354,7 @@ internal sealed partial class ChartPlanBuilder
         IReadOnlyList<StyledRun>[] lines =
             [.. _titleLines.Select(line => ChartText.Slice(_titleSegments, line.Start, line.End))];
         double width = lines.Select(_text.MeasureRuns).Max();
-        var place = new IrRect(inner.X + ((inner.W - width) / 2.0), _frame.Y + ChartDefaults.TitleTopPadPt, width, _titleHeightPt);
+        var place = new IrRect(inner.X + ((inner.W - width) / 2.0), _room.Y + ChartDefaults.TitleTopPadPt, width, _titleHeightPt);
         if (_chart.Title is { } own)
         {
             place = PaintTitleBox(own, place, ChartDefaults.TitleBoxPadPt, ChartDefaults.TitleBoxRisePt);

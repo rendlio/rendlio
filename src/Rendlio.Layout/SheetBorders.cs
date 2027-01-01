@@ -31,6 +31,9 @@ namespace Rendlio.Layout;
 /// <param name="Framed">
 /// Which of those are lines of the format that the table names for itself, and so come over every other one.
 /// </param>
+/// <param name="Borrowed">
+/// On which of the left and the top a table's line is the end of the cell before alone (<see cref="TableLook.Borrowed"/>).
+/// </param>
 internal readonly record struct CellBorders(
     BorderEdge Left,
     BorderEdge Right,
@@ -41,7 +44,8 @@ internal readonly record struct CellBorders(
     bool DiagonalDown,
     CellSides Ruled = CellSides.None,
     CellSides Tabled = CellSides.None,
-    CellSides Framed = CellSides.None)
+    CellSides Framed = CellSides.None,
+    CellSides Borrowed = CellSides.None)
 {
     /// <summary>
     /// A cell declaring nothing — the value for a reference outside FS-01 §4.2's addressable grid, and
@@ -83,6 +87,7 @@ internal readonly record struct CellBorders(
             Ruled = other.Ruled.HasFlag(from) ? Ruled | side : Ruled & ~side,
             Tabled = other.Tabled.HasFlag(from) ? Tabled | side : Tabled & ~side,
             Framed = other.Framed.HasFlag(from) ? Framed | side : Framed & ~side,
+            Borrowed = Borrowed & ~side,
         };
         return side switch
         {
@@ -264,6 +269,7 @@ internal sealed class SheetBorders
         {
             Tabled = tabled,
             Framed = table.Framed,
+            Borrowed = table.Borrowed & tabled,
         };
 
         BorderEdge Edge(CellSides side, BorderEdge line)

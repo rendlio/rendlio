@@ -526,9 +526,8 @@ public sealed record CfRule(
 /// </param>
 /// <param name="Rules">The block's <c>cfRule</c> children, in document order.</param>
 /// <param name="Pivot">
-/// <c>@pivot</c>. FS-04 §Scope detects pivot-table conditional formatting and reports it
-/// <c>unsupported</c> with its own W2513, so the flag is carried for that decision and acted on
-/// nowhere in the parse.
+/// <c>@pivot</c>: the rules belong to a pivot table (FS-04 §Scope). Its cells take them as any others do; the flag is
+/// what the report counts.
 /// </param>
 public sealed record CfBlock(IReadOnlyList<CellRange> Ranges, IReadOnlyList<CfRule> Rules, bool Pivot);
 

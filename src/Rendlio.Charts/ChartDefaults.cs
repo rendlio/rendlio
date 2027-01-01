@@ -619,4 +619,59 @@ internal static class ChartDefaults
 
     /// <summary>§10: the vertical stack's baseline pitch as a multiple of the font size.</summary>
     internal const double VerticalStackPitchFactor = 1.1;
+
+    // ---------------------------------------------------------------- §4.10 ---
+
+    /// <summary>§4.10: the pixel Excel counts the field buttons of a pivot chart in, in points.</summary>
+    internal const double ButtonPixelPt = 0.75;
+
+    /// <summary>§4.10: how high a field button is, in points.</summary>
+    internal const double ButtonHeightPt = 13.78;
+
+    /// <summary>§4.10: what a row of field buttons takes of the chart, in points.</summary>
+    internal const double ButtonRowPt = 19.78;
+
+    /// <summary>§4.10: from the edge of the chart, or from the row above, to a row of field buttons, in points.</summary>
+    internal const double ButtonEdgePt = 6.0;
+
+    /// <summary>§4.10: from the chart's left edge to the buttons of the value and the row fields, in points.</summary>
+    internal const double ButtonLeftPt = 8.0;
+
+    /// <summary>§4.10: the same for those of the page fields, which stand a little further out.</summary>
+    internal const double FilterButtonLeftPt = 4.0;
+
+    /// <summary>
+    /// §4.10: the size a button is measured for, whatever its text is drawn at. Excel measures it in Tahoma of 8 pt; the
+    /// letters of the face that stands for its own text fonts are as wide at this size, to a pixel in a name.
+    /// </summary>
+    internal const double ButtonMeasuredSizePt = 8.7;
+
+    /// <summary>§4.10: what the button of a value field is wider than its text, in pixels.</summary>
+    internal const double ValueButtonPadPixels = 8.55;
+
+    /// <summary>§4.10: the same for any other field, whose button has an arrow on the screen.</summary>
+    internal const double FieldButtonPadPixels = 22.9;
+
+    /// <summary>§4.10: what a button is wider whose field is filtered, in pixels.</summary>
+    internal const double FilteredButtonPixels = 10.0;
+
+    /// <summary>§4.10: what a field button over a side legend counts for when it is asked how many entries fit, in points.</summary>
+    /// <remarks>Measured on twenty-one legends with one, two and three of them in charts of 100 to 240 pt.</remarks>
+    internal const double ButtonFitPt = 31.0;
+
+    /// <summary>
+    /// §4.10: the share of the height between the rows of buttons from which on a legend in the corner, with the buttons
+    /// over it, leaves the plot its own.
+    /// </summary>
+    /// <remarks>Measured on seventeen legends of two to five entries in charts of 170 to 480 pt: between 0.307 and 0.317.</remarks>
+    internal const double ButtonCornerShare = 0.3125;
+
+    /// <summary>§4.10: the fill of a field button, whatever the theme.</summary>
+    internal static readonly Rgba ButtonFill = Rgba.White;
+
+    /// <summary>§4.10: its edge.</summary>
+    internal static readonly Rgba ButtonEdge = Rgba.FromRgb(0xD9_D9D9u);
+
+    /// <summary>§4.10: its text.</summary>
+    internal static readonly Rgba ButtonText = Rgba.Black;
 }

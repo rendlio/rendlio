@@ -139,7 +139,11 @@ public sealed record LayoutInputs(
     IChartFramePainter? ChartPainter = null,
     ICfExpressionEvaluator? CfExpressions = null,
     ResolvedTheme? Theme = null,
-    ResourceGovernor? Governor = null);
+    ResourceGovernor? Governor = null)
+{
+    /// <summary>The labels of pivot tables that stand once more at the head of a page (FS-03 §6.7).</summary>
+    internal PivotTitles PivotTitles { get; init; } = PivotTitles.None;
+}
 
 /// <summary>
 /// The first implementation of FS-03 §13's <see cref="ILayoutEngine"/>: §4–§6 over every sheet in
@@ -294,13 +298,13 @@ public sealed class LayoutEngine : ILayoutEngine
     /// <returns>This engine, or one over the styles that the cells name now.</returns>
     private LayoutEngine Dressed(ref WorkbookModel model)
     {
-        if (!TableTexts.TryDress(model, _inputs.Styles, out WorkbookModel? dressed, out StyleTable? styles))
+        if (!TableTexts.TryDress(model, _inputs.Styles, out WorkbookModel? dressed, out StyleTable? styles, out PivotTitles titles, _inputs.Governor))
         {
             return this;
         }
 
         model = dressed;
-        return new LayoutEngine(_inputs with { Styles = styles });
+        return new LayoutEngine(_inputs with { Styles = styles, PivotTitles = titles });
     }
 
     private LayoutResult LayOut(WorkbookModel model, RenderOptions options, ReportBuilder report)

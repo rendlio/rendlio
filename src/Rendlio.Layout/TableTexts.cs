@@ -1,10 +1,14 @@
 using System.Diagnostics.CodeAnalysis;
 using Rendlio.Model;
+using Rendlio.NumberFormats;
+using Rendlio.Ooxml;
+using CellValue = Rendlio.Model.CellValue;
 
 namespace Rendlio.Layout;
 
 /// <summary>
-/// The cells of a workbook's tables with the font that their table's style gives them (FS-01 §6.9).
+/// The cells of a workbook's tables with the font that their table's style gives them (FS-01 §6.9), and the labels of its
+/// pivot tables that keep room for a button (§6.11).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -18,8 +22,8 @@ namespace Rendlio.Layout;
 /// <c>Loud</c>, <c>Quiet</c>, <c>Runs</c> and <c>Normal</c> of <c>tools/oracle-probe/fs01-table-paint.py</c>): the
 /// cell's own has to be that of the first font of the file, and the one of the named style it is based on that font's too
 /// or Normal's. Where Normal has another font than the first, that one is none of a cell's own only if the cell has the
-/// fill and the border of Normal as well. The <c>apply…</c> attributes decide nothing. A typeface and its family count as
-/// one property. The runs of a rich text are asked like cells.
+/// fill, the border and the number format of Normal as well. The <c>apply…</c> attributes decide nothing. A typeface and
+/// its family count as one property. The runs of a rich text are asked like cells.
 /// </para>
 /// </remarks>
 internal sealed class TableTexts
@@ -30,13 +34,17 @@ internal sealed class TableTexts
     private readonly FontRecord _firstFont;
     private readonly List<CellFormat> _formats = [];
     private readonly List<FontRecord> _fonts = [];
-    private readonly Dictionary<(int Own, DxfFont Table), int> _dressed = [];
+    private readonly Dictionary<(int Own, DxfFont Table, PivotLabelKind Label), int> _dressed = [];
     private readonly Dictionary<FontRecord, int> _newFonts = [];
     private readonly Dictionary<CellFormat, int> _newFormats = [];
+    private readonly Dictionary<int, bool> _coloring = [];
+    private readonly NumberFormatEngine _numbers = new();
+    private readonly CheckpointCounter? _checkpoints;
 
-    private TableTexts(StyleTable styles)
+    private TableTexts(StyleTable styles, ResourceGovernor? governor)
     {
         _styles = styles;
+        _checkpoints = governor is null ? null : CheckpointCounter.PerEntry(governor, PipelineStage.Layout);
         _normal = SheetTables.NormalOf(styles);
         _normalFont = styles.ResolveFont(_normal.FontId);
         _firstFont = styles.ResolveFont(StyleTable.DefaultFontId);
@@ -47,30 +55,37 @@ internal sealed class TableTexts
     /// <param name="styles">Its styles.</param>
     /// <param name="dressed">The workbook with these cells; <see langword="null"/> when none of them changes.</param>
     /// <param name="extended">The styles with the formats that the cells name now.</param>
+    /// <param name="titles">The labels of pivot tables that stand once more at the head of a page, in such formats too.</param>
+    /// <param name="governor">The run's governor: asked about its limits every so many cells and labels.</param>
     /// <returns>Whether any cell changes.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     internal static bool TryDress(
         WorkbookModel model,
         StyleTable styles,
         [NotNullWhen(true)] out WorkbookModel? dressed,
-        [NotNullWhen(true)] out StyleTable? extended)
+        [NotNullWhen(true)] out StyleTable? extended,
+        out PivotTitles titles,
+        ResourceGovernor? governor = null)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(styles);
         dressed = null;
         extended = null;
-        if (model.Sheets.All(static sheet => sheet.Tables.Count == 0))
+        titles = PivotTitles.None;
+        if (model.Sheets.All(static sheet => sheet.Tables.Count == 0 && sheet.PivotTables.Count == 0))
         {
             return false;
         }
 
-        var texts = new TableTexts(styles);
-        Sheet[] sheets = [.. model.Sheets.Select(texts.Dress)];
-        if (sheets.SequenceEqual(model.Sheets, ReferenceEqualityComparer.Instance))
+        var texts = new TableTexts(styles, governor);
+        var repeated = new PivotTitles();
+        Sheet[] sheets = [.. model.Sheets.Select(sheet => texts.Dress(sheet, repeated))];
+        if (repeated.IsEmpty && sheets.SequenceEqual(model.Sheets, ReferenceEqualityComparer.Instance))
         {
             return false;
         }
 
+        titles = repeated;
         dressed = model with { Sheets = sheets };
         extended = new StyleTable(
             styles.CellFormats,
@@ -93,10 +108,16 @@ internal sealed class TableTexts
         return true;
     }
 
-    private Sheet Dress(Sheet sheet)
+    private Sheet Dress(Sheet sheet, PivotTitles titles)
     {
         var tables = SheetTables.Of(sheet, _styles);
-        if (tables.IsEmpty)
+        var labels = PivotLabels.Of(sheet);
+        titles.Add(sheet, (own, cell, label) =>
+        {
+            _checkpoints?.Advance();
+            return Dressed(own, Taken(tables.At(cell)?.Font ?? DxfFont.None, own), label);
+        });
+        if (tables.IsEmpty && labels.IsEmpty)
         {
             return sheet;
         }
@@ -104,7 +125,7 @@ internal sealed class TableTexts
         Row[]? rows = null;
         for (int at = 0; at < sheet.Rows.Count; at++)
         {
-            if (Dress(sheet.Rows[at], sheet.Columns, tables) is { } row)
+            if (Dress(sheet.Rows[at], sheet.Columns, tables, labels) is { } row)
             {
                 (rows ??= [.. sheet.Rows])[at] = row;
             }
@@ -114,19 +135,23 @@ internal sealed class TableTexts
     }
 
     /// <summary>A row with its cells dressed; <see langword="null"/> when none of them changes.</summary>
-    private Row? Dress(Row row, IReadOnlyList<ColumnSpan> columns, SheetTables tables)
+    private Row? Dress(Row row, IReadOnlyList<ColumnSpan> columns, SheetTables tables, PivotLabels labels)
     {
         Cell[]? cells = null;
         for (int at = 0; at < row.Cells.Count; at++)
         {
+            _checkpoints?.Advance();
             Cell cell = row.Cells[at];
-            if (tables.At(cell.Ref)?.Font is not { } font || font == DxfFont.None)
+            DxfFont font = tables.At(cell.Ref)?.Font ?? DxfFont.None;
+            PivotLabelKind label = labels.At(cell.Ref);
+            if (font == DxfFont.None && label is PivotLabelKind.None)
             {
                 continue;
             }
 
             int own = StyleTable.StyleIndexFor(cell, row, columns);
-            int index = Dressed(own, font);
+            font = Taken(font, own);
+            int index = Dressed(own, font, label);
             CellValue value = cell.Value is CellValue.Text { Value: { } rich } && rich.Runs.Any(static run => run.Props is not null)
                 ? new CellValue.Text(Dressed(rich, own, font))
                 : cell.Value;
@@ -139,10 +164,49 @@ internal sealed class TableTexts
         return cells is null ? null : row with { Cells = cells };
     }
 
-    /// <summary>The index of a cell format under what a table's style says.</summary>
-    private int Dressed(int own, DxfFont table)
+    /// <summary>
+    /// What a cell takes of a table's style: no colour when the cell has the file's first font under the Normal style and
+    /// its number format states one, for whatever numbers, not even for a text or for a number that the format leaves as it
+    /// is.
+    /// </summary>
+    /// <remarks>
+    /// Measured in tables, sheet <c>Coloured</c> of <c>STY/table-style-own</c> and <c>STY/table-style-normal</c>, and in
+    /// pivot tables, sheet <c>Over</c> of <c>STY/pivot-style-built-in</c>. The same font in a record of its own takes the
+    /// style's colour, and so does the first one under another named style, whatever Normal's own font is.
+    /// </remarks>
+    private DxfFont Taken(DxfFont table, int own)
     {
-        if (_dressed.TryGetValue((own, table), out int known))
+        if (table.Color is null)
+        {
+            return table;
+        }
+
+        CellFormat format = _styles.Resolve(own);
+        return format.FontId == StyleTable.DefaultFontId
+            && ReferenceEquals(SheetTables.ParentOf(_styles, format), _normal)
+            && Colors(format.NumberFormatId)
+                ? table with { Color = null }
+                : table;
+    }
+
+    /// <summary>Whether a number format states a colour in any of its sections.</summary>
+    private bool Colors(int numberFormat)
+    {
+        if (!_coloring.TryGetValue(numberFormat, out bool colors))
+        {
+            string code = BuiltInFormatCodes.Resolve(_styles.NumberFormats, numberFormat).Code;
+            colors = _numbers.Compile(code, CultureSpec.EnUs, date1904: false, _styles.Palette.LegacyValues).Sections
+                .Any(static section => section.Color is not null);
+            _coloring.Add(numberFormat, colors);
+        }
+
+        return colors;
+    }
+
+    /// <summary>The index of a cell format under what a table's style says, and as the label that the cell is.</summary>
+    private int Dressed(int own, DxfFont table, PivotLabelKind label)
+    {
+        if (_dressed.TryGetValue((own, table, label), out int known))
         {
             return known;
         }
@@ -151,12 +215,13 @@ internal sealed class TableTexts
         FontRecord font = _styles.ResolveFont(format.FontId);
         bool isNormals = format.FontId == _normal.FontId
             && format.FillId == _normal.FillId
-            && format.BorderId == _normal.BorderId;
+            && format.BorderId == _normal.BorderId
+            && format.NumberFormatId == _normal.NumberFormatId;
         FontRecord over = Dressed(font, isNormals ? font : _firstFont, ParentFont(format), table);
-        int index = over == font
-            ? own
-            : Interned(format with { FontId = Interned(over, _fonts, _newFonts) }, _formats, _newFormats);
-        _dressed.Add((own, table), index);
+        CellFormat now = over == font ? format : format with { FontId = Interned(over, _fonts, _newFonts) };
+        now = label is PivotLabelKind.None ? now : now with { Alignment = now.Alignment with { PivotLabel = label } };
+        int index = ReferenceEquals(now, format) ? own : Interned(now, _formats, _newFormats);
+        _dressed.Add((own, table, label), index);
         return index;
     }
 

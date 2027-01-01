@@ -86,6 +86,25 @@ public sealed class StyledTableTests
         tables.At(TestSheets.Ref("D4"))!.Fill.ShouldBe(Solid(Green));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_line_a_heading_ends_with_is_the_cells_own_only_where_a_part_states_one_for_the_cell(bool lines)
+    {
+        // A page that begins below the heading shows the line then and only then (measured, STY/pivot-style-breaks and tables alike).
+        var thin = new BorderEdge(BorderStyle.Thin, Green);
+        TableLook look = SheetTables.Of(Sheet([]), Styles(Style(
+                DxfRecord.None with { Border = DxfBorder.None with { Horizontal = lines ? thin : null } },
+                new TableStyleElement(
+                    TableStylePart.HeaderRow,
+                    DxfRecord.None with { Border = DxfBorder.None with { Bottom = thin with { Color = Red } } }))))
+            .At(TestSheets.Ref("C3"))
+            .ShouldNotBeNull();
+
+        look.Top.Color.ShouldBe(Red);
+        look.Borrowed.HasFlag(CellSides.Top).ShouldBe(!lines);
+    }
+
     [Fact]
     public void A_heading_of_format_0_does_not_take_what_its_column_says()
     {
@@ -96,7 +115,7 @@ public sealed class StyledTableTests
         };
         var model = new WorkbookModel(DateSystem.Date1900, [sheet], [], DocProps: null, WorkbookDetections.None);
 
-        TableTexts.TryDress(model, styles, out WorkbookModel? dressed, out StyleTable? extended).ShouldBeTrue();
+        TableTexts.TryDress(model, styles, out WorkbookModel? dressed, out StyleTable? extended, out _).ShouldBeTrue();
 
         Cell heading = dressed!.Sheets[0].Rows[0].Cells[0];
         FontRecord font = extended!.ResolveFont(extended.Resolve(heading.XfIndex!.Value).FontId);
@@ -118,7 +137,7 @@ public sealed class StyledTableTests
         Sheet sheet = Sheet([TestSheets.PlainRow(2, TestSheets.Text("B2", "Heading") with { XfIndex = 1 })]);
         var model = new WorkbookModel(DateSystem.Date1900, [sheet], [], DocProps: null, WorkbookDetections.None);
 
-        TableTexts.TryDress(model, styles, out _, out StyleTable? extended).ShouldBe(takes);
+        TableTexts.TryDress(model, styles, out _, out StyleTable? extended, out _).ShouldBe(takes);
         (extended?.AddedFonts[^1].Color).ShouldBe(takes ? Red : null);
 
         static FontRecord Black(FontColorKind kind) => FontRecord.Default with { Color = Rgba.Black, ColorKind = kind };
@@ -131,7 +150,7 @@ public sealed class StyledTableTests
         Sheet sheet = Sheet([TestSheets.PlainRow(2, TestSheets.Text("B2", "Heading"))]);
         var model = new WorkbookModel(DateSystem.Date1900, [sheet], [], DocProps: null, WorkbookDetections.None);
 
-        TableTexts.TryDress(model, Texts(font, font, DxfFont.None with { Color = Rgba.Black }), out _, out _).ShouldBeFalse();
+        TableTexts.TryDress(model, Texts(font, font, DxfFont.None with { Color = Rgba.Black }), out _, out _, out _).ShouldBeFalse();
     }
 
     /// <summary>What the rest of the page asks of the styles, a sheet with notes at its end among it, does not depend on a table.</summary>
@@ -183,7 +202,7 @@ public sealed class StyledTableTests
         Sheet sheet = Sheet([TestSheets.PlainRow(2, TestSheets.Text("A2", "Outside"), TestSheets.Text("B2", "Heading"))]);
         var model = new WorkbookModel(DateSystem.Date1900, [sheet], [], DocProps: null, WorkbookDetections.None);
 
-        TableTexts.TryDress(model, styles, out WorkbookModel? dressed, out StyleTable? extended).ShouldBeTrue();
+        TableTexts.TryDress(model, styles, out WorkbookModel? dressed, out StyleTable? extended, out _).ShouldBeTrue();
 
         Row row = dressed!.Sheets[0].Rows[0];
         FontOf(row.Cells[1]).Bold.ShouldBeTrue();

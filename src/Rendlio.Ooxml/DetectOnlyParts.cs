@@ -253,8 +253,8 @@ public static class DetectOnlyParts
                 // so there is no deviation to report; a deferred part does change what prints, and
                 // the module that will render it owns the sentence — saying anything here would
                 // put FS-01's name on a gap that is the drawing or pivot layer's to close. None of
-                // them is PartRole.Unknown, so none reaches W1009. A pivot table is read (§4.11), and
-                // like the deferred parts its entry comes with the module that paints its style.
+                // them is PartRole.Unknown, so none reaches W1009. A pivot table is read (§4.11) and its
+                // entry written there.
                 break;
 
             default:

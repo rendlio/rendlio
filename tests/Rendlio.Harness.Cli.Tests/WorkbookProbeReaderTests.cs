@@ -1343,12 +1343,14 @@ public sealed class WorkbookProbeReaderTests
     /// </remarks>
     private static readonly Dictionary<string, string> LaterBuilds = new(StringComparer.Ordinal)
     {
+        ["spec/fixtures/CHT/pivot-field-buttons/input.xlsx"] = "30625",
         ["spec/fixtures/IMG/grouped-pictures/input.xlsx"] = "30625",
         ["spec/fixtures/IMG/picture-crop/input.xlsx"] = "30430",
         ["spec/fixtures/LAY/cell-check-boxes/input.xlsx"] = "30625",
         ["spec/fixtures/LAY/form-control-entries-legacy/input.xlsx"] = "30625",
         ["spec/fixtures/LAY/form-control-entries/input.xlsx"] = "30625",
         ["spec/fixtures/LAY/form-controls/input.xlsx"] = "30625",
+        ["spec/fixtures/LAY/pivot-pages/input.xlsx"] = "30625",
         ["spec/fixtures/LAY/smartart/input.xlsx"] = "30625",
         ["spec/fixtures/PARSE/strict-form/common.xlsx"] = "30625",
         ["spec/fixtures/PARSE/strict-form/input.xlsx"] = "30625",
@@ -1358,21 +1360,26 @@ public sealed class WorkbookProbeReaderTests
         ["spec/fixtures/REC/format-eval-certify-math/input.xlsx"] = "30625",
         ["spec/fixtures/REC/format-eval-certify-operators/input.xlsx"] = "30625",
         ["spec/fixtures/REC/format-eval-certify-text/input.xlsx"] = "30625",
+        ["spec/fixtures/STY/pivot-style-breaks/input.xlsx"] = "30625",
+        ["spec/fixtures/STY/pivot-style-built-in/input.xlsx"] = "30625",
+        ["spec/fixtures/STY/pivot-style-parts/input.xlsx"] = "30625",
     };
 
     /// <summary>The saves whose wrapper was taken out after Excel wrote them, by name.</summary>
     /// <remarks>
     /// The wrapper holds the folder a workbook was saved in, and
-    /// <c>tools/oracle-probe/fs11-format-eval-certify.ps1</c>, <c>fs01-strict-form.ps1</c>,
+    /// <c>tools/oracle-probe/fs11-format-eval-certify.ps1</c>, <c>fs01-strict-form.ps1</c>, <c>fs01-pivot-paint.py</c>,
     /// <c>fs03-form-controls.ps1</c> and <c>fs19-diagrams.py</c> take it out whole.
     /// So nothing drops in these, and they say nothing about FS-13 <c>OPEN-26</c>.
     /// </remarks>
     private static readonly HashSet<string> WrapperTakenOut = new(StringComparer.Ordinal)
     {
+        "spec/fixtures/CHT/pivot-field-buttons/input.xlsx",
         "spec/fixtures/LAY/cell-check-boxes/input.xlsx",
         "spec/fixtures/LAY/form-control-entries-legacy/input.xlsx",
         "spec/fixtures/LAY/form-control-entries/input.xlsx",
         "spec/fixtures/LAY/form-controls/input.xlsx",
+        "spec/fixtures/LAY/pivot-pages/input.xlsx",
         "spec/fixtures/LAY/smartart/input.xlsx",
         "spec/fixtures/PARSE/strict-form/common.xlsx",
         "spec/fixtures/PARSE/strict-form/input.xlsx",
@@ -1382,6 +1389,9 @@ public sealed class WorkbookProbeReaderTests
         "spec/fixtures/REC/format-eval-certify-math/input.xlsx",
         "spec/fixtures/REC/format-eval-certify-operators/input.xlsx",
         "spec/fixtures/REC/format-eval-certify-text/input.xlsx",
+        "spec/fixtures/STY/pivot-style-breaks/input.xlsx",
+        "spec/fixtures/STY/pivot-style-built-in/input.xlsx",
+        "spec/fixtures/STY/pivot-style-parts/input.xlsx",
     };
 
     /// <summary>

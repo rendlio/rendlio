@@ -114,6 +114,41 @@ public sealed class SheetTablesReportTests
         Report(Red, own: Hatched).Warnings.ShouldHaveSingleItem().Message.ShouldContain("darkUp");
     }
 
+    [Theory]
+    [InlineData(true, true, 2, true)]
+    [InlineData(false, true, 2, false)]
+    [InlineData(true, false, 2, false)]
+    [InlineData(true, true, 1, false)]
+    public void The_buttons_that_Excel_prints_in_a_pivot_table_are_named(bool printed, bool shown, int fields, bool named)
+    {
+        var field = new PivotAxisField(IsValues: false, Outline: true, Compact: true, BreaksPages: false);
+        Sheet sheet = TestSheets.Of(rows: []) with
+        {
+            PivotTables =
+            [
+                new SheetPivotTable("P", TestSheets.Range("B2", "C4"), 1, 1, 1, Style: null)
+                {
+                    Rows = new PivotAxis([.. Enumerable.Repeat(field, fields)], []),
+                    FoldButtons = shown,
+                    PrintsFoldButtons = printed,
+                },
+            ],
+        };
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+
+        SheetTables.Classify(sheet, StyleTable.Synthetic, report);
+
+        CompatibilityReport sealedReport = CfRun.Seal(report);
+        if (named)
+        {
+            Approximated(sealedReport, Features.F_PARSE_Tables).Detail.ShouldBe(SheetTables.TextDetail);
+        }
+        else
+        {
+            sealedReport.Features.ShouldBeEmpty();
+        }
+    }
+
     [Fact]
     public void A_probe_finds_the_row_as_high_as_the_page_has_it()
     {

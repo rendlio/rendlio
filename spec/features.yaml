@@ -46,7 +46,7 @@ features:
   - { id: F-PARSE-rich-values,          area: PARSE, title: "pictures and linked records in cells",                       milestone: M5,  fs: FS-01, fixtures: [PARSE/rich-value-errors] }
   - { id: F-PARSE-shared-strings,       area: PARSE, title: "shared strings incl. rich runs and _xHHHH_ escapes",          milestone: M1,  fs: FS-01, fixtures: [PARSE/rich-text-escapes, PARSE/value-blanks] }
   - { id: F-PARSE-strict-ooxml,         area: PARSE, title: "workbooks saved as Strict Open XML Spreadsheet",              milestone: M1,  fs: FS-01, fixtures: [PARSE/strict-form, PARSE/strict-namespace] }
-  - { id: F-PARSE-tables,               area: PARSE, title: "table (listObject) style formatting applied",                 milestone: M1,  fs: FS-01, fixtures: [PARSE/tables, STY/table-style-built-in, STY/table-style-filled, STY/table-style-first-font, STY/table-style-lines, STY/table-style-no-theme, STY/table-style-normal, STY/table-style-own, STY/table-style-parts] }
+  - { id: F-PARSE-tables,               area: PARSE, title: "table (listObject) style formatting applied",                 milestone: M1,  fs: FS-01, fixtures: [PARSE/tables, STY/table-style-built-in, STY/table-style-filled, STY/table-style-first-font, STY/table-style-lines, STY/table-style-no-theme, STY/table-style-normal, STY/table-style-own, STY/table-style-parts, STY/pivot-style-breaks, STY/pivot-style-built-in, STY/pivot-style-parts] }
   - { id: F-PARSE-workbook,             area: PARSE, title: "workbook.xml: sheet list, date system, calcPr, properties",   milestone: M1,  fs: FS-01, fixtures: [PARSE/workbook-sheets] }
   - { id: F-PARSE-worksheet,            area: PARSE, title: "streamed worksheet parse: rows, cells, cols, sheetFormatPr",  milestone: M1,  fs: FS-01, fixtures: [LAY/show-zeros, PARSE/cf-blocks-parse, PARSE/print-settings, PARSE/sheetdata-unordered, PARSE/worksheet-stream] }
   - { id: F-PARSE-xlsb-input-filter,    area: PARSE, title: "XLSB input filter — demand-gated candidate: built only on documented inbound demand, never a separate product", milestone: OUT, fs: FS-01, fixtures: [PARSE/xlsb-refusal] }
@@ -94,7 +94,7 @@ features:
   # --- LAY (FS-03) ---
   - { id: F-LAY-background,      area: LAY, title: "sheet background image (detected, never printed)",  milestone: M1,  fs: FS-03, fixtures: [LAY/background-image] }
   - { id: F-LAY-borders,         area: LAY, title: "border conflict resolution & painting",             milestone: M1,  fs: FS-03, fixtures: [LAY/border-conflict, LAY/assembly-order, LAY/page-windows] }
-  - { id: F-LAY-breaks,          area: LAY, title: "manual row/column breaks",                          milestone: M1,  fs: FS-03, fixtures: [LAY/manual-breaks] }
+  - { id: F-LAY-breaks,          area: LAY, title: "manual row/column breaks",                          milestone: M1,  fs: FS-03, fixtures: [LAY/manual-breaks, LAY/pivot-pages] }
   - { id: F-LAY-bw-draft,        area: LAY, title: "blackAndWhite / draft options",                     milestone: M5,  fs: FS-03 }
   - { id: F-LAY-cell-checkbox,   area: LAY, title: "TRUE and FALSE shown as a check box in the cell",   milestone: M1,  fs: FS-03, fixtures: [LAY/cell-check-boxes] }
   - { id: F-LAY-centering,       area: LAY, title: "horizontal/vertical centering",                     milestone: M1,  fs: FS-03, fixtures: [LAY/centering] }
@@ -119,7 +119,7 @@ features:
   - { id: F-LAY-hf-path,         area: LAY, title: "&Z path field",                                     milestone: M4,  fs: FS-03, fixtures: [LAY/hf-field-codes] }
   - { id: F-LAY-hf-picture,      area: LAY, title: "&G header/footer pictures",                         milestone: M1,  fs: FS-03, fixtures: [LAY/hf-field-codes, LAY/hf-letterhead] }
   - { id: F-LAY-hf-variants,     area: LAY, title: "differentFirst / differentOddEven",                 milestone: M1,  fs: FS-03, fixtures: [LAY/hf-letterhead, LAY/hf-variants] }
-  - { id: F-LAY-indent,          area: LAY, title: "indent",                                            milestone: M1,  fs: FS-03, fixtures: [LAY/indent-units] }
+  - { id: F-LAY-indent,          area: LAY, title: "indent",                                            milestone: M1,  fs: FS-03, fixtures: [LAY/indent-units, STY/pivot-style-built-in] }
   - { id: F-LAY-margins,         area: LAY, title: "page + header/footer margins",                      milestone: M1,  fs: FS-03 }
   - { id: F-LAY-mdw,             area: LAY, title: "MDW measurement & px/pt conversion",                milestone: M1,  fs: FS-03, fixtures: [LAY/col-width-mdw, LAY/mdw-probes, LAY/printed-grid] }
   - { id: F-LAY-merge,           area: LAY, title: "merged-cell layout",                                milestone: M1,  fs: FS-03, fixtures: [LAY/merged-layout, LAY/assembly-order] }
@@ -141,7 +141,7 @@ features:
   - { id: F-LAY-spill,           area: LAY, title: "text overflow into neighbours",                     milestone: M1,  fs: FS-03, fixtures: [LAY/spill] }
   - { id: F-LAY-stacked,         area: LAY, title: "vertical stacked text (255)",                       milestone: M1,  fs: FS-03, fixtures: [LAY/rotation-stacked] }
   - { id: F-LAY-textbox,         area: LAY, title: "DrawingML text box (xdr:sp with txBox) and its text body", milestone: M1,  fs: FS-19, fixtures: [IMG/embedded-objects, LAY/shapes-flagged, LAY/textbox-rich, LAY/group-shapes, LAY/shape-rotation, LAY/shapes-basic, LAY/shape-rules] }
-  - { id: F-LAY-titles,          area: LAY, title: "print titles (repeat rows/cols)",                   milestone: M1,  fs: FS-03, fixtures: [LAY/titles-repeat, LAY/page-windows] }
+  - { id: F-LAY-titles,          area: LAY, title: "print titles (repeat rows/cols)",                   milestone: M1,  fs: FS-03, fixtures: [LAY/titles-repeat, LAY/page-windows, LAY/pivot-pages] }
   - { id: F-LAY-used-range,      area: LAY, title: "used-range trimming",                               milestone: M1,  fs: FS-03, fixtures: [LAY/used-range-trim, LAY/used-range-cf, LAY/drawing-extent, LAY/hidden-row-extent, LAY/stray-cell, LAY/printed-pages] }
   - { id: F-LAY-valign,          area: LAY, title: "top/center/bottom vertical alignment",              milestone: M1,  fs: FS-03, fixtures: [LAY/halign-general] }
   - { id: F-LAY-wrap,            area: LAY, title: "wrap text",                                         milestone: M1,  fs: FS-03, fixtures: [LAY/wrap-greedy, LAY/wrap-hard-lf] }
@@ -160,7 +160,7 @@ features:
   - { id: F-CF-expression,        area: CF, title: "expression rules (external engine)",                    milestone: M1, fs: FS-04, fixtures: [CF/expression-detect, CF/expression-refused, CF/expression-budget, CF/expression-gantt, CF/defined-name-today] }
   - { id: F-CF-icon-custom,       area: CF, title: "x14 custom icon lists",                                 milestone: M1, fs: FS-04, fixtures: [CF/icon-sets-newer] }
   - { id: F-CF-icon-set,          area: CF, title: "built-in icon sets",                                    milestone: M1, fs: FS-04, fixtures: [CF/icon-sets-all, CF/icon-sets-newer, CF/open-7-icon-glyph-metrics] }
-  - { id: F-CF-pivot,             area: CF, title: "pivot-table conditional formatting",                    milestone: M6, fs: FS-04, fixtures: [CF/pivot-detect] }
+  - { id: F-CF-pivot,             area: CF, title: "pivot-table conditional formatting",                    milestone: M1, fs: FS-04, fixtures: [CF/pivot-detect, STY/pivot-style-built-in] }
   - { id: F-CF-sparkline-column,  area: CF, title: "column sparklines (x14 sparklineGroup type=column)",    milestone: M1, fs: FS-04, fixtures: [CF/sparkline-column, CF/sparkline-axes, CF/sparkline-unsupported] }
   - { id: F-CF-sparkline-line,    area: CF, title: "line sparklines (x14 sparklineGroup, default type)",    milestone: M1, fs: FS-04, fixtures: [CF/sparkline-line, CF/sparkline-axes, CF/sparkline-unsupported] }
   - { id: F-CF-sparkline-winloss, area: CF, title: "win/loss sparklines (x14 sparklineGroup type=stacked)", milestone: M1, fs: FS-04, fixtures: [CF/sparkline-winloss, CF/sparkline-axes, CF/sparkline-unsupported] }
@@ -178,7 +178,7 @@ features:
   - { id: F-CHT-data-labels,       area: CHT, title: "data labels",                                     milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/data-labels-defaults] }
   - { id: F-CHT-date-axis,         area: CHT, title: "true date axis behaviour",                        milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/date-axis] }
   - { id: F-CHT-gridlines,         area: CHT, title: "major gridlines",                                 milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/column-clustered-basic, CHT/axis-explicit, CHT/category-label-skip, CHT/legend-positions, CHT/numfmt-sourcelinked, CHT/title-legend-text, CHT/unsupported-detect] }
-  - { id: F-CHT-legend,            area: CHT, title: "legend positions r/l/t/b/tr",                     milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/column-clustered-basic, CHT/bar-clustered-negative, CHT/no-cache-detect, CHT/line-markers-gaps, CHT/series-color-cycle, CHT/legend-positions, CHT/title-legend-text, CHT/unsupported-detect, CHT/pie-firstsliceang] }
+  - { id: F-CHT-legend,            area: CHT, title: "legend positions r/l/t/b/tr",                     milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/column-clustered-basic, CHT/bar-clustered-negative, CHT/no-cache-detect, CHT/line-markers-gaps, CHT/series-color-cycle, CHT/legend-positions, CHT/title-legend-text, CHT/unsupported-detect, CHT/pie-firstsliceang, CHT/pivot-field-buttons] }
   - { id: F-CHT-line,              area: CHT, title: "line charts (standard grouping)",                 milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/line-markers-gaps, CHT/series-color-cycle] }
   - { id: F-CHT-manual-layout,     area: CHT, title: "manual plot-area layout",                         milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/manual-layout] }
   - { id: F-CHT-markers,           area: CHT, title: "line/scatter markers",                            milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/line-markers-gaps, CHT/series-color-cycle, CHT/scatter-styles] }

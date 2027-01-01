@@ -55,8 +55,8 @@ trust the PDF.
 
 Conditional formatting is drawn: colour scales, data bars, icon sets, sparklines, and the fills, fonts,
 borders and number formats that a rule sets. What of it is not drawn, or not exactly, is in the report:
-rules that look at another sheet, unless they are icon sets, the rules of a pivot table, a gradient that is
-drawn in strips. The other known limits are in the
+rules that look at another sheet, unless they are icon sets, and a gradient that is drawn in strips. The
+other known limits are in the
 [release notes](https://github.com/rendlio/rendlio/releases/latest).
 
 ## Licence

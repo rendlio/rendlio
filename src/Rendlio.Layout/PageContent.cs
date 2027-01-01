@@ -300,6 +300,7 @@ internal sealed class PageContent : IDisposable
     private readonly TextShaper _unrecordedShaper;
     private readonly CellFonts _fonts;
     private readonly StyleTable _styles;
+    private readonly PivotTitles _titles;
     private readonly RegionalComposition? _regional;
 
     /// <summary>Binds the layer to one conversion's inputs, shaper, culture, date system and report.</summary>
@@ -322,6 +323,7 @@ internal sealed class PageContent : IDisposable
         ArgumentNullException.ThrowIfNull(report);
 
         _styles = inputs.Styles;
+        _titles = inputs.PivotTitles;
         _regional = inputs.Regional;
         _fonts = new CellFonts(inputs.Styles, inputs.Fonts, inputs.NormalFace, inputs.NormalSizePt);
         _cells = new CellContentLayout(
@@ -404,6 +406,12 @@ internal sealed class PageContent : IDisposable
                 // the union of the members' rects, "including hidden members' zero sizes" (§8.9) —
                 // so the index is walked either way and only its own cells drop out.
                 Row? drawn = height > 0.0 ? RowAt(sheet.Sheet.Rows, index) : null;
+                if (drawn is not null)
+                {
+                    // §6.7: with the labels of a pivot table that began on a page before.
+                    drawn = _titles.On(sheet.Sheet.Name, drawn, rows.Bands[^1].First, columns.Bands[^1].First);
+                }
+
                 IReadOnlyList<Cell> cells = drawn?.Cells ?? [];
                 int nextCell = 0;
 

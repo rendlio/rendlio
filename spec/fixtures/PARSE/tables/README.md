@@ -3,9 +3,8 @@
 **Exercises:** FS-01 §4.11: where the tables and pivot tables of a sheet stand, their header and total rows, and the
 style each asks for.
 
-**Registered under:** `F-PARSE-tables` (FS-01). The five tables print with their styles (§6.9) and are one occurrence
-`rendered` with five places. The look of the pivot tables is read and not painted yet: the one that names a style is **W1026**
-and `unsupported`, so the run ends with exit code 2.
+**Registered under:** `F-PARSE-tables` (FS-01). The five tables print with their styles (§6.9), and so does the pivot table
+that names one (§6.11). Together they are one occurrence `rendered` with six places, and the run ends with exit code 0.
 
 ## Sheets
 

@@ -32,7 +32,6 @@ public sealed class TableStyleReaderTests
     }
 
     [Theory]
-    [InlineData("""<tableStyleElement type="blankRow" dxfId="0"/>""")]
     [InlineData("""<tableStyleElement type="nothingKnown" dxfId="0"/>""")]
     [InlineData("""<tableStyleElement dxfId="0"/>""")]
     [InlineData("""<tableStyleElement type="headerRow"/>""")]
@@ -43,6 +42,25 @@ public sealed class TableStyleReaderTests
 
         run.Table.TableStyles["S"].Elements.ShouldHaveSingleItem().Part.ShouldBe(TableStylePart.TotalRow);
         run.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>A style may be for pivot tables, for tables or for both: the parts of either are read.</summary>
+    [Fact]
+    public void Every_part_that_a_style_can_name_is_read()
+    {
+        string[] names =
+        [
+            "wholeTable", "headerRow", "totalRow", "firstColumn", "lastColumn", "firstRowStripe", "secondRowStripe",
+            "firstColumnStripe", "secondColumnStripe", "firstHeaderCell", "lastHeaderCell", "firstTotalCell", "lastTotalCell",
+            "firstSubtotalColumn", "secondSubtotalColumn", "thirdSubtotalColumn", "firstSubtotalRow", "secondSubtotalRow",
+            "thirdSubtotalRow", "blankRow", "firstColumnSubheading", "secondColumnSubheading", "thirdColumnSubheading",
+            "firstRowSubheading", "secondRowSubheading", "thirdRowSubheading", "pageFieldLabels", "pageFieldValues",
+        ];
+
+        Read(Style("S", string.Concat(names.Select(static name => $"""<tableStyleElement type="{name}" dxfId="0"/>"""))))
+            .Table.TableStyles["S"].Elements.Select(static element => element.Part.ToString())
+            .ShouldBe(names.Select(static name => char.ToUpperInvariant(name[0]) + name[1..]), ignoreOrder: true);
+        Enum.GetNames<TableStylePart>().Length.ShouldBe(names.Length);
     }
 
     [Theory]

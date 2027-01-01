@@ -56,7 +56,7 @@ public static class Features
     /// <summary>built-in icon sets (FS-04, milestone M1).</summary>
     public const string F_CF_IconSet = "F-CF-icon-set";
 
-    /// <summary>pivot-table conditional formatting (FS-04, milestone M6).</summary>
+    /// <summary>pivot-table conditional formatting (FS-04, milestone M1).</summary>
     public const string F_CF_Pivot = "F-CF-pivot";
 
     /// <summary>column sparklines (x14 sparklineGroup type=column) (FS-04, milestone M1).</summary>
@@ -945,7 +945,7 @@ public static class Features
         new(F_CF_Expression, "M1"),
         new(F_CF_IconCustom, "M1"),
         new(F_CF_IconSet, "M1"),
-        new(F_CF_Pivot, "M6"),
+        new(F_CF_Pivot, "M1"),
         new(F_CF_SparklineColumn, "M1"),
         new(F_CF_SparklineLine, "M1"),
         new(F_CF_SparklineWinloss, "M1"),

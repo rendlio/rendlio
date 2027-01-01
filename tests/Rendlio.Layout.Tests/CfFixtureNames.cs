@@ -162,7 +162,7 @@ internal static class CfFixtureNames
     /// <summary>The second sheet of <see cref="DefinedNameToday"/> — the sheet-scoped side.</summary>
     internal const string DefinedNameTodayShadowSheet = "Sheet2";
 
-    /// <summary>FS-04 §Scope — a <c>@pivot="1"</c> block, skipped and reported.</summary>
+    /// <summary>FS-04 §Scope — a <c>@pivot="1"</c> block, whose rules are drawn as every other.</summary>
     internal const string PivotDetect = "CF/pivot-detect";
 
     /// <summary>The sheet <see cref="PivotDetect"/> declares.</summary>

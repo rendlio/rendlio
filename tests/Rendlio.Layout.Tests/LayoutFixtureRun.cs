@@ -201,6 +201,29 @@ internal static class LayoutFixtureRun
             theme);
     }
 
+    /// <summary>
+    /// The same of a workbook that Excel wrote: read as a conversion reads it, each sheet from the part its <c>r:id</c>
+    /// names and its texts from the shared strings, which <see cref="Parse"/> leaves out.
+    /// </summary>
+    /// <param name="container">The <c>.xlsx</c> bytes.</param>
+    /// <returns>The outcome.</returns>
+    internal static LayoutFixtureRunResult ParseWhole(byte[] container)
+    {
+        ArgumentNullException.ThrowIfNull(container);
+
+        var parse = new ReportBuilder(ParseMessages);
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var bytes = new MemoryStream(container, writable: false);
+        using var package = GuardedPackage.Open(bytes, governor);
+        WorkbookIntake intake = WorkbookIntakeReader.Read(package, OpcPartGraph.Build(package, governor, parse), governor, parse);
+        return new LayoutFixtureRunResult(
+            intake.Workbook,
+            parse.Build(Envelope(container)),
+            [.. intake.Workbook.Sheets.Select(static sheet => PageSetupRun.Resolve(sheet))],
+            intake.Styles,
+            intake.Theme);
+    }
+
     private static ReportEnvelope Envelope(byte[] container) => new(
         new EngineInfo("0.0.0", "1970-01-01"),
         new InputInfo(new string('0', 64), container.Length, "input.xlsx"),

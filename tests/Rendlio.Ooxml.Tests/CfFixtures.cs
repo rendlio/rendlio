@@ -129,7 +129,7 @@ internal static partial class CfFixtures
 
     /// <summary>
     /// FS-04 §Scope — a <c>conditionalFormatting</c> block declaring <c>@pivot="1"</c>, whose rules
-    /// are skipped and reported.
+    /// are drawn as every other and counted apart.
     /// </summary>
     internal const string PivotDetect = "CF/pivot-detect";
 
@@ -1485,13 +1485,12 @@ internal static partial class CfFixtures
         .Replace(">", "&gt;", StringComparison.Ordinal);
 
     /// <summary>
-    /// <see cref="PivotDetect"/> — a <c>@pivot="1"</c> block whose two rules are skipped, beside an
-    /// ordinary block on the neighbouring column whose rule is not.
+    /// <see cref="PivotDetect"/> — a <c>@pivot="1"</c> block with two rules, beside an ordinary block on the
+    /// neighbouring column.
     /// </summary>
     /// <remarks>
-    /// The pivot block's rules take priorities 1 and 2, ahead of the control at 3: a collector that
-    /// kept them would put them first in the sorted list and first in every claim, so the control's
-    /// claim is what shows the block was skipped rather than merely outranked.
+    /// The pivot block's rules take priorities 1 and 2, ahead of the other's 3, so the sorted list shows whether they are
+    /// in it.
     /// </remarks>
     private static byte[] BuildPivotDetect()
     {

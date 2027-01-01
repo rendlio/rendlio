@@ -99,7 +99,7 @@ internal sealed partial class ChartPlanBuilder
 
         // §4 steps 1–3, then step 5: "pie skips 4–6", so the plot rectangle is what the title band
         // and the legend reserve leave of the inner rect.
-        IrRect inner = PaintFrameAndInner();
+        IrRect inner = PaintFrameAndInner(listed: true);
         inner = ReserveTitle(inner);
         LegendPlan? legend = PlanLegend(inner, PieItems(pie, inner));
 
@@ -119,6 +119,7 @@ internal sealed partial class ChartPlanBuilder
         PaintPie(plotRect, pie, chosen, laidOut: manual is not null);
         PaintTitle(inner);
         PaintLegend(legend);
+        PaintButtons();
 
         Flush();
         return new ChartPlan(_ops);

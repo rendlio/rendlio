@@ -141,16 +141,21 @@ public sealed class IconSetsNewerFixtureTests
     }
 
     [Fact]
-    public void A_rule_with_content_that_is_not_read_and_one_of_a_pivot_table_are_told_and_not_drawn()
+    public void A_rule_with_content_that_is_not_read_is_told_and_not_drawn()
     {
         CompatibilityReport unread = Reported(Rule(Stars) with { UnreadContent = CfUnreadX14Content.Other }, icon: null);
         unread.Features.ShouldHaveSingleItem().Detail.ShouldBe(CfTwinMerge.OwnRuleDetail);
         unread.Warnings.Select(static warning => warning.Code)
             .ShouldBe([CfWarnings.OperandNotLiteralOrCellRef, CfWarnings.UnmatchableTwin]);
+    }
 
-        CompatibilityReport pivot = Reported(Rule(Stars) with { Pivot = true }, icon: null);
-        pivot.Features.ShouldHaveSingleItem().Id.ShouldBe(Features.F_CF_Pivot);
-        pivot.Warnings.ShouldHaveSingleItem().Code.ShouldBe(CfWarnings.PivotUnsupported);
+    [Fact]
+    public void A_rule_of_a_pivot_table_is_drawn_like_any_other()
+    {
+        CompatibilityReport pivot = Reported(Rule(Stars) with { Pivot = true }, "star-empty");
+
+        pivot.Warnings.ShouldBeEmpty();
+        pivot.Features.Single(static entry => entry.Id == Features.F_CF_Pivot).Status.ShouldBe(FeatureStatus.Rendered);
     }
 
     [Fact]

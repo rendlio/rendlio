@@ -59,10 +59,11 @@ What does not work yet, or is not built:
 - **1.0.2 does not draw conditional formatting or sparklines.** The current source draws them: colour
   scales, data bars, icon sets, line, column and win/loss sparklines, and the fills, fonts, borders and
   number formats that a rule sets. Still left out are rules that look at another sheet, unless they are
-  icon sets, and rules of a pivot table. The report names each;
+  icon sets, and the report names each;
 - **1.0.2 prints the cells of a table without the table's style.** The current source prints them with it, Excel's
-  own styles and those of the workbook: the heading, the stripes, the total row, the lines and the bold. The style
-  of a pivot table is still left out, and the report names each;
+  own styles and those of the workbook: the heading, the stripes, the total row, the lines and the bold. Pivot tables
+  print with theirs too, with the page breaks and repeated labels their fields ask for, and a pivot chart prints with
+  its field buttons;
 - **1.0.2 does not draw slicers and timelines.** The current source draws them. Still left out are the
   slicers of a data model and those inside a group, and the report names each;
 - EMF and WMF pictures are not drawn; their place stays empty, and the report names them. Embedded

@@ -543,9 +543,7 @@ public sealed class ConditionalFormattingReaderTests
     [Fact]
     public void A_pivot_conditional_format_is_recorded_and_not_acted_on()
     {
-        // FS-04 §Scope detects @pivot=1 and reports it with its own W2513, so the flag is carried
-        // and nothing is emitted here — the rule is still parsed, because the CF module needs it
-        // to report what it skipped.
+        // FS-04 §Scope counts the rules of such a block apart, so the flag is carried; the rule is parsed as every other.
         WorksheetRunResult run = Run(
             """<conditionalFormatting sqref="A1:A2" pivot="1"><cfRule type="cellIs" priority="1" operator="equal"><formula>1</formula></cfRule></conditionalFormatting>""");
 

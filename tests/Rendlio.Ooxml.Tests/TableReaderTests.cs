@@ -76,13 +76,16 @@ public sealed class TableReaderTests
     }
 
     [Fact]
-    public void Each_table_prints_with_its_style_and_the_pivot_table_that_names_one_does_not()
+    public void Each_table_prints_with_its_style_and_so_does_the_pivot_table_that_names_one()
     {
         WorksheetRunResult run = WorksheetRun.BuildFile(RepoPaths.FixtureInput("PARSE/tables"));
 
-        run.Feature(Features.F_PARSE_Tables, FeatureStatus.Rendered).Count.ShouldBe(5);
-        NotApplied(run, "xl/pivotTables/pivotTable2.xml");
-        run.ExitCode.ShouldBe(2);
+        run.Features.Single(static entry => entry.Id == Features.F_PARSE_Tables)
+            .ShouldSatisfyAllConditions(
+                static entry => entry.Status.ShouldBe(FeatureStatus.Rendered),
+                static entry => entry.Count.ShouldBe(6),
+                static entry => entry.Locations.Select(static place => place.ObjectId).ShouldContain("xl/pivotTables/pivotTable2.xml"));
+        run.ExitCode.ShouldBe(0);
     }
 
     [Theory]
@@ -274,9 +277,109 @@ public sealed class TableReaderTests
                 FirstHeaderRow: 1,
                 FirstDataRow: 2,
                 FirstDataColumn: 1,
-                new PivotTableStyleInfo("PivotStyleLight16", true, true, false, true, true)),
+                new PivotTableStyleInfo("PivotStyleLight16", true, true, false, true, true))
+            {
+                PartName = "xl/pivotTables/pivotTable1.xml",
+                PageFields = new PivotPageFields(0, 1, 1, OverThenDown: false),
+            },
         ]);
-        NotApplied(run, "xl/pivotTables/pivotTable1.xml");
+        run.Warnings.ShouldBeEmpty();
+        FeatureEntry entry = run.Feature(Features.F_PARSE_Tables, FeatureStatus.Rendered);
+        entry.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("xl/pivotTables/pivotTable1.xml");
+        entry.Detail.ShouldNotBeNullOrEmpty();
+    }
+
+    [Fact]
+    public void A_pivot_table_says_what_its_rows_and_its_columns_are()
+    {
+        SheetPivotTable pivot = Pivot(
+            """<location ref="A3:E9" firstHeaderRow="1" firstDataRow="3" firstDataCol="2" rowPageCount="2" colPageCount="1"/>"""
+            + """<pivotFields count="3"><pivotField axis="axisRow" insertPageBreak="1"/><pivotField axis="axisCol" compact="0" outline="0"/><pivotField/></pivotFields>"""
+            + """<rowFields count="2"><field x="0"/><field x="2"/></rowFields>"""
+            + """<rowItems count="4"><i><x/><x v="3"/></i><i r="1"><x v="1"/></i><i t="blank"><x/></i><i t="default"><x/></i><i t="grand"><x/></i></rowItems>"""
+            + """<colFields count="2"><field x="1"/><field x="-2"/></colFields>"""
+            + """<colItems count="3"><i><x/><x/></i><i r="1" i="1"><x v="1"/></i><i t="sum" r="0"><x/></i></colItems>"""
+            + """<pageFields count="2"><pageField fld="2" hier="-1"/><pageField fld="1" hier="-1"/></pageFields>"""
+            + """<dataFields count="2"><dataField fld="2"/><dataField fld="1"/></dataFields>""").Only.Sheet.PivotTables.ShouldHaveSingleItem();
+
+        pivot.Rows.Fields.ShouldBe(
+        [
+            new PivotAxisField(IsValues: false, Outline: true, Compact: true, BreaksPages: true),
+            new PivotAxisField(IsValues: false, Outline: true, Compact: true, BreaksPages: false),
+        ]);
+        pivot.Rows.Lines.ShouldBe(
+        [
+            new PivotLine(PivotLineKind.Item, 0, 2),
+            new PivotLine(PivotLineKind.Item, 1, 1),
+            new PivotLine(PivotLineKind.Blank, 0, 1),
+            new PivotLine(PivotLineKind.Subtotal, 0, 1),
+            new PivotLine(PivotLineKind.GrandTotal, 0, 1),
+        ]);
+        pivot.Columns.Fields.ShouldBe(
+        [
+            new PivotAxisField(IsValues: false, Outline: false, Compact: false, BreaksPages: false),
+            new PivotAxisField(IsValues: true, Outline: false, Compact: true, BreaksPages: false),
+        ]);
+        pivot.Columns.Lines.ShouldBe(
+        [
+            new PivotLine(PivotLineKind.Item, 0, 2),
+            new PivotLine(PivotLineKind.Item, 1, 1, Value: 1),
+            new PivotLine(PivotLineKind.Subtotal, 0, 1),
+        ]);
+        pivot.HasValues.ShouldBeTrue();
+        pivot.PageFields.ShouldBe(new PivotPageFields(2, 2, 1, OverThenDown: false));
+        pivot.FirstValue.ShouldBe((6, 3));
+        pivot.FirstColumnLabels.ShouldBe(4);
+        pivot.FoldButtons.ShouldBeTrue();
+        pivot.Indent.ShouldBe(1);
+    }
+
+    /// <summary>What the root says of the whole pivot table, and what is so where it says nothing.</summary>
+    [Fact]
+    public void A_pivot_table_says_how_its_labels_and_its_grand_totals_print()
+    {
+        const string location = """<location ref="A3:E9" firstHeaderRow="1" firstDataRow="3" firstDataCol="2"/>""";
+        SheetPivotTable plain = Pivot(location).Only.Sheet.PivotTables.ShouldHaveSingleItem();
+        SheetPivotTable other = Pivot(
+            location,
+            attributes: """showDrill="0" printDrill="1" indent="3" itemPrintTitles="1" colGrandTotals="0" rowGrandTotals="1" """)
+            .Only.Sheet.PivotTables.ShouldHaveSingleItem();
+
+        (plain.FoldButtons, plain.PrintsFoldButtons, plain.Indent, plain.RepeatsLabels, plain.GrandTotals)
+            .ShouldBe((true, false, 1, false, true));
+        (other.FoldButtons, other.PrintsFoldButtons, other.Indent, other.RepeatsLabels, other.GrandTotals)
+            .ShouldBe((false, true, 3, true, false));
+    }
+
+    /// <summary>The lines of all pivot tables together take no more room than the cells of a workbook may.</summary>
+    [Theory]
+    [InlineData(5, false)]
+    [InlineData(4, true)]
+    public void Each_line_of_a_pivot_table_counts_as_a_cell(long cap, bool refused)
+    {
+        WorksheetRunResult run = Pivot(
+            """<location ref="A3:B6" firstHeaderRow="1" firstDataRow="1" firstDataCol="1"/><rowItems><i/><i/><i t="grand"/></rowItems><colItems><i/><i/></colItems>""",
+            limits: ResourceLimits.Defaults with { MaxUsedRangeCells = cap });
+
+        run.ExitCode.ShouldBe(refused ? 4 : 0);
+        run.FaultCode.ShouldBe(refused ? SecurityWarnings.UsedRangeCellsExceeded : null);
+    }
+
+    /// <summary>A part may name any field, state any number and have more fields than Excel has room for.</summary>
+    [Fact]
+    public void What_a_pivot_table_says_of_its_fields_is_taken_as_far_as_it_goes()
+    {
+        SheetPivotTable pivot = Pivot(
+            """<location ref="A3:B4" firstHeaderRow="4294967295" firstDataRow="9" firstDataCol="9"/>"""
+            + "<rowFields>" + string.Concat(Enumerable.Repeat("""<field x="7"/>""", 100)) + "</rowFields>"
+            + """<rowItems><i r="4294967295"><x/></i><i r="-1" i="x"/><other/></rowItems>""").Only.Sheet.PivotTables.ShouldHaveSingleItem();
+
+        pivot.Rows.Fields.Count.ShouldBe(PivotTableReader.MaxAxisFields);
+        pivot.Rows.Fields[0].ShouldBe(new PivotAxisField(IsValues: false, Outline: true, Compact: true, BreaksPages: false));
+        pivot.Rows.Lines.Count.ShouldBe(2);
+        pivot.FirstValue.ShouldBe((5, 3));
+        pivot.FirstColumnLabels.ShouldBe(5);
+        pivot.HasValues.ShouldBeFalse();
     }
 
     [Fact]
@@ -429,12 +532,14 @@ public sealed class TableReaderTests
         [Rel.Office("rId1", "table", "../tables/table1.xml")],
         ("xl/tables/table1.xml", part));
 
-    private static WorksheetRunResult Pivot(string children, string name = "P") => Run(
-        "<sheetData/>",
-        [Rel.Office("rId1", "pivotTable", "../pivotTables/pivotTable1.xml")],
-        (
-            "xl/pivotTables/pivotTable1.xml",
-            $"""<pivotTableDefinition xmlns="{Main}" name="{name}" cacheId="1">{children}</pivotTableDefinition>"""));
+    private static WorksheetRunResult Pivot(string children, string name = "P", string attributes = "", ResourceLimits? limits = null) => WorksheetRun.Build(
+        TestPackage.WithWorksheetBody(
+            "<sheetData/>",
+            [Rel.Office("rId1", "pivotTable", "../pivotTables/pivotTable1.xml")],
+            (
+                "xl/pivotTables/pivotTable1.xml",
+                $"""<pivotTableDefinition xmlns="{Main}" name="{name}" cacheId="1" {attributes}>{children}</pivotTableDefinition>""")),
+        limits);
 
     private static WorksheetRunResult Run(
         string body,

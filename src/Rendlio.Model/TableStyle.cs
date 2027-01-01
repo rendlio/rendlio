@@ -1,12 +1,13 @@
 namespace Rendlio.Model;
 
 /// <summary>
-/// A part of a table that a table style can give a look of its own: the values of
-/// <c>ST_TableStyleType</c> that a table has (FS-01 §6.9).
+/// A part of a table or of a pivot table that a table style can give a look of its own: the values of
+/// <c>ST_TableStyleType</c> (FS-01 §6.9, §6.11).
 /// </summary>
 /// <remarks>
-/// In the order Excel lays them over each other: where two parts cover a cell and both state a property, the
-/// later one of this list has its way (measured, sheet <c>All</c> of <c>tools/oracle-probe/fs01-table-paint.py</c>).
+/// The parts that a table has come first, in the order Excel lays them over each other: where two parts cover a cell
+/// and both state a property, the later one of this list has its way (measured, sheet <c>All</c> of
+/// <c>tools/oracle-probe/fs01-table-paint.py</c>). A pivot table has an order of its own.
 /// </remarks>
 public enum TableStylePart
 {
@@ -48,6 +49,51 @@ public enum TableStylePart
 
     /// <summary><c>lastTotalCell</c>: the total row's cell in a last column that is set apart.</summary>
     LastTotalCell,
+
+    /// <summary><c>firstSubtotalColumn</c>: the subtotals of the first column field. This part and those after it only a pivot table has.</summary>
+    FirstSubtotalColumn,
+
+    /// <summary><c>secondSubtotalColumn</c>: the subtotals of the second column field.</summary>
+    SecondSubtotalColumn,
+
+    /// <summary><c>thirdSubtotalColumn</c>: the subtotals of the third column field.</summary>
+    ThirdSubtotalColumn,
+
+    /// <summary><c>firstSubtotalRow</c>: the subtotals of the first row field.</summary>
+    FirstSubtotalRow,
+
+    /// <summary><c>secondSubtotalRow</c>: the subtotals of the second row field.</summary>
+    SecondSubtotalRow,
+
+    /// <summary><c>thirdSubtotalRow</c>: the subtotals of the third row field.</summary>
+    ThirdSubtotalRow,
+
+    /// <summary><c>blankRow</c>: the empty rows that a pivot table sets behind an item.</summary>
+    BlankRow,
+
+    /// <summary><c>firstColumnSubheading</c>: the labels of the first column field.</summary>
+    FirstColumnSubheading,
+
+    /// <summary><c>secondColumnSubheading</c>: the labels of the second column field.</summary>
+    SecondColumnSubheading,
+
+    /// <summary><c>thirdColumnSubheading</c>: the labels of the third column field.</summary>
+    ThirdColumnSubheading,
+
+    /// <summary><c>firstRowSubheading</c>: the labels of the first row field, where another field follows it.</summary>
+    FirstRowSubheading,
+
+    /// <summary><c>secondRowSubheading</c>: the labels of the second row field, where another field follows it.</summary>
+    SecondRowSubheading,
+
+    /// <summary><c>thirdRowSubheading</c>: the labels of the third row field, where another field follows it.</summary>
+    ThirdRowSubheading,
+
+    /// <summary><c>pageFieldLabels</c>: the names of the fields above a pivot table that filter it.</summary>
+    PageFieldLabels,
+
+    /// <summary><c>pageFieldValues</c>: what these fields are set to.</summary>
+    PageFieldValues,
 }
 
 /// <summary>What a table style says of one part of a table: one <c>tableStyleElement</c> (FS-01 §6.9).</summary>
@@ -123,46 +169,3 @@ public sealed record SheetTable(
     /// <summary>The names of its columns, as formulas say them.</summary>
     public IReadOnlyList<string> Columns { get; init; } = [];
 }
-
-/// <summary>
-/// The style a pivot table asks for, and the parts of it the pivot table switches on:
-/// <c>pivotTableStyleInfo</c> (FS-01 §4.11).
-/// </summary>
-/// <param name="Name">
-/// The name of the style, as for a table. <see langword="null"/> when the element names none.
-/// </param>
-/// <param name="RowHeaders"><c>@showRowHeaders</c>: the row labels are set apart.</param>
-/// <param name="ColumnHeaders"><c>@showColHeaders</c>: the column labels are set apart.</param>
-/// <param name="RowStripes"><c>@showRowStripes</c>: the rows are striped.</param>
-/// <param name="ColumnStripes"><c>@showColStripes</c>: the columns are striped.</param>
-/// <param name="LastColumn"><c>@showLastColumn</c>: the last column is set apart.</param>
-public sealed record PivotTableStyleInfo(
-    string? Name,
-    bool RowHeaders,
-    bool ColumnHeaders,
-    bool RowStripes,
-    bool ColumnStripes,
-    bool LastColumn);
-
-/// <summary>One pivot table of a sheet: <c>xl/pivotTables/pivotTableN.xml</c> (FS-01 §4.11).</summary>
-/// <param name="Name"><c>@name</c>, unescaped, or <see langword="null"/> when the part states none.</param>
-/// <param name="Range">
-/// <c>location/@ref</c>: the pivot table without its page fields, which stand above it.
-/// </param>
-/// <param name="FirstHeaderRow">
-/// <c>location/@firstHeaderRow</c> as the file states it, counted from the first row of the range.
-/// </param>
-/// <param name="FirstDataRow">
-/// <c>location/@firstDataRow</c>: the row of the range the values begin in, the first being 0.
-/// </param>
-/// <param name="FirstDataColumn">
-/// <c>location/@firstDataCol</c>: the column of the range the values begin in, the first being 0.
-/// </param>
-/// <param name="Style">The style it asks for, or <see langword="null"/> when it states none.</param>
-public sealed record SheetPivotTable(
-    string? Name,
-    CellRange Range,
-    int FirstHeaderRow,
-    int FirstDataRow,
-    int FirstDataColumn,
-    PivotTableStyleInfo? Style);
