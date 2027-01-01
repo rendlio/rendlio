@@ -205,6 +205,53 @@ public sealed class FilledCellTests
     }
 
     [Theory]
+    [InlineData("\"$\"*-0", "General", 20, 33, "9.60 33.02", 75, 56.42)]
+    [InlineData("\"$\"*-0", "General", 25, 35, "11.78 40.94", 80, 70.10)]
+    [InlineData("\"$\"*-0", "General", 30, 33, "14.30 49.34", 75, 84.38)]
+    [InlineData("\"$\"*-0", "General", 40, 36, "18.98 65.66", 82, 112.34)]
+    [InlineData("\"$\"*-0", "General", 100, 36, "47.66 164.45", 81, 281.23)]
+    [InlineData("\"$\"*-0.00_)", "Right 1", 20, 8, "29.66", 60, 53.06)]
+    [InlineData("\"$\"*-0.00_)", "Right 1", 25, 10, "36.50", 66, 65.66)]
+    [InlineData("\"$\"*-0.00_)", "Right 1", 30, 11, "44.18", 63, 79.22)]
+    [InlineData("\"$\"*-0.00_)", "Right 1", 40, 14, "12.02 58.70", 71, 105.38)]
+    [InlineData("\"$\"*-0.00_)", "Right 1", 100, 21, "30.26 147.05", 74, 263.81)]
+    public void On_a_page_at_another_scale_it_has_the_copies_that_page_has_room_for(
+        string code, string alignment, int scale, int copies, string numbers, int mergedCopies, double mergedNumber)
+    {
+        // Out of Excel's PDF: 1234 in the columns A (12.71) and B (20.71), and below it merged over A to C. The dashes of each
+        // row, and where the numbers begin, in points of the paper from its margin. A has hashes where the scale is small.
+        const double MarginPt = 50.4;
+        Sheet sheet = Of(
+            [PlainRow(1, Value("A1", "1234"), Value("B1", "1234")), PlainRow(3, Value("A3", "1234"))],
+            merges: [Range("A3", "C3")],
+            columns: [ColumnsOfWidth(1, 1, 12.71), ColumnsOfWidth(2, 3, 20.71)]) with
+        {
+            Print = PageSetupRun.Print(PageSetupRun.EmptyPageSetup with { Scale = scale }),
+        };
+
+        (char Sign, double XPt)[][] rows =
+        [
+            .. Pages(sheet, Aligned(alignment), code).ShouldHaveSingleItem().Ops.OfType<IrTextOp>()
+                .GroupBy(static op => op.YBaselinePt).OrderBy(static line => line.Key)
+                .Select(static line => line.SelectMany(Signs).OrderBy(static sign => sign.XPt).ToArray()),
+        ];
+
+        rows.Length.ShouldBe(2);
+        Dashes(rows[0]).ShouldBe(copies);
+        Numbers(rows[0]).Length.ShouldBe(numbers.Split(' ').Length);
+        foreach ((double ours, string excel) in Numbers(rows[0]).Zip(numbers.Split(' ')))
+        {
+            ours.ShouldBe(double.Parse(excel, CultureInfo.InvariantCulture), Tolerance);
+        }
+
+        Dashes(rows[1]).ShouldBe(mergedCopies);
+        Numbers(rows[1]).ShouldHaveSingleItem().ShouldBe(mergedNumber, Tolerance);
+
+        static int Dashes((char Sign, double XPt)[] row) => row.Count(static sign => sign.Sign == '-');
+        static double[] Numbers((char Sign, double XPt)[] row) => [.. row.Where(static sign => sign.Sign == '1').Select(static sign => sign.XPt - MarginPt)];
+    }
+
+    [Theory]
     [InlineData("General", "##")]
     [InlineData("Right", "##")]
     [InlineData("Right wrap", "###")]
