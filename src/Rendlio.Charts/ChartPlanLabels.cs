@@ -205,17 +205,15 @@ internal sealed partial class ChartPlanBuilder
         (double roomW, double roomH) = size ?? (ChartDefaults.LabelWidthCap * _frame.W * narrow, ChartDefaults.LabelHeightCap * _frame.H);
         (double room, double depth) = onItsSide ? (roomH, roomW) : (roomW, roomH);
         double most = spec.Body is { NoWrap: true } ? double.MaxValue : Math.Max(1.0, room - (2.0 * ChartDefaults.LabelBoxPadPt));
-        string whole = string.Concat(segments.Select(static segment => segment.Text));
         var lines = new List<LabelLine>();
         foreach ((int start, int end) in _text.WrapSegments(segments, most))
         {
-            bool goesOn = end < whole.Length && whole[end] == ' ';
             TextSegment lead = Tallest(segments, start, Math.Max(end, start + 1));
             IReadOnlyList<StyledRun> line = ChartText.Slice(segments, start, end);
             double set = _text.MeasureRuns(line);
             if (set <= most || line.Count != 1)
             {
-                lines.Add(new LabelLine(line, lead, set) { GoesOn = goesOn });
+                lines.Add(new LabelLine(line, lead, set));
                 continue;
             }
 
@@ -252,6 +250,8 @@ internal sealed partial class ChartPlanBuilder
             spec.Key ? LegendItemOf(one, idx) : null,
             SampleOf([LegendItemOf(one, idx)], ChartText.Size(props, ChartDefaults.TextSizePt)));
 
+        void Add(string text, TextProps? own)
+        {
             text = text.Length > left ? text[..left] : text;
             left -= text.Length;
             if (text.Length == 0)
@@ -259,8 +259,6 @@ internal sealed partial class ChartPlanBuilder
                 return;
             }
 
-        void Add(string text, TextProps? own)
-        {
             double sizePt = ChartText.Size(own, ChartText.Size(props, ChartDefaults.TextSizePt));
             segments.Add(new TextSegment(
                 text,
@@ -272,6 +270,8 @@ internal sealed partial class ChartPlanBuilder
                 colour ?? own?.Color ?? _text.Color(props),
                 ChartText.Kerned(own?.KerningPt ?? props?.KerningPt ?? ChartDefaults.LabelKerningPt, sizePt) ?? false));
         }
+    }
+
     /// <summary>
     /// What a label shows that is linked to cells. Joined once for all the labels and fields of one copy, which may be many
     /// over one long one.
@@ -286,12 +286,10 @@ internal sealed partial class ChartPlanBuilder
         return text;
     }
 
-    }
-
     /// <summary>
     /// Takes the lines away that a label has no room for, and ends the last one it keeps with an ellipsis, in the place of
-    /// the words that leave no room for it (measured). A text that may leave its box is drawn whole; one that is clipped
-    /// has no ellipsis.
+    /// the words that leave no room for it and of the blank behind the one before them (measured). A text that may leave its
+    /// box is drawn whole; one that is clipped has no ellipsis.
     /// </summary>
     private void CutLines(List<LabelLine> lines, double depth, double most, string? overflow)
     {
@@ -317,31 +315,31 @@ internal sealed partial class ChartPlanBuilder
             return;
         }
 
-        string text = string.Concat(last.Runs.Select(static run => run.Text)) + (last.GoesOn ? " " : string.Empty);
+        string text = string.Concat(last.Runs.Select(static run => run.Text));
         int taken = LongestPrefix(text, part => _text.MeasureRuns(Ended(part.Length)) <= most);
         if (taken < text.Length && text.LastIndexOf(' ', taken - 1) is > 0 and var blank)
         {
-            taken = blank + 1;
+            taken = blank;
         }
 
         IReadOnlyList<StyledRun> ended = Ended(taken);
         lines[^1] = last with { Runs = ended, WidthPt = _text.MeasureRuns(ended) };
 
-        // The first letters of the line and the ellipsis, which looks like the letter before it.
+        // The first letters of the line and the ellipsis, which looks like the letter before it and stands where a blank would.
         IReadOnlyList<StyledRun> Ended(int length)
         {
+            length = text.AsSpan(0, length).TrimEnd(' ').Length;
             List<StyledRun> runs = [];
             foreach (StyledRun run in last.Runs)
             {
-                if (length > 0)
+                if (length > 0 || runs.Count == 0)
                 {
                     runs.Add(run with { Text = run.Text[..Math.Min(length, run.Text.Length)] });
+                    length -= run.Text.Length;
                 }
-
-                length -= run.Text.Length;
             }
 
-            runs[^1] = runs[^1] with { Text = runs[^1].Text + (length > 0 ? " …" : "…") };
+            runs[^1] = runs[^1] with { Text = runs[^1].Text + "…" };
             return runs;
         }
     }
@@ -1253,9 +1251,6 @@ internal sealed record LabelSpec(
 /// <param name="WidthPt">How wide it is.</param>
 internal sealed record LabelLine(IReadOnlyList<StyledRun> Runs, TextSegment Lead, double WidthPt)
 {
-    /// <summary>Whether a blank stands behind it, where the text was broken.</summary>
-    internal bool GoesOn { get; init; }
-
     /// <summary>Its characters.</summary>
     internal string Text => string.Concat(Runs.Select(static run => run.Text));
 }

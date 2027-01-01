@@ -259,14 +259,15 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// A last line that ends with its paragraph has the ellipsis at its last letter, one that goes on has it after the blank, one
+    /// The ellipsis stands at the last letter of the last line, in the place of the blank where the text goes on (measured). A line
     /// that holds nothing has it alone, and a word too long for it is cut.
     /// </summary>
     [Theory]
     [InlineData("WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW", "WWWWWW…")]
     [InlineData("end\nend\nend\nend\nend\nend\nend\nend\nend\nend", "end…")]
     [InlineData("first\n\n\n\n\n\n\n\n\n\n\nlast", "…")]
-    [InlineData("on WWWWWWW on WWWWWWW on WWWWWWW on WWWWWWW on WWWWWWW on WWWWWWW", "on …")]
+    [InlineData("on WWWWWWW on WWWWWWW on WWWWWWW on WWWWWWW on WWWWWWW on WWWWWWW", "on…")]
+    [InlineData("first\n\n\n\n\n\n\n\n \nlast", "…")]
     public void The_ellipsis_stands_where_the_text_was_cut(string text, string expected) =>
         LinesOf(text, null)[^1].Unicode.ShouldBe(expected);
 
@@ -317,7 +318,6 @@ public sealed partial class ChartRendererTests
         Status(Report(), Features.F_CHT_DataLabels).ShouldBe(FeatureStatus.Rendered);
     }
 
-    /// <summary>A field of a label's text that names a cell is what the cell shows; without one it is what the file has in its place.</summary>
     /// <summary>
     /// A copy of many cells that many labels and fields share is looked through once, and a long one no further than a label can
     /// show. What stands behind such a text is not looked at.
@@ -354,6 +354,7 @@ public sealed partial class ChartRendererTests
     public void A_copy_of_cells_is_joined_up_to_so_many_characters(int most, string expected) =>
         Texts("ab", string.Empty, "cd").Joined(most).ShouldBe(expected);
 
+    /// <summary>A field of a label's text that names a cell is what the cell shows; without one it is what the file has in its place.</summary>
     [Theory]
     [InlineData(true, "Half: 15")]
     [InlineData(false, "Half: [CELLREF]")]
@@ -808,7 +809,6 @@ public sealed partial class ChartRendererTests
         null,
         [.. texts.Select(static (text, at) => new CachePoint(at, null, text, null))]);
 
-    /// <summary>The lines of one label with a text of its own, in a chart 360 pt wide and 240 pt high.</summary>
     /// <summary>A copy of cells that counts how many of them are looked at.</summary>
     private sealed class CountedPoints(int count, Func<int, string> text) : IReadOnlyList<CachePoint>
     {
@@ -830,6 +830,7 @@ public sealed partial class ChartRendererTests
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
+    /// <summary>The lines of one label with a text of its own, in a chart 360 pt wide and 240 pt high.</summary>
     private IrTextOp[] LinesOf(string text, TextBody? body, TextBody? ofTheSeries = null)
     {
         DataLabels own = Off with { Link = Texts(text), Body = body, Position = "ctr" };
