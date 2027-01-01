@@ -43,7 +43,9 @@ public static class SheetsConverter
     /// The file is not a workbook that can be read, or it has not got what the options ask for.
     /// </exception>
     /// <exception cref="SheetsResourceLimitException">The time, the memory or the size reached its limit.</exception>
-    /// <exception cref="SheetsConversionException">The library has a fault.</exception>
+    /// <exception cref="SheetsConversionException">
+    /// The library has a fault, or under <see cref="SheetsRecalculation.StrictV1"/> the workbook cannot be calculated as Excel does it.
+    /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public static SheetsConversionResult Convert(
         string inputPath,
@@ -74,7 +76,9 @@ public static class SheetsConverter
     /// The file is not a workbook that can be read, or it has not got what the options ask for.
     /// </exception>
     /// <exception cref="SheetsResourceLimitException">The time, the memory or the size reached its limit.</exception>
-    /// <exception cref="SheetsConversionException">The library has a fault.</exception>
+    /// <exception cref="SheetsConversionException">
+    /// The library has a fault, or under <see cref="SheetsRecalculation.StrictV1"/> the workbook cannot be calculated as Excel does it.
+    /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public static SheetsConversionResult Convert(
         string inputPath,
@@ -107,7 +111,9 @@ public static class SheetsConverter
     /// The stream is not a workbook that can be read, or it has not got what the options ask for.
     /// </exception>
     /// <exception cref="SheetsResourceLimitException">The time, the memory or the size reached its limit.</exception>
-    /// <exception cref="SheetsConversionException">The library has a fault.</exception>
+    /// <exception cref="SheetsConversionException">
+    /// The library has a fault, or under <see cref="SheetsRecalculation.StrictV1"/> the workbook cannot be calculated as Excel does it.
+    /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public static SheetsConversionResult Convert(
         Stream input,
@@ -137,7 +143,9 @@ public static class SheetsConverter
     /// The stream is not a workbook that can be read, or it has not got what the options ask for.
     /// </exception>
     /// <exception cref="SheetsResourceLimitException">The time, the memory or the size reached its limit.</exception>
-    /// <exception cref="SheetsConversionException">The library has a fault.</exception>
+    /// <exception cref="SheetsConversionException">
+    /// The library has a fault, or under <see cref="SheetsRecalculation.StrictV1"/> the workbook cannot be calculated as Excel does it.
+    /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public static SheetsConversionResult Convert(
         Stream input,
