@@ -36,7 +36,7 @@ internal static class FormControlPainter
 
     private const string AbsentDetail =
         "The form control is not on the page, and Excel does not print it either: it is hidden or set not to print, or "
-        + "the workbook has no shape for it.";
+        + "its sheet prints in draft quality, or the workbook has no shape for it.";
 
     private const string PlacelessDetail =
         "The form control is missing from the page, because nothing in the workbook says where it stands.";
@@ -112,6 +112,7 @@ internal static class FormControlPainter
                 Horizontal = control.Horizontal,
                 Position = Position(control, sheet),
                 Values = (double)control.Maximum - control.Minimum + 1.0,
+                InBlackAndWhite = frame.InBlackAndWhite,
             },
             FormControlKind.DropDown => new FormControlPlan(rect, control.Kind, frame.Box, words) { Entries = Chosen(control, sheet, entries, where, text, out cut) },
             FormControlKind.ListBox => List(control, rect, sheet, entries, where, text, out cut),

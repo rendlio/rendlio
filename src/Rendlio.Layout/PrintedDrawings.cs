@@ -29,7 +29,10 @@ internal static class PrintedDrawings
 
     /// <summary>One frame of a sheet in black and white.</summary>
     /// <param name="frame">The frame.</param>
-    /// <returns>The frame: its shapes white, their lines and texts black, its pictures and charts marked as grey.</returns>
+    /// <returns>
+    /// The frame: its shapes white, their lines and texts black, its pictures and charts marked as grey. Only a form
+    /// control keeps what is behind it, as a grey (measured).
+    /// </returns>
     internal static DrawingFrame InBlackAndWhite(DrawingFrame frame)
     {
         ArgumentNullException.ThrowIfNull(frame);
@@ -38,7 +41,8 @@ internal static class PrintedDrawings
         {
             InBlackAndWhite = true,
             Content = InBlackAndWhite(frame.Content),
-            Box = InBlackAndWhite(frame.Box),
+            Box = InBlackAndWhite(frame.Box, isGrey: frame.Kind == DrawingFrameKind.FormControl),
+            Control = frame.Control is { } control ? control with { Text = Black(control.Text) } : null,
         };
     }
 
@@ -71,11 +75,11 @@ internal static class PrintedDrawings
         _ => content,
     };
 
-    private static LegacyBox? InBlackAndWhite(LegacyBox? box) => box is null
+    private static LegacyBox? InBlackAndWhite(LegacyBox? box, bool isGrey) => box is null
         ? null
         : box with
         {
-            Fill = box.Fill is { } fill ? Tinted(Rgba.White, fill.A) : null,
+            Fill = box.Fill is { } fill ? isGrey ? fill.ToGrey() : Tinted(Rgba.White, fill.A) : null,
             Line = box.Line is { } line ? Tinted(Rgba.Black, line.A) : null,
         };
 

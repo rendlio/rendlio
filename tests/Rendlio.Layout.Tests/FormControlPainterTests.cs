@@ -460,6 +460,26 @@ public sealed class FormControlPainterTests
     }
 
     /// <summary>
+    /// On a sheet in black and white a scroll bar with a thumb is light grey where it is white on any other, and one that
+    /// has nothing to scroll is as ever (Excel 16.0.20625, 1 January 2027).
+    /// </summary>
+    [Theory]
+    [InlineData(4, true, "F0F0F0 C8C8C8 666666 F0F0F0 A7A7A7 000000")]
+    [InlineData(4, false, "FFFFFF CCCCCC 666666 FFFFFF AAAAAA 000000")]
+    [InlineData(0, true, "F0F0F0 FFFFFF 666666")]
+    public void A_scroll_bar_has_other_greys_in_black_and_white(int maximum, bool blackAndWhite, string expected)
+    {
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var stage = ShapeTextStage.Create(report);
+        DrawingFrame frame = Frame(new FormControl(FormControlKind.ScrollBar) { Maximum = maximum, Value = 1 }) with { InBlackAndWhite = blackAndWhite };
+
+        IReadOnlyList<IrOp> ops = FormControlPainter.Plan(frame, new IrRect(0.0, 0.0, 20.0, 200.0), Where, Sheet(stage), stage.Layout, report).ShouldNotBeNull()
+            .Paint(new FrameTransform(0.0, 0.0, 1.0), new IrRect(0.0, 0.0, 600.0, 800.0));
+
+        string.Join(' ', ops.Select(static op => (Colour(op)!.Value >> 8).ToString("X6", CultureInfo.InvariantCulture))).ShouldBe(expected);
+    }
+
+    /// <summary>
     /// A line that would be thinner than 0.14 points on the paper is as wide as that, whatever the scale, and one without a
     /// width too; it stands where its own width puts it (Excel 16.0, 31 December 2026).
     /// </summary>

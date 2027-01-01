@@ -804,6 +804,12 @@ internal sealed class CellContentLayout
         // §8.11: a format may show TRUE and FALSE as a check box, and any other value as ever.
         if (site.Format.CheckBox && cell.Value is ModelValue.Boolean { Value: var ticked })
         {
+            if (!site.Sheet.PrintsCellFills)
+            {
+                record.Add(Features.F_LAY_CellCheckbox, FeatureStatus.Skipped, CellCheckBox.NotPrintedDetail);
+                return null;
+            }
+
             CellFont own = _fonts.Of(site.Format.FontId);
             CellFont shown = site.Look?.Over(own) ?? own;
             record.Add(Features.F_LAY_CellCheckbox, FeatureStatus.Rendered);

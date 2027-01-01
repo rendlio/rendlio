@@ -28,7 +28,7 @@ internal sealed class FormControlPlan(IrRect rect, FormControlKind kind, LegacyB
     private const uint White = 0xFFFFFFFFu;
     private const uint Face = 0xF0F0F0FFu;
     private const uint Shade = 0xA0A0A0FFu;
-    private const uint ListTrack = 0xC8C8C8FFu;
+    private const uint Track = 0xC8C8C8FFu;
 
     /// <summary>A dot of Excel's printer at 600 to the inch.</summary>
     private const double Dot = 0.12;
@@ -61,6 +61,9 @@ internal sealed class FormControlPlan(IrRect rect, FormControlKind kind, LegacyB
 
     /// <summary>How many values a scroll bar has. The more, the shorter its thumb.</summary>
     internal double Values { get; init; } = 1.0;
+
+    /// <summary>Whether the sheet prints in black and white (§5.5), where a scroll bar with a thumb has other greys.</summary>
+    internal bool InBlackAndWhite { get; init; }
 
     /// <summary>The rows of a list from the first it shows, or the chosen entry of a drop-down.</summary>
     internal IReadOnlyList<FormControlEntry> Entries { get; init; } = [];
@@ -253,19 +256,20 @@ internal sealed class FormControlPlan(IrRect rect, FormControlKind kind, LegacyB
             return;
         }
 
-        Across(0.0, length, Position is null ? Face : White);
+        uint blank = InBlackAndWhite ? Face : White;
+        Across(0.0, length, Position is null ? Face : blank);
 
         // The track, with one line of dots along its left or upper side.
         double track = length - (2.0 * end);
-        Across(end, track, Position is null ? White : 0xCCCCCCFFu);
+        Across(end, track, Position is null ? White : InBlackAndWhite ? Track : 0xCCCCCCFFu);
         drawing.Fill(Horizontal ? end : 0.0, Horizontal ? 0.0 : end, Horizontal ? track : Dot, Horizontal ? Dot : track, 0x666666FFu);
         if (Position is { } position)
         {
             // It is drawn eight dots longer than it counts, and so reaches over the end of its track.
             double thumb = Math.Max(8 * Dot, track / Values);
             double at = end + ((track - thumb) * position);
-            Across(at, thumb - Dot, White);
-            Across(at + thumb - Dot, 8 * Dot, 0xAAAAAAFFu);
+            Across(at, thumb - Dot, blank);
+            Across(at + thumb - Dot, 8 * Dot, InBlackAndWhite ? 0xA7A7A7FFu : 0xAAAAAAFFu);
             Across(at + thumb + (7 * Dot), Dot, Black);
         }
 
@@ -368,11 +372,11 @@ internal sealed class FormControlPlan(IrRect rect, FormControlKind kind, LegacyB
         // The thumb is a little longer than its share, and so past the end of the track in a list scrolled to its last entry.
         double thumb = Math.Min(track, Math.Max(8 * Dot, track * Rows / Count) + (8 * Dot));
         double before = track * First / Count;
-        drawing.Fill(left, bar, bar, before, ListTrack);
+        drawing.Fill(left, bar, bar, before, Track);
         drawing.Fill(left, bar + before, bar, thumb, Face);
         drawing.Fill(left, bar + before + thumb - (9 * Dot), bar, 8 * Dot, Shade);
         drawing.Fill(left, bar + before + thumb - Dot, bar, Dot, Black);
-        drawing.Fill(left, bar + before + thumb, bar, track - before - thumb, ListTrack);
+        drawing.Fill(left, bar + before + thumb, bar, track - before - thumb, Track);
     }
 
     /// <summary>The ops of one control in its own box.</summary>

@@ -107,6 +107,23 @@ public sealed class DrawingFramesTests
         entry.Status.ShouldBe(FeatureStatus.Skipped);
     }
 
+    /// <summary>In draft quality Excel prints no drawing (FS-03 §5.5), so one that is not drawn here is not missing.</summary>
+    [Theory]
+    [MemberData(nameof(ReportedKinds))]
+    public void A_frame_of_a_draft_is_skipped_too(DrawingFrameKind kind, GraphicFrameContent graphic, string id)
+    {
+        WorkbookModel workbook = Workbook(Frame(kind, graphic));
+        var draft = new PrintSettings(null, new PageSetup(null, null, null, null, null, null, null, null, null, null, null, null, true, null), null, null, null, [], []);
+        var builder = new ReportBuilder(GuardedRun.Messages);
+
+        DrawingFrames.Report(workbook with { Sheets = [workbook.Sheets[0] with { Print = draft }] }, builder);
+
+        FeatureEntry entry = GraphRun.Seal(builder).Features.ShouldHaveSingleItem();
+        entry.Id.ShouldBe(id);
+        entry.Status.ShouldBe(FeatureStatus.Skipped);
+        entry.Detail.ShouldNotBeNull().ShouldContain("draft quality");
+    }
+
     /// <summary>
     /// A hidden frame's <c>detail</c> is FS-03 OPEN-50's sentence about the flag, not the sentence
     /// its kind earns when Excel does show it.

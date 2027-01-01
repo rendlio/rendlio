@@ -341,6 +341,7 @@ Scale application: pagination runs in unscaled "sheet space" against inflated bu
 | Text of a cell, and its underline and strike-through | black, also what was white, a link, or coloured by a number format or a rule | in its own colours, so that white text stays white |
 | Fills: a cell's own, a pattern, a gradient, a table style's, a rule's, a colour scale's | none | none |
 | Data bars, icons, sparklines | none; a text beside an icon stands where it stands beside one | none, and the same |
+| Check boxes in cells (§8.11), measured on 1 January 2027 | none, and no TRUE or FALSE in their place | none, and the same |
 | Borders, a table style's too, and diagonals | black, each in its own style | none |
 | Gridlines (§7) | as ever, and also where a fill would hide them | none |
 | Headings (§7) | as ever, a filter's blue numbers too | the letters of the columns alone; the numbers and the lines are left out and their room stays |
@@ -349,12 +350,13 @@ Scale application: pagination runs in unscaled "sheet space" against inflated bu
 | Pictures, and SVG ones | grey, as opaque as they were; a photograph stays one (§14.1) | none |
 | Embedded objects (§14.3) | the picture grey, the box white, its line black | none |
 | Charts (FS-05) | FS-05 §7.1 | none |
-| Form controls (§14), slicers and timelines (§14.2) | printed, slicers in their colours; form controls are not drawn here | none |
+| Slicers and timelines (§14.2) | printed in their colours | none |
+| Form controls (§14.4), measured on 1 January 2027 | printed: what fills one is not white but the grey of its colour, its line and its words are black, and a scroll bar with a thumb is `#F0F0F0` where it is white on any other sheet, its track `#C8C8C8` | none |
 
 - **Both together** are a draft whose text is black.
 - **A chartsheet** follows `@blackAndWhite` and not `@draft`: its chart prints in draft too.
 - **Grey** is `(2126·R + 7152·G + 722·B + 5000) div 10000` over the three sRGB bytes as they stand.
-- **What a draft leaves out is no loss:** its drawings, data bars and sparklines are `skipped` in the report — a shape is `rendered` with a sentence of its own, as one set not to print is (FS-19 §10.2) —, a picture's bytes are not read, and a chart is not drawn. They still count for the printed extent (§4.2), and links of cells stay links.
+- **What a draft leaves out is no loss:** its drawings, data bars, sparklines and check boxes in cells are `skipped` in the report — a shape is `rendered` with a sentence of its own, as one set not to print is (FS-19 §10.2) —, a picture's bytes are not read, and a chart is not drawn. They still count for the printed extent (§4.2), and links of cells stay links.
 - **`@bwMode`**, by which DrawingML says what an object does in black and white, changes nothing in Excel's print of a shape. A picture that says `hidden` there is missing on Excel's page and is drawn here.
 
 Three silences in §5.1–§5.5 that this table and its neighbours do not settle are recorded as **OPEN-16** (explicit paper dimensions that are half-stated or unreadable), **OPEN-17** (an enumerated print attribute outside its declared set) and **OPEN-18** (a `pageMargins` present with only some of its six attributes). Each names the fallback that ships meanwhile; none is an inferred Excel behaviour.
@@ -697,7 +699,7 @@ A cell whose format shows check boxes (FS-01 §6.11) prints one in the place of 
 - **A row without a height** is as high as for a value that is not turned: the box needs no more than a line of the font (§3.2).
 - A box that does not fit its cell is cut by the edges of the cell.
 
-It is recorded as `F-LAY-cell-checkbox`, `rendered`.
+It is recorded as `F-LAY-cell-checkbox`, `rendered`, and as `skipped` on a sheet in black and white or in draft quality, where Excel prints none (§5.5).
 
 ### 8.12 The room before a label of a pivot table
 
@@ -1337,7 +1339,7 @@ A form control reaches this layer as a frame of the kind `FormControl` (FS-01 §
 | a list or a drop-down whose entries are behind a name that stands for a formula | `unsupported`: it is drawn without them |
 | more than 20,000 entries in the lists and drop-downs of one document | `unsupported` for the ones behind them: they are drawn without the rest |
 | a field to write in or a dialog of Excel 5; a control without a place; a legacy drawing that cannot be read | `unsupported`: nothing is drawn |
-| a control that is hidden, set not to print, or shown by no shape of the legacy drawing | `skipped`: Excel prints nothing of it, and it makes no page |
+| a control that is hidden, set not to print, on a sheet in draft quality (§5.5), or shown by no shape of the legacy drawing | `skipped`: Excel prints nothing of it, and it makes no page |
 
 ### 14.5 A picture's own frame
 

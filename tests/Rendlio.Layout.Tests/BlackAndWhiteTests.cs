@@ -131,6 +131,53 @@ public sealed class BlackAndWhiteTests
         PrintedDrawings.InBlackAndWhite(frame with { Box = new LegacyBox(null, null, 0.75) }).Box.ShouldBe(new LegacyBox(null, null, 0.75));
     }
 
+    /// <summary>What stands behind a form control is the grey of its colour and not white; its line and its words are black.</summary>
+    [Fact]
+    public void A_form_control_keeps_its_fill_as_a_grey()
+    {
+        TextRunProperties red = TextRunProperties.Inherited with { Color = ShapeColor.Of(Red) };
+        var control = new FormControl(FormControlKind.CheckBox)
+        {
+            Text = new TextBody(BodyProperties.Default, [new TextParagraph(null, [new TextRun.Text("Yes", red)], null)]),
+        };
+        DrawingFrame frame = Frame(Shape(null, null, null)) with
+        {
+            Kind = DrawingFrameKind.FormControl,
+            Box = new LegacyBox(new Rgba(0x00B05080), Red, 1.5),
+            Control = control,
+        };
+        var group = new GroupContent(null, null, ShapeEffects.None, [Member(Shape(null, null, null)) with { Embedded = frame }]);
+
+        foreach (DrawingFrame printed in new[] { PrintedDrawings.InBlackAndWhite(frame), Content<GroupContent>(group).Members[0].Embedded.ShouldNotBeNull() })
+        {
+            printed.Box.ShouldBe(new LegacyBox(new Rgba(0x84848480), Rgba.Black, 1.5));
+            printed.Control.ShouldNotBeNull().Text.ShouldNotBeNull().Paragraphs[0].Runs[0].RunProperties!.Color.ShouldBe(ShapeColor.Of(Rgba.Black));
+        }
+    }
+
+    /// <summary>A check box in a cell goes with the fills: Excel prints none on such a sheet, and no TRUE in its place.</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void A_check_box_in_a_cell_prints_where_fills_do(bool blackAndWhite, bool draft)
+    {
+        bool prints = !blackAndWhite && !draft;
+        Sheet sheet = Asked(string.Empty, blackAndWhite, draft) with
+        {
+            Rows = [PlainRow(1, new Cell(new CellRef(1, 1), new Rendlio.Model.CellValue.Boolean(true), null, null), TestSheets.Text("B1", "x"))],
+        };
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+
+        IReadOnlyList<IrOp> ops = Lay(sheet, report: report, format: Xf() with { CheckBox = true }).Ir.Pages.ShouldHaveSingleItem().Ops;
+
+        ops.OfType<IrFillPathOp>().Count().ShouldBe(prints ? 1 : 0);
+        ops.OfType<IrTextOp>().ShouldHaveSingleItem().Unicode.ShouldBe("x");
+        FeatureEntry entry = CfRun.Seal(report).Features.Where(static entry => entry.Id == Features.F_LAY_CellCheckbox).ShouldHaveSingleItem();
+        entry.Status.ShouldBe(prints ? FeatureStatus.Rendered : FeatureStatus.Skipped);
+        entry.Detail.ShouldBe(prints ? null : CellCheckBox.NotPrintedDetail);
+    }
+
     /// <summary>
     /// A draft has no drawing and no link of one, and a chart sheet asked for the same keeps its chart: draft says
     /// nothing to it.
@@ -219,13 +266,14 @@ public sealed class BlackAndWhiteTests
     private static LayoutResult Lay(
         Sheet sheet,
         IReadOnlyDictionary<string, MediaImage>? media = null,
-        ReportBuilder? report = null)
+        ReportBuilder? report = null,
+        CellFormat? format = null)
     {
         report ??= new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create(report);
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
         var inputs = new LayoutInputs(
-            Styles([Xf()]),
+            Styles([format ?? Xf()]),
             LayoutEngineRun.NormalFace,
             11.0,
             text.Fonts,

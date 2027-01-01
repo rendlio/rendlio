@@ -11,6 +11,11 @@ namespace Rendlio.Layout;
 /// </remarks>
 internal static class CellCheckBox
 {
+    /// <summary>The detail of a check box that Excel does not print either (FS-03 §5.5).</summary>
+    internal const string NotPrintedDetail =
+        "Check box in a cell not drawn: its sheet prints in black and white or in draft quality, and Excel "
+        + "prints no check box of such a sheet, nor TRUE or FALSE in its place, so nothing is missing.";
+
     // Where Excel's letter stands beside the place of a text, in pixels of the printer. The first two are the same on every
     // page; the third grows and shrinks with it.
     private const double LeftOfTextPx = 8.0;
