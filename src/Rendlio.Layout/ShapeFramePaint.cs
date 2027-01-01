@@ -215,7 +215,11 @@ internal sealed class ShapeFramePlan : IChartFramePlan
                     Add(picture.Box);
                     break;
 
-                case ShapeSampledOp sampled when PathBounds.TryMeasure(sampled.Cut, out IrRect cut):
+                case ShapeSampledOp { Line: { } line } when InkOf([line]) is { } along:
+                    Add(along);
+                    break;
+
+                case ShapeSampledOp { Line: null } sampled when PathBounds.TryMeasure(sampled.Cut, out IrRect cut):
                     Add(cut);
                     break;
 

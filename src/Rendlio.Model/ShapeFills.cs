@@ -79,7 +79,7 @@ public enum BlipFillMode
 /// carries a null fill and a null <see cref="StyleMatrixReferences"/>, which is a different fact
 /// from <see cref="NoFill"/>: the first says the file stated nothing, the second says it stated
 /// "paint nothing".</para>
-/// <para><b>Nothing here is painted by this stage.</b> §4's banding, its coverage blend and its
+/// <para><b>Nothing here is painted by this stage.</b> §4's banding, its patterns and its
 /// <c>approximated</c> entries belong to the front that draws the shape, at the moment it draws it
 /// (FS-00 §3 R2). The model carries what the part states.</para>
 /// </remarks>
@@ -151,9 +151,8 @@ public abstract record ShapeFill
 
     /// <summary><c>a:pattFill</c> (FS-19 §4).</summary>
     /// <param name="Preset">
-    /// <c>@prst</c> as written, or <see langword="null"/> when absent. A raw token: §4 gives
-    /// <c>pctN</c> an exact coverage and every other <c>ST_PresetPatternVal</c> a provisional 0.5
-    /// (<b>OPEN-8</b>), and the table that closes that row is the painter's, not the reader's.
+    /// <c>@prst</c> as written, or <see langword="null"/> when absent. A raw token: which pattern a name stands for
+    /// is the painter's table (FS-19 §4.1), not the reader's.
     /// </param>
     /// <param name="Foreground"><c>a:fgClr</c>, or null when the element states none.</param>
     /// <param name="Background"><c>a:bgClr</c>, or null when the element states none.</param>

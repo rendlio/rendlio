@@ -5,10 +5,10 @@ using SkiaSharp;
 namespace Rendlio.Engine.Tests;
 
 /// <summary>
-/// Every frame of <c>IMG/picture-looks</c>, <c>LAY/shape-looks</c> and <c>LAY/shape-outlines</c> against Excel's page of
-/// the same workbook: pictures that are turned, cut, framed and tiled (FS-03 §14.2, FS-19 §4.2), shadows, glows, soft
-/// edges and reflections (FS-19 §6), arcs, corners and turns (§2.3, §5, §3), and the outlines of sixty-six presets with
-/// the place of their text (§2.1, §7.1).
+/// Every frame of <c>IMG/picture-looks</c>, <c>LAY/shape-looks</c>, <c>LAY/shape-outlines</c> and <c>LAY/shape-fills</c>
+/// against Excel's page of the same workbook: pictures that are turned, cut, framed and tiled (FS-03 §14.2, FS-19 §4.2),
+/// shadows, glows, soft edges and reflections (FS-19 §6), arcs, corners and turns (§2.3, §5, §3), the outlines of sixty-six
+/// presets with the place of their text (§2.1, §7.1), and patterns and gradients in shapes, lines and groups (§4, §4.1, §9.1).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -27,17 +27,25 @@ public sealed class LooksConversionTests
 {
     /// <summary>
     /// Frames that look the same and differ by more than their sheet's bound: a wide blur, whose tail is not quite a
-    /// Gaussian's, and dashes and tiles that begin half a pixel further on.
+    /// Gaussian's, and dashes and tiles that begin half a pixel further on. The lid of a can and the tiles of a whole
+    /// group stand otherwise in Excel, which FS-19 §4 says.
     /// </summary>
     private static readonly Dictionary<string, double> Wider = new(StringComparer.Ordinal)
     {
+        ["Clear/ends half, about the middle"] = 3.7,
+        ["Clear/line with ends"] = 4.0,
         ["Cut/dash"] = 5.6,
         ["Effects/glow veil"] = 5.0,
         ["Effects/glow and shadow"] = 5.9,
         ["Effects/soft"] = 5.2,
         ["Effects/soft and shadow"] = 6.3,
         ["Fills/tiles half as large"] = 5.9,
+        ["Fills/tiles moved"] = 5.4,
         ["Shadows/blur 20"] = 3.3,
+        ["Shared/group, pattern"] = 15.2,
+        ["Shared/shape in can"] = 7.8,
+        ["Smaller/line"] = 7.9,
+        ["Smaller/shadow through it"] = 5.9,
     };
 
     private static readonly Dictionary<string, Lazy<Dictionary<string, double>>> Compared = new(StringComparer.Ordinal)
@@ -45,6 +53,7 @@ public sealed class LooksConversionTests
         ["IMG/picture-looks"] = new(static () => Compare("IMG/picture-looks")),
         ["LAY/shape-looks"] = new(static () => Compare("LAY/shape-looks")),
         ["LAY/shape-outlines"] = new(static () => Compare("LAY/shape-outlines")),
+        ["LAY/shape-fills"] = new(static () => Compare("LAY/shape-fills")),
     };
 
     [Theory]
@@ -62,6 +71,11 @@ public sealed class LooksConversionTests
     [InlineData("LAY/shape-outlines", "Adjusted down", 1.5)]
     [InlineData("LAY/shape-outlines", "Adjusted up", 1.5)]
     [InlineData("LAY/shape-outlines", "Markup", 1.5)]
+    [InlineData("LAY/shape-fills", "Patterns", 3.6)]
+    [InlineData("LAY/shape-fills", "Smaller", 5.2)]
+    [InlineData("LAY/shape-fills", "Contours", 3.4)]
+    [InlineData("LAY/shape-fills", "Clear", 2.8)]
+    [InlineData("LAY/shape-fills", "Shared", 3.3)]
     public void Every_frame_looks_as_Excel_prints_it(string fixture, string sheet, double bound)
     {
         KeyValuePair<string, double>[] frames =

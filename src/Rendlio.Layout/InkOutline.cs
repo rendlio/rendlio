@@ -27,14 +27,29 @@ internal readonly record struct InkGrid(double X, double Y, double PerPoint, int
     /// <param name="ink">The rectangle, in sheet points.</param>
     /// <param name="perPoint">The pixels a point shall have.</param>
     /// <param name="most">The most pixels it may have.</param>
+    /// <param name="corner">
+    /// A place where one of its pixels shall have a corner, or null: that of a pixel of what it is made for, so that no
+    /// edge of those lies inside a pixel here.
+    /// </param>
     /// <returns>The grid. It covers the rectangle and stands out by less than a pixel.</returns>
-    internal static InkGrid Over(IrRect ink, double perPoint, long most)
+    internal static InkGrid Over(IrRect ink, double perPoint, long most, (double X, double Y)? corner = null)
     {
+        if (corner is { } at)
+        {
+            double left = Before(ink.X, at.X, perPoint);
+            double top = Before(ink.Y, at.Y, perPoint);
+            ink = new IrRect(left, top, ink.X + ink.W - left, ink.Y + ink.H - top);
+        }
+
         double fits = Math.Sqrt(most / Math.Max(ink.W * ink.H, 1e-9));
         double longest = LongestSide / Math.Max(Math.Max(ink.W, ink.H), 1e-9);
         double density = Math.Min(perPoint, Math.Min(fits, longest));
         return new InkGrid(ink.X, ink.Y, density, Side(ink.W * density), Side(ink.H * density));
     }
+
+    // The last corner of a pixel in front of a place, to within what the arithmetic loses on it.
+    private static double Before(double at, double corner, double perPoint) =>
+        corner + (Math.Floor(((at - corner) * perPoint) + 1e-6) / perPoint);
 
     // A side is whole to within what the arithmetic loses on it, so that a rectangle of whole pixels keeps its number.
     private static int Side(double pixels) => Math.Max(1, (int)Math.Ceiling(pixels - 1e-6));

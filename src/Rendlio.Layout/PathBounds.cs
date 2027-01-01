@@ -5,8 +5,8 @@ namespace Rendlio.Layout;
 
 /// <summary>
 /// The rectangle an outline actually covers, measured from the flattened curve rather than from the
-/// control points — the extent a bounds test over an outline takes. FS-19 §4's gradient bands do not
-/// take it: they span the shape's own box, which is ECMA-376's "bounding box of the shape".
+/// control points — the extent a bounds test over an outline takes, and what a gradient or a picture in it
+/// spans (FS-19 §4, §4.2).
 /// </summary>
 /// <remarks>
 /// <para>

@@ -488,11 +488,15 @@ internal readonly record struct RasterPicture(IChartFramePlan? Plan, bool Decode
 /// <param name="Scale">
 /// What the sheet is printed at, 1 for 100 %: pictures painted here have their pixels for the size on the paper.
 /// </param>
+/// <param name="Paper">
+/// Where the top left corner of the paper lies on the sheet, in points: the patterns of FS-19 §4.1 begin there.
+/// </param>
 internal sealed record PictureSources(
     ImageTable Images,
     SvgPictureTranslations Svgs,
     ResourceGovernor? Governor,
-    double Scale = 1.0);
+    double Scale = 1.0,
+    (double X, double Y) Paper = default);
 
 /// <summary>
 /// Where one picture lies on the sheet: the box its markup sizes, unturned, and the transform that

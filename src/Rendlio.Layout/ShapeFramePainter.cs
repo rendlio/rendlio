@@ -40,13 +40,13 @@ namespace Rendlio.Layout;
 /// first rule that fired, and <b>W4209</b> names each shape whose body a rule approximated.
 /// </para>
 /// <para>
-/// <b>A gradient fill is banded</b> (§4, RE-1162 phase 4b): each filled <c>a:path</c> is cut into
+/// <b>A gradient fill of opaque colours along a line or in rectangles is banded</b> (§4): each filled <c>a:path</c> is cut into
 /// <see cref="GradientBands.MaxCount"/> bands of flat colour by <see cref="GradientBands"/> — the
 /// helper FS-01 §6.5's M4 cell gradients share — and each band is one <c>fillPath</c> carrying every
 /// run of that path clipped to what the band is painted over, itself and an opaque band after it, so
 /// a band keeps the path's own nonzero reading (OPEN-32), no page shows between two opaque bands, and a
-/// gradient costs at most 64 ops per path. W4202 carries how many bands reached the outline. A
-/// gradient <em>line</em> has no region to band and is stroked in one colour (§5, OPEN-40).
+/// gradient costs at most 64 ops per path. W4202 carries how many bands reached the outline. Every other
+/// gradient, a pattern, and either of them along a line is painted from an <see cref="InkSource"/> and is a picture.
 /// </para>
 /// <para>
 /// Pure over (frame, rectangle): no clock, no culture, no randomness (FS-00 §3 R4), and every angle
@@ -186,14 +186,15 @@ internal sealed partial class ShapeFramePainter
         DiagramSize,
         PictureFill,
         PictureEffect,
+        GroupSpan,
+        GroupPattern,
         GradientStops,
-        GradientContour,
+        GradientLid,
         GradientTile,
         Gradient,
         Pattern,
         LineWidthRefused,
         DashRefused,
-        LineGradient,
         Arrowhead,
         DashPreset,
         CompoundLine,
@@ -646,7 +647,7 @@ internal sealed partial class ShapeFramePainter
         IrRect box,
         ShapeTransform outer,
         TextOrientation outerTurn,
-        ShapeFill? inheritedFill,
+        GroupFill? inheritedFill,
         TextBody? text,
         (IrRect Box, int Rotation)? textBox,
         ShapeColor? fontColour,
@@ -676,8 +677,8 @@ internal sealed partial class ShapeFramePainter
         if (outlined)
         {
             ImmutableArray<ShapeSubpath> placed = PathTransform.Apply(local, place);
-            Fills(placed, local, box, place, flat ? null : fill, inheritedFill, where);
-            Strokes(placed, geometry, line, where);
+            Fills(placed, local, place, geometry, flat ? null : fill, inheritedFill, where);
+            Strokes(placed, local, place, geometry, line, where);
         }
 
         Looks(first, effects, place, box, ShapeTextRules.Draws(text), where);
@@ -727,27 +728,37 @@ internal sealed partial class ShapeFramePainter
     private void Fills(
         ImmutableArray<ShapeSubpath> subpaths,
         ImmutableArray<ShapeSubpath> local,
-        IrRect box,
         ShapeTransform place,
+        ShapeGeometry? geometry,
         ShapeFill? fill,
-        ShapeFill? inheritedFill,
+        GroupFill? inheritedFill,
         ReportLocation where)
     {
         // §4's `a:grpFill` row is resolved first — the nearest enclosing group's fill, read by the
-        // same table — so a member inheriting a gradient bands it exactly as one stating it does.
-        ShapeFill? painted = fill is ShapeFill.Group
-            ? inheritedFill is ShapeFill.Group ? null : inheritedFill
-            : fill;
+        // same table, and laid over that group.
+        GroupFill? across = fill is ShapeFill.Group ? inheritedFill : null;
+        ShapeFill? painted = fill is ShapeFill.Group ? inheritedFill?.Group.Fill : fill;
 
         if (painted is ShapeFill.Gradient gradient)
         {
-            Gradient(gradient, box, place, local, subpaths, where);
+            if (Ground(gradient.RotateWithShape, place, local, subpaths, across) is { } ground)
+            {
+                Gradient(gradient, ground, across is null ? geometry : null, subpaths, where);
+            }
         }
         else if (painted is ShapeFill.Blip blip)
         {
-            BlipFill(blip, place, local, subpaths, where);
+            BlipFill(blip, Ground(blip.RotatesWithShape, place, local, subpaths, across), subpaths, where);
         }
-        else if (Fill(painted, inherited: null, where) is uint rgba)
+        else if (painted is ShapeFill.Pattern pattern && Patterned(pattern, where) is { } tiles)
+        {
+            Sampled(subpaths, tiles);
+            if (across is not null && !IsAlongside(place, across.Place))
+            {
+                Note(Rule.GroupPattern, FeatureStatus.Approximated);
+            }
+        }
+        else if (Fill(painted, where) is uint rgba)
         {
             foreach (ShapeSubpath subpath in subpaths)
             {
@@ -763,9 +774,16 @@ internal sealed partial class ShapeFramePainter
         }
     }
 
+    /// <summary>Whether two transforms turn and mirror alike.</summary>
+    private static bool IsAlongside(ShapeTransform one, ShapeTransform other) =>
+        Math.Abs(one.A - other.A) < 1e-9 && Math.Abs(one.B - other.B) < 1e-9
+        && Math.Abs(one.C - other.C) < 1e-9 && Math.Abs(one.D - other.D) < 1e-9;
+
     /// <summary>§5's line over one shape's placed outline.</summary>
     private void Strokes(
         ImmutableArray<ShapeSubpath> subpaths,
+        ImmutableArray<ShapeSubpath> local,
+        ShapeTransform place,
         ShapeGeometry? geometry,
         ShapeLine? line,
         ReportLocation where)
@@ -775,18 +793,27 @@ internal sealed partial class ShapeFramePainter
             return;
         }
 
+        (uint? rgba, InkSource? source) = LineInk(line!.Fill, stroke, Stroked(local), Stroked(subpaths), place, geometry, where);
+        if (rgba is null && source is null)
+        {
+            return;
+        }
+
         int ends = EndsOn(subpaths);
         for (int at = 0; at < subpaths.Length; at++)
         {
             if (subpaths[at].Stroke)
             {
-                _ops.Add(new ShapeStrokeOp(subpaths[at].Segments, stroke, at == ends));
+                Draw(new ShapeStrokeOp(subpaths[at].Segments, stroke, at == ends), rgba, source);
             }
         }
 
         // §5.2's deviation, once, and after the outline is known — because which arm it reports
         // depends on whether the outline gave the ends a run to sit on.
         Ends(stroke.Head, stroke.Tail, ends >= 0, where);
+
+        static List<ImmutableArray<IrPathSeg>> Stroked(ImmutableArray<ShapeSubpath> outline) =>
+            [.. outline.Where(static subpath => subpath.Stroke).Select(static subpath => subpath.Segments)];
     }
 
     /// <summary>
@@ -894,7 +921,7 @@ internal sealed partial class ShapeFramePainter
         IrRect box,
         ShapeTransform outer,
         TextOrientation outerTurn,
-        ShapeFill? inheritedFill,
+        GroupFill? inheritedFill,
         ReportLocation where)
     {
         if (group.Effects.HasUndrawn || group.Effects.HasDrawn)
@@ -944,7 +971,8 @@ internal sealed partial class ShapeFramePainter
         // as it is for a shape's own (TextOrientation).
         TextOrientation turnedText = outerTurn.Then(TextTurn(group.Transform));
 
-        ShapeFill? groupFill = Inherited(group.Fill, inheritedFill);
+        // §9.1's `a:grpFill` chain: the nearest enclosing group that states a fill of its own.
+        GroupFill? groupFill = group.Fill is null or ShapeFill.Group ? inheritedFill : new GroupFill(group, box, toGroup, turned);
 
         foreach (GroupMember member in group.Members)
         {
@@ -1053,7 +1081,7 @@ internal sealed partial class ShapeFramePainter
         ShapeTransform turned,
         TextOrientation turnedText,
         ShapeTransform toGroup,
-        ShapeFill? groupFill,
+        GroupFill? groupFill,
         ReportLocation groupWhere)
     {
         ReportLocation where = string.IsNullOrEmpty(member.Name)
@@ -1423,14 +1451,12 @@ internal sealed partial class ShapeFramePainter
             where);
     }
 
-    /// <summary>§4's table: the colour one fill element paints, or null for nothing painted.</summary>
+    /// <summary>§4's table: the one colour a fill element paints, or null for nothing painted.</summary>
     /// <remarks>
-    /// <b>A gradient reaches this table only from an <c>a:ln</c>.</b> A shape's own
-    /// <c>a:gradFill</c> is banded before the table is read (<see cref="Gradient"/>), because §4
-    /// draws it as many colours; a line has no region to band, and §5 states no gradient row, so
-    /// <see cref="LineGradient"/> strokes it in one (OPEN-40).
+    /// What is more than one colour — a gradient, a picture, one of the fifty-four patterns — is read before the table
+    /// is (<see cref="Gradient"/>, <see cref="BlipFill"/>, <see cref="Patterned"/>, <see cref="LineInk"/>).
     /// </remarks>
-    private uint? Fill(ShapeFill? fill, ShapeFill? inherited, ReportLocation where)
+    private uint? Fill(ShapeFill? fill, ReportLocation where)
     {
         switch (fill)
         {
@@ -1443,11 +1469,12 @@ internal sealed partial class ShapeFramePainter
             case ShapeFill.Solid solid:
                 return Colour(solid.Color, where);
 
-            case ShapeFill.Gradient gradient:
-                return LineGradient(gradient, where);
-
             case ShapeFill.Pattern pattern:
-                return Blend(pattern, where);
+                // A `@prst` outside `ST_PresetPatternVal`: §4.1 has no tile for it, so the foreground is
+                // painted flat.
+                Note(Rule.Pattern, FeatureStatus.Approximated);
+                Warn(ShapeWarnings.PatternTextureNotDrawn, [pattern.Preset ?? string.Empty], where);
+                return Colour(pattern.Foreground, where);
 
             case ShapeFill.Blip:
                 // An `a:ln` has no picture fill in the schema, and no colour comes out of one.
@@ -1455,344 +1482,9 @@ internal sealed partial class ShapeFramePainter
                 Warn(ShapeWarnings.PictureFillNotRendered, [], where);
                 return null;
 
-            case ShapeFill.Group:
-                // §4's `a:grpFill` row, resolved by this same table. A `a:grpFill` with no
-                // enclosing group is no fill (§9.1), which is what a null `inherited` is.
-                return inherited is null or ShapeFill.Group ? null : Fill(inherited, inherited: null, where);
-
             default:
                 return null;
         }
-    }
-
-    /// <summary>§4.1's blend: <c>out = fg×c + bg×(1−c)</c> per sRGB channel.</summary>
-    private uint? Blend(ShapeFill.Pattern pattern, ReportLocation where)
-    {
-        if (!ShapeStyleTables.TryCoverage(pattern.Preset, out double coverage))
-        {
-            // A `@prst` outside `ST_PresetPatternVal`, or none at all. §4.1 measured the fifty-four
-            // the type admits and states no rule for a value it does not hold, so the foreground is
-            // painted flat and the deviation is the same one W4203 reports.
-            Note(Rule.Pattern, FeatureStatus.Approximated);
-            Warn(
-                ShapeWarnings.PatternTextureNotDrawn,
-                [pattern.Preset ?? string.Empty, ShapeStyleTables.CoverageText(1.0)],
-                where);
-            return Colour(pattern.Foreground, where);
-        }
-
-        Note(Rule.Pattern, FeatureStatus.Approximated);
-        Warn(
-            ShapeWarnings.PatternTextureNotDrawn,
-            [pattern.Preset ?? string.Empty, ShapeStyleTables.CoverageText(coverage)],
-            where);
-
-        uint? foreground = Colour(pattern.Foreground, where);
-        uint? background = Colour(pattern.Background, where);
-
-        if (foreground is not uint fg)
-        {
-            return background;
-        }
-
-        if (background is not uint bg)
-        {
-            return fg;
-        }
-
-        var front = new Rgba(fg);
-        var back = new Rgba(bg);
-
-        return new Rgba(
-            ((uint)Mix(front.R, back.R, coverage) << 24)
-            | ((uint)Mix(front.G, back.G, coverage) << 16)
-            | ((uint)Mix(front.B, back.B, coverage) << 8)
-            | Mix(front.A, back.A, coverage)).Value;
-    }
-
-    private static byte Mix(byte foreground, byte background, double coverage) => (byte)Math.Clamp(
-        Math.Round((foreground * coverage) + (background * (1.0 - coverage)), MidpointRounding.AwayFromZero),
-        0.0,
-        255.0);
-
-    /// <summary>
-    /// §4's <c>a:gradFill</c> row: every filled <c>a:path</c> of the shape cut into
-    /// <see cref="GradientBands.MaxCount"/> bands of flat colour, each clipped to that path.
-    /// </summary>
-    /// <param name="gradient">The fill, already resolved through §4's <c>a:grpFill</c> row.</param>
-    /// <param name="box">The shape's box, before its own flip and rotation.</param>
-    /// <param name="place">The transform from the shape's local box to sheet points.</param>
-    /// <param name="local">The outline in the shape's local box.</param>
-    /// <param name="placed">The same outline in sheet points.</param>
-    /// <param name="where">The location the shape's own entries are written at.</param>
-    /// <remarks>
-    /// <para>
-    /// <b>Which frame the bands are taken in is <c>@rotWithShape</c>'s.</b> ECMA-376 Part 1
-    /// §20.1.8.33: it "Specifies if a fill rotates along with a shape when the shape is rotated". Set
-    /// — and the reader takes an absent one as set — the bands are §4's "taken in the shape's own
-    /// box": computed against the local box and the local outline, then carried to the sheet by the
-    /// shape's whole transform, its flip included. Clear, they are computed in sheet points over the
-    /// axis-aligned bounds of the transformed box, so the gradient's angle is the sheet's. What box
-    /// the unrotated fill spans, and whether a flip counts as a rotation here, the standard does not
-    /// say: FS-19 <b>OPEN-39 (b)</b>.
-    /// </para>
-    /// <para>
-    /// <b>One op per band per path, and the path's own runs in it.</b> FS-19 <b>OPEN-32</b> reads a
-    /// path's runs under one nonzero rule, so a band's op carries every run of its path, clipped
-    /// alike — <c>donut</c>'s counter-wound hole still hollows each band it crosses, which
-    /// <see cref="PolygonClip"/>'s remarks argue — and two paths stay two ops, because §2.1's
-    /// shading modes can give them two colours. The outline is flattened once per path at
-    /// <see cref="BezierFlattening.TolerancePt"/>, which is OPEN-7's tolerance; the ink of a band is
-    /// that polyline, and the curve of the shape's own stroke is unaffected.
-    /// </para>
-    /// <para>
-    /// <b>What a band's op covers is <see cref="GradientBand.Painted"/>, not the band alone.</b> Two
-    /// abutting antialiased fills leave the page showing through wherever their shared edge falls
-    /// inside a pixel, so a band is drawn over the band after it too, where that one is opaque, and
-    /// the later band is then drawn over a pixel already covered; <see cref="GradientBands"/>' remarks
-    /// give the mechanism, and why the overlap is one band and no more.
-    /// </para>
-    /// <para>
-    /// <b>W4202's count is the bands that reached the outline</b> — a band with no area inside it is
-    /// dropped and not counted — which is "the count actually emitted" whatever the path count.
-    /// </para>
-    /// </remarks>
-    private void Gradient(
-        ShapeFill.Gradient gradient,
-        IrRect box,
-        ShapeTransform place,
-        ImmutableArray<ShapeSubpath> local,
-        ImmutableArray<ShapeSubpath> placed,
-        ReportLocation where)
-    {
-        bool turned = gradient.RotateWithShape;
-
-        // The filled paths, each flattened once at OPEN-7's tolerance in the frame the bands are
-        // taken in. A path §2.1's fill mode leaves unfilled, and one whose runs enclose no area —
-        // `line`'s single open run takes the default `norm` and still covers nothing — is no place
-        // for a fill to go: an outline with none of the other kind has nothing to band, so nothing
-        // is drawn there and nothing about the gradient is approximated.
-        List<(GeometryPathFill Fill, ImmutableArray<ImmutableArray<(double X, double Y)>> Runs)> filled = [];
-        foreach (ShapeSubpath subpath in turned ? local : placed)
-        {
-            if (subpath.Fill == GeometryPathFill.None)
-            {
-                continue;
-            }
-
-            ImmutableArray<ImmutableArray<(double X, double Y)>> runs =
-                BezierFlattening.Flatten(subpath.Segments, BezierFlattening.TolerancePt);
-
-            if (runs.Any(static run => !PolygonClip.IsDegenerate(run)))
-            {
-                filled.Add((subpath.Fill, runs));
-            }
-        }
-
-        if (filled.Count == 0)
-        {
-            return;
-        }
-
-        Note(Rule.Gradient, FeatureStatus.Approximated);
-
-        ImmutableArray<GradientBandStop> stops = Stops(gradient.Stops, where);
-        if (stops.Length < 2)
-        {
-            // FS-01 OPEN-29 (f)'s reading (FS-19 OPEN-39 (i)): one usable stop is its own colour
-            // everywhere, and none names no colour at all. `CT_GradientStopList` requires two, so
-            // only a file outside the schema — or one whose stops' colours name nothing — gets here.
-            Note(Rule.GradientStops, FeatureStatus.Approximated);
-
-            int drawn = 0;
-            if (stops.Length == 1)
-            {
-                foreach (ShapeSubpath subpath in placed)
-                {
-                    if (subpath.Fill != GeometryPathFill.None)
-                    {
-                        _ops.Add(new ShapeFillOp(
-                            subpath.Segments,
-                            ShapeStyleTables.Shaded(stops[0].Color, subpath.Fill).Value));
-                        drawn = 1;
-                    }
-                }
-            }
-
-            Warn(ShapeWarnings.GradientBanded, [drawn], where);
-            return;
-        }
-
-        var own = new IrRect(0.0, 0.0, box.W, box.H);
-        IrRect rectangle = Tile(gradient.TileRect, turned ? own : Bounds(own, place));
-        var banded = new BandedGradient(stops, Layout(gradient.Shading));
-        ShapeTransform toSheet = turned ? place : ShapeTransform.Identity;
-
-        bool[] reached = new bool[GradientBands.MaxCount];
-        foreach ((GeometryPathFill mode, ImmutableArray<ImmutableArray<(double X, double Y)>> runs) in filled)
-        {
-            ImmutableArray<GradientBand> bands = GradientBands.Band(banded, rectangle, runs, GradientBands.MaxCount);
-
-            for (int band = 0; band < bands.Length; band++)
-            {
-                if (bands[band].IsEmpty)
-                {
-                    continue;
-                }
-
-                reached[band] = true;
-                _ops.Add(new ShapeFillOp(
-                    Segments(bands[band].Painted, toSheet),
-                    ShapeStyleTables.Shaded(bands[band].Color, mode).Value));
-            }
-        }
-
-        Warn(ShapeWarnings.GradientBanded, [reached.Count(static band => band)], where);
-    }
-
-    /// <summary>
-    /// §5's gradient line — <b>OPEN-40</b>: one solid colour, the stops interpolated at position 0.5.
-    /// </summary>
-    /// <param name="gradient">The <c>a:gradFill</c> inside the <c>a:ln</c>.</param>
-    /// <param name="where">The location the shape's own entries are written at.</param>
-    /// <returns>The stroke colour, or <see langword="null"/> where no stop names a colour.</returns>
-    /// <remarks>
-    /// §5's table states <c>a:solidFill</c> and <c>a:noFill</c> inside an <c>a:ln</c> and nothing for
-    /// a gradient, and FS-08 §3.1's <c>strokePath</c> takes one <c>rgba</c>. §4's bands are a
-    /// region's, and a stroke has none to clip them to, so the documented fallback is the one rule
-    /// this engine already states for drawing a gradient as one colour — FS-01 §6.5's M1 midpoint —
-    /// over the stops §4's banding reads, through the same <see cref="GradientBands.ColourAt"/>.
-    /// </remarks>
-    private uint? LineGradient(ShapeFill.Gradient gradient, ReportLocation where)
-    {
-        Note(Rule.LineGradient, FeatureStatus.Approximated);
-        Warn(
-            ShapeWarnings.LineApproximated,
-            [where.ObjectId ?? string.Empty, "a:gradFill inside a:ln is drawn as one solid colour, its stops interpolated at position 0.5 as FS-01 §6.5's M1 rule does, because §5 states no rule for a gradient line; one whose stops name no colour draws no stroke (FS-19 OPEN-40)"],
-            where);
-
-        ImmutableArray<GradientBandStop> stops = Stops(gradient.Stops, where);
-        return stops.IsEmpty ? null : GradientBands.ColourAt(stops, GradientFills.Midpoint).Value;
-    }
-
-    /// <summary>
-    /// The stops §4's banding reads: the <c>a:gs</c> elements whose colour names a colour and whose
-    /// <c>@pos</c> is on the colour band, in document order.
-    /// </summary>
-    /// <remarks>
-    /// FS-19 <b>OPEN-39 (i)</b>. A stop whose colour names nothing — a <c>phClr</c> no reference
-    /// filled, or a colour the reader could not resolve and reported with W2002 — contributes no
-    /// colour, as every colour element that names nothing does, rather than a black nobody wrote; and
-    /// a <c>@pos</c> outside <c>ST_PositiveFixedPercentage</c>'s 0–100000 names no point on the band
-    /// and is dropped, FS-01 <b>OPEN-29 (e)</b>'s reading for a cell stop. <see cref="Colour"/>
-    /// records what each colour cost on the way.
-    /// </remarks>
-    private ImmutableArray<GradientBandStop> Stops(IReadOnlyList<GradientStopEntry> entries, ReportLocation where)
-    {
-        ImmutableArray<GradientBandStop>.Builder usable = ImmutableArray.CreateBuilder<GradientBandStop>(entries.Count);
-
-        foreach (GradientStopEntry entry in entries)
-        {
-            if (entry.Position is < 0 or > DrawingMlColorTransforms.PercentageScale)
-            {
-                continue;
-            }
-
-            if (Colour(entry.Color, where) is uint rgba)
-            {
-                usable.Add(new GradientBandStop(
-                    entry.Position / (double)DrawingMlColorTransforms.PercentageScale,
-                    new Rgba(rgba)));
-            }
-        }
-
-        return usable.ToImmutable();
-    }
-
-    /// <summary>The <c>EG_ShadeProperties</c> choice as <see cref="GradientBands"/> lays it out.</summary>
-    /// <remarks>
-    /// <para>
-    /// <c>a:lin</c> is §20.1.8.41's and is laid out as the section defines it. <c>a:path</c> is laid
-    /// out as concentric rectangles toward its <c>a:fillToRect</c> whatever its <c>@path</c> —
-    /// <c>rect</c>'s construction — and every other value is recorded, because §20.1.10.38 names a
-    /// <c>circle</c> and a <c>shape</c> contour and states no geometry for either: FS-19
-    /// <b>OPEN-39 (d)</b>.
-    /// </para>
-    /// <para>
-    /// A gradient stating neither is laid out as an unscaled <c>a:lin</c> at 0° — FS-19
-    /// <b>OPEN-39 (g)</b>: the reading the reader already takes for an absent <c>@ang</c>, and FS-01
-    /// <b>OPEN-29 (c)</b>'s for a cell gradient with no <c>@degree</c>.
-    /// </para>
-    /// </remarks>
-    private GradientBandLayout Layout(GradientShading? shading)
-    {
-        switch (shading)
-        {
-            case GradientShading.Linear linear:
-                return new GradientBandLayout.Linear(linear.Angle, linear.Scaled);
-
-            case GradientShading.Path path:
-                if (!string.Equals(path.Kind, "rect", StringComparison.Ordinal))
-                {
-                    Note(Rule.GradientContour, FeatureStatus.Approximated);
-                }
-
-                // Measured: without an a:fillToRect the first colour sits in the middle (OPEN-39 (h)).
-                return new GradientBandLayout.Concentric(
-                    path.FillToRect is null ? new GradientInsets(0.5, 0.5, 0.5, 0.5) : Insets(path.FillToRect));
-
-            default:
-                return new GradientBandLayout.Linear(0.0, Scaled: false);
-        }
-    }
-
-    /// <summary>
-    /// The rectangle the gradient is laid over: <paramref name="bounds"/>, or its <c>a:tileRect</c>.
-    /// </summary>
-    /// <remarks>
-    /// §20.1.8.33: "with the tileRect element, it is possible to define a "tile" rectangle which is
-    /// smaller than the bounding box. In this situation, the gradient fill is encompassed within the
-    /// tile rectangle, and the tile rectangle is tiled across the bounding box". The gradient is laid
-    /// over the tile as stated; the tiling is not drawn — <c>@flip</c>, which decides how a copy is
-    /// mirrored, is not read by the model at all — and the box beyond the one tile takes the end
-    /// bands' colours. A tile that contains the box needs no copy and is exact; one that does not, and
-    /// one with no area (which is replaced by the box), are recorded: FS-19 <b>OPEN-39 (e)</b>.
-    /// </remarks>
-    private IrRect Tile(GradientRectangle? tile, IrRect bounds)
-    {
-        if (tile is not GradientRectangle stated)
-        {
-            return bounds;
-        }
-
-        if (Insets(stated).Of(bounds) is not IrRect laid || !(laid.W > 0.0) || !(laid.H > 0.0))
-        {
-            Note(Rule.GradientTile, FeatureStatus.Approximated);
-            return bounds;
-        }
-
-        if (stated.Left > 0 || stated.Top > 0 || stated.Right > 0 || stated.Bottom > 0)
-        {
-            Note(Rule.GradientTile, FeatureStatus.Approximated);
-        }
-
-        return laid;
-    }
-
-    /// <summary>
-    /// An <c>a:fillToRect</c> or <c>a:tileRect</c> as fractions — or no inset at all where the
-    /// element is absent, which is <c>CT_RelativeRect</c>'s own default for each of its four
-    /// attributes.
-    /// </summary>
-    private static GradientInsets Insets(GradientRectangle? rectangle)
-    {
-        if (rectangle is not GradientRectangle stated)
-        {
-            return default;
-        }
-
-        const double scale = DrawingMlColorTransforms.PercentageScale;
-        return new GradientInsets(stated.Left / scale, stated.Top / scale, stated.Right / scale, stated.Bottom / scale);
     }
 
     /// <summary>The axis-aligned bounds of a rectangle's four corners under a transform.</summary>
@@ -1883,7 +1575,11 @@ internal sealed partial class ShapeFramePainter
             return null;
         }
 
-        if (Fill(line.Fill, inherited: null, where) is not uint rgba)
+        // What a gradient or a pattern makes of the line, LineInk says.
+        uint? own = line.Fill is ShapeFill.Gradient || (line.Fill is ShapeFill.Pattern pattern && PatternTiles.Has(pattern.Preset))
+            ? Rgba.Black.Value
+            : Fill(line.Fill, where);
+        if (own is not uint rgba)
         {
             return null;
         }
@@ -2224,7 +1920,7 @@ internal sealed partial class ShapeFramePainter
         IrRect box,
         ShapeTransform turned,
         TextOrientation turnedText,
-        ShapeFill? groupFill,
+        GroupFill? groupFill,
         ReportLocation where)
     {
         (FeatureStatus outerStatus, Rule outerRule) = (_status, _rule);
@@ -2246,13 +1942,6 @@ internal sealed partial class ShapeFramePainter
             Note(innerRule, innerStatus);
         }
     }
-
-    /// <summary>§9.1's <c>a:grpFill</c> chain: the nearest enclosing group's fill.</summary>
-    private static ShapeFill? Inherited(ShapeFill? own, ShapeFill? outer) => own switch
-    {
-        null or ShapeFill.Group => outer,
-        _ => own,
-    };
 
     /// <summary>
     /// Which subpath §5.2's line ends sit on, or −1 when the outline states no single open run.
@@ -2480,27 +2169,28 @@ internal sealed partial class ShapeFramePainter
             "§4: the a:gradFill states fewer than two usable stops, so there is no ramp to band — one "
             + "stop is drawn as its own solid colour and none as no fill, FS-01 OPEN-29 (f)'s reading "
             + "(OPEN-39).",
-        Rule.GradientContour =>
-            "§4: an a:path gradient whose @path is not rect is banded on rect's concentric rectangles "
-            + "toward its a:fillToRect, where Excel paints circles round the middle or follows the "
-            + "outline (OPEN-39).",
+        Rule.GroupSpan =>
+            "§9.1: the groups of this drawing hold so many members one in another that a group's own gradient or "
+            + "picture is laid over the group's box, and not over what its members cover.",
+        Rule.GroupPattern =>
+            "§9.1: a member that is turned or mirrored inside its group shows the group's pattern upright, where Excel "
+            + "turns the pattern the other way.",
+        Rule.GradientLid =>
+            "§4: a gradient along the outline of a can colours the lid like the body's edge, where Excel runs it "
+            + "over the lid too (OPEN-39).",
         Rule.GradientTile =>
-            "§4: the a:tileRect is laid once and not repeated across the shape's box, where Excel puts "
-            + "mirrored copies beside it; the box beyond the tile takes the end bands' colours, and a "
-            + "tile with no area is replaced by the box (OPEN-39).",
+            "§4: the a:tileRect of the gradient has no area, so the gradient is laid over the bounds of the "
+            + "outline in its place (OPEN-39).",
         Rule.Gradient => GradientSentence,
         Rule.Pattern =>
-            "§4.1: a:pattFill is blended flat at its measured coverage — out = fg×c + bg×(1−c) per "
-            + "sRGB channel — so the colour is right and the texture is not drawn.",
+            "§4.1: the a:pattFill names a pattern the format does not have, so its foreground colour is painted "
+            + "flat.",
         Rule.LineWidthRefused =>
             "§5: the a:ln states a @w outside ST_LineWidth's non-negative range, so there is no "
             + "width to stroke at and no stroke is drawn; the shape keeps its fill (OPEN-38).",
         Rule.DashRefused =>
             "§5: an a:custDash stop states a @d or @sp outside ST_PositivePercentage's range, so "
             + "the dash is dropped and the stroke is drawn continuous at its stated width (OPEN-38).",
-        Rule.LineGradient =>
-            "§5: a:gradFill inside a:ln is drawn as one solid colour — FS-01 §6.5's M1 rule, the "
-            + "stops interpolated at position 0.5 — because an IR stroke has one colour (OPEN-40).",
         Rule.Arrowhead =>
             "§5.2: the line end is drawn from §5.3's outline table; W4207 carries which of the two "
             + "arms this frame reached.",

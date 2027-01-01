@@ -1,8 +1,8 @@
-"""FS-19 §2, §4.2, §5, §6 and FS-03 §14.2: outlines, and pictures and shapes that are turned, cut, framed, filled and lit, as Excel prints them.
+"""FS-19 §2, §4, §5, §6, §9.1 and FS-03 §14.2: outlines, and pictures and shapes that are turned, cut, framed, filled and lit, as Excel prints them.
 
-    python fs19-looks.py author <dir>      # every workbook into <dir>/in: the four of spec/fixtures and two that only ask
+    python fs19-looks.py author <dir>      # every workbook into <dir>/in: the five of spec/fixtures and two that only ask
     python fs19-shapes.py export <dir>     # Excel's PDF of each, into <dir>/out (take a turn)
-    python fs19-looks.py pages <dir>       # for the three Excel opens: its pages as pictures of one pixel to a point, and where each
+    python fs19-looks.py pages <dir>       # for the four Excel opens: its pages as pictures of one pixel to a point, and where each
                                            # frame lies, into <dir>/spec/<area>/<name>/, beside a copy of the workbook
     python fs19-looks.py joins <dir>       # which presets have pointed corners under a line that names no join
     python fs19-looks.py reach <dir>       # how far down each sheet of "reach" is printed
@@ -462,6 +462,139 @@ def shape_outlines():
     return pages + [more]
 
 
+# ------------------------------------------------------------------------- patterns and gradients: FS-19 sections 4, 4.1 and 5
+
+
+PATTERNS = ("pct5 pct10 pct20 pct25 pct30 pct40 pct50 pct60 pct70 pct75 pct80 pct90 horz vert ltHorz ltVert dkHorz dkVert narHorz narVert "
+            "dashHorz dashVert cross dnDiag upDiag ltDnDiag ltUpDiag dkDnDiag dkUpDiag wdDnDiag wdUpDiag dashDnDiag dashUpDiag diagCross smCheck "
+            "lgCheck smGrid lgGrid dotGrid smConfetti lgConfetti horzBrick diagBrick solidDmnd openDmnd dotDmnd plaid sphere weave divot "
+            "shingle wave trellis zigZag").split()
+
+
+def pattern(name, front="C00000", back="FFFFE0", front_alpha=None, back_alpha=None):
+    colour = lambda word, value, alpha: "<a:%s>%s</a:%s>" % (word, srgb(value, alpha), word) if value else ""
+    return "<a:pattFill%s>%s%s</a:pattFill>" % (' prst="%s"' % name if name else "", colour("fgClr", front, front_alpha), colour("bgClr", back, back_alpha))
+
+
+def ramp(stops, shade, tile="", still=False):
+    """Stops are (percent, colour, alpha or None)."""
+    return '<a:gradFill rotWithShape="%d"><a:gsLst>%s</a:gsLst>%s%s</a:gradFill>' % (not still, "".join(
+        '<a:gs pos="%d">%s</a:gs>' % (percent * 1000, srgb(colour, alpha)) for percent, colour, alpha in stops), shade, tile)
+
+
+def straight(angle, scaled=0):
+    return '<a:lin ang="%d" scaled="%d"/>' % (angle * 60000, scaled)
+
+
+def about(kind, *focus):
+    """An a:path, with its a:fillToRect in percent from the left, the top, the right and the bottom."""
+    return '<a:path path="%s">%s</a:path>' % (kind, '<a:fillToRect l="%d" t="%d" r="%d" b="%d"/>' % tuple(each * 1000 for each in focus) if focus else "")
+
+
+def laid(*insets):
+    return '<a:tileRect l="%d" t="%d" r="%d" b="%d"/>' % tuple(each * 1000 for each in insets)
+
+
+def within(width, fill, more="", attributes=""):
+    return '<a:ln w="%d"%s>%s%s</a:ln>' % (round(width * EMU), attributes, fill, more)
+
+
+THREE = [(0, "FF0000", None), (50, "FFFF00", None), (100, "0000FF", None)]
+MIDDLE = (50, 50, 50, 50)
+CORNER = ((0, 0, 100, 100), laid(-100, -100, 0, 0))
+
+
+FROM_GROUP = "<a:grpFill/>"
+
+
+def shape_fills():
+    edge = thick(0.5, "000000")
+    each = Board("Patterns", 8, (62, 56), (44, 32), (14, 20))
+    for name in PATTERNS:
+        each.add(name, fill=pattern(name), line=edge)
+    for name, more in (("without a name", dict(name=None)), ("without a foreground", dict(front=None)), ("without a background", dict(back=None)),
+                       ("half a foreground", dict(front_alpha=50000)), ("half a background", dict(back_alpha=50000)), ("no background", dict(back_alpha=0))):
+        each.add(name, fill=pattern(**dict(dict(name="lgCheck"), **more)), line=edge)
+
+    small = Board("Smaller", 6, (140, 110), (90, 60), (24, 30))
+    small.scale = 60
+    small.add("upright", fill=pattern("wdUpDiag"), line=edge)
+    small.add("turned", fill=pattern("wdUpDiag"), line=edge, xfrm=R33)
+    small.add("mirrored", fill=pattern("wdUpDiag"), line=edge, xfrm=' flipH="1"')
+    small.add("star", geometry="star5", fill=pattern("smGrid"), line=edge)
+    small.add("can", geometry="can", fill=pattern("lgCheck"), line=edge)
+    small.grouped("in a pressed group", lambda box: small.shape("member", (box[0], box[1], 180, 60), fill=pattern("lgGrid"), line=edge), across=2)
+    small.add("line", fill=NO_FILL, line=within(12, pattern("wdUpDiag")))
+    small.add("line of a round one", geometry="ellipse", fill=NO_FILL, line=within(8, pattern("dkVert")))
+    small.add("line with ends", geometry="line", line=within(8, pattern("dkHorz"), '<a:headEnd type="oval"/><a:tailEnd type="triangle"/>'))
+    small.add("shadow through it", fill=pattern("lgCheck", back_alpha=0), look=effects(shadow(0, 8)))
+    small.pic("picture in a line", look=within(10, pattern("smCheck")))
+    small.add("shadow of a line", geometry="roundRect", fill=NO_FILL, line=within(8, pattern("dkUpDiag")), look=effects(shadow(0, 8)))
+
+    ways = Board("Contours", 6, (82, 72), (60, 40), (14, 20))
+    for kind in ("rect", "circle", "shape"):
+        ways.add(kind + " about the middle", fill=ramp(THREE, about(kind, *MIDDLE)))
+        ways.add(kind + " from a corner", fill=ramp(THREE, about(kind, *CORNER[0]), CORNER[1]))
+        ways.add(kind + " from a corner without a tile", fill=ramp(THREE, about(kind, *CORNER[0])))
+        ways.add(kind + " beside the middle", fill=ramp(THREE, about(kind, 20, 30, 60, 50)))
+        ways.add(kind + " in half a tile", fill=ramp(THREE, about(kind, *MIDDLE), laid(50, 0, 0, 0)))
+        ways.add(kind + " still", fill=ramp(THREE, about(kind, *MIDDLE), still=True), xfrm=R33)
+    for name in ("ellipse", "star5", "hexagon"):
+        ways.add("shape in " + name, geometry=name, fill=ramp(THREE, about("shape", *MIDDLE)))
+    ways.add("without a contour", fill=ramp(THREE, about("", *MIDDLE).replace(' path=""', "")))
+    ways.add("without a direction", fill=ramp(THREE, ""))
+    ways.add("sun from a corner", geometry="sun", fill=ramp(THREE, about("rect", *CORNER[0]), CORNER[1]))
+    ways.add("callout about the middle", geometry="wedgeRectCallout", fill=ramp(THREE, about("rect", *MIDDLE)))
+    ways.add("callout downwards", geometry="wedgeRectCallout", fill=ramp(THREE, straight(90)))
+    ways.add("can in circles", geometry="can", fill=ramp(THREE, about("circle", *MIDDLE)))
+    ways.add("two colours in circles", fill=ramp([THREE[0], THREE[2]], about("circle", *MIDDLE)))
+    ways.add("two colours about the middle", fill=ramp([THREE[0], THREE[2]], about("rect", *MIDDLE)))
+    ways.add("straight in half a tile", fill=ramp(THREE, straight(0), laid(50, 0, 0, 0)))
+    ways.add("aslant in a small tile", fill=ramp(THREE, straight(30), laid(20, 10, 40, 30)))
+    ways.add("about a point outside", fill=ramp(THREE, about("rect", -20, 50, 70, 50)))
+
+    clear = Board("Clear", 6, (82, 72), (60, 40), (14, 20))
+    for name, stops in (("last clear", [(0, "C00000", None), (100, "C00000", 0)]), ("first clear", [(0, "FFFFFF", 0), (100, "0000FF", None)]),
+                        ("middle clear", [(0, "C00000", None), (50, "00C000", 0), (100, "0000FF", None)]),
+                        ("ends half", [(0, "FF0000", 50000), (50, "00C000", None), (100, "0000FF", 50000)])):
+        clear.add(name, fill=ramp(stops, straight(0)))
+        clear.add(name + ", aslant", geometry="ellipse", fill=ramp(stops, straight(35, 1)), line=edge)
+        clear.add(name + ", about the middle", fill=ramp(stops, about("rect", *MIDDLE)))
+        clear.add(name + ", in circles", fill=ramp(stops, about("circle", *MIDDLE)))
+        clear.add(name + ", can", geometry="can", fill=ramp(stops, straight(0)), xfrm=R33)
+        clear.add(name + ", line", fill=NO_FILL, line=within(8, ramp(stops, straight(0))))
+    clear.add("line about the middle", fill=NO_FILL, line=within(8, ramp(THREE, about("rect", *MIDDLE))))
+    clear.add("line in circles", geometry="ellipse", fill=NO_FILL, line=within(8, ramp(THREE, about("circle", *MIDDLE))))
+    clear.add("turned line", fill=NO_FILL, line=within(8, ramp(THREE, straight(0))), xfrm=R33)
+    clear.add("turned line, still", fill=NO_FILL, line=within(8, ramp(THREE, straight(0), still=True)), xfrm=R33)
+    clear.add("line with ends", geometry="line", line=within(6, ramp(THREE, straight(0)), '<a:headEnd type="oval"/><a:tailEnd type="triangle"/>'))
+    clear.add("glow of a clear ramp", fill=ramp([(0, "C00000", None), (100, "C00000", 0)], straight(0)), look=effects(glow(5)))
+
+    along = Board("Shared", 6, (80, 72), (64, 40), (16, 20))
+    for name in ("donut", "rightArrow", "cube", "foldedCorner", "can"):
+        along.add("shape in " + name, geometry=name, fill=ramp(THREE, about("shape", *MIDDLE)))
+    along.add("shape in an outline of its own", geometry=path(((0, 0), (100, 0), (100, 60), (60, 60), (60, 100), (0, 100))), fill=ramp(THREE, about("shape", *MIDDLE)))
+    for name, fill in (("straight", ramp(THREE, straight(0))), ("in circles", ramp(THREE, about("circle", *MIDDLE))), ("along it", ramp(THREE, about("shape", *MIDDLE)))):
+        along.add("callout with a line, " + name, geometry="borderCallout1", fill=fill)
+    image = '<a:blipFill rotWithShape="%d"><a:blip r:embed="' + relation(along, 1) + '"/><a:stretch><a:fillRect/></a:stretch></a:blipFill>'
+    along.add("callout with a line, picture", geometry="borderCallout1", fill=image % 1)
+    along.add("callout with a tail, picture", geometry="wedgeRectCallout", fill=image % 1)
+    straightened, middle = ramp(THREE, straight(0)), about("rect", *MIDDLE)
+    for name, fill, xfrm in (
+            ("group, straight", straightened, ""), ("group, straight, turned", straightened, R33), ("group, straight, still", ramp(THREE, straight(0), still=True), R33),
+            ("group, about the middle", ramp(THREE, middle), ""), ("group, about the middle, still", ramp(THREE, middle, still=True), R33),
+            ("group, in circles", ramp(THREE, about("circle", *MIDDLE)), ""), ("group, along it", ramp(THREE, about("shape", *MIDDLE)), ""),
+            ("group, pattern", pattern("wdUpDiag"), R33), ("group, picture", image % 1, ""), ("group, picture, turned", image % 1, R33),
+            ("group, picture, still", image % 0, R33), ("group, mirrored", straightened, ' flipH="1"')):
+        x, y, w, h = box = along.place(name)
+        members = [along.shape("left", (x, y, 18, h), fill=FROM_GROUP), along.shape("middle", (x + 21, y + 6, 22, 28), geometry="ellipse", fill=FROM_GROUP)]
+        within_it = "" if "pattern" in name else R33  # a turned member turns its group's pattern the other way: not drawn yet
+        right = along.shape("right", (x + 47, y + 6, 17, 28), fill=FROM_GROUP, xfrm=within_it)
+        members.append(along.group("inner", (x + 47, y + 6, 17, 28), (x + 47, y + 6, 17, 28), [right], look=FROM_GROUP))
+        along.absolute(box, along.group("group of " + name, box, box, members, xfrm=xfrm, look=fill))
+    return [each, small, ways, clear, along]
+
+
 def unknown_preset():
     """A shape of a name that is no preset, which Excel opens no file with, beside one that is drawn."""
     page = shapes.Page("Unknown", ONE)
@@ -521,7 +654,8 @@ def reach():
 
 # --------------------------------------------------------------------------------------------------------------------- commands
 
-SPECS = {"IMG/picture-looks": picture_looks, "LAY/shape-looks": shape_looks, "LAY/shape-outlines": shape_outlines}
+SPECS = {"IMG/picture-looks": picture_looks, "LAY/shape-looks": shape_looks, "LAY/shape-outlines": shape_outlines,
+         "LAY/shape-fills": shape_fills}
 PROBES = {"pointed": pointed, "reach": reach, "LAY/unknown-preset": unknown_preset}
 
 
@@ -559,7 +693,7 @@ def pages(directory):
                 with open(os.path.join(target, "excel-%d.png" % number), "wb") as out:
                     out.write(packed(points))
         with open(os.path.join(target, "excel.json"), "w", encoding="utf-8", newline="\n") as out:
-            json.dump([{"sheet": sheet.name, "frames": {key: [round(v, 2) for v in box] for key, box in sheet.places.items()}}
+            json.dump([{"sheet": sheet.name, "frames": {key: [round(v * sheet.scale / 100, 2) for v in box] for key, box in sheet.places.items()}}
                        for sheet in sheets], out, indent=1)
             out.write("\n")
         print(name, len(sheets), "sheets,", sum(len(sheet.places) for sheet in sheets), "frames")

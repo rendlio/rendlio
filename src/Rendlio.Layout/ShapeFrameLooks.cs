@@ -8,20 +8,24 @@ using Rendlio.Report;
 namespace Rendlio.Layout;
 
 /// <summary>
-/// A picture inside an outline, before its pixels are made: what <see cref="ShapeFramePainter"/> holds until the
-/// frame's effects have been put on it.
+/// A picture, a pattern or a gradient inside an outline or along it, before its pixels are made: what
+/// <see cref="ShapeFramePainter"/> holds until the frame's effects have been put on it.
 /// </summary>
 /// <param name="Cut">The outline, in sheet points.</param>
-/// <param name="Picture">The picture.</param>
+/// <param name="Source">What it is painted with.</param>
 /// <param name="Shade">The shading mode of the path (§2.1).</param>
 internal sealed record ShapeSampledOp(
     ImmutableArray<IrPathSeg> Cut,
-    PictureSampler Picture,
-    GeometryPathFill Shade = GeometryPathFill.Norm) : ShapePaintOp;
+    InkSource Source,
+    GeometryPathFill Shade = GeometryPathFill.Norm) : ShapePaintOp
+{
+    /// <summary>The line along the outline that is painted, or null for what the outline encloses.</summary>
+    internal ShapeStrokeOp? Line { get; init; }
+}
 
 /// <content>
-/// What the IR has no operator for: a picture in an outline (FS-19 §4.2, FS-03 §14.2) and the effects of §6. Both
-/// are painted as pixels here and go to the page as an <c>image</c> op.
+/// What the IR has no operator for: a picture in an outline (FS-19 §4.2, FS-03 §14.2), a pattern, some gradients
+/// (§4) and the effects of §6. All are painted as pixels here and go to the page as an <c>image</c> op.
 /// </content>
 internal sealed partial class ShapeFramePainter
 {
@@ -103,7 +107,7 @@ internal sealed partial class ShapeFramePainter
         }
 
         ImmutableArray<ShapeSubpath> placed = PathTransform.Apply(local, box.Place);
-        Fills(placed, local, own, box.Place, look.Fill, inheritedFill: null, _where);
+        Fills(placed, local, box.Place, look.Geometry ?? WholeFrame, look.Fill, inheritedFill: null, _where);
 
         PictureCrop? crop = PictureFramePainter.Cropped(_frame.Crop);
         PictureRecolour? recolour = _frame.Constructs?.Recolour;
@@ -143,13 +147,19 @@ internal sealed partial class ShapeFramePainter
         if (Stroke(look.Line is null ? null : look.Line with { Alignment = null }, look.Geometry, _where) is { } stroke)
         {
             // Excel draws a picture's line outside of it: as far out as half its width, so that it covers nothing.
-            foreach (ShapeSubpath subpath in placed)
+            List<ImmutableArray<IrPathSeg>> around = Around(placed);
+            (uint? rgba, InkSource? source) = LineInk(
+                look.Line!.Fill, stroke, Around(local), around, box.Place, look.Geometry ?? WholeFrame, _where);
+            foreach (ImmutableArray<IrPathSeg> segments in around)
             {
-                if (subpath.Stroke)
-                {
-                    _ops.Add(new ShapeStrokeOp(Outset(subpath.Segments, stroke.WidthPt / 2.0), stroke, Ends: false));
-                }
+                Draw(new ShapeStrokeOp(segments, stroke, Ends: false), rgba, source);
             }
+
+            List<ImmutableArray<IrPathSeg>> Around(ImmutableArray<ShapeSubpath> outline) =>
+            [
+                .. outline.Where(static subpath => subpath.Stroke)
+                    .Select(subpath => Outset(subpath.Segments, stroke.WidthPt / 2.0)),
+            ];
         }
 
         // An effect without a rule is one of W3023's names here, and no second warning.
@@ -176,14 +186,12 @@ internal sealed partial class ShapeFramePainter
 
     /// <summary>§4.2: a shape filled with a picture.</summary>
     /// <param name="blip">The fill.</param>
-    /// <param name="place">What takes the box to the sheet.</param>
-    /// <param name="local">The outline in the box.</param>
+    /// <param name="ground">What it is laid over, or null where the outline has no extent.</param>
     /// <param name="placed">The outline in sheet points.</param>
     /// <param name="where">The location the shape's own entries are written at.</param>
     private void BlipFill(
         ShapeFill.Blip blip,
-        ShapeTransform place,
-        ImmutableArray<ShapeSubpath> local,
+        FillGround? ground,
         ImmutableArray<ShapeSubpath> placed,
         ReportLocation where)
     {
@@ -197,7 +205,7 @@ internal sealed partial class ShapeFramePainter
 
         PictureCrop? crop = PictureFramePainter.Cropped(blip.Crop);
         if ((crop is { } cut && !PictureWindow.LeavesAPixel(cut, image))
-            || !PathBounds.TryMeasure(blip.RotatesWithShape ? local : placed, out IrRect bounds)
+            || ground is not { } laid
             || !placed.Any(static subpath => subpath.Fill != GeometryPathFill.None))
         {
             return;
@@ -205,8 +213,7 @@ internal sealed partial class ShapeFramePainter
 
         // A fill that says neither how to stretch nor how to tile is laid beside itself (measured).
         BlipTile? tile = blip.Mode == BlipFillMode.Stretch ? null : blip.Tile ?? new BlipTile();
-        if (Sampler(image, crop, blip.Recolour, tile, blip.FillRect, bounds, blip.RotatesWithShape ? place : ShapeTransform.Identity)
-            is not { } sampler)
+        if (Sampler(image, crop, blip.Recolour, tile, blip.FillRect, laid.Bounds, laid.ToSheet) is not { } sampler)
         {
             Missing();
             return;
@@ -236,9 +243,9 @@ internal sealed partial class ShapeFramePainter
         }
     }
 
-    private void Sampled(ImmutableArray<ShapeSubpath> placed, PictureSampler sampler)
+    private void Sampled(ImmutableArray<ShapeSubpath> placed, InkSource source)
     {
-        if (!sampler.IsDrawn)
+        if (!source.IsDrawn)
         {
             return;
         }
@@ -247,7 +254,7 @@ internal sealed partial class ShapeFramePainter
         {
             if (subpath.Fill != GeometryPathFill.None)
             {
-                _ops.Add(new ShapeSampledOp(subpath.Segments, sampler, subpath.Fill));
+                _ops.Add(new ShapeSampledOp(subpath.Segments, source, subpath.Fill));
             }
         }
     }
@@ -486,7 +493,7 @@ internal sealed partial class ShapeFramePainter
         painted.AddRange(drawn);
         if (inner is { } within && InnerShadow(effects.InnerShadow!, within, drawn, place, box) is { } inside)
         {
-            int line = painted.FindIndex(own, static op => op is ShapeStrokeOp);
+            int line = painted.FindIndex(own, IsLine);
             painted.Insert(line < 0 ? painted.Count : line, inside);
         }
 
@@ -511,6 +518,8 @@ internal sealed partial class ShapeFramePainter
         }
     }
 
+    private static bool IsLine(ShapePaintOp op) => op is ShapeStrokeOp or ShapeSampledOp { Line: not null };
+
     private double Scale => Pictures.Scale;
 
     private ResourceGovernor Governor => Pictures.Governor
@@ -518,10 +527,11 @@ internal sealed partial class ShapeFramePainter
             "A picture that is turned or cut, or an effect, has to be painted, and this layout run was composed without the "
             + "run's ResourceGovernor (FS-12 §11 item 3).");
 
-    /// <summary>The pixels of a picture in an outline.</summary>
+    /// <summary>The pixels of a picture, a pattern or a gradient in an outline or along it.</summary>
     /// <remarks>
     /// <b>As many as the picture has, or a whole multiple of them</b> where it has fewer than the outline's own edge
-    /// needs, so that the pixels of a small picture keep their edges; and no more than <see cref="PictureDensity"/>.
+    /// needs, so that the pixels of a small picture and of a pattern keep their edges; and no more than
+    /// <see cref="PictureDensity"/>. A gradient has no pixels of its own, and gets what the edge needs.
     /// </remarks>
     private ShapePictureOp? Baked(ShapeSampledOp op)
     {
@@ -531,14 +541,14 @@ internal sealed partial class ShapeFramePainter
         }
 
         double sharp = SharpDensity * Scale;
-        double own = op.Picture.PerPoint;
+        double own = op.Source.PerPoint;
         double density = own >= sharp ? Math.Min(own, Math.Max(sharp, PictureDensity * Scale)) : own * Math.Ceiling(sharp / own);
         if (!(density <= 2.0 * sharp))
         {
             density = sharp;
         }
 
-        var grid = InkGrid.Over(ink, density, MostPicturePixels);
+        var grid = InkGrid.Over(ink, density, MostPicturePixels, op.Source.Corner);
         using IDisposable working = Pictures.Images.Edits.Working(grid.Pixels, Governor);
         return Painted(InkCanvas.Paint(Layers([op], ShapeTransform.Identity, grid), grid, Governor), grid, ink);
     }
@@ -647,7 +657,7 @@ internal sealed partial class ShapeFramePainter
         ShapeTransform place,
         IrRect box)
     {
-        List<ShapePaintOp> filled = [.. drawn.Where(static op => op is not ShapeStrokeOp)];
+        List<ShapePaintOp> filled = [.. drawn.Where(static op => !IsLine(op))];
         if (ShapeFramePlan.InkOf([.. filled]) is not { } ink)
         {
             return null;
@@ -735,7 +745,11 @@ internal sealed partial class ShapeFramePainter
     {
         ShapeFillOp fill => fill with { Segments = PathTransform.Apply(fill.Segments, by) },
         ShapeStrokeOp stroke => stroke with { Segments = PathTransform.Apply(stroke.Segments, by) },
-        ShapeSampledOp sampled => sampled with { Cut = PathTransform.Apply(sampled.Cut, by) },
+        ShapeSampledOp sampled => sampled with
+        {
+            Cut = PathTransform.Apply(sampled.Cut, by),
+            Line = sampled.Line is { } line ? (ShapeStrokeOp)Sent(line, by) : null,
+        },
         ShapePictureOp { Ink: { } ink } => Sent(ink, by),
         _ => op,
     };
@@ -790,30 +804,17 @@ internal sealed partial class ShapeFramePainter
                     layers.Add(new InkLayer(Filled(fill.Segments, toGrid), new Rgba(fill.Rgba)));
                     break;
 
+                case ShapeSampledOp { Line: { } painted } along:
+                    Line(painted, along.Source.Moved(move));
+                    break;
+
                 case ShapeSampledOp sampled:
                     layers.Add(new InkLayer(
-                        Filled(sampled.Cut, toGrid),
-                        Rgba.Black,
-                        new PictureSampler(
-                            sampled.Picture.Pixels, sampled.Picture.Edge, ShapeTransform.Compose(move, sampled.Picture.ToSheet)),
-                        sampled.Shade));
+                        Filled(sampled.Cut, toGrid), Rgba.Black, sampled.Source.Moved(move), sampled.Shade));
                     break;
 
                 case ShapeStrokeOp stroke:
-                    foreach (IrOp drawn in ShapeFramePlan.Drawn(stroke))
-                    {
-                        if (drawn is IrFillPathOp head)
-                        {
-                            layers.Add(new InkLayer(Filled([.. head.Path], toGrid), new Rgba(head.Rgba)));
-                        }
-                        else if (drawn is IrStrokePathOp line)
-                        {
-                            var outline = new InkOutline();
-                            StrokeOutline.Add(outline, line, toGrid);
-                            layers.Add(new InkLayer(outline, new Rgba(line.Rgba)));
-                        }
-                    }
-
+                    Line(stroke, source: null);
                     break;
 
                 default:
@@ -822,6 +823,23 @@ internal sealed partial class ShapeFramePainter
         }
 
         return layers;
+
+        void Line(ShapeStrokeOp stroke, InkSource? source)
+        {
+            foreach (IrOp drawn in ShapeFramePlan.Drawn(stroke))
+            {
+                if (drawn is IrFillPathOp head)
+                {
+                    layers.Add(new InkLayer(Filled([.. head.Path], toGrid), new Rgba(head.Rgba), source));
+                }
+                else if (drawn is IrStrokePathOp line)
+                {
+                    var outline = new InkOutline();
+                    StrokeOutline.Add(outline, line, toGrid);
+                    layers.Add(new InkLayer(outline, new Rgba(line.Rgba), source));
+                }
+            }
+        }
     }
 
     private static InkOutline Filled(ImmutableArray<IrPathSeg> segments, ShapeTransform toGrid)

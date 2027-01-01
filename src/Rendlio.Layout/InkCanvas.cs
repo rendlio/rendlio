@@ -18,7 +18,7 @@ internal enum PictureEdge
 }
 
 /// <summary>A picture that is asked for its colour at places between its pixels.</summary>
-internal sealed class PictureSampler
+internal sealed class PictureSampler : InkSource
 {
     /// <summary>How many times each side of a target pixel is asked where more than one source pixel lies under it.</summary>
     private const int Asked = 4;
@@ -45,20 +45,20 @@ internal sealed class PictureSampler
         ToSheet = toSheet;
     }
 
-    /// <summary>Whether the picture has a size on the sheet.</summary>
-    internal bool IsDrawn { get; }
+    /// <inheritdoc/>
+    internal override bool IsDrawn { get; }
 
-    /// <summary>How many of its pixels lie on a point, on the axis that has more.</summary>
-    internal double PerPoint { get; }
+    /// <inheritdoc/>
+    internal override double PerPoint { get; }
+
+    /// <inheritdoc/>
+    internal override (double X, double Y)? Corner => ToSheet is { B: 0.0, C: 0.0 } ? (ToSheet.E, ToSheet.F) : null;
 
     /// <summary>What takes a column and a row of the picture to the sheet.</summary>
-    internal ShapeTransform ToSheet { get; }
+    private ShapeTransform ToSheet { get; }
 
-    /// <summary>The picture's samples.</summary>
-    internal DecodedImage Pixels => _pixels;
-
-    /// <summary>How it goes on beyond its edges.</summary>
-    internal PictureEdge Edge => _edge;
+    /// <inheritdoc/>
+    internal override InkSource Moved(ShapeTransform by) => new PictureSampler(_pixels, _edge, ShapeTransform.Compose(by, ToSheet));
 
     /// <summary>
     /// The same picture with so few pixels that no two of them lie under a quarter of a target pixel: the mean of
@@ -66,7 +66,7 @@ internal sealed class PictureSampler
     /// </summary>
     /// <param name="perPoint">The target's pixels on a point.</param>
     /// <returns>This sampler where nothing has to be put together.</returns>
-    internal PictureSampler For(double perPoint)
+    internal override InkSource For(double perPoint)
     {
         int across = Blocks(_fromSheet.A, _fromSheet.C, _pixels.Width, perPoint);
         int down = Blocks(_fromSheet.B, _fromSheet.D, _pixels.Height, perPoint);
@@ -89,12 +89,8 @@ internal sealed class PictureSampler
         return under < 2.0 ? pixels : (int)Math.Clamp(Math.Ceiling(pixels / Math.Floor(under)), 1.0, pixels);
     }
 
-    /// <summary>The colour of one target pixel, multiplied by its alpha.</summary>
-    /// <param name="x">The sheet abscissa of the pixel's middle.</param>
-    /// <param name="y">Its ordinate.</param>
-    /// <param name="side">The pixel's side in points.</param>
-    /// <returns>Red, green and blue from 0 to 255 times the alpha, and the alpha from 0 to 1.</returns>
-    internal (float R, float G, float B, float A) At(double x, double y, double side)
+    /// <inheritdoc/>
+    internal override (float R, float G, float B, float A) At(double x, double y, double side)
     {
         (double u, double v) = _fromSheet.Apply(x, y);
         double half = side / 2.0;
@@ -155,12 +151,12 @@ internal sealed class PictureSampler
     }
 }
 
-/// <summary>One thing painted on a grid: a colour or a picture inside an outline.</summary>
+/// <summary>One thing painted on a grid: a colour, or a picture, a pattern or a gradient, inside an outline.</summary>
 /// <param name="Outline">What it covers.</param>
 /// <param name="Color">The colour, where it is one.</param>
-/// <param name="Picture">The picture, or null for a colour.</param>
-/// <param name="Shade">The shading mode of the path it fills (FS-19 §2.1), for a picture.</param>
-internal sealed record InkLayer(InkOutline Outline, Rgba Color, PictureSampler? Picture = null, GeometryPathFill Shade = GeometryPathFill.Norm);
+/// <param name="Source">What it is painted with where that is no single colour, or null.</param>
+/// <param name="Shade">The shading mode of the path it fills (FS-19 §2.1), for a source.</param>
+internal sealed record InkLayer(InkOutline Outline, Rgba Color, InkSource? Source = null, GeometryPathFill Shade = GeometryPathFill.Norm);
 
 /// <summary>
 /// The pixels this module makes itself: what the IR has no operator for — a picture that is turned or cut, a
@@ -272,7 +268,7 @@ internal static class InkCanvas
         var ink = new InkRow(grid.Width);
         float[] coverage = new float[grid.Width];
         double side = 1.0 / grid.PerPoint;
-        PictureSampler?[] pictures = [.. layers.Select(layer => layer.Picture?.For(grid.PerPoint))];
+        InkSource?[] sources = [.. layers.Select(layer => layer.Source?.For(grid.PerPoint))];
 
         var rows = CheckpointCounter.PerEntry(governor, PipelineStage.Layout);
         for (int row = 0; row < grid.Height; row++)
@@ -297,9 +293,9 @@ internal static class InkCanvas
                         continue;
                     }
 
-                    if (pictures[at] is { } picture)
+                    if (sources[at] is { } source)
                     {
-                        (float r, float g, float b, float a) = picture.At(grid.X + ((column + 0.5) * side), y, side);
+                        (float r, float g, float b, float a) = source.At(grid.X + ((column + 0.5) * side), y, side);
                         if (layer.Shade is not (GeometryPathFill.Norm or GeometryPathFill.None) && a > 0.0f)
                         {
                             Rgba shaded = ShapeStyleTables.Shaded(

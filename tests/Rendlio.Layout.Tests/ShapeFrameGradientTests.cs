@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Rendlio.Ir;
 using Rendlio.Model;
+using Rendlio.Ooxml;
 using Rendlio.Report;
 using ModelGeometryPath = Rendlio.Model.GeometryPath;
 using ModelShapeFill = Rendlio.Model.ShapeFill;
@@ -190,11 +191,10 @@ public sealed class ShapeFrameGradientTests
     }
 
     [Fact]
-    public void An_a_path_gradient_bands_concentrically_and_a_circle_one_says_its_contour_is_rect_s()
+    public void An_a_path_gradient_bands_concentrically_and_a_circle_one_is_painted()
     {
-        // OPEN-39 (c) and (d): an a:path gradient is concentric rectangles toward its fillToRect,
-        // the first band the focus itself. `rect` is the construction exactly; `circle` is banded
-        // the same way and the frame's detail names the deviation.
+        // OPEN-39 (c) and (d): `rect` is concentric rectangles about a point, `circle` is circles, which no band of
+        // straight sides shows.
         var focus = new GradientRectangle(50000, 50000, 50000, 50000);
 
         var rectReport = new ReportBuilder(LayoutStageMessages.Messages);
@@ -202,46 +202,117 @@ public sealed class ShapeFrameGradientTests
             ShapeFrame(new ModelShapeFill.Gradient(TwoStops, new GradientShading.Path("rect", focus), true, null)),
             rectReport));
 
-        // A point focus has no area of its own, so 63 rings reach the page.
+        // The innermost band is the point itself, so 63 rings reach the page.
         rect.OfType<IrFillPathOp>().Count().ShouldBe(63);
         LayoutReport.Seal(rectReport).Feature(Features.F_LAY_Shape, FeatureStatus.Approximated)
             .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldContain("64 bands");
 
-        var circleReport = new ReportBuilder(LayoutStageMessages.Messages);
-        IReadOnlyList<IrOp> circle = Painted(Plan(
-            ShapeFrame(new ModelShapeFill.Gradient(TwoStops, new GradientShading.Path("circle", focus), true, null)),
-            circleReport));
+        ShouldBePainted(new ModelShapeFill.Gradient(TwoStops, new GradientShading.Path("circle", focus), true, null));
+    }
 
-        circle.OfType<IrFillPathOp>().Select(static fill => fill.Rgba)
-            .ShouldBe(rect.OfType<IrFillPathOp>().Select(static fill => fill.Rgba));
-        LayoutReport.Seal(circleReport).Feature(Features.F_LAY_Shape, FeatureStatus.Approximated)
-            .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldContain("is not rect");
+    /// <summary>
+    /// What bands cannot show is one picture over the shape, and nothing of it is approximated: a tile that is laid
+    /// again, circles, the contours of an outline, and a colour the page shows through.
+    /// </summary>
+    private static void ShouldBePainted(ModelShapeFill.Gradient gradient, string preset = "rect")
+    {
+        ReportBuilder report = Report();
+        ShapePictureOp painted = Baked(ShapeFrame(gradient, preset), report)
+            .Ops.ShouldHaveSingleItem().ShouldBeOfType<ShapePictureOp>();
+
+        painted.Box.X.ShouldBe(0.0, 0.05);
+        painted.Box.W.ShouldBe(100.0, 0.1);
+        CompatibilityReport sealed_ = LayoutReport.Seal(report);
+        sealed_.Feature(Features.F_LAY_Shape, FeatureStatus.Rendered).ShouldNotBeNull();
+        sealed_.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>Plans a frame whose ink has to be painted.</summary>
+    private static ShapeFramePlan Baked(DrawingFrame frame, ReportBuilder report)
+    {
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var text = ShapeTextStage.Create(report);
+        return ShapeFramePainter.Plan(frame, Frame, Where, report, text.Layout, TestPictures.None with { Governor = governor })
+            .ShouldNotBeNull();
     }
 
     [Fact]
-    public void A_tile_smaller_than_the_box_is_laid_once_and_the_frame_says_it_was_not_repeated()
+    public void A_tile_smaller_than_the_box_is_laid_again_beside_itself()
     {
-        // §20.1.8.59 tiles a:tileRect across the box; OPEN-39 (e) lays it once. An empty
-        // <a:tileRect/> is the box itself, needs no copy and costs nothing.
+        // §20.1.8.59 tiles a:tileRect across the box, OPEN-39 (e). An empty <a:tileRect/> is the box itself and needs
+        // no copy.
         var whole = new ReportBuilder(LayoutStageMessages.Messages);
         Painted(Plan(ShapeFrame(new ModelShapeFill.Gradient(
             TwoStops, new GradientShading.Linear(0, false), true, new GradientRectangle(0, 0, 0, 0))), whole));
         LayoutReport.Seal(whole).Feature(Features.F_LAY_Shape, FeatureStatus.Approximated)
             .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldNotContain("a:tileRect");
 
-        var half = new ReportBuilder(LayoutStageMessages.Messages);
-        IReadOnlyList<IrOp> ops = Painted(Plan(ShapeFrame(new ModelShapeFill.Gradient(
-            TwoStops, new GradientShading.Linear(0, false), true, new GradientRectangle(50000, 0, 0, 0))), half));
+        ShouldBePainted(new ModelShapeFill.Gradient(
+            TwoStops, new GradientShading.Linear(0, false), true, new GradientRectangle(50000, 0, 0, 0)));
+    }
 
-        LayoutReport.Seal(half).Feature(Features.F_LAY_Shape, FeatureStatus.Approximated)
-            .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldContain("a:tileRect");
+    [Fact]
+    public void A_gradient_with_a_colour_the_page_shows_through_is_painted()
+    {
+        GradientStopEntry[] clear =
+        [
+            new(0, ShapeColor.Of(new Rgba(0xC0000080u))),
+            new(100000, ShapeColor.Of(new Rgba(0x0000C0FFu))),
+        ];
 
-        // The left half is outside the tile and takes the first band's colour: the first band shows
-        // over the box's left half and the tile's first strip, up to where the second band begins,
-        // and the 63 after it are the tile's strips.
-        IrFillPathOp[] fills = [.. ops.OfType<IrFillPathOp>()];
-        Left(fills[0]).ShouldBe(0.0, 1e-9);
-        Left(fills[1]).ShouldBe(50.0 + (50.0 / 64.0), 1e-9);
+        ShouldBePainted(new ModelShapeFill.Gradient(clear, new GradientShading.Linear(0, false), true, null));
+    }
+
+    [Theory]
+    [InlineData("ellipse")]
+    [InlineData("donut")]
+    public void A_gradient_along_the_shape_is_painted(string preset) =>
+        ShouldBePainted(new ModelShapeFill.Gradient(TwoStops, new GradientShading.Path("shape", null), true, null), preset);
+
+    /// <summary>
+    /// §4: over a can Excel runs a gradient along the outline of the body, and the lid is not quite as Excel has it.
+    /// </summary>
+    [Fact]
+    public void The_lid_of_a_can_is_reported()
+    {
+        ReportBuilder report = Report();
+        Baked(
+            ShapeFrame(new ModelShapeFill.Gradient(TwoStops, new GradientShading.Path("shape", null), true, null), "can"),
+            report).Ops.Length.ShouldBe(2);
+
+        LayoutReport.Seal(report).Feature(Features.F_LAY_Shape, FeatureStatus.Approximated)
+            .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldContain("the lid");
+    }
+
+    /// <summary>Which way each preset takes such a gradient, counted in Excel's page of all of them.</summary>
+    [Fact]
+    public void A_gradient_along_the_shape_follows_112_outlines_and_runs_in_circles_in_75()
+    {
+        string[] presets = [.. Fs19Presets.Names];
+
+        presets.Count(static name => ShapeStyleTables.GradientAlong(name) == GradientWay.Circles).ShouldBe(75);
+        presets.Where(static name => ShapeStyleTables.GradientAlong(name) == GradientWay.Bounds)
+            .ShouldBe(["cube", "foldedCorner"], ignoreOrder: true);
+        ShapeStyleTables.GradientAlong("heart").ShouldBe(GradientWay.Outline);
+        ShapeStyleTables.GradientAlong("rightArrow").ShouldBe(GradientWay.Circles);
+    }
+
+    /// <summary>
+    /// §4: what a gradient spans is the bounds of what is filled. The tail of a callout is in it, the line of a line
+    /// callout is not.
+    /// </summary>
+    [Theory]
+    [InlineData("wedgeRectCallout", "adj1", 100000, 150.0)]
+    [InlineData("borderCallout1", "adj4", 200000, 100.0)]
+    public void A_gradient_spans_the_paths_it_fills(string preset, string adjust, int value, double span)
+    {
+        IrFillPathOp[] bands = Fills(
+            ShapeFrame(Linear(0), geometry: new ShapeGeometry.Preset(preset, [new GeometryGuide(adjust, $"val {value}")])),
+            Frame);
+
+        bands.Length.ShouldBe(64);
+        Left(bands[1]).ShouldBe(span / 64.0, 1e-6);
+        Right(bands[^1]).ShouldBe(span, 1e-6);
     }
 
     [Fact]
@@ -301,6 +372,117 @@ public sealed class ShapeFrameGradientTests
         LayoutReport.Seal(report).Warnings.ShouldHaveSingleItem().Code.ShouldBe(ShapeWarnings.GradientBanded);
     }
 
+    /// <summary>
+    /// §9.1, measured: a group's gradient runs once over what all its members cover, whatever fill they have and
+    /// wherever they reach out of its box, the hidden ones left out.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false, 160.0)]
+    [InlineData(true, false, 50.0)]
+    [InlineData(false, true, 160.0)]
+    public void A_groups_gradient_spans_its_members(bool hidden, bool nested, double span)
+    {
+        var solid = new ModelShapeFill.Solid(ShapeColor.Of(Rgba.Black));
+        GroupMember other = Member("other", solid, 120.0, 40.0, hidden);
+        IrFillPathOp[] bands =
+        [
+            .. Fills(
+                GroupFrame(Linear(0), Member("own", new ModelShapeFill.Group(), 0.0, 50.0), nested ? Nest(other) : other),
+                Frame).Where(static fill => fill.Rgba != Rgba.Black.Value),
+        ];
+
+        Left(bands[1]).ShouldBe(span / 64.0, 1e-6);
+        Right(bands[^1]).ShouldBe(50.0, 1e-6);
+        bands.Length.ShouldBe((int)Math.Ceiling(50.0 / (span / 64.0)));
+
+        static GroupMember Nest(GroupMember member) => new(
+            DrawingFrameKind.GroupShape,
+            GraphicFrameContent.None,
+            "nested",
+            Hidden: false,
+            GroupFrame(null, member).Content,
+            ChartPartName: null,
+            ImagePartName: null,
+            PictureSource.None);
+    }
+
+    /// <summary>
+    /// How many members are looked at for that is bounded over a whole drawing: groups in groups, each with a gradient
+    /// of its own, would have every member looked at once for every group around it.
+    /// </summary>
+    [Fact]
+    public void Groups_without_end_are_laid_over_their_boxes()
+    {
+        GroupMember[] inner = [.. Enumerable.Range(0, 1_000).Select(static at => Member("m", new ModelShapeFill.Group(), at / 10.0, 0.1))];
+        DrawingFrame frame = GroupFrame(Linear(0), inner);
+        for (int depth = 0; depth < 60; depth++)
+        {
+            frame = GroupFrame(
+                Linear(0),
+                Member("beside", new ModelShapeFill.Group(), 0.0, 50.0),
+                new GroupMember(
+                    DrawingFrameKind.GroupShape, GraphicFrameContent.None, "nested", Hidden: false, frame.Content, null, null, PictureSource.None));
+        }
+
+        ReportBuilder report = Report();
+        Plan(frame, report).ShouldNotBeNull();
+        LayoutReport.Seal(report).Feature(Features.F_LAY_GroupShape, FeatureStatus.Approximated)
+            .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldContain("so many members");
+    }
+
+    /// <summary>A pattern lies upright on the paper; only in a member turned inside its group does Excel turn it.</summary>
+    [Theory]
+    [InlineData(0, FeatureStatus.Rendered)]
+    [InlineData(1_800_000, FeatureStatus.Approximated)]
+    public void A_groups_pattern_in_a_turned_member_is_reported(int rotation, FeatureStatus status)
+    {
+        ReportBuilder report = Report();
+        Baked(
+            GroupFrame(
+                new ModelShapeFill.Pattern("wdUpDiag", ShapeColor.Of(Rgba.Black), ShapeColor.Of(Rgba.White)),
+                Member("m", new ModelShapeFill.Group(), 0.0, 50.0, rotation: rotation)),
+            report);
+
+        LayoutReport.Seal(report).Feature(Features.F_LAY_GroupShape, status).ShouldNotBeNull();
+    }
+
+    /// <summary>A group of the size of <see cref="Frame"/> whose members count in points.</summary>
+    private static DrawingFrame GroupFrame(ModelShapeFill? fill, params GroupMember[] members) => new(
+        DrawingFrameKind.GroupShape,
+        GraphicFrameContent.None,
+        Anchor,
+        FrameName,
+        Hidden: false,
+        ChartPartName: null,
+        ImagePartName: null,
+        PictureSource.None,
+        new GroupContent(
+            new ModelShapeTransform(
+                new EmuVector(0, 0), new EmuVector(1270000, 635000), new EmuVector(0, 0), new EmuVector(1270000, 635000), null, null, null),
+            fill,
+            ShapeEffects.None,
+            members),
+        PrintsWithSheet: true);
+
+    /// <summary>A rectangle as high as the group.</summary>
+    private static GroupMember Member(string name, ModelShapeFill fill, double x, double width, bool hidden = false, int? rotation = null) => new(
+        DrawingFrameKind.Shape,
+        GraphicFrameContent.None,
+        name,
+        hidden,
+        new ShapeContent(
+            new ShapeGeometry.Preset("rect", []),
+            new ModelShapeTransform(
+                new EmuVector((long)(x * 12700), 0), new EmuVector((long)(width * 12700), 635000), null, null, rotation, null, null),
+            fill,
+            Line: null,
+            ShapeEffects.None,
+            StyleReferences: null,
+            Text: null),
+        ChartPartName: null,
+        ImagePartName: null,
+        PictureSource.None);
+
     [Theory]
     [InlineData("line")]
     [InlineData("straightConnector1")]
@@ -320,10 +502,9 @@ public sealed class ShapeFrameGradientTests
     }
 
     [Fact]
-    public void A_gradient_line_is_stroked_in_the_one_colour_its_stops_take_at_the_midpoint()
+    public void A_gradient_line_is_painted_along_itself()
     {
-        // OPEN-40: a strokePath has one rgba, so the line takes the colour in the middle of the gradient —
-        // half of the light, for black to white — and W4215 names the reading.
+        // OPEN-40: a strokePath has one rgba, so the line is a picture of itself.
         var report = new ReportBuilder(LayoutStageMessages.Messages);
         ModelShapeFill gradient = new ModelShapeFill.Gradient(
             [new GradientStopEntry(0, ShapeColor.Of(Rgba.Black)), new GradientStopEntry(100000, ShapeColor.Of(Rgba.White))],
@@ -331,27 +512,22 @@ public sealed class ShapeFrameGradientTests
             true,
             null);
 
-        IReadOnlyList<IrOp> ops = Painted(Plan(
+        ShapePictureOp painted = Baked(
             ShapeFrame(fill: ModelShapeFill.Nothing, line: new ModelShapeLine(12700, null, null, null, null, null, null, null, null, gradient)),
-            report));
+            report).Ops.ShouldHaveSingleItem().ShouldBeOfType<ShapePictureOp>();
 
-        ops.OfType<IrStrokePathOp>().ShouldHaveSingleItem().Rgba.ShouldBe(0xBABABAFFu);
-
+        // Half of its 1 pt lies outside the outline on every side.
+        (painted.Box.X, painted.Box.Y, painted.Box.W, painted.Box.H).ShouldBe((-0.5, -0.5, 101.0, 51.0));
         CompatibilityReport sealed_ = LayoutReport.Seal(report);
-        sealed_.Feature(Features.F_LAY_Shape, FeatureStatus.Approximated)
-            .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldContain("OPEN-40");
-
-        ReportWarning raised = sealed_.Warnings.ShouldHaveSingleItem();
-        raised.Code.ShouldBe(ShapeWarnings.LineApproximated);
-        raised.Message.ShouldContain("a:gradFill inside a:ln");
+        sealed_.Feature(Features.F_LAY_Shape, FeatureStatus.Rendered).ShouldNotBeNull();
+        sealed_.Warnings.ShouldBeEmpty();
     }
 
     [Fact]
     public void A_gradient_line_whose_stops_name_no_colour_draws_no_stroke_and_still_says_why()
     {
-        // OPEN-40's second clause: "a gradient with no usable stop draws no stroke". The frame has no
-        // fill either, so nothing is painted at all — and the reading is still recorded, because the
-        // line the file stated is not on the page.
+        // OPEN-39 (i) for a line. The frame has no fill either, so nothing is painted at all — and the reading is
+        // still recorded, because the line the file stated is not on the page.
         var report = new ReportBuilder(LayoutStageMessages.Messages);
         ModelShapeFill colourless = new ModelShapeFill.Gradient(
             [new GradientStopEntry(0, null), new GradientStopEntry(100000, null)],
@@ -365,8 +541,7 @@ public sealed class ShapeFrameGradientTests
 
         CompatibilityReport sealed_ = LayoutReport.Seal(report);
         sealed_.Feature(Features.F_LAY_Shape, FeatureStatus.Approximated)
-            .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldContain("OPEN-40");
-        sealed_.Warnings.ShouldHaveSingleItem().Code.ShouldBe(ShapeWarnings.LineApproximated);
+            .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldContain("fewer than two usable stops");
     }
 
     [Theory]
@@ -567,14 +742,10 @@ public sealed class ShapeFrameGradientTests
 
     [Theory]
     [InlineData("shape")]
-    [InlineData("triangle")]
     [InlineData(null)]
-    public void An_a_path_gradient_whose_path_is_not_rect_is_banded_on_rects_rectangles_and_says_so(string? kind)
+    public void In_a_rectangle_the_contours_of_the_shape_are_rects_rectangles(string? kind)
     {
-        // OPEN-39 (d) names `circle`, `shape` and "an absent or unknown @path" alike: §20.1.10.38
-        // states no geometry for either contour, so every one of them is banded as `rect` is and the
-        // frame's detail names the deviation. `circle` is driven by
-        // An_a_path_gradient_bands_concentrically_and_a_circle_one_says_its_contour_is_rect_s.
+        // OPEN-39 (d), measured: an a:path without an @path is `rect`'s, and `shape` in a rectangle is the same.
         var focus = new GradientRectangle(50000, 50000, 50000, 50000);
         var report = new ReportBuilder(LayoutStageMessages.Messages);
 
@@ -598,7 +769,7 @@ public sealed class ShapeFrameGradientTests
 
         drawn.ShouldBe(asRect);
         LayoutReport.Seal(report).Feature(Features.F_LAY_Shape, FeatureStatus.Approximated)
-            .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldContain("is not rect");
+            .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldContain("64 bands");
     }
 
     [Fact]

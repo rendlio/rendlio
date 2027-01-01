@@ -508,12 +508,14 @@ admits:
 |---|---|---|---|
 | `a:noFill` | nothing | `rendered` | — |
 | `a:solidFill` | the colour, in any of its six forms and with every transform of `EG_ColorTransform`, resolved per FS-01 §6.7.2; `a:alpha`, `a:alphaMod` and `a:alphaOff` become the rgba alpha. `tx1`, `bg1`, `tx2` and `bg2` are the theme's `dk1`, `lt1`, `dk2` and `lt2` (~~OPEN-25~~) | `rendered` | — |
-| `a:gradFill` | banded into **≤ 64 strips** (FS-08 §3.2) — see below | `approximated` | **W4202** (info) |
-| `a:pattFill` | FS-01 §6.5's M1 coverage blend at the pattern's coverage `c`: `out = fg×c + bg×(1−c)` per sRGB channel, with `c` read off §4.1's **measured** table — and **not** from the preset's name | `approximated` | **W4203** (info) |
+| `a:gradFill` of opaque colours, along a line or in rectangles | banded into **≤ 64 strips** (FS-08 §3.2) — see below | `approximated` | **W4202** (info) |
+| every other `a:gradFill`: circles, contours of the outline, a tile that is laid again, a colour the page shows through | the gradient, painted pixel by pixel — see below | `rendered` | — |
+| `a:pattFill` | the pattern — §4.1 | `rendered` | — |
+| `a:pattFill` whose `@prst` is no value of the schema | its foreground in one colour | `approximated` | **W4203** (info) |
 | `a:blipFill` | the picture, cut at the outline — §4.2 | `rendered` | — |
 | `a:blipFill` whose picture is linked, is no raster §4.2 can decode, or is not there | **nothing**; the shape is drawn without it | `approximated` | **W4204** (warn) |
 | an effect of its `a:blip` that FS-03 §14.1 has no rule for | the picture without it | `approximated` | — |
-| `a:grpFill` | the nearest enclosing group's fill, resolved by this table | as the inherited row | as the inherited row |
+| `a:grpFill` | the nearest enclosing group's fill, resolved by this table and laid once over the group — §9.1 | as the inherited row | as the inherited row |
 | *absent* | the style matrix — see below | as the resolved row | as the resolved row |
 
 **Gradient banding, and why it is not FS-01's M1 shortcut.** FS-01 §6.5 renders an M1 cell gradient
@@ -524,8 +526,8 @@ So this module bands at M1, using FS-01 §6.5's own **M4** construction:
 
 - per-channel sRGB interpolation between the `a:gsLst` stops, but for two stops at 0 % and 100 %, whose
   colours are mixed as Excel mixes them (below);
-- bands **perpendicular to `a:lin/@ang`**, taken in the shape's own box;
-- an `a:path` gradient becomes concentric inset bands toward its `fillToRect`;
+- bands **perpendicular to `a:lin/@ang`**, taken over the bounds of what is filled;
+- an `a:path="rect"` gradient becomes rectangles about a point;
 - each strip is clipped **producer-side**, by polygon-clipping the shape outline flattened at a
   stated tolerance, because the IR's only clip is an axis-aligned `clipRect`;
 - **≤ 64 strips**, a number that is chosen: Excel writes a smooth shading. Against its page
@@ -555,14 +557,10 @@ any `EG_ColorChoice`) the `a:fillRef` carries, resolved through FS-01 §6.7.2's 
 resolved style is then read by this same table, so a `fillStyleLst` entry that is an `a:gradFill`
 bands exactly as a stated one does.
 
-**What is implemented.** RE-1162 phase 4a implements this table's six rows in
-`ShapeFramePainter.Fill`, over the fill `Rendlio.Ooxml` already resolved: the style matrix is spent
-at read time (§1), so an absent fill element arrives as the row it resolved to and this front reads
-one table rather than two. `a:noFill` and an unresolved absence paint nothing; `a:solidFill` paints
-its alpha with its colour; `a:pattFill` blends §4.1's measured coverage (**W4203**); `a:blipFill` is §4.2's;
-`a:grpFill` resolves through the nearest enclosing group's fill by the same table, and no group
-anywhere up the chain is no fill. The `a:gradFill` row is RE-1162 phase 4b's and is the next
-paragraph's; a member inheriting a gradient through `a:grpFill` bands it exactly as one stating it.
+**Where it is.** `ShapeFramePainter.Fills` reads this table, over the fill `Rendlio.Ooxml` already resolved: the style
+matrix is spent at read time (§1), so an absent fill element arrives as the row it resolved to and this front reads
+one table rather than two. `a:noFill` and an unresolved absence paint nothing, and an `a:grpFill` with no group
+anywhere up the chain is no fill.
 
 **`a:gradFill` is banded — RE-1162 phase 4b.** Each filled `a:path` of the shape is cut into **64**
 bands of flat colour by `GradientBands`, and each band is **one `fillPath` carrying every run of that
@@ -578,11 +576,41 @@ dropped and not counted. What each piece is built from:
 |---|---|---|
 | the axis | §20.1.8.41 `@ang`: *"let its value be x measured clockwise. Then ( -sin x, cos x ) is a vector parallel to the line of constant color in the gradient fill"* | bands perpendicular to `(cos x, sin x)` — vertical strips at 0°, horizontal ones at 90° — with the first stop at the left and at the top respectively, because the page's `+y` points down (FS-00 §6) |
 | `@scaled` | §20.1.8.41: *"the gradient vector ( cos x , sin x ) is scaled by the width (w) and height (h) of the fill region"* | the whole field stretched with the region, so that the line of constant colour is `(−w sin x, h cos x)`: at 45° the region's own diagonal. Measured — **OPEN-39 (a)** |
-| the extent | §20.1.8.33: *"Normally a gradient fill encompasses the entire bounding box of the shape which contains the fill"* | the colour band runs between the lines of constant colour through the box's two extreme corners and is cut into 64 equal widths; ink past the box takes the end bands — **OPEN-39 (f)** |
-| `@rotWithShape` | §20.1.8.33: *"Specifies if a fill rotates along with a shape when the shape is rotated"* | set or absent: the bands are taken in the shape's own box and carried by its whole transform, its mirrors included; clear: they are taken on the sheet over the transformed box's bounds. Measured — **OPEN-39 (b)** |
-| `a:path` | §20.1.8.31 `a:fillToRect`: *"the "focus" rectangle for the center shade … The center shade fills the entire tile except the margins specified by each attribute"*; §20.1.10.38 names `circle`, `rect` and `shape` | the first band is the focus itself in the first stop's colour and the other 63 are rings between rectangles interpolated edge by edge from the focus out to the box; without an `a:fillToRect` the focus is the box's centre (measured, **OPEN-39 (h)**); `circle` and `shape` are banded the same way and say so — **OPEN-39 (c)**, **(d)** |
-| `a:tileRect` | §20.1.8.33 and §20.1.8.59: the gradient is laid in the tile, and *"the tile rectangle is tiled across the bounding box"* | laid once and not repeated — **OPEN-39 (e)** |
+| the extent | §20.1.8.33: *"Normally a gradient fill encompasses the entire bounding box of the shape which contains the fill"* | the bounds of the **paths that are filled**, not of the frame: the tail of a wedge callout is in them, the line of a line callout is not, and a star's are smaller than its box. The colour band runs between the lines of constant colour through the two extreme corners of the bounds and is cut into 64 equal widths. Measured — **OPEN-39 (f)** |
+| `@rotWithShape` | §20.1.8.33: *"Specifies if a fill rotates along with a shape when the shape is rotated"* | set or absent: the gradient is taken in the shape's own box and carried by its whole transform, its mirrors included; clear: it is taken on the sheet over the bounds of the turned outline. Measured — **OPEN-39 (b)** |
+| `a:path` | §20.1.8.31 `a:fillToRect`: *"the "focus" rectangle for the center shade … The center shade fills the entire tile except the margins specified by each attribute"*; §20.1.10.38 names `circle`, `rect` and `shape` | rectangles about a point, circles, or contours of the outline: the next paragraph — **OPEN-39 (c)**, **(d)**, **(h)** |
+| `a:tileRect` | §20.1.8.33 and §20.1.8.59: the gradient is laid in the tile, and *"the tile rectangle is tiled across the bounding box"* | as it says; along a line every other copy is mirrored. Measured — **OPEN-39 (e)** |
 | the colour | FS-01 §6.5's M4 rule: *"band colours = per-channel sRGB interpolation between stops"* | each band the stops interpolated at its centre, alpha included, rounded half away from zero — FS-01 **OPEN-29 (g)** and **(j)**'s readings — and shaded per path by §2.1's fill mode. **Two stops at 0 % and 100 % are mixed otherwise**, below |
+
+**What an `a:path` gradient looks like.** Read off Excel's page on 2026-12-31 (16.0 build 20625,
+`tools/oracle-probe/fs19-looks.py`, sheets "Contours", "Clear" and "Shared" of `LAY/shape-fills`):
+
+- **`rect`, and an `a:path` that names nothing: rectangles about a point.** No area has the first colour alone. The point
+  divides the tile, on each axis, as the two edges of `a:fillToRect` lie from the two ends of the tile: with `before` and
+  `behind` for these distances it stands at `before / (before + behind)` of the tile. `a:fillToRect` is measured in from the
+  *bounds*, not from the tile. Without it the point is the middle. From the point the colours run to the four sides of the
+  tile, each side reached by the last one.
+- **`circle`: circles about the middle of the tile**, the last colour in its corners. `a:fillToRect` does nothing.
+- **`shape`: in 112 presets the contours of the outline** about the same point as `rect`'s, each place as far on as it lies on the
+  way to the side of the outline behind it, the farthest where there are several. `a:tileRect` does nothing then. `can` takes
+  the outline of its body, without the lid; `cube` and `foldedCorner` have the rectangles of their bounds. **In the other 75, in
+  a shape of the file's own (`a:custGeom`) and over a whole group it is `circle`'s circles.** The 75 are the arrows, the
+  callouts with a tail, the braces, ribbons, scrolls, waves, connectors and `donut`, `moon`, `sun`, `funnel`, `chevron`,
+  `lightningBolt`, the tabs, `smileyFace`, `noSmoking`, `blockArc`, `mathDivide`, `mathNotEqual` and the flowchart's display, documents,
+  disk and tape (`ShapeStyleTables.GradientAlong` has the list; each preset was filled both ways, one beside the other).
+- **A tile smaller than the bounds is laid again**: along a line it runs back and forth, rectangles begin anew, circles go on
+  outwards.
+- **Alpha.** Along a line and in circles each colour keeps its own. In rectangles and contours the alphas count only when the
+  *last* stop is translucent; when it is opaque Excel paints all of them opaque, and two stops are then mixed straight and
+  not as below.
+
+**What is painted and what is banded.** Bands have straight sides and must be opaque, because the page shows through the
+line between two that only abut. So circles, contours, tiles that are laid again and every gradient with a translucent stop
+are painted pixel by pixel in the outline and go to the page as an `image` op, as a picture fill does (§4.2). Everything
+else stays vector.
+
+**One place is not right yet.** Over the lid of a `can` Excel runs a gradient along the shape too, and here the lid has the last
+colour alone; that frame is `approximated`.
 
 **A gradient of two colours is a bell, one of three is straight lines.** Excel writes the colours of a
 gradient into its PDF as a table, so they are read and not sampled off a picture (2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`).
@@ -609,18 +637,14 @@ overlap is **one band** and not the rest of the gradient: the outline's own anti
 composited once per band drawn along it, at most twice at any point this way, where bands each drawn
 on to the gradient's end would stack up to 64 times there and harden a curved outline's edge into a
 staircase. A band followed by a **translucent** one is not drawn under it, because it would show
-through, so those two still abut. Where the focus of an `a:path` touches an edge of the gradient's
-rectangle — a focus at a corner — every band inside the rectangle meets that edge, and ink beyond it, a
-callout's tail or a box past its tile, is the outermost ring's (OPEN-39 (f)), drawn last: so a band is
-painted 0.75 pt over that edge, a pixel at 96 dpi, and the outermost ring covers it. It is no more than
-that for the reason the overlap is one band. Which bands reached the outline, and so W4202's count, is read from the bands themselves
+through, so those two would still abut, and a gradient that has one is painted instead (above). Which bands reached the outline, and so W4202's count, is read from the bands themselves
 and not from what they are drawn over.
 
 **What reaches no band.** A path §2.1's fill mode leaves unfilled, and one whose runs enclose no area
 — `line`'s single open run takes `norm` by default and still covers nothing — is no place for a fill
 to go, so a gradient on an outline with nothing else is no deviation: no op, no W4202, no grade. A
 gradient with fewer than two usable stops is drawn as its one stop's solid colour or as no fill, and
-W4202 says 1 or 0 — **OPEN-39 (i)**. A gradient *line* has no region to band and is §5's.
+W4202 says 1 or 0 — **OPEN-39 (i)**.
 
 **A `phClr` written in a frame's own markup is the theme's `dk1`** (measured, the same run): there is
 nothing left to fill it. One that a style's template brought in and whose reference states no colour
@@ -630,51 +654,52 @@ tellable from "it stated black", and the frame records `approximated`. A colour 
 that has no rule (FS-01 §6.7.2): the reader paints nothing, so the front that spends the colour is the
 one that states the deviation (FS-00 §3 R2).
 
-### 4.1 `ST_PresetPatternVal` coverages
+### 4.1 `ST_PresetPatternVal`: the fifty-four patterns
 
-Observed on Excel 16.0.20326.20144, 2026-12-03 —
-the unpublished oracle-probe record FS-19-open-rows
-§3.5 and §4.6 (**OPEN-8**, resolved). Excel's PDF export emits one tiling pattern per preset whose
-cell paints a 16 × 16 image, so these are counted out of Excel's own tile rather than sampled off a
-render. The tile is a 2× doubling of an 8 × 8 logical cell; `c` is stated in 64ths of that cell,
-which is the form it is built in.
+Read on 2026-12-31 out of the tiles in Excel's own export (16.0 build 20625, `tools/oracle-probe/fs19-looks.py`, sheets
+"Patterns" and "Smaller" of `LAY/shape-fills`). How much of each tile the foreground covers was counted on 2026-12-03 in
+another build, and is the same to the pixel.
 
-**A `pctN` preset is NOT `N/100`, and only two of the twelve are at their nominal value.** Any reader
-that derives coverage from the name is wrong for ten presets — `pct5` is 3.125 %, `pct20` is 12.5 %,
-`pct70` is 75 % and `pct75` is 87.5 %.
+- **A pattern is eight rows of eight pixels**, laid beside itself. The table has a byte a row, from the top, its highest bit
+  for the leftmost pixel, set where the foreground is.
+- **A pixel is 0.75 pt on the paper**, at whatever scale the sheet is printed: a sheet at 60 % has the same pixels as one
+  at 100 %. The first pixel stands in the corner of the paper, so two shapes beside each other share one grid.
+- **It lies upright**, however the shape or the group around it is turned or mirrored, and `rotWithShape` is not asked.
+- **Each colour keeps its alpha**, so a pattern with a clear background is a grid the page shows through. Without an
+  `a:fgClr` the foreground is black, without an `a:bgClr` the background is white, and without a `@prst` the pattern is
+  `pct5`.
+- **A path's shading mode** (§2.1) shades both colours. A line (§5) is painted with the same grid.
+- **`dnDiag`, `upDiag` and `diagCross` have soft edges**: a set pixel is 0.918 of the foreground, the pixel at each side of
+  it in its row 0.251.
 
-| preset | `c` | preset | `c` | preset | `c` |
+| pattern | rows | pattern | rows | pattern | rows |
 |---|---|---|---|---|---|
-| `pct5` | 2/64 | `narHorz` | 32/64 | `lgCheck` | 32/64 |
-| `pct10` | 4/64 | `narVert` | 32/64 | `smGrid` | 28/64 |
-| `pct20` | 8/64 | `dashHorz` | 8/64 | `lgGrid` | 15/64 |
-| `pct25` | 16/64 | `dashVert` | 8/64 | `dotGrid` | 7/64 |
-| `pct30` | 24/64 | `cross` | 15/64 | `smConfetti` | 8/64 |
-| `pct40` | 30/64 | `dnDiag` | **0.1775** | `lgConfetti` | 24/64 |
-| `pct50` | 32/64 | `upDiag` | **0.1775** | `horzBrick` | 22/64 |
-| `pct60` | 40/64 | `ltDnDiag` | 16/64 | `diagBrick` | 12/64 |
-| `pct70` | 48/64 | `ltUpDiag` | 16/64 | `solidDmnd` | 25/64 |
-| `pct75` | 56/64 | `dkDnDiag` | 32/64 | `openDmnd` | 14/64 |
-| `pct80` | 60/64 | `dkUpDiag` | 32/64 | `dotDmnd` | 6/64 |
-| `pct90` | 62/64 | `wdDnDiag` | 24/64 | `plaid` | 32/64 |
-| `horz` | 8/64 | `wdUpDiag` | 24/64 | `sphere` | 38/64 |
-| `vert` | 8/64 | `dashDnDiag` | 8/64 | `weave` | 19/64 |
-| `ltHorz` | 16/64 | `dashUpDiag` | 8/64 | `divot` | 6/64 |
-| `ltVert` | 16/64 | `diagCross` | **0.3235** | `shingle` | 13/64 |
-| `dkHorz` | 32/64 | `smCheck` | 32/64 | `wave` | 14/64 |
-| `dkVert` | 32/64 | | | `trellis` | 48/64 |
-| | | | | `zigZag` | 16/64 |
+| `pct5` | `80 00 00 00 08 00 00 00` | `narHorz` | `FF 00 FF 00 FF 00 FF 00` | `smGrid` | `FF 88 88 88 FF 88 88 88` |
+| `pct10` | `80 00 08 00 80 00 08 00` | `narVert` | `55 55 55 55 55 55 55 55` | `lgGrid` | `FF 80 80 80 80 80 80 80` |
+| `pct20` | `88 00 22 00 88 00 22 00` | `dashHorz` | `F0 00 00 00 0F 00 00 00` | `dotGrid` | `AA 00 80 00 80 00 80 00` |
+| `pct25` | `88 22 88 22 88 22 88 22` | `dashVert` | `80 80 80 80 08 08 08 08` | `smConfetti` | `80 08 40 02 10 01 20 04` |
+| `pct30` | `AA 44 AA 11 AA 44 AA 11` | `cross` | `FF 80 80 80 80 80 80 80` | `lgConfetti` | `B1 30 03 1B D8 C0 0C 8D` |
+| `pct40` | `AA 55 AA 51 AA 55 AA 15` | `dnDiag` | `80 40 20 10 08 04 02 01` | `horzBrick` | `FF 80 80 80 FF 08 08 08` |
+| `pct50` | `AA 55 AA 55 AA 55 AA 55` | `upDiag` | `01 02 04 08 10 20 40 80` | `diagBrick` | `01 02 04 08 18 24 42 81` |
+| `pct60` | `EE 55 BB 55 EE 55 BB 55` | `ltDnDiag` | `88 44 22 11 88 44 22 11` | `solidDmnd` | `10 38 7C FE 7C 38 10 00` |
+| `pct70` | `77 DD 77 DD 77 DD 77 DD` | `ltUpDiag` | `11 22 44 88 11 22 44 88` | `openDmnd` | `82 44 28 10 28 44 82 01` |
+| `pct75` | `77 FF DD FF 77 FF DD FF` | `dkDnDiag` | `CC 66 33 99 CC 66 33 99` | `dotDmnd` | `80 00 22 00 08 00 22 00` |
+| `pct80` | `EF FF FE FF EF FF FE FF` | `dkUpDiag` | `33 66 CC 99 33 66 CC 99` | `plaid` | `AA 55 AA 55 F0 F0 F0 F0` |
+| `pct90` | `FF FF FF F7 FF FF FF 7F` | `wdDnDiag` | `C1 E0 70 38 1C 0E 07 83` | `sphere` | `77 89 8F 8F 77 98 F8 F8` |
+| `horz` | `FF 00 00 00 00 00 00 00` | `wdUpDiag` | `83 07 0E 1C 38 70 E0 C1` | `weave` | `88 54 22 45 88 14 22 51` |
+| `vert` | `80 80 80 80 80 80 80 80` | `dashDnDiag` | `00 00 88 44 22 11 00 00` | `divot` | `00 10 08 10 00 80 01 80` |
+| `ltHorz` | `FF 00 00 00 FF 00 00 00` | `dashUpDiag` | `00 00 11 22 44 88 00 00` | `shingle` | `03 84 48 30 0C 02 01 01` |
+| `ltVert` | `88 88 88 88 88 88 88 88` | `diagCross` | `81 42 24 18 18 24 42 81` | `wave` | `00 18 25 C0 00 18 25 C0` |
+| `dkHorz` | `FF FF 00 00 FF FF 00 00` | `smCheck` | `99 66 66 99 99 66 66 99` | `trellis` | `FF 66 FF 99 FF 66 FF 99` |
+| `dkVert` | `CC CC CC CC CC CC CC CC` | `lgCheck` | `F0 F0 F0 F0 0F 0F 0F 0F` | `zigZag` | `81 42 24 18 81 42 24 18` |
 
-**Three presets are stated as a decimal and not as a fraction of 64**, because Excel anti-aliases
-them and a 64th is the wrong unit for what it draws: `dnDiag` and `upDiag` have **no fully-covered
-sample at all** (96 of 256 are intermediate) and `diagCross` has 160 intermediate samples and none
-fully covered either. Their `c` is the tile's mean foreground fraction, which is what the blend above
-consumes; a reader that counted fully-covered samples would report 0.0 for **all three**.
+A `pctN` is not `N/100`: `pct5` covers 3.1 % and `pct75` 87.5 %.
 
-**W4203 is still raised**, and the reason changes rather than disappearing: the coverage is exact now,
-but a blend is still a flat substitute for a tile, so what it reports is that the pattern's *texture*
-is not drawn. That disposition was RE-1162 phase 4b's to revisit, and it stands: phase 4b bands
-gradients and draws no pattern tile, so the texture W4203 reports as not drawn is still not drawn.
+**One place is not right yet.** A member that takes its group's pattern through `a:grpFill` and is turned inside the group
+shows the pattern turned the other way in Excel, and the grid of such a pattern begins elsewhere in each member. Here it
+is upright on the paper's grid, and the turned member is `approximated`.
+
+A name that is none of the fifty-four paints its foreground in one colour, with **W4203**. The schema has no such name.
 
 ### 4.2 A shape filled with a picture
 
@@ -713,7 +738,8 @@ many and what they count against.
 | no fill in either: `a:ln` absent or without one, **and** `lnRef/@idx` 0 or absent | **no line** — measured | `rendered` | — |
 | `a:noFill` inside `a:ln` | no stroke, whatever `@w` and the style say — measured | `rendered` | — |
 | `a:solidFill` inside `a:ln` | the colour, per §4's solid row | `rendered` | — |
-| `a:gradFill` inside `a:ln` | **one solid colour**: the stops interpolated at position 0.5 — FS-01 §6.5's M1 rule, over the stops §4 reads; no usable stop is no stroke — **OPEN-40** | `approximated` | **W4215** (info) |
+| `a:gradFill` inside `a:ln` | the gradient, over the bounds of the outline and half the width of the line around them, painted along the line and its ends; one usable stop is its colour and none is no stroke. Measured — ~~OPEN-40~~ | `rendered`; `approximated` with fewer than two stops | — |
+| `a:pattFill` inside `a:ln` | the pattern (§4.1) along the line. Measured, but for the dashes: Excel begins them elsewhere on a patterned line | `rendered` | — |
 | `a:prstDash/@val` | §5.1's **measured** array, in multiples of the line width, phase 0, less what the caps add | `rendered` | — |
 | a `@val` that is none of the eleven | continuous | `approximated` | **W4206** (info) |
 | `a:custDash` | exact: `ds/@d` and `@sp` are thousandths of a percent of the width | `rendered` | — |
@@ -1454,6 +1480,14 @@ has measured where, which is a fidelity gap (FS-09 §3) and reaches exit 2 like 
 `a:grpFill` on a member inherits the **nearest enclosing group's** fill (§4), resolved by §4's table.
 A `a:grpFill` with no enclosing group is no fill.
 
+**A group's gradient or picture is laid once, over the whole group.** Read on 2026-12-31 (Excel 16.0 build 20625, sixteen
+groups of `tools/oracle-probe/fs19-looks.py`'s kind, and sheet "Shared" of `LAY/shape-fills`): it spans the bounds of the outlines
+of **all** members that are not hidden, whatever fill each has — a picture, a connector, a text box and the members of a
+nested group count, and so does what reaches out of the group's box, but no width of a line. It turns with the group;
+under `rotWithShape="0"` it stands upright over the bounds of the members as they are placed. A drawing whose groups hold so
+many members one in another that this would take 50,000 looks has the fill over the group's box instead, and is
+`approximated`.
+
 ### 9.2 Z-order — one order for every frame
 
 **Every frame of a drawing part paints in document order, regardless of kind** — pictures, charts,
@@ -1818,7 +1852,7 @@ FS-01 W4101–W4199). That row is edited in the same change as this table.
 |---|---|---|---|
 | W4201 | warn | `Shape preset '{preset}' not implemented; outline not drawn` | §2.1, per frame |
 | W4202 | info | `Gradient fill banded into {count} strips` | §4, per frame |
-| W4203 | info | `Pattern '{pattern}' blended flat at its measured coverage of {coverage}; the texture is not drawn` | §4.1, per frame |
+| W4203 | info | `Pattern '{pattern}' is none of the format; its foreground colour is painted flat` | §4.1, per frame |
 | W4204 | warn | `Picture fill not rendered; shape drawn without it` | §4, per frame |
 | W4205 | info | `Shape effects or 3-D not rendered in full` | §6, per frame |
 | W4206 | info | `Dash preset '{preset}' is not a known one; line drawn continuous` | §5, per frame |
@@ -1877,14 +1911,13 @@ corrected all five — W4203, W4206, W4207, W4213 and W4214.** RE-1162 phase 7 m
 fifty-four coverages, §5.1's eleven dash arrays, §5.2's arrowhead rule and §10.1's title-band and
 print-area rules on 2026-12-03; W4213's and W4214's templates additionally named a provisional rule
 §10.1 had by then stopped stating. **What each reports now is the deviation its measured section
-leaves standing**, and each is that section's own sentence rather than a new claim: a flat blend
-standing in for a tile (§4.1); an approximated head outline, and for `arrow` alone an approximated size too
+leaves standing**, and each is that section's own sentence rather than a new claim: an approximated head outline, and for `arrow` alone an approximated size too
 (§5.2); one authored frame becoming one piece of ink per page the title band reaches (§10.1); and a
 clip to the page's content block (§10.1). **No code, severity or cadence moved with the wording.**
 The one other cell that changed is the *When* column's section reference for W4203 and W4207, which now
 names the subsection that holds the measurement rather than the section above it. **W4206 says another
 thing since the caps were measured** (§5.1): a preset of the eleven is drawn exactly, so what is left to
-report is a value that is none of them.
+report is a value that is none of them. **So does W4203 since the patterns are drawn** (§4.1).
 
 The correction had to be one commit across two files, because the message cell above is pinned
 byte-for-byte to `ShapeWarnings.Messages` (next paragraph). The same test now also refuses the word
@@ -1948,6 +1981,7 @@ same ops it emitted before §7 drew any.
 | grouped-chart *(assertions)* | §9.3 | a chart in a group that is stretched, turned by a quarter or mirrored, and one with a turn of its own: four boxes, each where Excel has it, and columns that rise from left to right in all four |
 | shape-looks *(assertions)* | §6, §2.3 rule 4, §3, §5 rule 4 | six sheets, each frame held to Excel's page of the same workbook: shadows, glows, soft edges and inner shadows alone and together, reflections, arcs in boxes that are not square, corners of lines on pointed and other presets, and arrows mirrored and turned. `IMG/picture-looks` (FS-01) asks the same of pictures, and §4.2 |
 | shape-outlines *(assertions)* | §2.1, §2.2, §2.3, §7.1 | four sheets, each frame held to Excel's page of the same workbook: sixty-six presets with a text, at their defaults and with every adjust smaller and larger; guides with a value too many; the place of a text where a geometry states no text rectangle |
+| shape-fills *(assertions)* | §4, §4.1, §5, §9.1 | five sheets, each frame held to Excel's page of the same workbook: the fifty-four patterns, without a name, a colour or an opaque one; patterns on a sheet at 60 %, turned, mirrored, in a group, along a line and in a shadow; gradients about a point, in circles and along the shape, in tiles, still and turned; the same with translucent colours and along lines; and fills that a whole group shares |
 | unknown-preset *(assertions)* | §2.1 | a shape of a name that is no preset, beside a rectangle: the text is printed, the outline is not, **W4201** and exit 2. Excel does not open the workbook |
 | shape-rotation | §3 and §7.5 | nine frames: `rect` at `@rot="2700000"`, `ellipse` with `@flipV`, `rightArrow` with `@flipH`, `rightArrow` with **both** (OPEN-2's only occurrence), text boxes at 90° and 270°, one with `a:bodyPr/@rot="5400000"`, one with `@upright="1"` in a turned shape, and a rotated shape spanning the column-strip page break that thirteen stated columns on US Letter portrait produce |
 
@@ -1971,7 +2005,7 @@ nothing about shapes. **88 of 95 regions are at 0.97 or above.** The other seven
 
 | frame | likeness | what differs |
 |---|---|---|
-| `shapes-basic` `Pattern Rect`, on two pages | 0.05, 0.09 | the pattern's texture, which is drawn as one flat colour (§4.1, **W4203**) |
+| `shapes-basic` `Pattern Rect`, on two pages | 0.05, 0.09 | the pattern was one flat colour; it is drawn since RE-1945 (§4.1), and `LAY/shape-fills` holds all fifty-four to Excel's page |
 | `shapes-basic` `Alpha Rect` | 0.77 | it lies half transparent over that pattern |
 | `shapes-basic` `Cube Tier Two` | 0.78 | the outline was not drawn; it is since RE-1945, and `LAY/shape-outlines` holds a `cube` to Excel's page |
 | `connectors` `Inset Alignment` | 0.83 | `algn="in"`, drawn centred (§5, **W4215**) |
@@ -2028,7 +2062,7 @@ build.
 | OPEN-5 | §2.1: a path `fill` of `lighten`/`lightenLess`/`darken`/`darkenLess` — what factor? | **Resolved 2026-12-03 — four exact per-channel rules; §2.1 states them.** Record §3.6 / §4.5; probes `lighten-darken`, `lighten-darken-bases`. Per sRGB channel: `lighten` = `0.6c + 0.4×255`, `lightenLess` = `0.804c + 0.196×255`, `darken` = `0.6c`, `darkenLess` = `0.804c`, each rounded. Twenty-four channel readings over six bases, residual zero. **Per channel and not on HSL luminance** — the two saturated non-primary bases are what establish that, and no grey or primary can. `k = 0.804` is a reading, not a rounding of 0.8: Excel writes `0.804 0 0 rg`, and `round(0.8 × 128)` is 102 against a measured 103. So a shading mode costs a preset nothing | Done for the modes. **Which presets use them is OPEN-6's**, and the probe gives only a lower bound: `bevel`, `cube`, `can`, `foldedCorner`, `verticalScroll`, `horizontalScroll`. |
 | ~~OPEN-6~~ | §2.1: which presets does the fill-mode rule exclude? | **None.** Since **OPEN-5** is measured a shading mode is drawn like any other, and the 27 presets that have one are on `LAY/shape-outlines`. | Done. |
 | ~~OPEN-7~~ | §4: the flattening tolerance the gradient strips are polygon-clipped at, and how many strips a gradient takes. | **CLOSED 2026-12-30: 0.05 pt — `BezierFlattening.TolerancePt`, the number stated with the helper — and 64 strips, `GradientBands.MaxCount`.** Scored against Excel's own page (`fs19-shapes.py score`): `LAY/shapes-basic`'s `Gradient Rect`, 80 pt high, 0.960 with 32, 0.974 with 64 and 0.976 with 128. | Done. |
-| OPEN-8 | §4: the foreground coverage of every `ST_PresetPatternVal` that is not a `pctN`. | **Resolved 2026-12-03 — all fifty-four measured exactly; §4.1 states them.** Record §3.5 / §4.6; probe `patterns`. Excel emits one PDF tiling pattern per preset over a 16 × 16 image, so the tile is counted rather than sampled. **The row's own premise is refuted:** a `pctN` preset is *not* exact at `N/100` — the twelve are the classic 8 × 8 dither ladder (2, 4, 8, 16, 24, 30, 32, 40, 48, 56, 60, 62 sixty-fourths), so `pct5` is 3.125 % and `pct75` is 87.5 %, and only `pct25` and `pct50` are nominal. Three presets are anti-aliased and are stated as decimals. `LAY/shapes-basic`'s `Pattern Rect` pins an arm the FS no longer states, and its README needs the new table | Done. The fixture's `pctN` claim is the thing to re-take. |
+| ~~OPEN-8~~ | §4: what the patterns of `ST_PresetPatternVal` look like. | **Resolved 2026-12-31: §4.1 has all fifty-four pixel by pixel**, with the size of a pixel, the grid and the alpha. The share the foreground covers was counted before that, on 2026-12-03 in another build, and agrees. | Done. |
 | OPEN-9 | §5: a frame with no `a:ln` and an `lnRef/@idx` of 0 — no line, or the theme's first line style? | **Resolved 2026-12-03 — no line, on both arms.** Record §3.2 / §4.7; probe `line-defaults`. `lnRef idx="0"` painted no stroke while `idx="1"` on the same sheet painted one, so the absence is the index. The row's second arm — **no `xdr:style` at all** — also painted nothing, and no committed fixture separated it. `LAY/shapes-basic`'s `Styled Only` states `lnRef idx="2"` | Done. |
 | OPEN-10 | §5: the dash array of each of the eleven `ST_PresetLineDashVal` presets, in multiples of the width. | **Resolved 2026-12-03 — eleven measured arrays; §5.1 states them.** Record §3.3 / §4.8; probe `dash-presets`. Thirty-three readings at 1, 3 and 6 pt; every array is an exact integer multiple of the width at all three, and the **phase is 0** in all thirty-three. The row's own hypothesis — that the ratio is width-independent if the standard's model holds — is confirmed with zero residual. `LAY/connectors` carries all eleven | Done. |
 | OPEN-11 | §5: the size of each `ST_LineEndType` at each `@w` × `@len`. | **Resolved 2026-12-03 for four of the five drawn types; §5.2 states the rule.** Record §3.4 / §4.9; probes `line-ends-half-pt`, `-1pt`, `-3pt`, `-6pt`. 216 readings. `triangle`, `stealth`, `diamond` and `oval`: **`k(sm, med, lg) = (2, 3, 5)` × `max(w, 2 pt)`**, applied to `@len` for length and `@w` for width, residual zero over 144 cells. Two widths fitted two models and four were run because of it. **`arrow` does NOT fit and is given no rule** — it is an open barb, its 36 cells are in the record, and it stays `approximated` + W4207 on size as well as shape. `LAY/connectors` carries the full cross-product | Narrowed to `arrow`: fit its 36 measured cells, or re-sweep it at more widths. |
@@ -2059,8 +2093,8 @@ build.
 | OPEN-36 | §5.2/§5.3: **which run of a shape's outline an `a:headEnd` or an `a:tailEnd` sits on, when the outline has more than one stroked open run.** Both sections are written over "the line end" and "the path tangent at that end" — singular — and every preset the standard puts a head on has exactly one path with one open run: `line`, `lineInv` and the whole `straightConnector1`/`bentConnectorN`/`curvedConnectorN` family. An `a:custGeom` can state several, and §2.2's `bracketPair` and `bracePair` hold two runs apiece, so the case is reachable from a real file. | **No head is drawn**, and the frame records `approximated` with **W4207** naming the reason — the disposition §5.2 already gives `arrow`, the one type it declines to size. A single stroked open run takes the head; a closed run has no end for one to sit on and takes none either. Implemented in `ShapeFramePainter.EndsOn`. **No fixture**: none of the five holds a multi-run outline carrying a line end, and one would pin a fallback rather than a rule. | A probe workbook with a `custGeom` of two open subpaths and an `a:tailEnd type="triangle"`, and one with `prst="bracketPair"` carrying the same, exported per FS-13 §2.2. Which run Excel puts the head on — the first, the last, or every one — settles it; if it is "every one", §5.3's outline table needs no change and only this row's fallback does. |
 | OPEN-37 | §9.1: **an `xdr:grpSp` whose `grpSpPr/a:xfrm` does not state both `a:chOff` and `a:chExt`.** Both are `minOccurs="0"` in `CT_GroupTransform2D`, so a file stating neither — or one of the two — is conformant, and §9.1's mapping — the one thing that carries a member's EMU coordinates onto a group box resolved to points — is stated over those two attributes and over nothing else. The census found one `a:chOff` per `xdr:grpSp` in both corpora, 212 against 212, so no workbook in front of this engine has reached it. | **Neither the group nor its members is drawn**, the frame records `unsupported` with **W4211**, and the detail names this row. Not an identity: the two sides of the mapping are in different units, so reading the group's own box as its child space spends every member's `a:off` as though EMU were points — a factor of 12700, and the ink leaves the page. Not `skipped` either: that grade is for a group whose own extent says it shows nothing (a zero `chExt`), and this one shows something nobody has measured where. Implemented in `ShapeFramePainter.Child`; driven by `ShapeFramePainterTests`. **No fixture**: `LAY/group-shapes`' five groups all state both, which is what makes them the control | Author a group with two members at known `a:off`/`a:ext` and delete `a:chOff`/`a:chExt` from its `grpSpPr/a:xfrm`, export per FS-13 §2.2, and read where the members land. The three candidate answers are distinguishable by construction: the members' own EMU coordinates read as the group's space, the group box's space (a scale), or nothing drawn. One group settles it. |
 | OPEN-38 | §5: **an `a:ln` value outside the range its own schema type states** — `@w` below zero against `ST_LineWidth`, and `a:custDash/a:ds/@d` or `@sp` below zero against `ST_PositivePercentage`. `DrawingMlReader` admits any signed `int32` for all three, because the model records what the file said; this section is the first to spend them, and neither the standard nor this document says what a negative one draws. | **Refused, and reported**: a negative `@w` draws no stroke, a `a:custDash` with any negative stop draws the stroke continuous at its stated width, and each records `approximated` with **W4215** naming the attribute. The alternative is not a different picture but a broken run — a negative dash entry reaches `IrValidator` as `NegativeLength` (FS-08 §7) and `WorkbookConversion.WriteIr` throws, so the same workbook answers differently with `--emit-ir` and without it. The whole array is dropped rather than the one stop, so what is drawn is the file's pattern or none. Implemented in `ShapeFramePainter.Stroke` and `.Custom`; driven by `ShapeFramePainterTests`. **No fixture**: every committed workbook is schema-valid and a fixture for this would pin a fallback rather than a rule | Author `<a:ln w="-12700">` on one shape and `<a:custDash><a:ds d="-50000" sp="50000"/></a:custDash>` on another and try to open the package. If Excel repairs the file, the repair log is the answer and this row closes as "not reachable from a file Excel will open"; if it opens and draws, what it draws for each is the reading. |
-| OPEN-39 | §4: **the readings §4's banding takes where ECMA-376 states the construct and no geometry for it, and where the markup reaches outside its own schema.** Nine of them, lettered so that the code and a later record can cite one. | **(a), (b), (g) and (h) are measured** (2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, sheet "Gradients"), and so are (c) and half of (e). (a) **`@scaled="1"`**: the whole field stretched, its line of constant colour along `(−w sin x, h cos x)`. (b) **`@rotWithShape`**: set or absent, the bands are taken in the shape's own box and carried by its whole transform, a flip included; clear, they are taken on the sheet over the axis-aligned bounds of the transformed box. (c) **An `a:path` gradient's position 0 is its focus**: the first band is the `a:fillToRect` rectangle in the first stop's colour, and the other 63 are rings between rectangles interpolated edge by edge from the focus out to the box. SpreadsheetML states that direction for the sibling construct (§18.8.24: "the inner rectangle (color 1)"); DrawingML's §20.1.8.31 and §20.1.8.36 state neither direction. (d) **`@path="circle"`, `"shape"`, and an absent or unknown `@path`** are banded on (c)'s rectangles, `approximated` with a `detail` that says so: §20.1.10.38 names the two contours and states no geometry for either. (e) **An `a:tileRect` that does not contain the box** is laid once and not repeated, and one with no area is replaced by the box; §20.1.8.33 and §20.1.8.59 tile it across the box, and Excel mirrors every other copy, with `flip="none"` as with `flip="x"`, so the `@flip` the model does not carry says nothing there. `approximated`, the `detail` saying so. An empty `<a:tileRect/>` is the box and costs nothing. (f) **Ink past the gradient's rectangle** — a callout's tail, a box past its tile — takes the end bands' colours: the first and last strips and the outermost ring are unbounded, where §20.1.8.33's gradient "encompasses the entire bounding box" and says nothing past it. (g) **A `a:gradFill` stating neither `a:lin` nor `a:path`** (`EG_ShadeProperties` is `minOccurs="0"`) is banded as an unscaled `a:lin` at 0° — the reader's own reading of an absent `@ang`, and FS-01 OPEN-29 (c)'s of a cell's absent `@degree`. (h) **An absent `a:fillToRect`** is the box's centre point. (i) **The stops**: one whose colour names nothing — a `phClr` no reference filled, or a colour W2002 already reported — and one whose `@pos` is outside `ST_PositiveFixedPercentage`'s 0–100000 are dropped, OPEN-26's "contributes no colour" and FS-01 OPEN-29 (e)'s reading; one usable stop is drawn as its solid and none as no fill, W4202 carrying 1 or 0 (FS-01 OPEN-29 (f)); an absent `@pos` reaches this front as 0, which no page depends on: Excel does not open a workbook whose stop has none. Ordering, ties, the surrounding-stop rule and the rounding are FS-01 OPEN-29 (g) and (j)'s. Implemented in `Rendlio.Layout.GradientBands` and `ShapeFramePainter.Gradient`; driven by `GradientBandsTests` and `ShapeFrameGradientTests`. **`LAY/shapes-basic`'s `Gradient Rect` reaches none of the nine** — two stops, an unscaled 90° `a:lin`, `rotWithShape="1"`, no tile — which is what makes it the control | One probe workbook exported per FS-13 §2.2, a frame per question: (a) a 2:1 `rect` at `ang="2700000" scaled="1"` — under the stretched reading its top-right and bottom-left corners are one colour, under this one they are not; (b) a `rect` at `rot="2700000"` with `rotWithShape="0"` beside one with `"1"`, and the same pair under `flipH`; (c) a `path="rect"` gradient with a point focus — which stop sits at the centre; (d) a `path="circle"`, and a `path="shape"` on a `star5` — the contours' shape; (e) `tileRect l="50000"` under `flip="none"` and `flip="x"`; (f) a `wedgeRectCallout` under a vertical gradient — the tail's colour; (g) a gradient with no shade element; (h) an `a:path` with no `a:fillToRect`; (i) a stop at `pos="150000"`, which may decide nothing beyond whether Excel opens the file. |
-| OPEN-40 | §5: **an `a:gradFill` inside `a:ln` — a gradient stroke.** Excel paints the gradient along the box and through the stroke (2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, sheet "Gradients"); FS-08 §3.1's `strokePath` takes one `rgba`. | **One solid colour**: the stops interpolated at position 0.5 — FS-01 §6.5's M1 rule, over the stops §4 reads (OPEN-39 (i)) — `approximated` with **W4215**; a gradient with no usable stop draws no stroke. Not §4's bands: a band is a region, and a stroke has none to clip one to. Implemented in `ShapeFramePainter.LineGradient`; driven by `ShapeFrameGradientTests`. **No fixture**: no committed workbook strokes a gradient, and one would pin the fallback | Author a `rect` with a 6 pt `a:ln` carrying a black-to-white `a:gradFill` at `ang="0"`, export per FS-13 §2.2, and sample the stroke at its left and right edges. One colour means Excel strokes it solid too, and the sample says at which position; two mean the stroke follows the gradient, and this row then needs a construction — the stroke's outline filled by §4's bands. |
+| OPEN-39 | §4: **the readings of `a:gradFill` where ECMA-376 states the construct and no geometry for it, and where the markup reaches outside its own schema.** Nine of them, lettered so that the code and a later record can cite one. | **All but the end of (e) and (i) are measured** (2026-12-30 and 2026-12-31, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, sheet "Gradients", and `fs19-looks.py`, `LAY/shape-fills`). (a) **`@scaled="1"`**: the whole field stretched, its line of constant colour along `(−w sin x, h cos x)`. (b) **`@rotWithShape`**: set or absent, the gradient is taken in the shape's own box and carried by its whole transform, a flip included; clear, it is taken on the sheet over the bounds of the turned outline. (c) **Position 0 of an `a:path` is a point**, not the rectangle of `a:fillToRect`; §4 says where it stands. (d) **`circle`, `shape` and an absent `@path`**: §4. An `@path` the schema does not have is read as an absent one. (e) **An `a:tileRect` smaller than the bounds** is laid again, mirrored along a line, with `flip="none"` as with `flip="x"`, so the `@flip` the model does not carry says nothing there. One with no area is replaced by the bounds and is `approximated`: Excel's own export of it cannot be read. (f) **The gradient spans the paths that are filled**: §4. (g) **A `a:gradFill` stating neither `a:lin` nor `a:path`** is an unscaled `a:lin` at 0°. (h) **An absent `a:fillToRect`** is the middle. (i) **The stops**: one whose colour names nothing — a `phClr` no reference filled, or a colour W2002 already reported — and one whose `@pos` is outside `ST_PositiveFixedPercentage`'s 0–100000 are dropped, OPEN-26's "contributes no colour" and FS-01 OPEN-29 (e)'s reading; one usable stop is drawn as its solid and none as no fill, W4202 carrying 1 or 0 (FS-01 OPEN-29 (f)); an absent `@pos` reaches this front as 0, which no page depends on: Excel does not open a workbook whose stop has none. Ordering, ties, the surrounding-stop rule and the rounding are FS-01 OPEN-29 (g) and (j)'s. Implemented in `Rendlio.Layout.GradientBands`, `GradientField` and `ShapeFramePainter.Gradient`; driven by `GradientBandsTests`, `GradientFieldTests`, `ShapeFrameGradientTests` and, against Excel's page, `LooksConversionTests` | (e): a tile without area, once an export of it can be read. The lid of a `can` under `path="shape"` (§4). |
+| ~~OPEN-40~~ | §5: **an `a:gradFill` inside `a:ln` — a gradient stroke.** | **Resolved 2026-12-31 by measurement: the gradient runs over the bounds of the outline and half the width of the line around them, and is seen through the line and its ends** (Excel 16.0 build 20625, `LAY/shape-fills`, sheet "Clear"). FS-08 §3.1's `strokePath` takes one `rgba`, so the line is painted and goes to the page as an `image` op. | Done. |
 | OPEN-41 | §7.3: **the face of a run that names none** — no `a:latin`; a scheme slot the reader keeps as written because it names no latin family (`+mn-ea`, `+mj-cs` and the like); or `+mn-lt`/`+mj-lt` where the theme declares no such face. §7.3 states the face as `a:latin/@typeface` and says nothing of its absence. | **No `a:latin` is measured and closed: the theme's minor face, or its major one under `fontRef idx="major"`** (2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, sheet "Faces"; §7.3). The other two take the workbook's `Normal` family, FS-01 §6.1's default font, at the run's own `b`/`i`, so FS-06 §1's resolution of it reports itself; the probe's `+mn-ea` printed in Arial, which was its `Normal` font and may be Excel's own fallback as well. Implemented in `ShapeTextLayout`; driven by `ShapeTextLayoutTests`. `LAY/textbox-rich`'s `Single Run`, which states no `a:latin` | Probe: three text boxes whose runs state no `a:latin`, on a workbook whose `Normal` font is not its theme's minor face — one under `fontRef idx="minor"`, one under `idx="major"`, one with no `xdr:style` — and read the face each prints in. |
 | ~~OPEN-42~~ | §7.5: **`@upright` beside `@vert`.** | **CLOSED 2026-12-30 (Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, sheet "Turns"): `@vert`'s quarter turns still apply**, in a level shape and in one at 90°. `@upright` cancels the chain's turn — the shape's `@rot`, a `@flipV`'s half turn, every enclosing group's — and `a:bodyPr/@rot`, and nothing else; the box is the shape's as it stands on the page, with its insets (§7.5). `LAY/shape-rules`, `LAY/shape-rotation`'s `Upright Rotated` | Done. |
 | OPEN-43 | §7.5: **a text body under a flip the rig did not measure** — `@flipV` beside a rotation, both flips, a flipped or turned group around the shape. Record §3.10 measured three matrices: `flipH` the identity, `flipV` a 180° turn, `flipH` with `rot="5400000"` a 90° turn. | **Every flip-then-rotate is `R(θ)·Fh^k`, and the text takes `R(θ)` and drops `Fh^k`.** A vertical flip is `R(180°)·Fh`, so it adds a half turn and toggles the mirror; both flips together are `R(180°)` and mirror nothing; a mirroring outer level reverses the turn of the level inside it (`Fh·R(b) = R(−b)·Fh`). That reproduces all three measured matrices, and every determinant it gives the text is +1 — §7.5's "never mirrored". Implemented in `TextOrientation`; driven by `ShapeTextRulesTests` and `ShapeFrameTextReportTests`. **A shape's own flips and turns are measured** (2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, sheet "Turns"): `flipV` with 90° and with 30°, both flips, `flipH` with 30°, each printed where this puts it. What is left is a group's | Probe: a `flipH` group holding a 90° member, and a 90° group holding a `flipH` member, each with a one-line body; read the text matrices. |

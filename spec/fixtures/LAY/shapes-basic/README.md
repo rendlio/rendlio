@@ -58,7 +58,7 @@ word on one line, at §7.1's 7.2 pt left inset.
 | 5 | `RightArrow Adjusted` | two-cell `M2:O5` | `rightArrow`, `adj1` 40000 + `adj2` 60000 | solid FFC000 | — | — | §2.3 rule 2 | drawn at both adjusts; `rendered` |
 | 6 | `Star5` | **one-cell** at `A7`, `ext` 2143125 × 1016000 — `A7:C10` | `star5` | solid FF0000 | — | — | FS-03 §14 bullet 1 | drawn; `rendered`. The one outline here that does not touch all four edges of its box |
 | 7 | `Gradient Rect` | two-cell `D7:F10` | `rect` | `a:gradFill`, two stops `FFFFFF` → `4472C4`, `a:lin/@ang="5400000"` | — | — | §4's banding | **banded**: 64 horizontal strips, 1.245 pt each, from white at the top to `4472C4` at the bottom — each the colour of the two stops at its band's centre, on §4's bell, and each strip's `fillPath` reaching over the strip below it, which the next band then covers (§4: no page between two bands); `approximated` + **W4202** at 64 strips. Phase 4a drew it as one interim `A2B9E2` solid |
-| 8 | `Pattern Rect` | two-cell `G7:I10` | `rect` | `a:pattFill prst="pct50"` | — | — | §4's `pctN` arm | blended flat at §4.1's measured 32/64 → `808080`; `approximated` + **W4203** |
+| 8 | `Pattern Rect` | two-cell `G7:I10` | `rect` | `a:pattFill prst="pct50"` | — | — | §4.1 | the pattern's pixels, 0.75 pt each, as one `image` op a page over the frame's rectangle; `rendered` |
 | 9 | `Alpha Rect` | **absolute** `pos` (6429375, 1524000), `ext` 2143125 × 1016000 — `J7:L10` | `rect` | solid 4472C4 with `a:alpha val="50000"` | — | — | FS-03 §14 bullet 3, §4 | drawn `4472C480` — the alpha is the rgba's own byte; `rendered` |
 | 10 | `Styled Only` | two-cell `M7:O10` | `rect` | **no fill element at all** | **no `a:ln` at all** | `Styled` | §4's style matrix, §7.3's colour ladder | drawn from `fillStyleLst[2]` and `lnStyleLst[1]` at 0.5 pt, both at the reference's `accent1` (this theme's `windowText`, black); its body is white — the run states no colour, so §7.3's second rung, `fontRef idx="minor"`'s `lt1`, is the one that draws — one line, first baseline 173.92 + 3.6 + 10.4736 = **187.5936** on page 2; `F-LAY-shape` and `F-LAY-textbox` `rendered` |
 | 11 | `Cube Tier Two` | two-cell `A12:C15` | `cube` | solid A5A5A5 | — | `Tier 2` | §2.1, §7 | three faces: the front in the fill, the top lighter and the side darker by §2.1's `lightenLess` and `darkenLess`. Its body stands on the front, whose upper edge is a quarter of the height down: one line, first baseline 273.12 + 19.92 + 3.6 + 10.4736 = **307.1136** on page 1; `F-LAY-shape` and `F-LAY-textbox` `rendered` |
@@ -130,7 +130,6 @@ resolution and FS-03 §14's arithmetic are one claim rather than three.
 | FS-19 **OPEN-9** | `Styled Only` states `lnRef idx="2"`, so the `idx="0"` arm — "no `a:ln` and no line style" — is stated by FS-19 and pinned by nothing here. **Resolved 2026-12-03** on an authored probe rather than on this package: both arms draw no line (the unpublished oracle-probe record FS-19-open-rows §3.2). This fixture still pins no occurrence of either. |
 | FS-19 **OPEN-7** | `Gradient Rect` is the frame §4's banding is asserted over — `ShapeRenderFixtureTests` reads the 64 strips, their rectangles and their colours off the run — and the one that was scored against Excel's page with 32, 64 and 128 of them. |
 | FS-19 **OPEN-39** | `Gradient Rect` reaches none of the row's nine readings — two stops, an unscaled 90° `a:lin`, `rotWithShape="1"`, no tile — which is what makes it the control the row's probes are read against. |
-| FS-19 **OPEN-8** | `Pattern Rect` states `pct50`. **The reason this row gave is now wrong**: FS-19 §4 no longer treats a `pctN` preset as exact at `N/100`, because all fifty-four coverages were measured on 2026-12-03 (the unpublished oracle-probe record FS-19-open-rows §3.5) and only `pct25` and `pct50` are at their nominal value. `pct50` is 32/64, so this frame's coverage is unchanged at 0.5 — by measurement now, not by arithmetic on its name. |
 | FS-03 **OPEN-50** | `Hidden Rect` is read, is the twelfth of fifteen, and extends nothing. |
 | FS-03 **OPEN-52** | not reachable: every column of this sheet has width and every row has height. |
 
@@ -173,7 +172,7 @@ say, and FS-19's Open-decisions table names the probe for each rule that turns o
 and that two runs serialize alike.
 
 `tests/Rendlio.Engine.Tests/WorkbookInspectionTests.cs` runs both verbs over these bytes (RE-1434):
-`diagnose` and `convert` grade every frame alike, and both exit **1**, for the gradient and the pattern.
+`diagnose` and `convert` grade every frame alike, and both exit **1**, for the gradient.
 
 ## Expectation at this milestone
 
@@ -195,7 +194,7 @@ interim solid replaced by 32 rectangles of five segments each, every one but the
 tall because it is drawn over the next band too. No other LAY golden moved.
 
 **RE-1899 regenerated it** with Excel's own colours between the two stops, in 64 strips, and **RE-1945** with the
-cube and with the shadow of `Shadowed Rect`.
+cube, with the shadow of `Shadowed Rect` and with the pattern of `Pattern Rect`.
 
 No row is grown by FS-03 §3.2 (no `F-LAY-row-auto` occurrence), so FS-03 **OPEN-3** cannot
 re-baseline it.

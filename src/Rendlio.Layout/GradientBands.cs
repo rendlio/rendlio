@@ -59,8 +59,8 @@ internal readonly record struct GradientInsets(double Left, double Top, double R
 /// </summary>
 /// <remarks>
 /// The hierarchy is closed, as <see cref="GradientShading"/> is for the markup: <c>a:lin</c> and
-/// <c>a:path</c> are the two the schema admits for a shape, and SpreadsheetML's <c>@type</c> admits
-/// <c>linear</c> and <c>path</c> for a cell.
+/// <c>a:path</c>, with its three contours, are what the schema admits for a shape, and SpreadsheetML's
+/// <c>@type</c> admits <c>linear</c> and <c>path</c> for a cell.
 /// </remarks>
 internal abstract record GradientBandLayout
 {
@@ -95,6 +95,18 @@ internal abstract record GradientBandLayout
     /// <c>1 − bottom</c>.
     /// </param>
     internal sealed record Concentric(GradientInsets Focus) : GradientBandLayout;
+
+    /// <summary>Circles about the rectangle's middle, the last through its corners. No bands: a <see cref="GradientField"/>.</summary>
+    internal sealed record Circular : GradientBandLayout;
+
+    /// <summary>
+    /// The outline itself, smaller and smaller about a point. No bands: a <see cref="GradientField"/>.
+    /// </summary>
+    /// <param name="Outline">The outline, in the target's frame.</param>
+    /// <param name="X">The abscissa of the point, in the same frame.</param>
+    /// <param name="Y">Its ordinate.</param>
+    internal sealed record Contoured(
+        ImmutableArray<ImmutableArray<(double X, double Y)>> Outline, double X, double Y) : GradientBandLayout;
 }
 
 /// <summary>A gradient as <see cref="GradientBands"/> takes it: its stops and its layout.</summary>
@@ -171,16 +183,15 @@ internal readonly record struct GradientBand(
 /// state a contour by name only. So the first band is the focus itself in the first stop's colour,
 /// and the other <c>count − 1</c> are the rings between rectangles interpolated edge by edge from the
 /// focus to the rectangle; position 0 sits at the focus, which is SpreadsheetML's own statement for
-/// the sibling construct (§18.8.24: "the inner rectangle (color 1)") and FS-19 <b>OPEN-39 (c)</b>'s
-/// reading for DrawingML.
+/// the sibling construct (§18.8.24: "the inner rectangle (color 1)"). In a shape the focus is a point,
+/// which FS-19 <b>OPEN-39 (c)</b> measured.
 /// </para>
 /// <para>
 /// <b>The bands partition the plane, and the end bands are unbounded.</b> A strip's two boundary
 /// lines are shared exactly with its neighbours — one boundary value, used once with each sign — so
 /// the bands neither overlap nor leave a gap, and their clipped areas sum to the target's. The first
-/// and last strips, and the outermost ring, run on to infinity: ink outside the rectangle — a
-/// callout's tail, or a shape larger than its tile — takes the end colour rather than none, which is
-/// FS-19 <b>OPEN-39 (f)</b>'s reading.
+/// and last strips, and the outermost ring, run on to infinity: ink outside the rectangle takes the end
+/// colour rather than none.
 /// </para>
 /// <para>
 /// <b>A band is painted over the next one too, because abutting bands show the page between
@@ -196,7 +207,7 @@ internal readonly record struct GradientBand(
 /// gradient would be up to 64 times and would turn a curved outline's edge into a staircase. A band
 /// followed by a translucent one is not painted under it, because it would show through; those two
 /// still abut. Where a ring ends at the gradient's rectangle and an opaque outermost band has ink beyond
-/// it — a callout's tail under a corner's focus — the ring is painted <see cref="Seam"/> further, and the
+/// it, the ring is painted <see cref="Seam"/> further, and the
 /// outermost band, painted last, covers that. The partition stays in <see cref="GradientBand.Polygons"/>, which is what a band's
 /// presence and its area are read from.
 /// </para>
@@ -321,17 +332,11 @@ internal static class GradientBands
     /// <exception cref="ArgumentException"><paramref name="stops"/> is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A position is outside <c>[0, 1]</c>.</exception>
     /// <remarks>
-    /// <para>
     /// FS-01 <b>OPEN-29 (g)</b>'s reading, generalised from 0.5 to any position: the stops are taken
     /// in ascending position with ties in the order given (a stable sort), the upper stop is the
     /// first at or above the position and the lower the last strictly below it. So a stop sitting on
     /// the position is the answer outright, two stops at one position are a hard edge rather than a
     /// division by zero, and a position outside every stop takes the nearest end stop's colour.
-    /// </para>
-    /// <para>
-    /// At 0.5 this is FS-01 §6.5's M1 rule, which is what FS-19 §5's gradient line is drawn with
-    /// (FS-19 <b>OPEN-40</b>).
-    /// </para>
     /// </remarks>
     internal static Rgba ColourAt(IReadOnlyList<GradientBandStop> stops, double position)
     {
@@ -340,6 +345,16 @@ internal static class GradientBands
         ArgumentOutOfRangeException.ThrowIfGreaterThan(position, 1.0);
 
         return Sample(Ordered([.. stops]), position);
+    }
+
+    /// <summary><see cref="ColourAt"/> at every step of the way from the first colour to the last.</summary>
+    /// <param name="stops">The stops, in any order.</param>
+    /// <param name="steps">How many steps the way has.</param>
+    /// <returns>One colour more than steps.</returns>
+    internal static Rgba[] Ramp(ImmutableArray<GradientBandStop> stops, int steps)
+    {
+        GradientBandStop[] ordered = Ordered(stops);
+        return [.. Enumerable.Range(0, steps + 1).Select(step => Sample(ordered, (double)step / steps))];
     }
 
     /// <summary>
@@ -506,6 +521,51 @@ internal static class GradientBands
         return clipped.ToImmutable();
     }
 
+    /// <summary>
+    /// The gradient vector of an <c>a:lin</c> over a rectangle, and where the colour band begins and how long it is, as
+    /// projections onto that vector.
+    /// </summary>
+    /// <param name="linear">The gradient's angle.</param>
+    /// <param name="rectangle">The rectangle.</param>
+    /// <returns>The vector, the band's beginning and its length, which is 0 where the rectangle has none.</returns>
+    internal static (double Dx, double Dy, double First, double Span) Along(GradientBandLayout.Linear linear, IrRect rectangle)
+    {
+        double cos = DegreeTrig.Cos(linear.Angle);
+        double sin = DegreeTrig.Sin(linear.Angle);
+
+        // §20.1.8.41: the colour changes along (cos x, sin x), at right angles to the line of
+        // constant colour (−sin x, cos x) the section states.
+        (double dx, double dy) = (cos, sin);
+        if (linear.Scaled)
+        {
+            // Measured: the whole field is stretched with the rectangle, so it is the line of constant
+            // colour that becomes (−w sin x, h cos x), and the vector stands at right angles to it. A
+            // rectangle with no extent on the axis the vector needs has no scaled vector to give; the
+            // unscaled one is kept, and the rectangle's zero extent then leaves every band empty,
+            // which is what it bounds.
+            double sx = rectangle.H * cos;
+            double sy = rectangle.W * sin;
+            if (sx != 0.0 || sy != 0.0)
+            {
+                (dx, dy) = (sx, sy);
+            }
+        }
+
+        // The colour band runs between the lines of constant colour through the rectangle's two
+        // extreme corners. Positions along it are projections onto the vector, which needs no
+        // normalising: a common factor scales every projection and every boundary alike.
+        double first = double.PositiveInfinity;
+        double last = double.NegativeInfinity;
+        foreach ((double x, double y) in Corners(rectangle))
+        {
+            double along = (dx * x) + (dy * y);
+            first = Math.Min(first, along);
+            last = Math.Max(last, along);
+        }
+
+        return (dx, dy, first, last - first);
+    }
+
     /// <summary>A rectangle's four corners.</summary>
     private static (double X, double Y)[] Corners(IrRect rectangle) =>
     [
@@ -523,7 +583,7 @@ internal static class GradientBands
     /// Band <c>k</c>'s first boundary is the one it shares with band <c>k − 1</c>, and band 0 has none.
     /// So band <c>k</c> is <c>Between(k, k + 1)</c>, a band painted on over the next one is
     /// <c>Between(k, k + 2)</c>, and a region reaching past the last band is unbounded there — the
-    /// end bands' FS-19 <b>OPEN-39 (f)</b>. A region is returned as the convex pieces it is the union
+    /// end bands'. A region is returned as the convex pieces it is the union
     /// of, each the half-planes it is the intersection of: no piece is no region, and one piece with
     /// no half-plane is the whole plane.
     /// </remarks>
@@ -564,44 +624,7 @@ internal static class GradientBands
         internal StripCut(GradientBandLayout.Linear linear, IrRect rectangle, int count)
         {
             _count = count;
-
-            double cos = DegreeTrig.Cos(linear.Angle);
-            double sin = DegreeTrig.Sin(linear.Angle);
-
-            // §20.1.8.41: the colour changes along (cos x, sin x), at right angles to the line of
-            // constant colour (−sin x, cos x) the section states.
-            _dx = cos;
-            _dy = sin;
-
-            if (linear.Scaled)
-            {
-                // Measured: the whole field is stretched with the rectangle, so it is the line of constant
-                // colour that becomes (−w sin x, h cos x), and the vector stands at right angles to it. A
-                // rectangle with no extent on the axis the vector needs has no scaled vector to give; the
-                // unscaled one is kept, and the rectangle's zero extent then leaves every band empty below,
-                // which is what it bounds.
-                double sx = rectangle.H * cos;
-                double sy = rectangle.W * sin;
-                if (sx != 0.0 || sy != 0.0)
-                {
-                    _dx = sx;
-                    _dy = sy;
-                }
-            }
-
-            // The colour band runs between the lines of constant colour through the rectangle's two
-            // extreme corners. Positions along it are projections onto the vector, which needs no
-            // normalising: a common factor scales every projection and every boundary alike.
-            double first = double.PositiveInfinity;
-            double last = double.NegativeInfinity;
-            foreach ((double x, double y) in Corners(rectangle))
-            {
-                double along = (_dx * x) + (_dy * y);
-                first = Math.Min(first, along);
-                last = Math.Max(last, along);
-            }
-
-            double span = last - first;
+            (_dx, _dy, double first, double span) = Along(linear, rectangle);
             if (!(span > 0.0) || !double.IsFinite(span))
             {
                 // No extent along the vector: a rectangle of zero width under a 0° vector, or one
@@ -631,7 +654,7 @@ internal static class GradientBands
             ImmutableArray<HalfPlane>.Builder planes = ImmutableArray.CreateBuilder<HalfPlane>(2);
 
             // The first strip has no lower line and the last no upper one: ink beyond the rectangle
-            // takes the end colours (FS-19 OPEN-39 (f)).
+            // takes the end colours.
             if (from > 0)
             {
                 planes.Add(new HalfPlane(_dx, _dy, _boundaries[from]));

@@ -209,7 +209,10 @@ public sealed class DrawingLayer
             images,
             new SvgPictureTranslations(theme, governor, SvgLimits.Defaults),
             governor,
-            (sheet.Setup?.ScalePercent ?? 100) / 100.0);
+            (sheet.Setup?.ScalePercent ?? 100) / 100.0,
+            sheet.Pages.FirstOrDefault()?.ForDrawings is { } page
+                ? (-page.OriginXPt / page.ScaleFactor, -page.OriginYPt / page.ScaleFactor)
+                : default);
         GroupedCharts? charts = chartPainter is null ? null : new GroupedCharts(sheet.Sheet, chartPainter);
         FormControlSheet? controls = cells is null ? null : new FormControlSheet(sheet.Sheet, cells);
 

@@ -94,7 +94,7 @@ public static class ShapeWarnings
     /// <summary>§4: a gradient fill banded into strips.</summary>
     public const string GradientBanded = "W4202";
 
-    /// <summary>§4.1: a pattern fill blended flat at its measured coverage; no texture drawn.</summary>
+    /// <summary>§4.1: a pattern fill of a name the format does not have, painted flat.</summary>
     public const string PatternTextureNotDrawn = "W4203";
 
     /// <summary>§4: an <c>a:blipFill</c>; nothing painted at M1.</summary>
@@ -167,7 +167,7 @@ public static class ShapeWarnings
         new(
             PatternTextureNotDrawn,
             WarningSeverity.Info,
-            "Pattern '{0}' blended flat at its measured coverage of {1}; the texture is not drawn",
+            "Pattern '{0}' is none of the format; its foreground colour is painted flat",
             ShapeWarningCadence.PerFrame),
         new(
             PictureFillNotRendered,

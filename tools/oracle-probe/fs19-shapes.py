@@ -65,6 +65,7 @@ class Page:
         self.name, self.cells, self.options, self.after = name, cells, options, after
         self.frames, self.relations, self.names, self.number = [], [], [], 1
         self.links = []  # relationships of the sheet besides its drawing
+        self.scale = 100  # what the sheet is printed at
 
     def _next(self, name):
         self.number += 1
@@ -96,13 +97,13 @@ class Page:
                 'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="%s"/></a:graphicData></a:graphic>'
                 '</xdr:graphicFrame>' % (number, name, hidden, xfrm, x, y, w, h, relation))
 
-    def group(self, name, box, child, members, xfrm=""):
+    def group(self, name, box, child, members, xfrm="", look=""):
         x, y, w, h = (round(v * EMU) for v in box)
         cx, cy, cw, ch = (round(v * EMU) for v in child)
         number = self._next(name)
         return ('<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="%d" name="%s"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm%s>'
                 '<a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/><a:chOff x="%d" y="%d"/><a:chExt cx="%d" cy="%d"/></a:xfrm>'
-                '</xdr:grpSpPr>%s</xdr:grpSp>' % (number, name, xfrm, x, y, w, h, cx, cy, cw, ch, "".join(members)))
+                '%s</xdr:grpSpPr>%s</xdr:grpSp>' % (number, name, xfrm, x, y, w, h, cx, cy, cw, ch, look, "".join(members)))
 
     def absolute(self, box, content):
         x, y, w, h = (round(v * EMU) for v in box)
@@ -159,9 +160,10 @@ def write(path, pages, normal="Arial", parts=(), names="", links=(), theme=THEME
     for at, page in enumerate(pages, 1):
         out["xl/worksheets/sheet%d.xml" % at] = HEAD + (
             '<worksheet xmlns="%s" xmlns:r="%s"><sheetFormatPr defaultRowHeight="15"/><sheetData>%s</sheetData>%s'
-            '<pageMargins left="0.5" right="0.5" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="1" '
+            '<pageMargins left="0.5" right="0.5" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="1" %s'
             'orientation="portrait"/>%s</worksheet>'
-            % (main, REL, page.cells, page.options, page.after if "<drawing " in page.after else page.after + '<drawing r:id="rId1"/>'))
+            % (main, REL, page.cells, page.options, "" if page.scale == 100 else 'scale="%d" ' % page.scale,
+               page.after if "<drawing " in page.after else page.after + '<drawing r:id="rId1"/>'))
         out["xl/worksheets/_rels/sheet%d.xml.rels" % at] = relations([("rId1", REL + "/drawing", "../drawings/drawing%d.xml" % at)] + page.links)
         out["xl/drawings/drawing%d.xml" % at] = HEAD + (
             '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="%s" xmlns:r="%s">%s</xdr:wsDr>'

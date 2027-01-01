@@ -1306,6 +1306,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/shape-fills/input.xlsx",
+      "sha256": "b68324f298fee86c2db5d9255baf9651cd04dea22cb282712236b535ecc34fc0",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/shape-fills/README.md §Excel verdict — the fifty-four patterns and a hundred gradients, patterns and pictures in shapes, lines and groups, written by tools/oracle-probe/fs19-looks.py. Probed with the probe verb and Excel opened it; its own PDF export is what the page pictures beside the workbook are made of.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/LAY/shape-looks/input.xlsx",
       "sha256": "441bacf863ad1a7c5ae84bf1375651c4f0833995ebf0db6b71026772f487fcd2",
       "verdict": "opens",

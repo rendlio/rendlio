@@ -51,7 +51,8 @@ public sealed class ShapeRenderFixtureTests
     /// nothing to <paramref name="Bounds"/>. A turned body is <c>fillPath</c> outlines (§7.5) and is
     /// counted in <paramref name="Fills"/> instead.
     /// </param>
-    private sealed record Painted(IrRect Clip, IrRect Bounds, int Fills, int Strokes, int Texts);
+    /// <param name="Pictures">The rectangles of its <c>image</c> ops: what §4 paints from a source.</param>
+    private sealed record Painted(IrRect Clip, IrRect Bounds, int Fills, int Strokes, int Texts, IReadOnlyList<IrRect> Pictures);
 
     /// <summary>One frame this file expects on one page, in the declaration's own order.</summary>
     /// <param name="Name">The frame's <c>cNvPr/@name</c>, for the assertion message.</param>
@@ -64,7 +65,11 @@ public sealed class ShapeRenderFixtureTests
     /// inside its box — and a frame that does not span it is checked for containment instead.
     /// </param>
     /// <param name="Texts">How many <c>text</c> ops its level body owes.</param>
-    private sealed record Expect(string Name, IrRect Bounds, int Fills, int Strokes, bool Spans = true, int Texts = 0);
+    /// <param name="Pictures">
+    /// How many <c>image</c> ops it owes: a fill that is painted, over its rectangle and at most a pixel more, or a shadow.
+    /// </param>
+    private sealed record Expect(
+        string Name, IrRect Bounds, int Fills, int Strokes, bool Spans = true, int Texts = 0, int Pictures = 0);
 
     /// <summary>
     /// <c>LAY/shapes-basic</c>: fifteen frames, thirteen of which draw, each on the page and at the
@@ -99,12 +104,12 @@ public sealed class ShapeRenderFixtureTests
             // The two frames that state their own size keep it: 168.75 by 80 pt, whatever the grid is.
             new Expect("Star5", Rect(1, 7, 3, 10) with { W = 168.75, H = 80.0 }, 1, 0, Spans: false),
             new Expect("Gradient Rect", Rect(4, 7, 6, 10), 64, 0),
-            new Expect("Pattern Rect", Rect(7, 7, 9, 10), 1, 0),
+            new Expect("Pattern Rect", Rect(7, 7, 9, 10), 0, 0, Pictures: 1),
             new Expect("Alpha Rect", new IrRect(BodyLeftPt + 506.25, BodyTopPt + 120.0, 168.75, 80.0), 1, 0),
             new Expect("Styled Only", Rect(13, 7, 15, 10), 1, 1, Texts: 1),
             new Expect("Cube Tier Two", Rect(1, 12, 3, 15), 3, 0, Texts: 1),
             new Expect("Alternate Rect (a14)", Rect(10, 12, 12, 15), 1, 0),
-            new Expect("Shadowed Rect", Rect(13, 12, 15, 15), 1, 1));
+            new Expect("Shadowed Rect", Rect(13, 12, 15, 15), 1, 1, Pictures: 1));
     }
 
     /// <summary>
@@ -1084,10 +1089,6 @@ public sealed class ShapeRenderFixtureTests
                 yield return ShapeWarnings.GradientBanded;
                 break;
 
-            case ShapeFillKind.Pattern:
-                yield return ShapeWarnings.PatternTextureNotDrawn;
-                break;
-
             default:
                 break;
         }
@@ -1181,6 +1182,7 @@ public sealed class ShapeRenderFixtureTests
                 }
 
                 List<IrPathSeg> segments = [];
+                List<IrRect> pictures = [];
                 int fills = 0;
                 int strokes = 0;
                 int texts = 0;
@@ -1215,6 +1217,10 @@ public sealed class ShapeRenderFixtureTests
                             texts++;
                             continue;
 
+                        case IrImageOp picture:
+                            pictures.Add(picture.Rect);
+                            continue;
+
                         default:
                             continue;
                     }
@@ -1224,9 +1230,9 @@ public sealed class ShapeRenderFixtureTests
 
                 // A frame whose only ink is a level text body — §2.1's unknown preset with its body
                 // still drawn — is a group with no path, and still one frame.
-                if (fills + strokes + texts > 0)
+                if (fills + strokes + texts + pictures.Count > 0)
                 {
-                    painted.Add(new Painted(clip.Rect, Bounds(segments), fills, strokes, texts));
+                    painted.Add(new Painted(clip.Rect, Bounds(segments), fills, strokes, texts, pictures));
                 }
 
                 // The group's own restore closes it, so the depth is where it was.
@@ -1322,9 +1328,15 @@ public sealed class ShapeRenderFixtureTests
             Expect one = expected[at];
 
             page[at].Texts.ShouldBe(one.Texts, one.Name);
-
+            page[at].Pictures.Count.ShouldBe(one.Pictures, one.Name);
             if (one.Fills + one.Strokes == 0)
             {
+                foreach (IrRect picture in page[at].Pictures)
+                {
+                    Inside(one.Bounds, picture);
+                    Inside(picture, new IrRect(one.Bounds.X - 0.75, one.Bounds.Y - 0.75, one.Bounds.W + 1.5, one.Bounds.H + 1.5));
+                }
+
                 // No path, so no rectangle to compare: the frame's ink is its level body alone.
                 page[at].Fills.ShouldBe(0, one.Name);
                 page[at].Strokes.ShouldBe(0, one.Name);
