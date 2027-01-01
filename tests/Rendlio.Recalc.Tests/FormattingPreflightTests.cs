@@ -194,9 +194,11 @@ public sealed partial class FormattingPreflightTests
     [InlineData("COUNTIFS cells 1 cells", "COUNTIFS with 3 arguments")]
     [InlineData("SUM", "SUM with 0 arguments")]
     [InlineData("TODAY 1", "TODAY with 1 argument")]
-    [InlineData("WEEKDAY cell =4", "WEEKDAY with 4 as argument 2")]
+    [InlineData("WEEKDAY cell =4", "WEEKDAY with an unlisted number as argument 2")]
+    [InlineData("WEEKDAY cell =-1", "WEEKDAY with an unlisted number as argument 2")]
+    [InlineData("WEEKDAY cell =TRUE", "WEEKDAY with an unlisted constant as argument 2")]
     [InlineData("WEEKDAY cell cell", "WEEKDAY with a cell as argument 2")]
-    [InlineData("TEXT cell =\"0.0%\"", "TEXT with \"0.0%\" as argument 2")]
+    [InlineData("TEXT cell =\"0.0%\"", "TEXT with an unlisted text as argument 2")]
     [InlineData("TEXT cell 1", "TEXT with a computed value as argument 2")]
     [InlineData("ROUND - =2", "ROUND with nothing as argument 1")]
     public void A_form_no_certification_covers_is_refused_in_words(string call, string named)

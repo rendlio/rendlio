@@ -26,7 +26,7 @@ namespace Rendlio.Ooxml.Tests;
 /// <para><b>Whose ids.</b> The table classifies by who <em>records</em>, not by who owns the id:
 /// §7's policy binds every <c>ReportBuilder.Add</c> the front makes. So FS-02's
 /// <c>F-NUM-builtin</c> carries a row — FS-01 §6.3's id → code step records it, in
-/// <c>StyleTableReader</c>, which is what the scan below sees — while FS-11's other <c>F-REC-*</c> ids
+/// <c>StyleTableReader</c>, which is what the scan below sees — while FS-11's <c>F-REC-*</c> ids
 /// reach the same reports from <c>Rendlio.Recalc</c>'s own call sites and are FS-11 §2's to
 /// classify.</para>
 /// </remarks>
@@ -48,8 +48,6 @@ public sealed partial class Fs01StatusPolicyTests
         (Features.F_LAY_CommentsPrint, [FeatureStatus.Skipped], "§2.2: not printed at cellComments=none"),
         (Features.F_PARSE_Hyperlinks, [FeatureStatus.Skipped], "§4.8: one that names no cells is no link; every other one is the layout's to report (FS-03 §15)"),
         (Features.F_PARSE_McCompat, [FeatureStatus.Skipped], "§2.3 + OPEN-15: an AlternateContent with no understood Choice and no Fallback"),
-        (Features.F_REC_Volatile, [FeatureStatus.Skipped], "FS-11 §2.4: the value Excel saved is the one that prints"),
-        (Features.F_REC_ExternalRef, [FeatureStatus.Skipped], "FS-11 §2.4: the same, of a formula that refers to another workbook"),
 
         // ---- §7 band 2: would change printed output, not rendered → unsupported ----
         (Features.F_PARSE_EmbeddedObjects, [FeatureStatus.Unsupported], "§7 names embedded objects"),

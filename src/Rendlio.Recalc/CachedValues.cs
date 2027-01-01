@@ -32,8 +32,19 @@ public static class CachedValues
         + "is missing from the input, which is a data deficiency and not an engine capability gap, so it never "
         + "raises the exit code above 1.";
 
+    /// <summary>The detail of a cell that shows a saved value which the moment decides, or something no reference names.</summary>
+    public const string VolatileDetail =
+        "The cell's formula calls a function whose value depends on the moment or on something that no reference "
+        + "names, such as TODAY, RAND or INDIRECT. The page shows the value saved in the file. Excel may calculate it "
+        + "again when it opens the workbook.";
+
+    /// <summary>The detail of a cell that shows a saved value which comes from another workbook.</summary>
+    public const string AnotherWorkbookDetail =
+        "The cell's formula refers to another workbook, which is never opened. The page shows the value saved in the "
+        + "file.";
+
     /// <summary>
-    /// Applies FS-11 §2.1–§2.2 to a parsed workbook and returns §2.6's report block.
+    /// Applies FS-11 §2.1, §2.2 and §2.4 to a parsed workbook and returns §2.6's report block.
     /// </summary>
     /// <param name="workbook">The model, as FS-01's parse left it.</param>
     /// <param name="report">The run accumulator; W6001 and the occurrences land here.</param>
@@ -70,6 +81,7 @@ public static class CachedValues
                     cellsTotal++;
                     if (cell.Formula.HasCachedValue)
                     {
+                        ReportSavedValue(cell, cell.Formula, sheet.Name, report);
                         continue;
                     }
 
@@ -102,5 +114,27 @@ public static class CachedValues
         }
 
         return new FormulaReport(cellsTotal, cachedMissing, RecalcMode.Off, ClosureSize: null);
+    }
+
+    /// <summary>§2.4: names a cell whose saved value depends on more than the cells of the workbook.</summary>
+    private static void ReportSavedValue(Cell cell, CellFormula formula, string sheet, ReportBuilder report)
+    {
+        if (formula.IsVolatile)
+        {
+            report.Add(
+                Features.F_REC_Volatile,
+                FeatureStatus.Skipped,
+                ReportLocation.ForCell(sheet, cell.Ref.ToA1()),
+                VolatileDetail);
+        }
+
+        if (formula.ReadsAnotherWorkbook)
+        {
+            report.Add(
+                Features.F_REC_ExternalRef,
+                FeatureStatus.Skipped,
+                ReportLocation.ForCell(sheet, cell.Ref.ToA1()),
+                AnotherWorkbookDetail);
+        }
     }
 }

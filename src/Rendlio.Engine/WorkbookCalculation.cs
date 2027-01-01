@@ -36,7 +36,7 @@ internal static class WorkbookCalculation
 
     private const string RefusedDetail =
         "This keeps the formulas of the workbook from being calculated. A cell whose result was not saved "
-        + "prints empty, and the others print the saved one (FS-11 §3.3).";
+        + "prints empty, and the others print the saved one.";
 
     /// <summary>Decides, calculates and reports.</summary>
     /// <param name="package">The container, still open.</param>

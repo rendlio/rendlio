@@ -1,5 +1,3 @@
-using Rendlio.Report;
-
 namespace Rendlio.Ooxml;
 
 /// <summary>What the text of a formula says about the value that was saved with it (FS-11 §2.4).</summary>
@@ -18,21 +16,10 @@ internal enum SavedFormulaTraits
 
 /// <summary>
 /// FS-11 §2.4: reads a formula's text for the two things its saved value depends on beyond the cells of the
-/// workbook, and says so at the cell. Nothing is calculated, and no grammar is asked: one walk over the characters.
+/// workbook. Nothing is calculated, and no grammar is asked: one walk over the characters.
 /// </summary>
 internal static class SavedFormula
 {
-    /// <summary>The detail of a cell whose formula calls one of <see cref="Functions"/>.</summary>
-    internal const string DependsOnMoreDetail =
-        "The cell's formula calls a function whose value depends on the moment or on something that no reference "
-        + "names, such as TODAY, RAND or INDIRECT. The page shows the value saved in the file. Excel may calculate it "
-        + "again when it opens the workbook.";
-
-    /// <summary>The detail of a cell whose formula refers to another workbook.</summary>
-    internal const string AnotherWorkbookDetail =
-        "The cell's formula refers to another workbook, which is never opened. The page shows the value saved in the "
-        + "file.";
-
     /// <summary>
     /// The functions of FS-11 §3.4, which no recalculation will ever evaluate, and the two that read the clock.
     /// Held to the published profile by a test, because this assembly does not know the profile.
@@ -92,23 +79,6 @@ internal static class SavedFormula
         }
 
         return found;
-    }
-
-    /// <summary>Says at a cell what its saved value depends on.</summary>
-    /// <param name="found">What <see cref="Read"/> found.</param>
-    /// <param name="cell">The cell.</param>
-    /// <param name="report">The run accumulator.</param>
-    internal static void Report(SavedFormulaTraits found, ReportLocation cell, ReportBuilder report)
-    {
-        if (found.HasFlag(SavedFormulaTraits.DependsOnMore))
-        {
-            report.Add(Features.F_REC_Volatile, FeatureStatus.Skipped, cell, DependsOnMoreDetail);
-        }
-
-        if (found.HasFlag(SavedFormulaTraits.AnotherWorkbook))
-        {
-            report.Add(Features.F_REC_ExternalRef, FeatureStatus.Skipped, cell, AnotherWorkbookDetail);
-        }
     }
 
     private static int Closing(string formula, int opening)

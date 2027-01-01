@@ -14,7 +14,7 @@ internal sealed record CopyPlace(Sheet Sheet, DrawingFrame Frame, bool Prints)
 {
     /// <summary>One sentence for all of them: the report keeps the first.</summary>
     private const string KeptDetail =
-        "A chart or a shape shows cells that are not looked up here (FS-11 \u00a73.6). It keeps the copy "
+        "A chart or a shape shows cells that are not looked up here. It keeps the copy "
         + "of them that the file holds, which can be older than the results.";
 
     /// <summary>The place of a frame.</summary>

@@ -258,9 +258,8 @@ internal sealed class NativeFormulaCalculation : IFormulaCalculation
             if (kind > (uint)FormulaRefusalKind.UncertifiedForm)
             {
                 throw new RecalcEngineException(
-                    "the shim refused a formula for reason "
-                    + kind.ToString(CultureInfo.InvariantCulture)
-                    + ", which FS-11 §5.2's format does not define");
+                    "the formula library gave a reason that this build does not know: "
+                    + kind.ToString(CultureInfo.InvariantCulture));
             }
 
             refusals[i] = new FormulaRefusal(

@@ -42,4 +42,13 @@ public sealed record CellFormula(FormulaKind Kind, bool HasCachedValue, string? 
 
     /// <summary>Whether <c>c/@cm</c> marks an array formula as one that fills as many cells as it needs.</summary>
     public bool IsDynamic { get; init; }
+
+    /// <summary>
+    /// Whether the text calls a function whose result depends on the moment or on something that no reference names,
+    /// such as <c>TODAY</c>, <c>RAND</c> or <c>INDIRECT</c> (FS-11 §2.4).
+    /// </summary>
+    public bool IsVolatile { get; init; }
+
+    /// <summary>Whether the text refers to another workbook (FS-11 §2.4).</summary>
+    public bool ReadsAnotherWorkbook { get; init; }
 }

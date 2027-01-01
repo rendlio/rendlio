@@ -66,7 +66,7 @@ Worth stating plainly, because it is the change a consumer will notice: a run wh
 
 ### 2.4 Detection-only lexical scan
 
-A cell prints the value the file was saved with, and for two kinds of formulas that value depends on more than the cells of the workbook. The reader of a sheet therefore walks once over the text of each formula and lets it go: one pass over the characters, no grammar, no evaluation. What stands in a text in quotation marks, in the name of a sheet or in the brackets of a table is no call and no link. Each cell that shows a saved value is recorded once, and so is each cell that a shared formula was filled into, which has the number of the formula and not its text. A cell without a saved value prints empty and is §2.2's.
+A cell prints the value the file was saved with, and for two kinds of formulas that value depends on more than the cells of the workbook. The reader of a sheet therefore walks once over the text of each formula, keeps the answer and lets the text go: one pass over the characters, no grammar, no evaluation. What stands in a text in quotation marks, in the name of a sheet or in the brackets of a table is no call and no link. Each cell that shows a saved value is recorded once, and so is each cell that a shared formula was filled into, which has the number of the formula and not its text. A cell without a saved value prints empty and is §2.2's. Where the formulas are calculated (§3), no page shows a saved value and no cell is recorded.
 
 1. **`F-REC-volatile`**, `skipped`: the formula calls a function of §3.4's list, `NOW` or `TODAY`, in any case and also with the `_xlfn.` Excel puts before a younger function. The two clock functions stand here although §3.4 no longer refuses them (§3.5 binds them to the reference date instead): this scan is **not** about refusal. It records that the page shows the saved value of `=TODAY()` exactly as it shows that of `=RAND()`.
 2. **`F-REC-external-ref`**, `skipped`: the formula refers to another workbook, as `[1]Sheet1!A1`, `'[1]My sheet'!A1` or `[1]!Name`. `[0]!Name` is a name of the workbook itself. The linked workbooks as such, the parts `xl/externalLinks/externalLinkN.xml`, are FS-01 §2.2's: `F-PARSE-external-links-detect`, with the name of each part.
@@ -503,15 +503,15 @@ Exit codes follow the shared contract: a refusal is 2; missing results alone are
 |---|---|---|---|
 | W6001 | warn | "Sheet '{sheet}': {n} formula cell(s) have no cached result and were rendered empty" | Off mode, once per affected sheet (§2.2) |
 | W6002 | info | "Workbook requests full recalculation on load or has an inconsistent calc chain; cached values may be stale" | Staleness detection (§2.3), once per workbook |
-| W6100 | warn | "Formulas not calculated: {what}, in {n} formula(s)" | A function, a form or a value that is not known to be Excel's, once per kind |
-| W6101 | warn | "Formulas not calculated: {n} of them read another workbook" | External reference |
-| W6102 | warn | "Formulas not calculated: one of them reads its own result" | Circular reference |
-| W6103 | warn | "Formulas not calculated: {what}" | Data table, an array formula that does not begin in its own cell, or array formulas that fill more than 1,000,000 cells together |
-| W6104 | warn | "Formulas not calculated: {what} is not in the workbook or cannot be read, in {n} formula(s)" | Name, table or sheet |
-| W6105 | warn | "Formulas not calculated: {n} of them could not be read" | Engine parser rejection |
+| W6100 | info/warn | "Formulas not calculated: {what}, in {n} formula(s)" | A function, a form or a value that is not known to be Excel's, once per kind |
+| W6101 | info/warn | "Formulas not calculated: {n} of them read another workbook" | External reference |
+| W6102 | info/warn | "Formulas not calculated: one of them reads its own result" | Circular reference |
+| W6103 | info/warn | "Formulas not calculated: {what}" | Data table, an array formula that does not begin in its own cell, or array formulas that fill more than 1,000,000 cells together |
+| W6104 | info/warn | "Formulas not calculated: {what} is not in the workbook or cannot be read, in {n} formula(s)" | Name, table or sheet |
+| W6105 | info/warn | "Formulas not calculated: {n} of them could not be read" | Engine parser rejection |
 | W6106 | info | "{n} formula cell(s) calculated, with {m} function(s)" | Every formula was calculated |
-| W6107 | warn | "Formulas not calculated: {detail}" | Native library missing or failing. In formatting evaluation the same failure is reported through FS-04's refusal path — §2.7 (g) case 1, no W6107 |
-| W6109 | warn | "Formulas not calculated: {n} of them pass the limits of the file format (8192 characters, 64 levels, 255 arguments)" | Structural limits (§3.2) |
+| W6107 | info/warn | "Formulas not calculated: {detail}" | Native library missing or failing. In formatting evaluation the same failure is reported through FS-04's refusal path — §2.7 (g) case 1, no W6107 |
+| W6109 | info/warn | "Formulas not calculated: {n} of them pass the limits of the file format (8192 characters, 64 levels, 255 arguments)" | Structural limits (§3.2) |
 
 W6100 to W6109 without W6106 are `info` where every formula has a saved result to print (§3.3).
 

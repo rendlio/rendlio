@@ -196,7 +196,7 @@ All five passes before the links are in scope for one argument, and it is §4's 
 - `rendered` entries are listed (§3), and `F-PARSE-diagnose` is the last of them when the run came to its end.
 - The times are its own.
 
-It takes `--culture` and `--reference-date` (FS-10 §3) and the fonts and limits of the environment. A conversion that is given other options, `--sheets` above all, is another run, and may say something else.
+It takes `--culture` and `--reference-date` (FS-10 §3) and the fonts and limits of the environment. Where the environment asks for `strict-v1`, it treats the formulas as `auto` does: that mode refuses to write a document (FS-11 §3.3), and here is none. A conversion that is given other options, `--sheets` above all, is another run, and may say something else.
 
 `DiagnoseConvertRungTests` runs both over every committed workbook and compares what they say.
 

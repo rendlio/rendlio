@@ -604,10 +604,10 @@ public static class WorksheetReader
         }
 
         /// <summary>
-        /// Says what the saved value of a formula depends on (FS-11 §2.4). Only of a value that is there: a cell
-        /// without one prints empty, and has an entry of its own (§2.2).
+        /// The formula of a cell with what its saved value depends on (FS-11 §2.4). A cell that a formula was filled
+        /// into has it from the one that holds the text.
         /// </summary>
-        private void ReportSavedValue(CellContent content, ReportLocation cell)
+        private CellFormula? FormulaOf(CellContent content)
         {
             SavedFormulaTraits traits = content.Traits;
             if (content.SharedIndex is { } shared)
@@ -622,10 +622,13 @@ public static class WorksheetReader
                 }
             }
 
-            if (traits != SavedFormulaTraits.None && content.Formula is { HasCachedValue: true })
-            {
-                SavedFormula.Report(traits, cell, report);
-            }
+            return traits == SavedFormulaTraits.None || content.Formula is not { } formula
+                ? content.Formula
+                : formula with
+                {
+                    IsVolatile = traits.HasFlag(SavedFormulaTraits.DependsOnMore),
+                    ReadsAnotherWorkbook = traits.HasFlag(SavedFormulaTraits.AnotherWorkbook),
+                };
         }
 
         private static GraphPart? Resolve(OpcPartGraph graph, string partName, string? relationshipId) =>
@@ -1280,9 +1283,8 @@ public static class WorksheetReader
             }
 
             CellContent content = valueReader.Read(reader, cellLocation);
-            var cell = new Cell(cellRef, content.Value, xf, content.Formula);
+            var cell = new Cell(cellRef, content.Value, xf, FormulaOf(content));
             RecordLinkFormula(cellRef, content);
-            ReportSavedValue(content, cellLocation);
 
             if (column == lastColumn && draft.Cells.Count > 0)
             {

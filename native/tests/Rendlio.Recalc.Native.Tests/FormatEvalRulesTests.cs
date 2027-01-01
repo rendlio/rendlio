@@ -47,9 +47,9 @@ public sealed class FormatEvalRulesTests
         ["EDATE($C$1:$C$3,0)-46000=ROW()-1"] =
             "function EDATE with several cells as argument 1 is outside the formatting profile",
         ["TEXT($C1,\"mmm yyyy\")=\"Dec 2025\""] =
-            "function TEXT with \"mmm yyyy\" as argument 2 is outside the formatting profile",
+            "function TEXT with an unlisted text as argument 2 is outside the formatting profile",
         ["TEXT($A1/8,\"0.0%\")=\"62.5%\""] =
-            "function TEXT with \"0.0%\" as argument 2 is outside the formatting profile",
+            "function TEXT with an unlisted text as argument 2 is outside the formatting profile",
         ["noSheet=ROW()"] =
             "defined name 'noSheet' could not be evaluated",
         ["noSheet=ROW()*100"] =

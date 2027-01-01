@@ -2,7 +2,7 @@
 
 <!-- Written by PublicWarningCodesTests from the code; do not edit. -->
 
-These are the 175 codes that the engine has for `warnings[]` of a compatibility report. A few of them
+These are the 184 codes that the engine has for `warnings[]` of a compatibility report. A few of them
 are no longer raised, or not yet. `convert` and `diagnose` raise the same ones over the same workbook.
 
 Words in braces are filled in when the message is written: with a place in the workbook, a part, a font,
@@ -214,12 +214,21 @@ Replaced fonts, missing characters and scripts.
 
 ## W6xxx: formulas
 
-Values the workbook saved, or did not.
+The results the workbook was saved with, new ones, and why there are none.
 
 | Code | Severity | Message |
 |---|---|---|
 | W6001 | warn | `Sheet '{sheet}': {n} formula cell(s) have no cached result and were rendered empty` |
 | W6002 | info | `Workbook requests full recalculation on load or has an inconsistent calc chain; cached values may be stale` |
+| W6100 | info or warn | `Formulas not calculated: {what}, in {n} formula(s)` |
+| W6101 | info or warn | `Formulas not calculated: {n} of them read another workbook` |
+| W6102 | info or warn | `Formulas not calculated: one of them reads its own result` |
+| W6103 | info or warn | `Formulas not calculated: {what}` |
+| W6104 | info or warn | `Formulas not calculated: {what} is not in the workbook or cannot be read, in {n} formula(s)` |
+| W6105 | info or warn | `Formulas not calculated: {n} of them could not be read` |
+| W6106 | info | `{n} formula cell(s) calculated, with {m} function(s)` |
+| W6107 | info or warn | `Formulas not calculated: {detail}` |
+| W6109 | info or warn | `Formulas not calculated: {n} of them pass the limits of the file format (8192 characters, 64 levels, 255 arguments)` |
 
 ## W7xxx: PDF and PNG output
 

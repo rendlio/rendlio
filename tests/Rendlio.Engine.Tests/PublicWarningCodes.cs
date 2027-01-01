@@ -23,7 +23,7 @@ internal static partial class PublicWarningCodes
         ("W41", "W41xx: pictures", "Picture files in the workbook."),
         ("W42", "W42xx: shapes and text boxes", "Outlines, fills, lines and text in shapes."),
         ("W5", "W5xxx: fonts and text", "Replaced fonts, missing characters and scripts."),
-        ("W6", "W6xxx: formulas", "Values the workbook saved, or did not."),
+        ("W6", "W6xxx: formulas", "The results the workbook was saved with, new ones, and why there are none."),
         ("W7", "W7xxx: PDF and PNG output", "What the output format changed."),
         ("W8", "W8xxx: limits and security", "A limit that was hit, or a container that was refused."),
     ];

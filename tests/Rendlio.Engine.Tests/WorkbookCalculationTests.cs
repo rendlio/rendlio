@@ -73,6 +73,19 @@ public sealed class WorkbookCalculationTests
             isCalculated && (one.Code == RecalcWarnings.MissingCachedResult || one.Code == RecalcWarnings.ValuesMayBeStale));
     }
 
+    /// <summary>A cell is said to show an old value only where the page shows the value that was saved.</summary>
+    [Theory]
+    [InlineData(RecalcMode.Off, 1)]
+    [InlineData(RecalcMode.Auto, 1)]
+    [InlineData(RecalcMode.StrictV1, 0)]
+    public void A_day_that_was_calculated_is_no_old_value(RecalcMode mode, int cells)
+    {
+        (_, CompatibilityReport report) = Load(
+            Package("""<c r="B2"><f>TODAY()</f><v>7</v></c>""", Calculation, version: Version), mode);
+
+        report.Features.Count(static one => one.Id == Features.F_REC_Volatile).ShouldBe(cells);
+    }
+
     [Fact]
     public void Calculating_changes_no_exit_code()
     {

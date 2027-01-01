@@ -1,4 +1,5 @@
 using System.Security;
+using Rendlio.Recalc;
 using Rendlio.Report;
 
 namespace Rendlio.Ooxml.Tests;
@@ -69,7 +70,7 @@ public sealed class SavedFormulaTests
 
         // A3 has no saved value: it prints empty, which F-REC-missing-cache says.
         Cells(run, Features.F_REC_Volatile).ShouldBe(["A1", "A2", "A4"]);
-        run.Feature(Features.F_REC_Volatile, FeatureStatus.Skipped).Detail.ShouldBe(SavedFormula.DependsOnMoreDetail);
+        run.Feature(Features.F_REC_Volatile, FeatureStatus.Skipped).Detail.ShouldBe(CachedValues.VolatileDetail);
     }
 
     private static WorksheetRunResult Read(string rows) =>

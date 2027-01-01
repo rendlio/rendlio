@@ -91,6 +91,7 @@ internal sealed class ArgumentForm
         return null;
     }
 
+    /// <summary>An argument in words. What the formula states there is a part of the formula and is not quoted (FS-09 §5).</summary>
     private static string Describe(string given) => given switch
     {
         "-" => "nothing",
@@ -99,7 +100,9 @@ internal sealed class ArgumentForm
         "cells" => "several cells",
         "line" => "a whole row or column, or a range that grows,",
         "values" or "loose" => "several values",
-        _ => given.TrimStart('='),
+        ['=', '"', ..] => "an unlisted text",
+        ['=', '-' or '.' or (>= '0' and <= '9'), ..] => "an unlisted number",
+        _ => "an unlisted constant",
     };
 
     /// <summary>The parts of <paramref name="text"/>, blind inside quotes and parentheses.</summary>

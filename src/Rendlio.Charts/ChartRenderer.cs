@@ -166,8 +166,7 @@ internal sealed partial class ChartPlanBuilder
 
     /// <summary>The detail categories with several levels of names carry, on an axis and in a legend.</summary>
     private const string OuterLevelsDetail =
-        "The categories of this chart have names in several levels, and only the innermost of them are drawn "
-        + "(FS-05 §2).";
+        "The categories of this chart have names in several levels, and only the innermost of them are drawn.";
 
     /// <summary>The detail §9's overflow arm carries.</summary>
     private const string LegendClippedDetail =
