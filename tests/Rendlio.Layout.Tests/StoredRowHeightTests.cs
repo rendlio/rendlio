@@ -1,4 +1,5 @@
 using System.Globalization;
+using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -22,7 +23,7 @@ public sealed class StoredRowHeightTests
     private const int Level = 0;
 
     /// <summary>The <c>cellXfs</c> of the sheets: the angles, and again with a format that leaves room for a sign, and in 24 points.</summary>
-    private static readonly int[] Angles = [Level, 90, 45, 135, Stacked];
+    private static readonly int[] Angles = [Level, 90, 45, 135, Stacked, 180];
 
     /// <summary>A text at a right angle and a stacked one are divided in the height their row stores.</summary>
     /// <param name="angle">The cell's <c>@textRotation</c>.</param>
@@ -65,6 +66,92 @@ public sealed class StoredRowHeightTests
     [InlineData(Stacked, 60.0, 58.8)]
     public void A_column_without_room_for_a_line_sets_no_bound(int angle, double storedPt, double heightPt) =>
         Height(Rows(storedPt, Cell("abcdef", angle)), widthChars: 2.0).ShouldBe(heightPt, 0.8);
+
+    /// <summary>
+    /// Where the line feeds of a heading make more lines than its column holds, the column is no bound either: the heading asks for
+    /// the longest of its lines, divided in the stored height. Only where no row stores one does it ask for as little as it can.
+    /// </summary>
+    /// <param name="angle">The cell's <c>@textRotation</c>.</param>
+    /// <param name="text">What it holds.</param>
+    /// <param name="heightsPt">Excel's heights in a column of 5 for a row that stores none, 30, 60 and 120 points, and of a sheet without any.</param>
+    [Theory]
+    [InlineData(90, "Quantity\nordered", new[] { 44.8, 29.9, 44.8, 44.8, 14.5 })]
+    [InlineData(180, "Qty\nordered\nper box", new[] { 41.4, 29.9, 41.4, 41.4, 14.5 })]
+    [InlineData(90, "First quarter\nof the year 2026", new[] { 79.4, 29.4, 54.2, 79.5, 14.5 })]
+    [InlineData(180, "No.\n\nof items", new[] { 41.8, 29.9, 41.8, 41.8, 14.5 })]
+    [InlineData(Stacked, "Quantity\nordered", new[] { 117.0, 29.9, 58.9, 117.0, 15.4 })]
+    [InlineData(Stacked, "First quarter\nof the year 2026", new[] { 233.2, 29.9, 58.9, 102.5, 15.4 })]
+    public void A_heading_with_more_lines_than_its_column_holds_keeps_its_row(int angle, string text, double[] heightsPt)
+    {
+        ArgumentNullException.ThrowIfNull(heightsPt);
+        double[] stored = [0.0, 30.0, 60.0, 120.0];
+
+        for (int row = 0; row < stored.Length; row++)
+        {
+            Height(Rows(stored[row], Cell(text, angle)), widthChars: 5.0).ShouldBe(heightsPt[row], 1.0, $"stored {stored[row]}");
+        }
+
+        Height([PlainRow(1, Cell(text, angle)), PlainRow(2, TestSheets.Text("A2", "x"))], widthChars: 5.0).ShouldBe(heightsPt[^1], 1.0);
+    }
+
+    /// <summary>
+    /// The longer a line at a right angle, the more Excel adds to it: the row that holds it whole is higher by that, and one that is
+    /// a pixel lower divides it.
+    /// </summary>
+    /// <param name="text">What the cell holds.</param>
+    /// <param name="wholePx">The lowest stored height that leaves it on one line, in pixels of the display.</param>
+    /// <param name="wholePt">The height Excel prints that row at.</param>
+    /// <param name="dividedPt">The height it prints the row at that is stored a pixel lower.</param>
+    [Theory]
+    [InlineData("Delivered goods", 184, 78.5, 48.3)]
+    [InlineData("Delivered goods and services", 322, 137.5, 98.5)]
+    [InlineData("Delivered goods and services of the second", 477, 203.7, 168.3)]
+    [InlineData("Delivered goods and services of the second half of the year", 649, 277.2, 254.5)]
+    public void A_long_line_at_a_right_angle_needs_more_than_its_length(string text, int wholePx, double wholePt, double dividedPt)
+    {
+        Height(Rows(wholePx * DisplayPixelPt, Cell(text, 90)), widthChars: 9.0).ShouldBe(wholePt, 0.8);
+        Height(Rows((wholePx - 1) * DisplayPixelPt, Cell(text, 90)), widthChars: 9.0).ShouldBe(dividedPt, 0.8);
+        Height(Rows(0.0, Cell(text, 90)), widthChars: 2.0).ShouldBe(wholePt, 0.8);
+    }
+
+    /// <summary>A long date or amount at a right angle prints in the row that is made for it, and not as hashes.</summary>
+    /// <param name="value">The number.</param>
+    /// <param name="code">Its format.</param>
+    /// <param name="sizePt">The size of its font, Calibri.</param>
+    [Theory]
+    [InlineData(43723.0, "d mmmm yyyy", 12.0)]
+    [InlineData(1234567.89, "$#,##0.00", 12.0)]
+    [InlineData(1234567890.12, "#,##0.00", 11.0)]
+    public void A_long_number_at_a_right_angle_fits_the_row_made_for_it(double value, string code, double sizePt)
+    {
+        FontRecord calibri = FontRecord.Default with { Name = "Calibri", SizePt = 11.0 };
+        StyleTable styles = Styles(
+            [Xf(), Turned(90), Turned(180)],
+            fonts: [calibri, calibri with { SizePt = sizePt }],
+            numberFormats: new Dictionary<int, string> { [200] = code });
+        using var stage = TextStage.Create();
+        Row cells = PlainRow(1, Number("A1", value, 1), Number("B1", value, 2));
+
+        Shapes(cells).ShouldBe(Shapes(cells with { HeightPt = 200.0, CustomHeight = true }));
+
+        static CellFormat Turned(int angle) =>
+            Xf(numberFormatId: 200, fontId: 1) with { Alignment = CellAlignment.Default with { TextRotation = angle, WrapText = true } };
+
+        // How many points the outlines have: the same letters have as many wherever they stand.
+        int[] Shapes(Row first)
+        {
+            Sheet sheet = Of(
+                [first, PlainRow(2, TestSheets.Text("A2", "x")) with { HeightPt = 40.0 }],
+                columns: [new ColumnSpan(1, 2, 12.0, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0)],
+                format: SheetFormat.Unspecified with { DefaultRowHeightPt = DefaultPt });
+            var workbook = new WorkbookModel(DateSystem.Date1900, [sheet], [], DocProps: null, WorkbookDetections.None);
+            return
+            [
+                .. new LayoutEngine(Inputs(styles, stage)).Layout(workbook, LayoutEngineRun.Options, new ReportBuilder(LayoutEngineRun.Messages))
+                    .Ir.Pages.ShouldHaveSingleItem().Ops.OfType<IrFillPathOp>().Select(static op => op.Path.Count),
+            ];
+        }
+    }
 
     /// <summary>
     /// What has room at a slant stands whole and the row fits it. What has none asks for nothing, and the row stays as high as it is
@@ -129,7 +216,7 @@ public sealed class StoredRowHeightTests
     [InlineData(LongText, 45, "short one", Level, new[] { 14.5, 19.3, 44.7, 89.5, 96.7 })]
     [InlineData("short one", 45, LongText, Level, new[] { 43.5, 43.5, 44.2, 44.2, 44.1 })]
     [InlineData(LongText, 45, "short one", 90, new[] { 48.5, 19.5, 44.5, 89.5, 96.8 })]
-    [InlineData("short one", 135, LongText, 90, new[] { 123.4, 41.2, 44.7, 80.5, 123.4 })]
+    [InlineData("short one", 135, LongText, 90, new[] { 124.0, 41.2, 44.7, 80.5, 124.0 })]
     [InlineData("short one", 90, LongText, Level, new[] { 48.3, 43.5, 43.5, 48.5, 48.5 })]
     [InlineData("short one", Stacked, LongText, 45, new[] { 131.3, 44.2, 44.5, 89.5, 131.3 })]
     [InlineData("short one", 90, LongText, Stacked, new[] { 363.5, 116.8, 117.0, 116.8, 117.0 })]
@@ -177,6 +264,8 @@ public sealed class StoredRowHeightTests
 
     private const double DefaultPt = 15.0;
 
+    private const double DisplayPixelPt = 72.0 / PrintedGrid.DisplayDpi;
+
     private static Cell Cell(string text, int angle, string at = "A1")
     {
         int style = Array.IndexOf(Angles, angle);
@@ -199,16 +288,7 @@ public sealed class StoredRowHeightTests
             fonts: [calibri, calibri with { SizePt = 24.0 }],
             numberFormats: new Dictionary<int, string> { [200] = "_(* #,##0.00_)" });
         using var stage = TextStage.Create();
-        LayoutInputs inputs = new(
-            styles,
-            LayoutEngineRun.NormalFace,
-            LayoutEngineRun.NormalSizePt,
-            stage.Fonts,
-            stage.Shaper,
-            ResourceLimits.Defaults,
-            CfReferenceDate.DeterministicReferenceDate,
-            LayoutEngineRun.EngineVersion,
-            new string('0', 64));
+        LayoutInputs inputs = Inputs(styles, stage);
         var printed = PrintedGrid.For(inputs.NormalFace, inputs.NormalSizePt);
         using var cells = new AutoHeightCells(inputs, LayoutEngineRun.Options.Culture, DateSystem.Date1900, new ReportBuilder(LayoutEngineRun.Messages));
         Sheet sheet = Of(
@@ -224,4 +304,15 @@ public sealed class StoredRowHeightTests
         return new RowAutoHeight(sheet, styles, cells, ErrorDisplay.Displayed, printed, LayoutReport.Builder())
             .Grow(grid, Range("A1", "B1")).Rows[0].HeightPt;
     }
+
+    private static LayoutInputs Inputs(StyleTable styles, TextStage stage) => new(
+        styles,
+        LayoutEngineRun.NormalFace,
+        LayoutEngineRun.NormalSizePt,
+        stage.Fonts,
+        stage.Shaper,
+        ResourceLimits.Defaults,
+        CfReferenceDate.DeterministicReferenceDate,
+        LayoutEngineRun.EngineVersion,
+        new string('0', 64));
 }

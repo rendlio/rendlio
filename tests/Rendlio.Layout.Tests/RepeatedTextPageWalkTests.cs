@@ -127,6 +127,209 @@ public sealed class RepeatedTextPageWalkTests
         later.ShouldAllBe(text => Math.Abs(own.XPt - text.XPt - (3 * ColumnPt)) < 1e-6);
     }
 
+    /// <summary>
+    /// The first value is looked for on the pages behind and outside the print area too: a page that holds none of its own shows
+    /// the text all the same.
+    /// </summary>
+    /// <param name="what">What stands to the right of the second page, whose own columns are empty. The print area ends with I.</param>
+    /// <param name="goesOn">Whether the other half of the text is printed on that page.</param>
+    [Theory]
+    [InlineData("a value in G", true)]
+    [InlineData("a value in I", true)]
+    [InlineData("a value in K, outside the print area", true)]
+    [InlineData("a value in M, behind the run", false)]
+    [InlineData("a merged range from H on", true)]
+    [InlineData("an empty merged range from G on, a value in M", false)]
+    [InlineData("a value under an empty merged range from G on", false)]
+    [InlineData("a merged range from G on, on the page below", false)]
+    [InlineData("a merged range from G on, on the page above", false)]
+    [InlineData("an empty text in G", true)]
+    [InlineData("a hidden row between, with a value in G", true)]
+    [InlineData("a hidden row at the foot, with a value in G", false)]
+    [InlineData("a value in G on the page below", false)]
+    public void A_centred_text_goes_on_over_a_page_without_a_value(string what, bool goesOn)
+    {
+        const string Heading = "A heading over ten columns";
+        int breakAfter = what.EndsWith("below", StringComparison.Ordinal) ? 5 : what.EndsWith("above", StringComparison.Ordinal) ? 1 : 0;
+        Row end = PlainRow(5, Blank("A5", Plain));
+        Row[] others = what switch
+        {
+            "a value in G" => [PlainRow(4, Mark("G4")), end],
+            "a value in I" => [PlainRow(4, Mark("I4")), end],
+            "a value in K, outside the print area" => [PlainRow(4, Mark("K4")), end],
+            "a value in M, behind the run" => [PlainRow(4, Mark("M4")), end],
+            "a merged range from H on" => [PlainRow(4, Mark("H4")), end],
+            "an empty merged range from G on, a value in M" => [PlainRow(4, Blank("G4", Plain), Mark("M4")), end],
+            "a value under an empty merged range from G on" => [PlainRow(4, Blank("G4", Plain), Mark("H4")), end],
+            "a merged range from G on, on the page below" => [end, PlainRow(6, Mark("G6"))],
+            "a merged range from G on, on the page above" => [PlainRow(1, Mark("G1")), end],
+            "an empty text in G" => [PlainRow(4, TestSheets.Text("G4", string.Empty)), end],
+            "a hidden row between, with a value in G" => [HiddenRow(4, Mark("G4")), end],
+            "a hidden row at the foot, with a value in G" => [PlainRow(4, Blank("A4", Plain)), HiddenRow(5, Mark("G5"))],
+            "a value in G on the page below" => [PlainRow(4, Blank("A4", Plain)), PlainRow(6, Mark("G6"))],
+            _ => throw new ArgumentOutOfRangeException(nameof(what), what, "No such case."),
+        };
+        Sheet sheet = With(Run(2, 11, Heading, Centred), others) with
+        {
+            Columns = [ColumnsOfWidth(1, 13, 10.0)],
+            Merges = what switch
+            {
+                "a merged range from H on" => [Range("H4", "I5")],
+                "an empty merged range from G on, a value in M" or "a value under an empty merged range from G on" => [Range("G4", "I5")],
+                "a merged range from G on, on the page below" => [Range("G6", "H6")],
+                "a merged range from G on, on the page above" => [Range("G1", "H1")],
+                _ => [],
+            },
+            Print = breakAfter is 0 ? Broken(gridlines: false) : Broken(gridlines: false, breakAfter),
+        };
+
+        IReadOnlyList<IrPage> pages = Pages(sheet);
+        int second = breakAfter switch { 0 => 1, 1 => 3, _ => 2 };
+
+        pages[second].Ops.OfType<IrTextOp>().Select(static text => text.Unicode).ShouldBe(goesOn ? [Heading] : []);
+    }
+
+    /// <summary>
+    /// Nothing of the copies of a later page is shown to the left of the column before the value, and on the page before that only
+    /// what falls into that column. The very first copy is an exception: it goes on like any other text.
+    /// </summary>
+    /// <param name="words">How many words are repeated over A to I: five are longer than two columns, twelve longer than five.</param>
+    /// <param name="mark">The only value behind the first page.</param>
+    /// <param name="hidden">A column that is hidden, or 0.</param>
+    /// <param name="place">Where the text is shown from on the second page, in columns from its edge; null where nothing is.</param>
+    [Theory]
+    [InlineData(5, "F4", 0, 1)]
+    [InlineData(5, "F4", 5, 0)]
+    [InlineData(5, "G4", 0, 2)]
+    [InlineData(5, "H4", 0, null)]
+    [InlineData(12, "F4", 0, 0)]
+    public void A_long_copy_is_shown_from_the_column_before_the_value_on(int words, string mark, int hidden, int? place)
+    {
+        string text = string.Concat(Enumerable.Repeat("words ", words));
+        Sheet sheet = With(Run(2, 9, text, Fill), [PlainRow(4, Mark(mark))]);
+        if (hidden > 0)
+        {
+            sheet = sheet with { Columns = [ColumnsOfWidth(1, hidden - 1, 10.0), HiddenColumns(hidden, hidden), ColumnsOfWidth(hidden + 1, 9, 10.0)] };
+        }
+
+        IReadOnlyList<IrPage> pages = Pages(sheet);
+
+        double edge = pages[0].Ops.OfType<IrTextOp>().First(op => op.Unicode == text).XPt;
+        IrRect? shown = null;
+        double? from = null;
+        foreach (IrOp op in pages[1].Ops)
+        {
+            shown = op is IrClipRectOp clip ? clip.Rect : shown;
+            from ??= op is IrTextOp drawn && drawn.Unicode == text ? (shown ?? throw new InvalidOperationException("The page has a clip.")).X : null;
+        }
+
+        from.HasValue.ShouldBe(place.HasValue);
+        (from - edge).GetValueOrDefault().ShouldBe(place.GetValueOrDefault() * ColumnPt, 3.0);
+    }
+
+    /// <summary>
+    /// A copy that ends within four pixels of the printer before the value has no room there, and is the first one shown.
+    /// </summary>
+    /// <param name="text">What is repeated, in Arial 10, from B on.</param>
+    /// <param name="widerPx">How much wider the column before the value is than the others, in pixels of the display.</param>
+    /// <param name="beforePt">How far the first copy begins before the value's text in Excel's print.</param>
+    [Theory]
+    [InlineData("=", 0, 3.24)]
+    [InlineData("=", 3, 5.4)]
+    [InlineData("=", 6, 8.04)]
+    [InlineData("=", 7, 3.12)]
+    [InlineData("ab", 0, 8.52)]
+    [InlineData("ab", 6, 13.32)]
+    [InlineData("ab", 7, 3.12)]
+    public void The_first_copy_is_the_one_without_room_before_the_value(string text, int widerPx, double beforePt)
+    {
+        Sheet sheet = Of(
+            [PlainRow(2, Run(2, 38, text, Fill, first: 2)), PlainRow(4, Mark("O4"))],
+            columns: [ColumnsOfWidth(1, 13, 9.0), ColumnsOfWidth(14, 14, 9.0 + (widerPx / 7.0)), ColumnsOfWidth(15, 38, 9.0)]) with
+        {
+            Print = Broken(gridlines: false) with { ColumnBreaks = [new PageBreak(10, 0, CellRef.MaxRow - 1, Manual: true), new PageBreak(20, 0, CellRef.MaxRow - 1, Manual: true)] },
+        };
+
+        IrTextOp[] texts = [.. Pages(sheet, lastColumn: "AL", font: FontRecord.Default with { Name = "Arial", SizePt = 10.0 })[1].Ops.OfType<IrTextOp>()];
+
+        (texts.Single(static op => op.Unicode == "m").XPt - texts.First(op => op.Unicode == text).XPt).ShouldBe(beforePt, 0.01);
+    }
+
+    /// <summary>No copy is begun that has no room, however little a long one lacks.</summary>
+    [Fact]
+    public void A_long_copy_that_lacks_a_pixel_is_not_begun()
+    {
+        // Sixteen pixels of the printer before the text, and four behind it.
+        const double FreePt = 20 * PrintedGrid.PrinterPixelPt;
+        string text = string.Concat(Enumerable.Repeat("words ", 6));
+        (double widthPt, double[] starts) = Printed(80.0);
+        double neededPt = (2 * (starts[1] - starts[0])) + FreePt;
+        List<int> counts = [];
+
+        for (int px = -12; px < 12; px++)
+        {
+            (double ownPt, double[] own) = Printed((80.0 * neededPt / widthPt) + (px / 7.0));
+            own.Length.ShouldBe(ownPt > neededPt - LayoutConstants.Eps ? 2 : 1, $"{ownPt} of {neededPt}");
+            counts.Add(own.Length);
+        }
+
+        counts.Distinct().Count().ShouldBe(2);
+
+        (double WidthPt, double[] Starts) Printed(double widthChars)
+        {
+            Sheet sheet = Of([PlainRow(2, TestSheets.Text("A2", text, Fill), Mark("B2"))], columns: [ColumnsOfWidth(1, 1, widthChars), ColumnsOfWidth(2, 2, 3.0)]);
+            IrTextOp[] texts = [.. Pages(sheet, lastColumn: "B")[0].Ops.OfType<IrTextOp>()];
+            double[] starts = [.. texts.Where(op => op.Unicode == text).Select(static op => op.XPt)];
+            return (texts.Single(static op => op.Unicode == "m").XPt - starts[0], starts);
+        }
+    }
+
+    /// <summary>
+    /// The rows of a page are read once for all the pages beside each other: a thousand of them cost what they draw, and not a
+    /// thousand times the row.
+    /// </summary>
+    [Fact]
+    public void The_first_value_is_looked_for_once_for_a_band_of_rows()
+    {
+        Walks(Fill).ShouldBeLessThanOrEqualTo(Walks(Plain) + 1);
+
+        static int Walks(int style)
+        {
+            var asked = new CountedCells([.. Enumerable.Range(1, 300).Select(static column => Blank(new CellRef(4, column).ToA1(), Plain)), Mark("KP4")]);
+            Sheet sheet = Of([PlainRow(2, Run(2, 302, Repeated, style)), PlainRow(4) with { Cells = asked }], columns: [ColumnsOfWidth(1, 302, 10.0)]) with
+            {
+                Print = Broken(gridlines: false),
+            };
+            Pages(sheet, lastColumn: "KP").Count.ShouldBeGreaterThan(30);
+            return asked.Walks;
+        }
+    }
+
+    /// <summary>
+    /// A text of nothing but a line feed or a tab moves no copy on, so one is laid out and not as many as the run has room for.
+    /// </summary>
+    /// <param name="text">What is repeated.</param>
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\t")]
+    [InlineData("\n\t\n\t\t")]
+    public void A_text_that_moves_no_copy_on_is_drawn_once(string text)
+    {
+        long wide = Spent(text, last: 9);
+        long one = Spent(text, last: 1);
+
+        wide.ShouldBeLessThan(one + 300_000, $"{wide} {one}");
+
+        static long Spent(string text, int last)
+        {
+            Sheet sheet = Of([PlainRow(2, TestSheets.Text("A2", text, Fill))], columns: [ColumnsOfWidth(1, 9, 250.0)], merges: [Range("A2", new CellRef(2, last).ToA1())]);
+            Pages(sheet);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Pages(sheet);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
     /// <summary>A value in a hidden column stands where the next shown one begins, and a run that ends in it does not reach that.</summary>
     /// <param name="last">The last column of the run; the fourth is hidden and holds the value.</param>
     /// <param name="goesOn">Whether the rest of the text is printed on the second page.</param>
@@ -174,13 +377,16 @@ public sealed class RepeatedTextPageWalkTests
     /// <summary>On a page that shows copies the gridlines go from the first of them on, and on one that shows none they all stay.</summary>
     /// <param name="mark">The only value of the second page.</param>
     /// <param name="left">How many of the four vertical lines are left in the row of the run.</param>
+    /// <param name="text">What is repeated.</param>
     [Theory]
     [InlineData("E4", 2)]
     [InlineData("F4", 3)]
     [InlineData("G4", 4)]
-    public void The_lines_under_the_copies_of_a_later_page_go(string mark, int left)
+    [InlineData("F4", 3, "a text that is longer than two columns ")]
+    [InlineData("G4", 4, "a text that is longer than two columns ")]
+    public void The_lines_under_the_copies_of_a_later_page_go(string mark, int left, string text = Repeated)
     {
-        Sheet sheet = With(PlainRow(4, Mark(mark))) with { Print = Broken(gridlines: true) };
+        Sheet sheet = With(Run(2, 9, text, Fill), [PlainRow(4, Mark(mark))]) with { Print = Broken(gridlines: true) };
 
         IrPage page = Pages(sheet)[1];
 
@@ -227,16 +433,16 @@ public sealed class RepeatedTextPageWalkTests
         RowBreaks: [.. rows.Select(static row => new PageBreak(row, 0, CellRef.MaxColumn - 1, Manual: true))],
         ColumnBreaks: [new PageBreak(3, 0, CellRef.MaxRow - 1, Manual: true), new PageBreak(6, 0, CellRef.MaxRow - 1, Manual: true)]);
 
-    private static IReadOnlyList<IrPage> Pages(Sheet sheet, bool titles = false)
+    private static IReadOnlyList<IrPage> Pages(Sheet sheet, bool titles = false, string lastColumn = "I", FontRecord? font = null)
     {
         CellFormat Aligned(HorizontalAlignment horizontal) => Xf() with { Alignment = CellAlignment.Default with { Horizontal = horizontal } };
-        StyleTable styles = Styles([Xf(), Aligned(HorizontalAlignment.Fill), Aligned(HorizontalAlignment.CenterContinuous)]);
+        StyleTable styles = Styles([Xf(), Aligned(HorizontalAlignment.Fill), Aligned(HorizontalAlignment.CenterContinuous)], fonts: [font ?? FontRecord.Default]);
 
-        // Columns A to I are printed, whatever stands in them.
-        string lastRow = sheet.Rows[^1].Index1.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        // All the columns are printed, whatever stands in them.
+        string last = lastColumn + sheet.Rows[^1].Index1.ToString(System.Globalization.CultureInfo.InvariantCulture);
         List<DefinedName> names =
         [
-            new DefinedName(DefinedName.PrintArea, 0, $"Sheet1!$A$1:$I${lastRow}", [new NameArea("Sheet1", NameAreaKind.Rectangle, Range("A1", "I" + lastRow))]),
+            new DefinedName(DefinedName.PrintArea, 0, "Sheet1!$A$1:" + last, [new NameArea("Sheet1", NameAreaKind.Rectangle, Range("A1", last))]),
         ];
         if (titles)
         {
@@ -258,5 +464,23 @@ public sealed class RepeatedTextPageWalkTests
             new WorkbookModel(DateSystem.Date1900, [sheet], names, DocProps: null, WorkbookDetections.None),
             LayoutEngineRun.Options,
             new ReportBuilder(LayoutEngineRun.Messages)).Ir.Pages;
+    }
+
+    /// <summary>The cells of a row, and how often all of them were walked over.</summary>
+    private sealed class CountedCells(IReadOnlyList<Cell> cells) : IReadOnlyList<Cell>
+    {
+        internal int Walks { get; private set; }
+
+        public int Count => cells.Count;
+
+        public Cell this[int index] => cells[index];
+
+        public IEnumerator<Cell> GetEnumerator()
+        {
+            Walks++;
+            return cells.GetEnumerator();
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

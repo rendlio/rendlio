@@ -199,7 +199,7 @@ public sealed class RowAutoSeamContractTests
 
     /// <summary>
     /// At a slant a cell that wraps asks for nothing, whatever it holds and however large its letters are. At a right angle a
-    /// text does so whose line feeds alone make more lines than the column holds, and a number is as long as it is.
+    /// text whose line feeds alone make more lines than the column holds asks for the longest of them, and a number for itself.
     /// </summary>
     /// <param name="rotation">The cell's <c>@textRotation</c>.</param>
     /// <param name="number">Whether it holds a number.</param>
@@ -208,7 +208,7 @@ public sealed class RowAutoSeamContractTests
     [InlineData(45, false, 0)]
     [InlineData(135, false, 0)]
     [InlineData(20, true, 0)]
-    [InlineData(90, false, 0)]
+    [InlineData(90, false, 30)]
     [InlineData(90, true, 95)]
     [InlineData(180, true, 95)]
     public void A_cell_that_wraps_at_a_slant_asks_for_nothing(int rotation, bool number, int lowestPx)

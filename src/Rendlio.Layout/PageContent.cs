@@ -322,6 +322,7 @@ internal sealed class PageContent : IDisposable
     // The runs of cells that a text is repeated or centred over, asked for from a later page than their own.
     private readonly Dictionary<CellRef, CellRun> _runs = [];
     private SheetGrid? _runsOf;
+    private ValueColumns? _values;
     private readonly TextShaper _unrecordedShaper;
     private readonly CellFonts _fonts;
     private readonly StyleTable _styles;
@@ -421,11 +422,15 @@ internal sealed class PageContent : IDisposable
         IReadOnlyList<MergePlacement> placements = frame.Merges;
         List<IrOp> ops = [];
         int nextMerge = 0;
+        if (!ReferenceEquals(_values?.Grid, grid))
+        {
+            _values = new ValueColumns(sheet.Sheet, merges.Index, grid);
+        }
 
         foreach (PageBand band in rows.Bands)
         {
             var strip = RowStrip.Of(rows, band);
-            var first = new FirstValues(sheet.Sheet, band, rows, placements, merges.Index, grid);
+            var first = new FirstValues(_values, band, rows);
             for (int index = band.First; index <= band.Last; index++)
             {
                 rows.TryLocate(index, out double rowY, out double height, out _);
@@ -842,9 +847,10 @@ internal sealed class PageContent : IDisposable
     /// that begins after it (§8.2).
     /// </summary>
     /// <remarks>
-    /// Excel asks for the first column of the page that holds a value in one of its rows. Of a repeated text it draws the
-    /// copies from the one on that reaches over the beginning of that column, in step with the cell, and of a centred one all
-    /// that falls on the page, if its run reaches that column. Without such a value nothing of either is drawn (measured).
+    /// Excel asks for the first column from the left edge of the page on that holds a value in one of the page's rows, and looks
+    /// for it on the pages behind and outside the print area too. Of a repeated text it draws the copies from the first one on
+    /// that has no room before that column, in step with the cell and from the column before it on, and of a centred one all that
+    /// falls on the page, if its run reaches that column. Without such a value nothing of either is drawn (measured).
     /// </remarks>
     private void PaintAcross(
         Sheet sheet,
@@ -866,7 +872,7 @@ internal sealed class PageContent : IDisposable
         EdgesUnderText over,
         List<IrOp> ops)
     {
-        if (first.ColumnOf(window) is not int from)
+        if (first.From(window.First) is not int from)
         {
             return;
         }
@@ -879,8 +885,7 @@ internal sealed class PageContent : IDisposable
         }
 
         columns.TryLocate(window.First, out double edgeX, out _, out _);
-        columns.TryLocate(from, out double fromX, out _, out _);
-        double cellX = edgeX - (first.BeforePt(window) - run.BeforePt);
+        double cellX = edgeX - (first.BeforePt(window.First) - run.BeforePt);
         var site = new CellSite(
             sheet,
             row,
@@ -897,13 +902,24 @@ internal sealed class PageContent : IDisposable
             TrimmedColumns: trimmed,
             Scale: page.ScaleFactor,
             Look: look,
-            Later: new LaterPart(run.LastColumn, run.WidthPt, fromX - cellX));
+            Later: new LaterPart(run.LastColumn, run.WidthPt, first.BeforePt(from) - run.BeforePt, first.BeforePt(ShownBefore(from)) - run.BeforePt));
 
         // Laid out once without a record first: a text that ends before the page is not printed here.
         if (_unrecorded.Layout(site) is not null && _cells.Layout(site) is { } content)
         {
             Emit(content, page, cellX, rowY, ops);
             RunOver(content, cell.Ref, window, columns, cellX, over);
+        }
+
+        int ShownBefore(int column)
+        {
+            int before = column - 1;
+            while (before > 1 && !(CellContentLayout.ColumnWidth(grid, before) > 0.0))
+            {
+                before = CellContentLayout.NextShown(grid, before - 1, step: -1);
+            }
+
+            return Math.Max(1, before);
         }
     }
 
@@ -938,35 +954,87 @@ internal sealed class PageContent : IDisposable
     /// <param name="BeforePt">How wide the columns before it are.</param>
     private readonly record struct CellRun(int LastColumn, double WidthPt, double BeforePt);
 
-    /// <summary>Which column of a page is the first one with a value in a row of the page (§8.2).</summary>
-    /// <remarks>
-    /// Measured: an empty text is a value, one in a hidden row or column counts, and so does a merged range that reaches into
-    /// the page. A border or a fill does not, nor what the pages above or below hold; repeated title rows and columns are asked
-    /// by themselves. Asked only where such a text arrives at the page.
-    /// </remarks>
-    private sealed class FirstValues(
-        Sheet sheet, PageBand band, PageAxis rows, IReadOnlyList<MergePlacement> placements, MergeIndex merges, SheetGrid grid)
+    /// <summary>The first column with a value in a row of the page, from a column on to the right (§8.2).</summary>
+    private readonly record struct FirstValues(ValueColumns Values, PageBand Band, PageAxis Rows)
     {
-        private readonly Dictionary<PageBand, (int? Column, double BeforePt)> _asked = [];
+        /// <summary>The column, or <see langword="null"/> where no row of the page holds a value from there on.</summary>
+        internal int? From(int column) => Values.From(column, Band, Rows);
 
-        /// <summary>The column, or <see langword="null"/> where the page holds no value in these columns.</summary>
-        internal int? ColumnOf(PageBand window) => Of(window).Column;
+        /// <summary>How wide the columns before this one are.</summary>
+        internal double BeforePt(int column) => Values.BeforePt(column);
+    }
 
-        /// <summary>How wide the columns before the page are.</summary>
-        internal double BeforePt(PageBand window) => Of(window).BeforePt;
+    /// <summary>The columns of a sheet that hold a value, for the rows of a page (§8.2).</summary>
+    /// <remarks>
+    /// <para>
+    /// Measured: an empty text is a value, one in a hidden row or column counts, and so does a merged range, in every column of
+    /// it. A border or a fill does not, nor what the pages above or below hold; repeated title rows and columns are asked by
+    /// themselves.
+    /// </para>
+    /// <para>
+    /// Asked only where such a text arrives at a page, and read once for a band of rows: a thousand pages can stand beside
+    /// each other, and each of them asks the same rows.
+    /// </para>
+    /// </remarks>
+    private sealed class ValueColumns(Sheet sheet, MergeIndex merges, SheetGrid grid)
+    {
+        private const int Behind = CellRef.MaxColumn + 1;
 
-        private (int? Column, double BeforePt) Of(PageBand window)
+        private readonly Dictionary<PageBand, (int First, int Last)[]> _held = [];
+        private double[]? _beforePt;
+
+        /// <summary>The grid whose columns these are.</summary>
+        internal SheetGrid Grid => grid;
+
+        internal double BeforePt(int column)
         {
-            if (!_asked.TryGetValue(window, out (int? Column, double BeforePt) answer))
+            if (_beforePt is null)
             {
-                answer = (Find(window), CellContentLayout.RunWidth(grid, 1, window.First - 1));
-                _asked.Add(window, answer);
+                _beforePt = new double[Behind + 1];
+                for (int at = 1; at < Behind; at++)
+                {
+                    _beforePt[at + 1] = _beforePt[at] + CellContentLayout.ColumnWidth(grid, at);
+                }
             }
 
-            return answer;
+            return _beforePt[column];
         }
 
-        private int? Find(PageBand window)
+        internal int? From(int column, PageBand band, PageAxis rows)
+        {
+            if (!_held.TryGetValue(band, out (int First, int Last)[]? held))
+            {
+                held = Held(band, rows);
+                _held.Add(band, held);
+            }
+
+            int low = 0;
+            int high = held.Length;
+            while (low < high)
+            {
+                int middle = low + ((high - low) / 2);
+                if (held[middle].Last < column)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
+                }
+            }
+
+            // A hidden column has no place of its own: what follows it stands there.
+            int found = low < held.Length ? Math.Max(held[low].First, column) : Behind;
+            while (found < Behind && !(CellContentLayout.ColumnWidth(grid, found) > 0.0))
+            {
+                found = CellContentLayout.NextShown(grid, found + 1, step: 1);
+            }
+
+            return found < Behind ? found : null;
+        }
+
+        // The stretches of columns with a value, from the left to the right.
+        private (int First, int Last)[] Held(PageBand band, PageAxis rows)
         {
             // Hidden rows at either end of the page are not on it (measured).
             int top = band.First;
@@ -981,41 +1049,52 @@ internal sealed class PageContent : IDisposable
                 top++;
             }
 
-            int found = window.Last + 1;
-            foreach (MergePlacement placement in placements)
+            // How many begin in a column, less those that ended before it.
+            int[] changes = new int[Behind + 1];
+            foreach (CellRange merge in sheet.Merges)
             {
-                CellRange merge = placement.Merge;
                 if (merge.From.Row1 <= last
                     && merge.To.Row1 >= top
-                    && merge.From.Col1 < found
-                    && merge.To.Col1 >= window.First
                     && RowAt(sheet.Rows, merge.From.Row1) is Row anchored
                     && CenterContinuousRuns.CellAt(anchored, merge.From.Col1) is { } anchor
                     && PrintRegions.HasContent(anchor.Value))
                 {
-                    found = Math.Max(merge.From.Col1, window.First);
+                    changes[merge.From.Col1]++;
+                    changes[merge.To.Col1 + 1]--;
                 }
             }
 
-            for (int at = FirstRowFrom(top); at < sheet.Rows.Count && sheet.Rows[at].Index1 <= last && found > window.First; at++)
+            for (int at = FirstRowFrom(top); at < sheet.Rows.Count && sheet.Rows[at].Index1 <= last; at++)
             {
                 Row row = sheet.Rows[at];
-                for (int cell = FirstCellFrom(row, window.First); cell < row.Cells.Count && row.Cells[cell].Ref.Col1 < found; cell++)
+                foreach (Cell cell in row.Cells)
                 {
-                    if (PrintRegions.HasContent(row.Cells[cell].Value) && merges.Covering(row.Index1, row.Cells[cell].Ref.Col1) is null)
+                    if (PrintRegions.HasContent(cell.Value) && merges.Covering(row.Index1, cell.Ref.Col1) is null)
                     {
-                        found = row.Cells[cell].Ref.Col1;
+                        changes[cell.Ref.Col1]++;
+                        changes[cell.Ref.Col1 + 1]--;
                     }
                 }
             }
 
-            // A hidden column has no place of its own: what follows it stands there.
-            while (found <= window.Last && !(CellContentLayout.ColumnWidth(grid, found) > 0.0))
+            List<(int First, int Last)> held = [];
+            int open = 0;
+            int first = 0;
+            for (int column = 1; column <= Behind; column++)
             {
-                found = CellContentLayout.NextShown(grid, found + 1, step: 1);
+                int before = open;
+                open += changes[column];
+                if (before == 0 && open > 0)
+                {
+                    first = column;
+                }
+                else if (before > 0 && open == 0)
+                {
+                    held.Add((first, column - 1));
+                }
             }
 
-            return found <= window.Last ? found : null;
+            return [.. held];
         }
 
         private int FirstRowFrom(int index)

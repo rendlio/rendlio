@@ -34,7 +34,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
     /// <summary>What Excel adds to the height of stacked text, in display pixels.</summary>
     private const int StackedPaddingPx = 2;
 
-    /// <summary>How much less turned lines leave free beside them than at their ends, in display pixels.</summary>
+    /// <summary>What a turned text needs at its end at least, and a stacked one beside its columns, in display pixels.</summary>
     private const int LineEndPx = 2;
 
     private readonly TextShaper _shaper;
@@ -201,27 +201,28 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
     /// the height the row stores; where the column has no room for so many, the lowest row in which they have room.
     /// </summary>
     /// <remarks>
-    /// Where the line feeds alone make more lines than the column holds it asks for nothing, and a stacked one for one letter
-    /// (measured in four widths, and at five sizes in three fonts). A column too narrow for one line sets no such bound, and
-    /// without a stored height it asks for as little there.
+    /// A column sets no such bound where it is too narrow for one line, or for the lines that the line feeds alone make; where no
+    /// row of the sheet stores a height, the text asks for nothing there, and a stacked one for one letter (measured in seven
+    /// widths, and at five sizes in three fonts).
     /// </remarks>
     private AutoHeightCell Divided(CellSite site, CellFont font, List<StyledRun> runs, ExcelLine line)
     {
         var location = ReportLocation.ForCell(site.Sheet.Name, site.Cell.Ref.ToA1());
         bool stacked = site.Format.Alignment.IsStacked;
         ExcelFont excel = FontOf(font.Key, location);
-        int free = _printed.ColumnPx(site.WidthPt) - TurnedPaddingPx(excel, font.SizePt) + (stacked ? 0 : LineEndPx);
+        int padding = TurnedPaddingPx(excel, font.SizePt);
+        int free = _printed.ColumnPx(site.WidthPt) - padding - (stacked ? LineEndPx : 0);
         int most = Math.Max(0, free / Math.Max(1, line.HeightPx));
-        if (most > 0 && CellLines.HardLines(runs).Count > most)
+        if (CellLines.HardLines(runs).Count > most)
         {
-            return WithoutRoom();
+            most = 0;
         }
 
         Func<IReadOnlyList<StyledRun>, double> length = stacked
             ? static part => Letters(part)
             : part => part.Sum(run => _widths.DisplayPx(run, location));
         int height = _printed.RowPx(site.HeightPt);
-        int room = stacked ? (height - StackedPaddingPx) / Math.Max(1, line.HeightPx) : height - TurnedPaddingPx(excel, font.SizePt);
+        int room = stacked ? (height - StackedPaddingPx) / Math.Max(1, line.HeightPx) : LongestLineIn(height - padding);
         if (room > 0 && LinesIn(room) is { } lines && (most == 0 || lines.Count <= most))
         {
             return Asked(lines.Max(own => length(WithoutBlanksAtItsEnd(own))));
@@ -229,7 +230,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
 
         if (most == 0)
         {
-            return WithoutRoom();
+            return stacked ? Stacked(1, line) : AutoHeightCell.Nothing;
         }
 
         int low = 1;
@@ -249,15 +250,23 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
 
         return Asked(low);
 
-        AutoHeightCell WithoutRoom() => stacked ? Stacked(1, line) : AutoHeightCell.Nothing;
-
         List<List<StyledRun>> LinesIn(int lengthPx) =>
             CellLines.Lines(runs, new LineFill(lengthPx, length, Cell: true), LineShare.None);
 
         AutoHeightCell Asked(double longest) => stacked
             ? Stacked((int)longest, line)
-            : new AutoHeightCell((int)Math.Ceiling(longest) + TurnedPaddingPx(excel, font.SizePt), 0, OnBaseline: false);
+            : new AutoHeightCell((int)Math.Ceiling(longest) + padding + LineEndOf(longest), 0, OnBaseline: false);
     }
+
+    /// <summary>
+    /// What a line at a right angle needs beyond its own length: one display pixel for every four digits of the grid's font that
+    /// it is long, and two at least (measured in four fonts under five grid fonts).
+    /// </summary>
+    private int LineEndOf(double lengthPx) => (int)Math.Max(LineEndPx, Math.Floor(lengthPx / (4 * _printed.DisplayDigitPx)));
+
+    /// <summary>The longest line that stands in a height together with its <see cref="LineEndOf"/>, in whole pixels.</summary>
+    /// <remarks>Measured pixel by pixel round the height of five headings under two grid fonts.</remarks>
+    private int LongestLineIn(int heightPx) => heightPx - Math.Max(LineEndPx, (heightPx + 1) / ((4 * _printed.DisplayDigitPx) + 1));
 
     private static List<StyledRun> WithoutBlanksAtItsEnd(List<StyledRun> line)
     {
@@ -280,7 +289,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
     /// digit of the cell's own font (measured in 70 widths and four fonts, and at five sizes in three).
     /// </summary>
     private static int TurnedPaddingPx(ExcelFont font, double sizePt) =>
-        GridMath.ColumnPaddingPx(Math.Max(1, font.DigitPx(sizePt))) + LineEndPx;
+        GridMath.ColumnPaddingPx(Math.Max(1, font.DigitPx(sizePt)));
 
     /// <summary>What stacked letters ask for: a line for each.</summary>
     private static AutoHeightCell Stacked(int letters, ExcelLine line) =>
@@ -318,7 +327,8 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         double radians = Math.Abs(angle) * Math.PI / 180.0;
         double heightPx = (widest * Math.Sin(radians))
             + ((ExcelFont.EmPx(font.SizePt, PrintedGrid.DisplayDpi) + 1) * Math.Cos(radians))
-            + TurnedPaddingPx(FontOf(font.Key, location), font.SizePt);
+            + TurnedPaddingPx(FontOf(font.Key, location), font.SizePt)
+            + (Math.Abs(angle) == 90 ? LineEndOf(widest) : LineEndPx);
         return new AutoHeightCell((int)Math.Min(int.MaxValue, Math.Floor(heightPx + 0.5)), 0, OnBaseline: false);
     }
 

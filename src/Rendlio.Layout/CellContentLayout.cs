@@ -86,8 +86,9 @@ internal sealed record CellSite(
 /// <summary>What a later page shows of a text that is repeated or centred across columns (§8.2).</summary>
 /// <param name="LastColumn">The last column of its run.</param>
 /// <param name="WidthPt">How wide the run is, from the cell on.</param>
-/// <param name="FromPt">From where on copies are drawn, cell-local: the first one is the one that reaches over it.</param>
-internal sealed record LaterPart(int LastColumn, double WidthPt, double FromPt);
+/// <param name="FromPt">Where the first column with a value begins, cell-local: the copies go on with the first one that has no room before it.</param>
+/// <param name="ShownFromPt">Where the shown column before that one begins: to the left of it nothing of these copies is shown.</param>
+internal sealed record LaterPart(int LastColumn, double WidthPt, double FromPt, double ShownFromPt);
 
 /// <summary>What a cell's conditional formatting does to its text (FS-04 §6 step 3, §5.9, §5.10).</summary>
 /// <param name="Format">The cell's format after the claimed facets were put over its own.</param>
@@ -1270,12 +1271,15 @@ internal sealed partial class CellContentLayout
 
                 case HorizontalKind.Fill:
                     // Whole copies one behind the other over the whole run, and one in any case, which the run then cuts
-                    // (measured: OPEN-8). None is drawn that ends before the page or begins behind it, and on a later page the
-                    // first one is the one that arrives at the first column with a value (measured).
+                    // (measured: OPEN-8). None is drawn that ends before the page or begins behind it. On a later page the first
+                    // one is the one that has no room before the first column with a value, and of any but the very first copy
+                    // nothing is shown to the left of the column before that one (measured).
                     double runPt = (filledPt ?? site.WidthPt) - margins.LeftPt - (FillEndPx * pixelPt) - takenPt;
-                    int copies = lineWidth > 0.0 ? Math.Max(1, (int)Math.Floor((runPt / lineWidth) + LayoutConstants.Eps)) : 1;
-                    // A line feed or a tab takes room from the run and does not move the next copy (measured).
+                    // A line feed or a tab takes room from the run and does not move the next copy (measured). Of a text that is
+                    // nothing else every copy would stand on the first one, so one is enough: a run can have room for a million.
                     double copyPt = lineWidth - pieces.SkipsWidth(line, sizePt);
+                    bool moves = copyPt > LayoutConstants.Eps;
+                    int copies = moves ? Math.Max(1, (int)Math.Floor((runPt + LayoutConstants.Eps) / lineWidth)) : 1;
 
                     // Excel ends them all together after 1,024 characters, in the middle of a copy too (measured).
                     int length = pieces.Length(line);
@@ -1287,10 +1291,25 @@ internal sealed partial class CellContentLayout
 
                     double fromPt = site.Later?.FromPt ?? site.PaintLimit?.X ?? 0.0;
                     double shownPt = site.PaintLimit is IrRect shown ? shown.X + shown.W : double.PositiveInfinity;
-                    int first = copyPt > 0.0 ? Math.Max(0, (int)Math.Ceiling(((fromPt - innerLeft) / copyPt) - LayoutConstants.Eps) - 1) : 0;
-                    if (site.Later is not null && first >= copies)
+                    int first = !moves ? 0
+                        : site.Later is null ? Math.Max(0, (int)Math.Ceiling((fromPt - innerLeft - LayoutConstants.Eps) / copyPt) - 1)
+                        : Math.Max(0, (int)Math.Floor((fromPt - innerLeft - (FillEndPx * pixelPt) + LayoutConstants.Eps) / copyPt));
+                    if (site.Later is LaterPart later)
                     {
-                        return null;
+                        if (first >= copies)
+                        {
+                            return null;
+                        }
+
+                        if (first > 0 && site.PaintLimit is IrRect limit && later.ShownFromPt > limit.X)
+                        {
+                            if (later.ShownFromPt >= limit.X + limit.W)
+                            {
+                                return null;
+                            }
+
+                            site = site with { PaintLimit = limit with { X = later.ShownFromPt, W = limit.X + limit.W - later.ShownFromPt } };
+                        }
                     }
 
                     left = innerLeft + (first * copyPt);
@@ -1342,7 +1361,9 @@ internal sealed partial class CellContentLayout
         double near = ClipPx * pixelPt;
         if (filledPt is double whole && contentRight > site.WidthPt - near)
         {
-            reach = new CellReach(site.Later is null ? 0.0 : contentLeft - near, Math.Min(contentRight + near, whole));
+            reach = new CellReach(
+                site.Later is null ? 0.0 : Math.Max(contentLeft - near, site.PaintLimit?.X ?? contentLeft),
+                Math.Min(contentRight + near, whole));
         }
 
         SpillExtent spill = SpillExtent.None;
