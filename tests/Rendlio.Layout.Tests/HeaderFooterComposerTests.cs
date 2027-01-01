@@ -1225,6 +1225,128 @@ public sealed class HeaderFooterComposerTests
             .ShouldHaveSingleItem().Rgba.ShouldBe(red.Value);
     }
 
+    [Fact]
+    public void The_first_the_even_and_the_odd_footer_each_have_a_first_text_of_their_own()
+    {
+        // §11.4 with §11.3, measured 2027-01-01, Excel 16.0.20625: each of the three strings has an order of its own, and each page a last cell.
+        Row[] rows = [.. Enumerable.Range(1, 5).Select(static row => PlainRow(row, TestSheets.Text($"A{row}", "x", style: row == 4 ? 1 : 0)))];
+        Sheet sheet = Of(rows, name: "S") with
+        {
+            Print = Print(string.Empty, string.Empty) with
+            {
+                HeaderFooter = PageSetupRun.EmptyHeaderFooter with
+                {
+                    FirstFooter = "&Cfirst middle&Lfirst left",
+                    EvenFooter = "&Reven right&Leven left",
+                    OddFooter = "&Lodd left&Codd middle",
+                    DifferentFirst = true,
+                    DifferentOddEven = true,
+                },
+                RowBreaks = [.. Enumerable.Range(1, 4).Select(static row => new PageBreak(Id: row, Min: 0, Max: CellRef.MaxColumn - 1, Manual: true))],
+            },
+        };
+
+        LayoutResult result = Layout(
+            [sheet],
+            LayoutEngineRun.Options,
+            Styles([Xf(), Xf(fontId: 1)], fonts: [FontRecord.Default with { Color = Rgba.FromRgb(0xC0_0000u) }, FontRecord.Default with { Bold = true }])).Result;
+
+        result.Ir.Pages.Select(Text).ShouldAllBe(static texts => texts.Length == 2);
+        result.Ir.Pages.Select(static page => Text(page).SingleOrDefault(static op => op.Rgba == Rgba.Black.Value)?.Unicode)
+            .ShouldBe(["first middle", "even right", "odd left", null, "odd left"]);
+    }
+
+    [Theory]
+    [InlineData("A1 B2, D5 E6", "red black", "the last cell of each area is its own")]
+    [InlineData("D5 E6, A1 B2", "black red", "in whichever order they are printed")]
+    [InlineData("A1 A2, B1 B2", "black black", "a text beside an area counts though another area holds it")]
+    public void Each_print_area_has_a_last_cell_of_its_own(string areas, string expected, string why)
+    {
+        // §11.4, measured 2027-01-01, Excel 16.0.20625: these very cells, printed in these very areas.
+        var red = Rgba.FromRgb(0xC0_0000u);
+        string[] own = areas.StartsWith("A1 A2", StringComparison.Ordinal) ? ["A2"] : ["B1", "A2", "E6"];
+        string[] dark = areas.StartsWith("A1 A2", StringComparison.Ordinal) ? ["A1", "B1"] : ["A1", "B2", "D5", "E5", "D6"];
+        IEnumerable<Cell> cells = [.. own.Select(static at => TestSheets.Text(at, "own")), .. dark.Select(static at => TestSheets.Text(at, "dark", style: 1))];
+        Sheet sheet = Of(
+            [.. cells.GroupBy(static cell => cell.Ref.Row1).OrderBy(static row => row.Key).Select(static row => PlainRow(row.Key, [.. row.OrderBy(static cell => cell.Ref.Col1)]))],
+            name: "S") with
+        {
+            Print = Print(string.Empty, "&Lfoot"),
+        };
+
+        LayoutResult result = Layout(
+            [sheet],
+            LayoutEngineRun.Options,
+            Styles([Xf(), Xf(fontId: 1)], fonts: [FontRecord.Default with { Color = red }, FontRecord.Default with { Bold = true }]),
+            [PrintAreas([.. areas.Split(", ").Select(static area => (area.Split(' ')[0], area.Split(' ')[1]))])]).Result;
+
+        string.Join(' ', result.Ir.Pages.Select(static page => Text(page).ShouldHaveSingleItem().Rgba == Rgba.Black.Value ? "black" : "red")).ShouldBe(expected, why);
+    }
+
+    [Theory]
+    [InlineData(true, true, true, "it is made smaller with the sheet")]
+    [InlineData(true, false, false, "it stays as large as it is, and the cells do not")]
+    [InlineData(false, false, true, "the sheet stays as large as it is, too")]
+    public void A_footer_on_a_sheet_that_is_made_to_fit_is_black_at_the_scale_of_its_cells(bool fitMode, bool scaleWithDoc, bool black, string why)
+    {
+        // §11.4, measured 2027-01-01, Excel 16.0.20625: what counts is the scale that comes out, not one the file states.
+        Sheet columns = FiveColumns(string.Empty, fitMode);
+        Sheet sheet = columns with
+        {
+            Print = columns.Print! with
+            {
+                HeaderFooter = PageSetupRun.EmptyHeaderFooter with { OddFooter = "&Lfoot", ScaleWithDoc = scaleWithDoc },
+            },
+        };
+
+        LayoutResult result = Layout(
+            [sheet],
+            LayoutEngineRun.Options,
+            Styles([Xf()], fonts: [FontRecord.Default with { Color = Rgba.FromRgb(0xC0_0000u) }])).Result;
+
+        result.Ir.Pages.Count.ShouldBe(fitMode ? 1 : 2);
+        (Text(result.Ir.Pages[0]).ShouldHaveSingleItem().Rgba == Rgba.Black.Value).ShouldBe(black, why);
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public void A_number_that_its_data_bar_hides_is_the_last_cell_all_the_same(int style, bool black)
+    {
+        // §11.4, measured 2027-01-01, Excel 16.0.20625: as one that its number format hides.
+        var bar = new DataBarSpec(
+            new Cfvo(CfvoType.Min, null, Gte: true, Formula: null),
+            new Cfvo(CfvoType.Max, null, Gte: true, Formula: null),
+            Rgba.FromRgb(0x638EC6u),
+            MinLength: 10,
+            MaxLength: 90,
+            ShowValue: false,
+            Gradient: true,
+            Border: false,
+            BorderColor: null,
+            NegativeFill: null,
+            NegativeBorderColor: null,
+            AxisColor: null,
+            DataBarDirection.Context,
+            DataBarAxisPosition.None,
+            NegativeSameAsPositive: true,
+            NegativeBorderSameAsPositive: true);
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x", style: 1 - style)), PlainRow(2, Number("A2", 3, style))], name: "S") with
+        {
+            Print = Print(string.Empty, "&Lfoot"),
+        };
+
+        IrPage page = Layout(
+            [CfTestRules.With(sheet, CfTestRules.Rule(CfRuleType.DataBar, "A2", "A2") with { DataBar = bar })],
+            LayoutEngineRun.Options,
+            Styles(
+                [Xf(), Xf(fontId: 1)],
+                fonts: [FontRecord.Default with { Color = Rgba.FromRgb(0xC0_0000u) }, FontRecord.Default with { Bold = true }])).Result.Ir.Pages.ShouldHaveSingleItem();
+
+        page.InsideTheBodyClip().OfType<IrTextOp>().Select(static op => op.Unicode).ShouldBe(["x"]);
+        (Text(page).ShouldHaveSingleItem().Rgba == Rgba.Black.Value).ShouldBe(black);
+    }
+
     [Theory]
     [InlineData("A1 short", "", false, true, "a text that fits")]
     [InlineData("A1 long", "", false, false, "one that is made smaller")]
@@ -1262,6 +1384,65 @@ public sealed class HeaderFooterComposerTests
 
         Text(run).ShouldHaveSingleItem().Rgba.ShouldBe(black ? Rgba.Black.Value : red.Value, why);
         run.Report.Feature(Features.F_LAY_Hf, FeatureStatus.Approximated).ShouldBeNull(why);
+    }
+
+    [Theory]
+    [InlineData(18, 60, false)]
+    [InlineData(19, 60, true)]
+    [InlineData(19, 100, false)]
+    [InlineData(20, 100, true)]
+    [InlineData(19, 40, false)]
+    [InlineData(21, 40, true)]
+    public void A_text_can_be_made_smaller_at_one_scale_of_the_print_and_not_at_another(int letters, int scale, bool smaller)
+    {
+        // §11.4 and §8.7, measured 2027-01-01, Excel 16.0.20625: so many letters i in a column of the default width. The
+        // footer keeps its color exactly where the letters come out smaller than their font.
+        var red = Rgba.FromRgb(0xC0_0000u);
+        IrPage page = Layout(
+            [
+                Of([PlainRow(1, TestSheets.Text("A1", new string('i', letters)))], name: "S") with
+                {
+                    Print = Print(string.Empty, "&Lfoot") with { PageSetup = PageSetupRun.EmptyPageSetup with { Scale = scale } },
+                },
+            ],
+            LayoutEngineRun.Options,
+            Styles([Xf() with { Alignment = CellAlignment.Default with { ShrinkToFit = true } }], fonts: [FontRecord.Default with { Color = red }])).Result.Ir.Pages.ShouldHaveSingleItem();
+
+        (page.InsideTheBodyClip().OfType<IrTextOp>().ShouldHaveSingleItem().SizePt < (NormalSize * scale / 100.0) - 1e-6).ShouldBe(smaller);
+        Text(page).ShouldHaveSingleItem().Rgba.ShouldBe(smaller ? red.Value : Rgba.Black.Value);
+    }
+
+    [Fact]
+    public void Asking_for_the_last_cell_writes_nothing_into_the_report()
+    {
+        // A2 stands outside the print area and is the cell the color hangs on. Under a black first font nobody asks for
+        // it, and the two reports have to be the same: a cell that is not printed is not in them.
+        string[] reports = [.. new[] { Rgba.Black, Rgba.FromRgb(0xC0_0000u) }.Select(color =>
+        {
+            (LayoutResult result, CompatibilityReport report) = Layout(
+                [
+                    Of(
+                        [
+                            PlainRow(1, TestSheets.Text("C1", "dark", style: 1)),
+                            PlainRow(2, TestSheets.Text("A2", "a text longer than its column and the next")),
+                        ],
+                        name: "S") with { Print = Print(string.Empty, "&Lfoot") },
+                ],
+                LayoutEngineRun.Options,
+                Styles(
+                    [Xf() with { Alignment = CellAlignment.Default with { ShrinkToFit = true } }, Xf(fontId: 1)],
+                    fonts: [FontRecord.Default with { Color = color }, FontRecord.Default with { Bold = true }]),
+                [PrintAreas(("C1", "D2"))]);
+
+            Text(result.Ir.Pages.ShouldHaveSingleItem()).ShouldHaveSingleItem().Rgba.ShouldBe(color.Value);
+            return string.Join(" | ", [
+                .. report.Features.Select(static entry => $"{entry.Id} {entry.Status} {entry.Count} {string.Join(' ', entry.Locations)}"),
+                .. report.Warnings.Select(static warning => $"{warning.Code} {warning.Message}"),
+            ]);
+        })];
+
+        reports[1].ShouldBe(reports[0]);
+        reports[1].ShouldNotContain("A2");
     }
 
     [Theory]
