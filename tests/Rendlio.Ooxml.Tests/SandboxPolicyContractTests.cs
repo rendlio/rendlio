@@ -14,15 +14,11 @@ namespace Rendlio.Ooxml.Tests;
 public sealed class SandboxPolicyContractTests
 {
     [Fact]
-    public void The_one_denied_value_is_the_value_its_own_FS_module_defines()
+    public void The_denied_values_are_the_two_that_calculate()
     {
-        // Same argument one level down: `strict-v1` is FS-11 §3.8's spelling, and a sandbox that
-        // refused some other string would refuse nothing at all.
-
-        foreach (SandboxDenial row in SandboxPolicy.DenyList.Where(static r => r.DeniedValue is not null))
-        {
-            row.DeniedValue.ShouldBe(SandboxPolicy.StrictV1, row.Option);
-        }
+        // A sandbox that refused some other string would refuse nothing at all.
+        SandboxPolicy.DenyList.Select(static row => row.DeniedValue).OfType<string>().Distinct()
+            .ShouldBe([SandboxPolicy.StrictV1, SandboxPolicy.Auto]);
     }
 
     [Fact]

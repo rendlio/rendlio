@@ -35,6 +35,8 @@ public sealed class SandboxOptionsFixtureTests
     [InlineData("RENDLIO_FONTS_DIR", "/tmp/fonts", "RENDLIO_FONTS_DIR")]
     [InlineData("--recalculate", "strict-v1", "--recalculate=strict-v1")]
     [InlineData("RENDLIO_RECALCULATE", "strict-v1", "RENDLIO_RECALCULATE=strict-v1")]
+    [InlineData("--recalculate", "auto", "--recalculate=auto")]
+    [InlineData("RENDLIO_RECALCULATE", "auto", "RENDLIO_RECALCULATE=auto")]
     public void The_option_is_refused_with_W8112_at_exit_3(string option, string value, string named)
     {
         SandboxRunResult result = Run(SandboxPolicy.On, (option, value));

@@ -33,11 +33,10 @@ public sealed record CachePoint(int? Idx, double? Number, string? Text, string? 
 /// values are the only thing FS-05 §2 ever reads.
 /// </summary>
 /// <remarks>
-/// <para><b><c>c:f</c> is not here, and that is normative.</b> §2's heading is "Series data
-/// extraction (cached values only)" and the Traceability table pins "M1 committed: cached-value
-/// rendering only — §2 (<c>c:f</c> is never evaluated)". A model that carried the formula would
-/// invite a consumer to evaluate it, and the reference is to a range in a workbook this module is
-/// not handed.</para>
+/// <para><b>What is plotted are the points, and never <see cref="Reference"/>.</b> §2's heading is
+/// "Series data extraction (cached values only)", and the reference is to a range in a workbook this
+/// module is not handed. It is kept for the one run in which the points are out of date: when the
+/// formulas of the workbook were calculated (FS-11 §3.6), the host reads them from the cells again.</para>
 /// <para><b>A multi-level reference keeps its leaf level only</b> (§2's <c>c:multiLvlStrRef</c>
 /// rule, W4009), which is what <see cref="MultiLevel"/> records having happened.</para>
 /// </remarks>
@@ -74,4 +73,11 @@ public sealed record DataRef(
     bool MultiLevel,
     int? PtCount,
     string? FormatCode,
-    IReadOnlyList<CachePoint> Points);
+    IReadOnlyList<CachePoint> Points)
+{
+    /// <summary>
+    /// <c>c:f</c>, the cells the points were taken from, or <see langword="null"/> for points that stand in
+    /// the chart itself.
+    /// </summary>
+    public string? Reference { get; init; }
+}

@@ -212,6 +212,11 @@ internal static class Conversion
         }
 
         SheetsCompatReport report = new(outcome.Report);
+        if (failure is FormulasRefusedException)
+        {
+            return new SheetsConversionException(InWords(failure.Message), report, failure);
+        }
+
         string? why = outcome.FailureCode is { } code
             ? outcome.Report.Warnings.FirstOrDefault(warning => warning.Code == code)?.Message
             : null;

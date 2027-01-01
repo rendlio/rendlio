@@ -184,7 +184,7 @@ public sealed record RenderOptions
     /// <para>
     /// FS-10's <c>--reference-date</c> is where it usually comes from ("ISO date, default = today
     /// UTC"); FS-14 §4's <c>ReferenceDate</c> is the same option on the public surface, and FS-11
-    /// reads it for <c>TODAY()</c>/<c>NOW()</c> under <c>strict-v1</c> recalculation. It carries a
+    /// reads it for <c>TODAY()</c>/<c>NOW()</c> in the cells it calculates. It carries a
     /// time as well as a date because §11.2 has two field codes and <c>&amp;T</c> needs one.
     /// </para>
     /// <para>

@@ -82,6 +82,9 @@ public sealed record ChartSeries(
     int? Explosion,
     IReadOnlyList<string> Decorations)
 {
+    /// <summary><c>c:tx/c:strRef/c:f</c>, the cell the name was taken from, or <see langword="null"/>.</summary>
+    public string? NameReference { get; init; }
+
     /// <summary>
     /// <c>c:invertIfNegative/@val</c>, or <see langword="null"/> when a bar series does not say whether
     /// its negative bars are drawn hollow (FS-05 §3.1).

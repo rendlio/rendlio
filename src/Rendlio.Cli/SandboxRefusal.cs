@@ -20,8 +20,8 @@ namespace Rendlio.Cli;
 /// its own, so a command line carrying two denied options is told about both rather than about
 /// whichever was read first. The dedup is by option <em>row</em> and not by occurrence: a repeated
 /// <c>--fonts-dir</c> is one option asked for twice, and two identical lines would be noise. Every
-/// occurrence is still passed to the policy, because one row of the deny-list is value-scoped —
-/// <c>--recalculate</c> is denied at <c>strict-v1</c> and allowed at <c>off</c> — and a check that
+/// occurrence is still passed to the policy, because the deny-list has value-scoped rows —
+/// <c>--recalculate</c> is denied at <c>strict-v1</c> and <c>auto</c> and allowed at <c>off</c> — and a check that
 /// read only the last occurrence would let <c>--recalculate strict-v1 --recalculate off</c> through
 /// a security boundary on an argument order. FS-10 OPEN-5 has not settled what a repeated row
 /// means, and this is the branch that is fail-closed under every candidate ruling.
@@ -100,8 +100,7 @@ internal static class SandboxRefusal
         {
             // An unset — or, per FS-12 §5's carve-out, an empty — variable has asked for nothing,
             // so there is nothing to refuse. The value is passed on because one of the two rows is
-            // value-scoped: RENDLIO_RECALCULATE=off is the mode this build runs in anyway and §16.3
-            // denies only strict-v1.
+            // value-scoped: RENDLIO_RECALCULATE=off is the mode a sandboxed run has anyway.
             if (CliEnvironment.Value(host, variable) is string value
                 && sandbox.Validate(variable, value) is { } denied
                 && reported.Add(variable))

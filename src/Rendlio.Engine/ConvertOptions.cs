@@ -307,10 +307,13 @@ public sealed record ConvertOptions
     public bool UseSystemFonts { get; init; }
 
     /// <summary>
-    /// Recalculation mode — <c>--recalculate</c> or <c>RENDLIO_RECALCULATE</c>, default
-    /// <see cref="RecalcMode.Off"/> (FS-11 §3.8).
+    /// Whether formulas are calculated — <c>--recalculate</c> or <c>RENDLIO_RECALCULATE</c>, default
+    /// <see cref="RecalcMode.Auto"/> (FS-11 §3.1). A sandboxed run calculates none (FS-12 §16).
     /// </summary>
-    public RecalcMode Recalculate { get; init; } = RecalcMode.Off;
+    public RecalcMode Recalculate { get; init; } = RecalcMode.Auto;
+
+    /// <summary>The mode in force, which in a sandbox is <see cref="RecalcMode.Off"/> whatever was asked.</summary>
+    internal RecalcMode EffectiveRecalculate => Sandbox ? RecalcMode.Off : Recalculate;
 
     /// <summary>
     /// The date <c>timePeriod</c> conditional formats are evaluated against (FS-04) —

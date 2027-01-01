@@ -27,6 +27,7 @@ Four refusals are asserted, because §16 denies the capability rather than one s
 | `RENDLIO_FONTS_DIR=<path>` | §16.1, §12.4 | Same capability, reached through the environment (FS-06 §1 step 1) |
 | `--recalculate=strict-v1` | §16.3 | Hands formula text to an external native engine (FS-11 §3.8) |
 | `RENDLIO_RECALCULATE=strict-v1` | §16.3 | Same, through the environment |
+| `--recalculate=auto`, `RENDLIO_RECALCULATE=auto` | §16.3 | The same for a workbook without saved results |
 
 `--use-system-fonts` is on the deny-list too (§16.2), and the W-code for an *explicitly passed*
 flag is FS-12 **OPEN-8**. The deny-list refuses it, fail-closed, and the CLI rows below pin **that
@@ -36,8 +37,8 @@ still overturn. The capability itself — system font enumeration — is off und
 either way, and that is asserted in
 `SandboxPolicyTests.Only_bundled_fonts_are_loadable_in_sandbox_mode`.
 
-**Why the value matters for one row and not the others.** `--recalculate` is not disabled;
-`strict-v1` is. `--recalculate=off` is the only M1 mode and a sandbox that refused it would
+**Why the value matters for these rows and not the others.** `--recalculate` is not disabled;
+`strict-v1` and `auto` are. `--recalculate=off` is the mode of every sandboxed run, and a sandbox that refused it would
 refuse every conversion, so W8112 names `--recalculate=strict-v1` rather than `--recalculate`.
 
 ## Provenance

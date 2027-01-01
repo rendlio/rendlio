@@ -210,14 +210,10 @@ public sealed class CanonicalOptionsTests
                 + "option, and any other key means the row is wired to the wrong one.");
         }
 
-        // `recalculate` is the one row that cannot be moved: RecalcMode has a single declared value
-        // at M1 (FS-11 §3.8), so `off` is both the default and the only value there is. Every other
-        // key must have had a turn, or a row silently drops out of this test when it is added.
+        // Every key must have had a turn, or a row silently drops out of this test when it is added.
         covered.Order(StringComparer.Ordinal).ShouldBe(
-            CanonicalOptions.Keys
-                .Except([CanonicalOptions.RecalculateKey], StringComparer.Ordinal)
-                .Order(StringComparer.Ordinal),
-            "MovedRows() must move every key of the form except `recalculate`.");
+            CanonicalOptions.Keys.Order(StringComparer.Ordinal),
+            "MovedRows() must move every key of the form.");
     }
 
     [Fact]
@@ -253,7 +249,7 @@ public sealed class CanonicalOptionsTests
         Text(form, CanonicalOptions.DpiKey).ShouldBe("150");
         Text(form, CanonicalOptions.CultureKey).ShouldBe("\"en-US\"");
         Text(form, CanonicalOptions.PngPatternKey).ShouldBe("\"{stem}-{page}.png\"");
-        Text(form, CanonicalOptions.RecalculateKey).ShouldBe("\"off\"");
+        Text(form, CanonicalOptions.RecalculateKey).ShouldBe("\"auto\"");
         Text(form, CanonicalOptions.UseSystemFontsKey).ShouldBe("false");
         Text(form, CanonicalOptions.DeterministicKey).ShouldBe("false");
         Text(form, CanonicalOptions.SandboxKey).ShouldBe("false");
@@ -410,6 +406,7 @@ public sealed class CanonicalOptionsTests
             new ConvertOptions { FontsDirs = ["/fonts/one", "/fonts/two"] },
             defaults);
         yield return (CanonicalOptions.FormatKey, new ConvertOptions { Format = OutputFormat.PdfA }, defaults);
+        yield return (CanonicalOptions.RecalculateKey, new ConvertOptions { Recalculate = RecalcMode.Off }, defaults);
         yield return (CanonicalOptions.PagesKey, new ConvertOptions { Pages = "2-3,7" }, defaults);
         yield return (CanonicalOptions.PngPatternKey, new ConvertOptions { PngPattern = "p{page}.png" }, defaults);
         yield return (

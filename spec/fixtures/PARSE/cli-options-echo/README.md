@@ -24,7 +24,7 @@ Rendlio engine, and an unrecognised `RENDLIO_*` name is ignored rather than refu
 |---|---|---|
 | `RENDLIO_FONTS_DIR` | `--fonts-dir`, FS-06 §1 step 1. A path-list; see OPEN-15 below | `fontsDirs` |
 | `RENDLIO_CULTURE` | `--culture`, against the FS-02 §15.4 snapshot | `culture` |
-| `RENDLIO_RECALCULATE` | `--recalculate`, FS-11 §3.8's two tokens | `recalculate` |
+| `RENDLIO_RECALCULATE` | `--recalculate`, FS-11 §3.8's three tokens | `recalculate` |
 | `RENDLIO_TIMEOUT` | `--timeout`, whole seconds (FS-12 §5) | `timeoutSeconds` |
 | `RENDLIO_MAX_MEMORY` | `--max-memory`, **bytes** where the flag counts megabytes (FS-12 §5) | `maxMemoryBytes` |
 | every other `RENDLIO_MAX_*` | the FS-12 §5 registry, which has no flag for them | **no** — §7.1 says so: a ceiling becomes observable by firing, under its own W80xx code |
@@ -53,8 +53,7 @@ work got wrong: `diagnose` resolved the whole §7 record and then spent one fiel
 report object stated `"culture":"de-DE"` and `"timeoutSeconds":77` from the environment beside
 `"fontsDirs":[]` and `"recalculate":"off"` against it. The rule that settles it is §7.1's own —
 membership is "a property of the row, not of the value", and `--dpi` under `--format pdf` enters
-anyway — so "a diagnose resolves no font and recalculates nothing" cannot change what the row's
-effective value is. The FS-12 §5 rows had already settled it from inside the same object:
+anyway — so "a diagnose resolves no font" cannot change what the row's effective value is. The FS-12 §5 rows had already settled it from inside the same object:
 `timeoutSeconds` and `maxMemoryBytes` reach a `diagnose` echo from the environment although §3
 gives that command neither flag.
 
@@ -62,10 +61,8 @@ Two consequences the row carries with it. A sandboxed `diagnose` now has somethi
 deny-list's environment halves reach its options — so it consults the FS-12 §16 table like the
 other two commands; without that, its report would say a sandboxed run scanned user font
 directories §12.4 admits no route to. And `RENDLIO_RECALCULATE=strict-v1` is echoed by a `diagnose`
-and does **not** refuse it: FS-10 §2's "not available in this build" and FS-11 §3.8's milestone
-rejection are written about a *conversion* asking for the strict-v1 engine, and a structure-only
-diagnose (FS-09 §5) has not asked. Refusing would be a rule no FS states, in the command §3 exists
-to have people run when something is already wrong.
+and does **not** refuse it: what that mode withholds is a document, and a diagnose writes none
+(FS-11 §3.1).
 
 ## The rows that are not here
 
@@ -132,7 +129,7 @@ string on both platforms this repo gates on.
 The echo, byte for byte, as `ExpectedEcho` in the assertions below:
 
 ```json
-{"activeSheet":false,"culture":"de-DE","defaultPaper":"letter","deterministic":true,"dpi":200,"fontsDirs":["fonts-a","fonts-b"],"format":"pdfa","maxMemoryBytes":8589934592,"pages":"1-2,4","pngPattern":"p{page}.png","ranges":["Summary!$A$1:$H$40","Q\u0026A!A1:D200"],"recalculate":"off","referenceDate":"2026-08-19","regionalProfile":null,"sandbox":false,"sheets":["Summary","Q\u0026A"],"splitSheets":false,"timeoutSeconds":60,"title":"Quarterly report","useSystemFonts":false}
+{"activeSheet":false,"culture":"de-DE","defaultPaper":"letter","deterministic":true,"dpi":200,"fontsDirs":["fonts-a","fonts-b"],"format":"pdfa","maxMemoryBytes":8589934592,"pages":"1-2,4","pngPattern":"p{page}.png","ranges":["Summary!$A$1:$H$40","Q\u0026A!A1:D200"],"recalculate":"auto","referenceDate":"2026-08-19","regionalProfile":null,"sandbox":false,"sheets":["Summary","Q\u0026A"],"splitSheets":false,"timeoutSeconds":60,"title":"Quarterly report","useSystemFonts":false}
 ```
 
 Three of those values are here because nothing else in the repo pins them end to end. The ampersand
@@ -184,8 +181,7 @@ Rows 2 and 3 — precedence, at process level:
 - `The_fonts_dir_variable_beats_the_default_and_reaches_the_echo_as_a_list`
 - `A_max_variable_with_no_flag_beats_its_default_and_is_read_off_the_run` — the seventeen FS-12 §5
   rows §7.1 keeps out of the echo, whose precedence is therefore read off the breach instead.
-- `The_recalculate_variable_reaches_the_run_where_it_cannot_reach_the_echo` — the one row whose
-  non-default value this build refuses outright, so the precedence is read off the refusal.
+- `The_recalculate_variable_reaches_the_echo`
 - `A_flag_beats_its_variable_in_the_echo`
 - `The_recalculate_flag_beats_its_variable_and_the_run_proceeds` — the control arm for the row above.
 

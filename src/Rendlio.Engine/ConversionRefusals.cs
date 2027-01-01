@@ -73,6 +73,15 @@ public abstract class ConversionRefusedException : Exception
     /// </para>
     /// </remarks>
     public Timings? Measured { get; init; }
+
+    /// <summary>
+    /// How the run ended, <see cref="TerminalCondition.InvalidInput"/> for a run that could not be made as
+    /// it was asked for.
+    /// </summary>
+    internal virtual TerminalCondition Terminal => TerminalCondition.InvalidInput;
+
+    /// <summary>What was found out about the formulas, or <see langword="null"/> for nothing.</summary>
+    internal FormulaReport? Formulas { get; init; }
 }
 
 /// <summary>
@@ -242,6 +251,37 @@ public sealed class NoPrintableContentException : ConversionRefusedException
             + "that printed nothing.")
     {
     }
+}
+
+/// <summary>
+/// The run wants every formula calculated, and one of them cannot be as Excel does it (FS-11 §3.3). The
+/// report names every reason.
+/// </summary>
+/// <remarks>
+/// Exit 2, as for any content that cannot be rendered, and the one time that exit comes without a document:
+/// a page shows all results or none. Without an engine it is exit 5, for nothing is wrong with the workbook.
+/// </remarks>
+public sealed class FormulasRefusedException : ConversionRefusedException
+{
+    private readonly bool _isWithoutEngine;
+
+    /// <summary>Creates the refusal.</summary>
+    /// <param name="isWithoutEngine">Whether the reason is that there is no engine to calculate with.</param>
+    internal FormulasRefusedException(bool isWithoutEngine)
+        : base(
+            isWithoutEngine
+                ? "the formulas of this workbook were to be calculated, and there is no engine to do it, so no "
+                    + "document was written"
+                : "not every formula of this workbook can be calculated as Excel does it, so no document was "
+                    + "written",
+            "The report names the reasons (W6100 to W6109). Without --recalculate=strict-v1 the workbook "
+            + "prints with the results it was saved with.")
+    {
+        _isWithoutEngine = isWithoutEngine;
+    }
+
+    internal override TerminalCondition Terminal =>
+        _isWithoutEngine ? TerminalCondition.InternalError : TerminalCondition.None;
 }
 
 /// <summary>

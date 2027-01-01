@@ -91,6 +91,12 @@ public sealed class SandboxPolicy
     /// </remarks>
     public const string StrictV1 = "strict-v1";
 
+    /// <summary>
+    /// The default of <c>--recalculate</c>, which calculates what a file has no results for. A sandboxed
+    /// run calculates nothing, so it is refused there when it is asked for, and is <c>off</c> when it is not.
+    /// </summary>
+    public const string Auto = "auto";
+
     private static readonly ImmutableArray<SandboxDenial> Rows =
     [
         // §16.1 and §12.4 — the user fonts directory, in both spellings FS-06 §1 step 1 admits.
@@ -106,10 +112,12 @@ public sealed class SandboxPolicy
         // caller did not ask for.
         new("--use-system-fonts", null, SandboxDenialReason.SystemFonts),
 
-        // §16.3 — strict-v1 only. `--recalculate=off` is the one M1 mode (FS-11 §3.8) and stays
-        // available, so this row is value-scoped where the others are not.
+        // §16.3 — the two values that calculate cells. `--recalculate=off` stays available, so these
+        // rows are value-scoped where the others are not.
         new("--recalculate", StrictV1, SandboxDenialReason.RecalculationEngine),
         new("RENDLIO_RECALCULATE", StrictV1, SandboxDenialReason.RecalculationEngine),
+        new("--recalculate", Auto, SandboxDenialReason.RecalculationEngine),
+        new("RENDLIO_RECALCULATE", Auto, SandboxDenialReason.RecalculationEngine),
 
         // §16.4 has no row yet: the engine has no network-adjacent option, and RENDLIO001 bans
         // System.Net outright (§13). The first one that is proposed belongs here.

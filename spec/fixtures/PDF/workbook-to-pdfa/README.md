@@ -92,7 +92,7 @@ those rows was being satisfied only when asked for, and that is the failure this
 ### The deterministic digest
 
 ```
-sha256(out.pdf) = e18d20f989d12144a5441b119ff912b1b59a2c1d99565d259f59fc0a4d0840d1
+sha256(out.pdf) = e3a510dc76789a5fd6ef2854dbb27108c1aba7cdbe1660ece682d29c8007ff99
 ```
 
 **One constant, asserted by the Windows run and by the Ubuntu run** — `PDF/workbook-to-pdf`'s

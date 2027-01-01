@@ -46,6 +46,7 @@ public sealed partial class SandboxOptionsCliFixtureTests
     [InlineData("--fonts-dir", SomeFontsDirectory, "--fonts-dir")]
     [InlineData("--use-system-fonts", null, "--use-system-fonts")]
     [InlineData("--recalculate", "strict-v1", "--recalculate=strict-v1")]
+    [InlineData("--recalculate", "auto", "--recalculate=auto")]
     public void The_option_is_refused_with_W8112_at_exit_3(string flag, string? value, string named)
     {
         // FS-12 §14's template, spelled as §16 spells the refused thing: a value-scoped row reads

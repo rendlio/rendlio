@@ -219,7 +219,7 @@ public static class OutputProtocol
         TerminalCondition terminal = (failure, refused) switch
         {
             (null, _) => TerminalCondition.None,
-            (_, true) => TerminalCondition.InvalidInput,
+            (_, true) => (failure as ConversionRefusedException)?.Terminal ?? TerminalCondition.InvalidInput,
             _ => fault?.Terminal ?? TerminalCondition.InternalError,
         };
 
@@ -257,6 +257,7 @@ public static class OutputProtocol
                     Terminal = terminal,
                     PageCount = 0,
                     Timings = (failure as ConversionRefusedException)?.Measured ?? envelope.Timings,
+                    Formulas = (failure as ConversionRefusedException)?.Formulas ?? envelope.Formulas,
                 });
 
         emitReport(report);

@@ -5,6 +5,7 @@ using Rendlio.Layout;
 using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Render.Png;
+using Rendlio.Report;
 
 namespace Rendlio.Sheets;
 
@@ -25,6 +26,13 @@ internal sealed record CheckedOptions(ConvertOptions Options, ResourceLimits Lim
             throw new InvalidOperationException(
                 $"{ResourceLimitRegistry.SandboxVariable}=1 is set for this process, and it refuses "
                 + $"{nameof(options.FontDirectories)} and {nameof(options.UseSystemFonts)}.");
+        }
+
+        if (sandbox.IsEnabled && options.Recalculate == SheetsRecalculation.StrictV1)
+        {
+            throw new InvalidOperationException(
+                $"{ResourceLimitRegistry.SandboxVariable}=1 is set for this process, and it refuses "
+                + $"{nameof(options.Recalculate)} {nameof(SheetsRecalculation.StrictV1)}.");
         }
 
         (PageSelection pages, string[]? sheets, string[] ranges) = ReadSelection(options);
@@ -48,6 +56,7 @@ internal sealed record CheckedOptions(ConvertOptions Options, ResourceLimits Lim
                 RegionalProfile = profile,
                 FontsDirs = fontDirectories,
                 UseSystemFonts = options.UseSystemFonts,
+                Recalculate = sandbox.IsEnabled ? RecalcMode.Off : ReadRecalculation(options),
                 ReferenceDate = options.ReferenceDate ?? today,
                 Deterministic = options.Deterministic,
                 Sandbox = sandbox.IsEnabled,
@@ -62,6 +71,15 @@ internal sealed record CheckedOptions(ConvertOptions Options, ResourceLimits Lim
         SheetsOutputFormat.Png => OutputFormat.Png,
         _ => throw new ArgumentOutOfRangeException(
             nameof(options), options.Format, $"{nameof(options.Format)}: there is no such format."),
+    };
+
+    private static RecalcMode ReadRecalculation(SheetsConvertOptions options) => options.Recalculate switch
+    {
+        SheetsRecalculation.Auto => RecalcMode.Auto,
+        SheetsRecalculation.Off => RecalcMode.Off,
+        SheetsRecalculation.StrictV1 => RecalcMode.StrictV1,
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(options), options.Recalculate, $"{nameof(options.Recalculate)}: there is no such value."),
     };
 
     private static DefaultPaper ReadPaper(SheetsConvertOptions options) => options.DefaultPaper switch

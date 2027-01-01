@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Rendlio.Engine;
 using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
+using Rendlio.Recalc;
 using Rendlio.Report;
 
 namespace Rendlio.Cli.Tests;
@@ -236,15 +237,16 @@ public sealed class ConvertFontCultureRecalcTests
     }
 
     [Fact]
-    public void Recalculate_defaults_to_off_and_accepts_its_own_token()
+    public void Recalculate_defaults_to_auto_and_accepts_its_own_tokens()
     {
-        Read().Recalculate.ShouldBe(RecalcMode.Off);
-        Read(CliGrammar.RecalculateOption, RecalcMode.Off.ToToken()).Recalculate.ShouldBe(RecalcMode.Off);
+        Read().Recalculate.ShouldBe(RecalcMode.Auto);
+        foreach (RecalcMode mode in Enum.GetValues<RecalcMode>())
+        {
+            ConvertOptions options = Read(CliGrammar.RecalculateOption, mode.ToToken());
 
-        Echo(Read())[CanonicalOptions.RecalculateKey]
-            .ShouldNotBeNull()
-            .GetValue<string>()
-            .ShouldBe(RecalcMode.Off.ToToken());
+            options.Recalculate.ShouldBe(mode);
+            Echo(options)[CanonicalOptions.RecalculateKey].ShouldNotBeNull().GetValue<string>().ShouldBe(mode.ToToken());
+        }
     }
 
     [Theory]
@@ -254,56 +256,45 @@ public sealed class ConvertFontCultureRecalcTests
     [InlineData("strict_v1")]
     public void A_recalculate_value_FS11_section_3_8_does_not_admit_is_a_usage_error(string value)
     {
-        // FS-11 §3.8: "accepts exactly `off` and `strict-v1`; any other value is a usage error,
-        // exit 3". `OFF` is in the list because §3.8 spells two tokens and no case-folding rule.
+        // `OFF` is in the list because §3.8 spells three tokens and no case-folding rule.
         CliRun run = Convert(CliGrammar.RecalculateOption, value);
 
         run.ExitCode.ShouldBe(InvalidUsage);
-        run.Diagnostics.ShouldContain(RecalcMode.Off.ToToken(), Case.Sensitive);
-        run.Diagnostics.ShouldContain(RecalcMode.StrictV1.ToToken(), Case.Sensitive);
-
-        run.Diagnostics.ShouldNotContain(
-            "not available in this build",
-            Case.Sensitive,
-            "a value §3.8 never admitted is a usage error, not a mode this build happens to lack.");
+        foreach (RecalcMode mode in Enum.GetValues<RecalcMode>())
+        {
+            run.Diagnostics.ShouldContain($"'{mode.ToToken()}'", Case.Sensitive);
+        }
     }
 
+    /// <summary>
+    /// The one exit 2 without a document (FS-10 §4). The workbook holds a data table, which no build
+    /// calculates, so this is true with the native library and without it.
+    /// </summary>
     [Fact]
-    public void Strict_v1_is_refused_as_not_available_in_this_build_and_writes_no_document()
+    public void Strict_v1_writes_no_document_for_a_workbook_that_cannot_be_calculated()
     {
-        // FS-10 §2's own row for the mode, which FS-11 §3.8 restates with the milestone named, and
-        // FS-10 §4's exit-2 row records the consequence: "a `--recalculate=strict-v1` refusal
-        // produces no document" — the one stated exception to the scripting contract that exit <= 2
-        // means the document exists. Driven with a workbook this engine ACCEPTS, so a pass cannot
-        // come from the input being refused first.
         using ScratchOutput output = Scratch();
 
         var run = CliRun.Of(
             "sheets",
             CliGrammar.Convert,
-            CliTestPaths.FixtureInput("PARSE/workbook-sheets"),
+            CliTestPaths.FixtureInput("PARSE/formula-cached"),
             CliGrammar.ShortOutputOption,
             output.Path,
             CliGrammar.RecalculateOption,
             RecalcMode.StrictV1.ToToken());
 
-        run.ExitCode.ShouldBe(InvalidUsage);
-        run.Diagnostics.ShouldContain("not available in this build", Case.Sensitive);
-        run.Diagnostics.ShouldContain(RecalcMode.StrictV1.ToToken(), Case.Sensitive);
-
-        run.Diagnostics.ShouldNotContain(
-            "usage: rendlio",
-            Case.Sensitive,
-            "nothing the user typed was wrong, so the usage block is not the remedy — the same "
-            + "reading every other 'not available in this build' refusal takes.");
-
+        run.ExitCode.ShouldBe(2, run.Diagnostics);
+        run.Diagnostics.ShouldContain("no document was written", Case.Sensitive);
+        run.Diagnostics.ShouldContain(RecalcWarnings.ArrayNotCalculated, Case.Sensitive);
+        run.Diagnostics.ShouldNotContain("usage: rendlio", Case.Sensitive);
         output.ShouldBeEmpty();
     }
 
     [Fact]
     public void The_recalculate_modes_are_one_set_wherever_the_repo_spells_them()
     {
-        // Three spellings of two values, none of them derived from another on purpose: the FS-10 §2
+        // Three spellings of the same values, none of them derived from another on purpose: the FS-10 §2
         // option table's choices, the FS-09 report schema's tokens, and the FS-12 §16.3 deny-list's
         // value — which SandboxPolicy keeps separate so a schema revision cannot move what a
         // sandbox refuses. Separate ownership is only safe while something checks they agree.
@@ -312,10 +303,12 @@ public sealed class ConvertFontCultureRecalcTests
         CliGrammar.FindConvertOption(CliGrammar.RecalculateOption)
             .ShouldNotBeNull()
             .Choices
-            .ShouldBe(tokens);
+            .ShouldBe(tokens, ignoreOrder: true);
 
-        tokens.ShouldContain(SandboxPolicy.StrictV1);
-        tokens.ShouldBe(["off", "strict-v1"], "FS-11 §3.8 admits exactly these two.");
+        tokens.ShouldBe(
+            ["off", SandboxPolicy.StrictV1, SandboxPolicy.Auto],
+            ignoreOrder: true,
+            "FS-11 §3.8 admits exactly these three.");
     }
 
     [Fact]

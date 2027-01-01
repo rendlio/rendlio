@@ -93,11 +93,14 @@ What does not work yet, or is not built:
 - 1.0.2 does not convert a workbook saved as "Strict Open XML Spreadsheet"; the current source does;
 - not everything the first milestone lists (M1 in [`spec/features.yaml`](spec/features.yaml)) meets
   its bar yet; of what is drawn, charts and pictures are the weakest;
-- formulas are not recalculated: the engine renders the values the workbook already holds (FS-11),
-  and `--recalculate=strict-v1` is not available yet;
-- a plain `dotnet build` does not produce the native library that evaluates the formulas in
-  conditional-formatting rules. The releases carry it. Without it those rules are reported as not
-  evaluated;
+- formulas are calculated where the workbook was saved without their results, as programs write it, and
+  only if every one of them can be calculated as Excel does it: 192 functions so far
+  ([`spec/recalc-profile-v1.yaml`](spec/recalc-profile-v1.yaml)). Otherwise the saved results are
+  printed, and the report names the formulas (FS-11 §3). After 1.0.2; that release prints saved results
+  only;
+- a plain `dotnet build` does not produce the native library that calculates the formulas in cells and in
+  conditional-formatting rules. The releases carry it. Without it cells without a saved result print
+  empty, those rules are not evaluated, and the report says so;
 - the `Rendlio.Sheets` .NET library (M4) is not published yet, and the local HTTP service (M5) is
   specified, not built;
 - shapes the engine does not know are left out and reported, and more chart types come later (`M4`,

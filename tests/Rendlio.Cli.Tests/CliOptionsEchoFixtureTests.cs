@@ -84,7 +84,7 @@ public sealed partial class CliOptionsEchoFixtureTests
     /// </remarks>
     private const string ExpectedEcho =
         """
-        {"activeSheet":false,"culture":"de-DE","defaultPaper":"letter","deterministic":true,"dpi":200,"fontsDirs":["fonts-a","fonts-b"],"format":"pdfa","maxMemoryBytes":8589934592,"pages":"1-2,4","pngPattern":"p{page}.png","ranges":["Summary!$A$1:$H$40","Q\u0026A!A1:D200"],"recalculate":"off","referenceDate":"2026-08-19","regionalProfile":null,"sandbox":false,"sheets":["Summary","Q\u0026A"],"splitSheets":false,"timeoutSeconds":60,"title":"Quarterly report","useSystemFonts":false}
+        {"activeSheet":false,"culture":"de-DE","defaultPaper":"letter","deterministic":true,"dpi":200,"fontsDirs":["fonts-a","fonts-b"],"format":"pdfa","maxMemoryBytes":8589934592,"pages":"1-2,4","pngPattern":"p{page}.png","ranges":["Summary!$A$1:$H$40","Q\u0026A!A1:D200"],"recalculate":"auto","referenceDate":"2026-08-19","regionalProfile":null,"sandbox":false,"sheets":["Summary","Q\u0026A"],"splitSheets":false,"timeoutSeconds":60,"title":"Quarterly report","useSystemFonts":false}
         """;
 
     [Fact]
@@ -227,30 +227,15 @@ public sealed partial class CliOptionsEchoFixtureTests
             + "the FS-12 §5 registry's and appear in warnings when they fire.");
     }
 
-    [Fact]
-    public void The_recalculate_variable_reaches_the_run_where_it_cannot_reach_the_echo()
+    [Theory]
+    [InlineData("off")]
+    [InlineData(SandboxPolicy.StrictV1)]
+    public void The_recalculate_variable_reaches_the_echo(string mode)
     {
-        // The one §7 row whose non-default value this build cannot echo: FS-11 §3.8 and FS-10 §2
-        // refuse `strict-v1` outright before M4, so a run that resolved it writes no report to read
-        // an echo out of. The precedence is observed on the refusal instead, which is the same
-        // evidence and the stronger one — the variable did not merely arrive somewhere, it decided
-        // the run.
         using var scratch = new Scratch();
-        BinaryRun run = Spawn(
-            scratch,
-            Argv(scratch),
-            Environment((CliEnvironment.RecalculateVariable, SandboxPolicy.StrictV1)));
+        BinaryRun run = Spawn(scratch, Argv(scratch), Environment((CliEnvironment.RecalculateVariable, mode)));
 
-        run.ExitCode.ShouldBe(InvalidUsage);
-        run.Diagnostics.ShouldContain(
-            $"'{CliGrammar.RecalculateOption}={SandboxPolicy.StrictV1}' is not available in this build",
-            Case.Sensitive,
-            "RENDLIO_RECALCULATE=strict-v1 has to reach the run exactly as --recalculate strict-v1 "
-            + "does (FS-11 §3.8: 'same values; CLI flag wins').");
-
-        File.Exists(ReportPath(scratch)).ShouldBeFalse(
-            "FS-10 §4's exit-2 row makes a strict-v1 refusal the one that writes no document, and "
-            + "ConvertCommand writes no report for it either.");
+        Echoed(scratch, CanonicalOptions.RecalculateKey).ShouldBe($"\"{mode}\"", run.Diagnostics);
     }
 
     // ---- row 3: a flag beats its variable ----------------------------------------------------
@@ -286,9 +271,7 @@ public sealed partial class CliOptionsEchoFixtureTests
     [Fact]
     public void The_recalculate_flag_beats_its_variable_and_the_run_proceeds()
     {
-        // The control arm for the row above, and the one place `--recalculate off` is load-bearing:
-        // with the variable alone the run is refused before it starts, so a build that ignored the
-        // flag here would refuse this too. It gets as far as the engine's own verdict instead.
+        // The control arm for the row above: with the variable alone the echo reads `strict-v1`.
         using var scratch = new Scratch();
         BinaryRun run = Spawn(
             scratch,
@@ -296,8 +279,6 @@ public sealed partial class CliOptionsEchoFixtureTests
             Environment((CliEnvironment.RecalculateVariable, SandboxPolicy.StrictV1)));
 
         run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
-        run.Diagnostics.ShouldNotContain("is not available in this build", Case.Sensitive);
-
         Echoed(scratch, CanonicalOptions.RecalculateKey).ShouldBe("\"off\"");
     }
 
@@ -335,7 +316,7 @@ public sealed partial class CliOptionsEchoFixtureTests
         // Two rows the invocation deliberately does not touch, so the claim above is about keys
         // that really were left alone rather than about keys that all happened to be set.
         echoed[CanonicalOptions.UseSystemFontsKey]?.ToJsonString().ShouldBe("false");
-        echoed[CanonicalOptions.RecalculateKey]?.ToJsonString().ShouldBe("\"off\"");
+        echoed[CanonicalOptions.RecalculateKey]?.ToJsonString().ShouldBe("\"auto\"");
     }
 
     // ---- row 5: two runs of that invocation echo the same bytes ------------------------------
@@ -609,6 +590,7 @@ public sealed partial class CliOptionsEchoFixtureTests
     [Theory]
     [InlineData(CliEnvironment.FontsDirVariable, "fonts", "RENDLIO_FONTS_DIR")]
     [InlineData(CliEnvironment.RecalculateVariable, SandboxPolicy.StrictV1, "RENDLIO_RECALCULATE=strict-v1")]
+    [InlineData(CliEnvironment.RecalculateVariable, SandboxPolicy.Auto, "RENDLIO_RECALCULATE=auto")]
     public void A_denied_variable_is_refused_with_W8112_at_exit_3(
         string variable,
         string value,
@@ -633,8 +615,8 @@ public sealed partial class CliOptionsEchoFixtureTests
     [Fact]
     public void The_recalculate_variable_at_off_is_not_refused_by_the_sandbox()
     {
-        // §16.3's row is value-scoped: `off` is the one M1 mode (FS-11 §3.8) and stays available,
-        // so a sandboxed host that set the variable to it has asked for nothing the sandbox takes
+        // §16.3's rows are value-scoped: `off` stays available (FS-11 §3.8), and it is the mode of a
+        // sandboxed run that asks for none, so a sandboxed host that set the variable to it has asked for nothing the sandbox takes
         // away. Without this arm the row above would pass on a build that refused the variable
         // whatever it held.
         using var scratch = new Scratch();
@@ -648,6 +630,9 @@ public sealed partial class CliOptionsEchoFixtureTests
         run.ExitCode.ShouldBe(InvalidUsage, run.Diagnostics);
         run.Diagnostics.ShouldNotContain(SecurityWarnings.SandboxOptionDisabled, Case.Sensitive);
         Echoed(scratch, CanonicalOptions.SandboxKey).ShouldBe("true");
+
+        Spawn(scratch, Argv(scratch), Environment((ResourceLimitRegistry.SandboxVariable, "1")));
+        Echoed(scratch, CanonicalOptions.RecalculateKey).ShouldBe("\"off\"");
     }
 
     [Fact]
@@ -693,22 +678,18 @@ public sealed partial class CliOptionsEchoFixtureTests
 
         // FS-10 §7.1 decides membership "per option row, once … Membership is a property of the
         // row, not of the value", and settles the inert case outright: `--dpi` under `--format pdf`
-        // enters anyway. So "a diagnose resolves no font and recalculates nothing" cannot make `[]`
-        // and `off` its effective values while the host has set the variables — the three rows
-        // below have to move together or the one report object states two different things about
-        // what FS-10 §7 means.
+        // enters anyway. So "a diagnose resolves no font" cannot make `[]` its effective value while the
+        // host has set the variable — the three rows below have to move together or the one report object
+        // states two different things about what FS-10 §7 means.
         echoed[CanonicalOptions.CultureKey]?.ToJsonString().ShouldBe("\"de-DE\"", run.Diagnostics);
         echoed[CanonicalOptions.FontsDirsKey]?.ToJsonString()
             .ShouldBe("[\"fonts-a\",\"fonts-b\"]", run.Diagnostics);
         echoed[CanonicalOptions.RecalculateKey]?.ToJsonString()
             .ShouldBe($"\"{SandboxPolicy.StrictV1}\"", run.Diagnostics);
 
-        // And the run is not refused for holding that value. FS-10 §2's "not available in this
-        // build" and FS-11 §3.8's milestone rejection are both written about a *conversion* asking
-        // for the strict-v1 engine; a diagnose is structure-only (FS-09 §5) and asks for nothing.
-        // A refusal here would be a rule no FS states, in the command §3 exists to have people run
-        // when something is already wrong.
-        run.Diagnostics.ShouldNotContain("is not available in this build", Case.Sensitive);
+        // And the run is not refused for holding that value: a diagnose writes no document, so there is
+        // none for `strict-v1` to withhold.
+        run.Diagnostics.ShouldNotContain("no document was written", Case.Sensitive);
     }
 
     [Fact]
@@ -730,7 +711,7 @@ public sealed partial class CliOptionsEchoFixtureTests
 
         echoed[CanonicalOptions.CultureKey]?.ToJsonString().ShouldBe("\"en-US\"");
         echoed[CanonicalOptions.FontsDirsKey]?.ToJsonString().ShouldBe("[]");
-        echoed[CanonicalOptions.RecalculateKey]?.ToJsonString().ShouldBe("\"off\"");
+        echoed[CanonicalOptions.RecalculateKey]?.ToJsonString().ShouldBe("\"auto\"");
     }
 
     [Fact]

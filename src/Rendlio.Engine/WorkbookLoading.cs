@@ -3,7 +3,6 @@ using Rendlio.Images;
 using Rendlio.Model;
 using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
-using Rendlio.Recalc;
 using Rendlio.Report;
 
 namespace Rendlio.Engine;
@@ -151,6 +150,10 @@ public static class WorkbookLoading
     /// other. So this stage is told the payload rather than asked to guess it.
     /// </para>
     /// </param>
+    /// <param name="calculation">
+    /// What is wanted of the formulas (FS-11 §3.1), or <see langword="null"/> for the results they were
+    /// saved with.
+    /// </param>
     /// <returns>The model and the tables beside it.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     /// <exception cref="InvalidContainerException">
@@ -159,12 +162,16 @@ public static class WorkbookLoading
     /// <exception cref="ResourceLimitException">
     /// An FS-12 §5 parse-stage cap was breached: <c>resource-limit</c>, exit 4.
     /// </exception>
+    /// <exception cref="FormulasRefusedException">
+    /// <paramref name="calculation"/> wants every formula calculated and that cannot be done.
+    /// </exception>
     public static LoadedWorkbook Load(
         GuardedPackage package,
         ResourceGovernor governor,
         ReportBuilder report,
         RegionalComposition? regional = null,
-        string? deferredChartDetail = null)
+        string? deferredChartDetail = null,
+        WorkbookCalculationRequest? calculation = null)
     {
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(governor);
@@ -198,7 +205,7 @@ public static class WorkbookLoading
 
         try
         {
-            return Read(package, graph, governor, report, regional, detections, deferredChartDetail);
+            return Read(package, graph, governor, report, regional, detections, deferredChartDetail, calculation);
         }
         catch
         {
@@ -235,7 +242,8 @@ public static class WorkbookLoading
         ReportBuilder report,
         RegionalComposition? regional,
         ChartDetectionLedger detections,
-        string? deferredChartDetail)
+        string? deferredChartDetail,
+        WorkbookCalculationRequest? calculation)
     {
         // FS-01 §3.1's read: the workbook part, the theme, the styles, the shared strings, the
         // MODEL checkpoint and the per-sheet pass, in the order that section makes normative. It
@@ -284,10 +292,15 @@ public static class WorkbookLoading
         // not have.
         workbook = MediaNormalisation.Apply(package, graph, governor, report, workbook);
 
-        // FS-11 §2.1–§2.2 then §2.3, over the finished model — the order CachedValues and
-        // Staleness each document, and the second needs the package still open.
-        FormulaReport formulas = CachedValues.ReportOffMode(workbook, report);
-        Staleness.Detect(package, graph, governor, report, workbook);
+        // FS-11, over the finished model and with the package still open: the results of the formulas, as
+        // they were saved or calculated. A chart draws from cells, so its own copy of them is of no use
+        // once they are calculated.
+        (workbook, FormulaReport formulas, bool isCalculated) =
+            WorkbookCalculation.Apply(package, graph, governor, report, workbook, calculation);
+        if (isCalculated)
+        {
+            chartModels = ChartValues.FromCells(chartModels, workbook, intake.Styles, regional, governor);
+        }
 
         // FS-12 §3.1 step 8, once the last part anything is printed from has been read. The parts
         // read above were held against their checksums as they were opened; this is the rest of the

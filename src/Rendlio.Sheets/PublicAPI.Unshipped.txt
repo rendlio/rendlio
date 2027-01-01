@@ -47,6 +47,8 @@ Rendlio.Sheets.SheetsConvertOptions.PngPattern.get -> string!
 Rendlio.Sheets.SheetsConvertOptions.PngPattern.init -> void
 Rendlio.Sheets.SheetsConvertOptions.PrintRanges.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Rendlio.Sheets.SheetsConvertOptions.PrintRanges.init -> void
+Rendlio.Sheets.SheetsConvertOptions.Recalculate.get -> Rendlio.Sheets.SheetsRecalculation
+Rendlio.Sheets.SheetsConvertOptions.Recalculate.init -> void
 Rendlio.Sheets.SheetsConvertOptions.ReferenceDate.get -> System.DateOnly?
 Rendlio.Sheets.SheetsConvertOptions.ReferenceDate.init -> void
 Rendlio.Sheets.SheetsConvertOptions.RegionalProfile.get -> string?
@@ -78,6 +80,10 @@ Rendlio.Sheets.SheetsPaperSize.A4 = 3 -> Rendlio.Sheets.SheetsPaperSize
 Rendlio.Sheets.SheetsPaperSize.A5 = 4 -> Rendlio.Sheets.SheetsPaperSize
 Rendlio.Sheets.SheetsPaperSize.Legal = 1 -> Rendlio.Sheets.SheetsPaperSize
 Rendlio.Sheets.SheetsPaperSize.Letter = 0 -> Rendlio.Sheets.SheetsPaperSize
+Rendlio.Sheets.SheetsRecalculation
+Rendlio.Sheets.SheetsRecalculation.Auto = 0 -> Rendlio.Sheets.SheetsRecalculation
+Rendlio.Sheets.SheetsRecalculation.Off = 1 -> Rendlio.Sheets.SheetsRecalculation
+Rendlio.Sheets.SheetsRecalculation.StrictV1 = 2 -> Rendlio.Sheets.SheetsRecalculation
 Rendlio.Sheets.SheetsReportFeature
 Rendlio.Sheets.SheetsReportFeature.Count.get -> int
 Rendlio.Sheets.SheetsReportFeature.Detail.get -> string?

@@ -26,9 +26,7 @@ namespace Rendlio.Cli;
 /// <b>All four FS-10 §1 commands are served.</b> <c>convert</c> writes a document as of RE-992
 /// (<see cref="ConvertCommand"/>), through the FS-00 §3 pipeline <c>Rendlio.Engine</c> composes;
 /// <c>diagnose</c>, <c>fonts list</c> and <c>version</c> need no stage after MODEL
-/// and never did. One <em>surface</em> is still refused rather than one command:
-/// <c>--recalculate strict-v1</c> is milestone M4's, and FS-10 §2 gives that row its own wording —
-/// "before M4/gate → exit 3 'not available in this build'".
+/// and never did.
 /// </para>
 /// </remarks>
 public static class RendlioCli

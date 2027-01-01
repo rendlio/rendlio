@@ -27,7 +27,7 @@ namespace Rendlio.Cli;
 /// <c>RENDLIO_CULTURE</c> over FS-10 §2's <c>en-US</c>, already checked against FS-02 §15.4.
 /// </param>
 /// <param name="Recalculate">
-/// <c>RENDLIO_RECALCULATE</c> over FS-11 §3.8's <c>off</c>, already checked against §3.8's two
+/// <c>RENDLIO_RECALCULATE</c> over FS-11 §3.1's <c>auto</c>, already checked against its three
 /// tokens.
 /// </param>
 /// <param name="FontsDirs">
@@ -389,7 +389,10 @@ public static class ConvertOptionsReader
         resolved = null;
 
         string culture = ConvertOptions.DefaultCulture;
-        RecalcMode recalculate = RecalcMode.Off;
+
+        // A sandboxed run calculates no cell (FS-12 §16.3): one that asks for it is refused, and for one
+        // that does not the default is the mode that is left.
+        RecalcMode recalculate = host.Sandbox.IsEnabled ? RecalcMode.Off : RecalcMode.Auto;
 
         // A path-list has nothing this front can refuse — FS-06 §1 step 1 admits a directory that
         // is not there, and CliEnvironment.PathList drops the one entry that names nothing — so it
@@ -927,16 +930,16 @@ public static class ConvertOptionsReader
     }
 
     /// <summary>
-    /// FS-11 §3.8's <c>--recalculate</c>: "accepts exactly <c>off</c> and <c>strict-v1</c>; any
-    /// other value is a usage error, exit 3".
+    /// FS-11 §3.1's <c>--recalculate</c>: <c>auto</c>, <c>off</c> or <c>strict-v1</c>, and any other value
+    /// is a usage error, exit 3.
     /// </summary>
     /// <remarks>
-    /// The two tokens come from <see cref="RecalcMode"/> rather than being typed here, which is
+    /// The tokens come from <see cref="RecalcMode"/> rather than being typed here, which is
     /// what keeps the option's spelling and the FS-09 report schema's the same string while the two
     /// stay separately owned: <c>SandboxPolicy.StrictV1</c> deliberately does not derive from this
     /// enum, so that a schema revision cannot move which option value a sandbox refuses, and this
     /// front's tests hold the three spellings against each other rather than against one of them.
-    /// Ordinal, so <c>OFF</c> is refused: §3.8 spells two tokens and no case-folding rule.
+    /// Ordinal, so <c>OFF</c> is refused: §3.1 spells three tokens and no case-folding rule.
     /// </remarks>
     private static bool ReadRecalculate(
         string value,

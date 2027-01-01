@@ -45,8 +45,8 @@ One-way data flow. Every stage has a single input type and a single output type;
  ┌──────▼───────┐   immutable workbook model; theme/indexed/tint
  │ 2. MODEL     │   colors resolved to sRGB; styles flattened      (FS-01)
  └──────┬───────┘
- ┌──────▼───────┐   cached values only (M1); strict-v1 closure
- │ 3. VALUES    │   recalc via adapter (M4, gated)                 (FS-11)
+ ┌──────▼───────┐   saved results, or all formulas calculated
+ │ 3. VALUES    │   through an external engine                     (FS-11)
  └──────┬───────┘
  ┌──────▼───────┐   number-format engine → display strings         (FS-02)
  │ 4. FORMAT    │   CF evaluation → resolved cell facets           (FS-04)
@@ -98,7 +98,7 @@ rendlio/
 ├── spec/
 │   ├── features.yaml            # THE feature registry (single source of truth)
 │   ├── fixtures/<AREA>/...      # unit fixtures (input.xlsx + expected + README)
-│   └── recalc-profile-v1.yaml   # strict-v1 supported-function profile (M4)
+│   └── recalc-profile-v1.yaml   # the functions that are calculated, for rules and for cells
 ├── schemas/
 │   └── compat-report.v1.schema.json
 ├── apps/

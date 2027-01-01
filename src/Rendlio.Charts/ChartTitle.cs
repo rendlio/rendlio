@@ -147,4 +147,7 @@ public sealed record ChartTitle(
 
     /// <summary><c>c:spPr/a:ln</c>, or <see langword="null"/> — and no border by default.</summary>
     public LineStyle? Line { get; init; }
+
+    /// <summary><c>c:tx/c:strRef/c:f</c>, the cell the text was taken from, or <see langword="null"/>.</summary>
+    public string? Reference { get; init; }
 }

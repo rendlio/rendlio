@@ -246,7 +246,7 @@ Two runs over the same bytes and options give the same bits. A run that has to b
 
 1. Every formula cell holds its new result, and so does every cell an array formula fills. A cell keeps its style.
 2. Conditional formatting (FS-04) reads the new results.
-3. **Charts** (FS-05) hold a copy of the cells they were drawn from. Where the workbook was calculated, that copy is made again from the cells, or for the first time: a program often writes none. Hidden rows and columns are left out where the chart leaves them out (`plotVisOnly`); an empty cell is a missing point; among values a text and every error but `#N/A` is 0.
+3. **Charts** (FS-05) hold a copy of the cells they were drawn from. Where the workbook was calculated, that copy is made again from the cells, or for the first time: a program often writes none. Hidden rows and columns are left out where the chart leaves them out (`plotVisOnly`), and with them the total row of a table, if it is the last row of a range that has others and lies in the table; an empty cell is a missing point; among values a text and every error but `#N/A` is 0. A chart of a pivot table keeps its copy: its points are the pivot table's, without the grand totals among the cells, and nothing calculates a pivot table.
 4. `formulas` in the report is `{ cellsTotal, cachedMissing (as the file has them), recalcMode: "strict-v1", closureSize: <cells calculated> }`, with **W6106**, a remark that changes no exit code. `recalcMode` says what was done, `strict-v1` or `off`; which of the three modes was asked for is in `options.recalculate`.
 
 ### 3.7 Failure handling
@@ -437,6 +437,8 @@ Excel 16.0.20625, on 2026-12-30. The same workbook, once calculated by Excel and
 | `REC/calculated-cells`, in the test suite | 3,550 | all |
 
 **Equal** is the same bits, or the same 15 digits, which is what a cell can show (OPEN-2). The functions that go by powers, logarithms and angles may differ in the last two or three of them, `IRR` and `RATE` from the tenth on.
+
+**The pages.** 56 of these workbooks were converted with every result taken out of them, as a program writes them. 47 are calculated, and their pages have the words they have with Excel's saved results, but for the day `TODAY()` gives; without calculating 5,611 more words of Excel's pages are missing on them. 9 are refused.
 
 **Speed.** 100,000 formulas (products, roundings, conditions, lookups) take 4.5 seconds and 1,000,000 take 33, reading the workbook included.
 

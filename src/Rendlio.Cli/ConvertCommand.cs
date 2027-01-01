@@ -12,8 +12,8 @@ namespace Rendlio.Cli;
 /// <param name="ExitCode">The FS-09 §4 exit code.</param>
 /// <param name="Report">
 /// The sealed report, or <see langword="null"/> when the invocation was refused <b>before a
-/// conversion began</b> — a usage error, an unusable destination, an input that could not be read,
-/// or <c>--recalculate strict-v1</c>. A refusal is not a conversion, and FS-09 §1 gives a report to
+/// conversion began</b> — a usage error, an unusable destination or an input that could not be read.
+/// A refusal is not a conversion, and FS-09 §1 gives a report to
 /// conversions. Every run that reached <see cref="ConversionEngine"/> carries one, on the success
 /// path, on every terminal condition, and on FS-10 <b>OPEN-23</b>'s branch — where the run finished
 /// and only the copy <c>--report</c> asked for was lost, so the report itself is still this run's
@@ -48,12 +48,10 @@ internal sealed record ConvertOutcome(int ExitCode, CompatibilityReport? Report)
 /// checkable at the source level over every project under <c>src/</c>.
 /// </para>
 /// <para>
-/// <b>What is still refused, and it is one row.</b> <c>--recalculate strict-v1</c> is milestone M4's
-/// and FS-10 §2 gives it its own wording — "not available in this build", exit 3 — with FS-10 §4's
-/// exit-2 row recording the consequence: it is the one stated exception to the scripting contract
-/// that exit ≤ 2 means the document exists, because no document is written for a run that asked for
-/// it. <b>No report is emitted on that branch</b> either, and for the same reason: a refusal is not
-/// a conversion, and FS-09 §1 gives a report to conversions.
+/// <b><c>--recalculate strict-v1</c> can end without a document and with exit 2.</b> It wants every
+/// formula calculated, and a workbook with one that cannot be is refused by the run, whose report says
+/// why (FS-11 §3.3). That is the one stated exception to the scripting contract that exit ≤ 2 means the
+/// document exists (FS-10 §4).
 /// </para>
 /// <para>
 /// <b>Which options reach the run, and how.</b> Three groups, three ways. The two FS-10 §2 rows that
@@ -106,26 +104,6 @@ internal static class ConvertCommand
         // read; the destination is validated where it is used (see below), which is still ahead of
         // the input being opened.
         string? reportPath = commandLine.ValueOf(CliGrammar.ReportOption);
-
-        if (options.Recalculate == RecalcMode.StrictV1)
-        {
-            // FS-10 §2's own row for this mode: "`strict-v1` before M4/gate → exit 3 'not available
-            // in this build'", which FS-11 §3.8 restates with the milestone named. Refused here
-            // rather than at the reader because the wording is this file's — nothing the user typed
-            // is malformed, so it is not a usage error and the usage block is not the remedy — and
-            // ahead of everything below because it is true of the option whatever the input is.
-            //
-            // FS-10 §4's exit-2 row is the reason the refusal produces no document and no report:
-            // "a `--recalculate=strict-v1` refusal produces no document", the one stated exception
-            // to the scripting contract that exit ≤ 2 means the document exists.
-            return Refused(NotInThisBuild(
-                diagnostics,
-                $"'{CliGrammar.RecalculateOption}={RecalcMode.StrictV1.ToToken()}'",
-                "The strict-v1 recalculation engine is milestone M4's, and no document is written "
-                + "for a run that asked for it. Cached values render with "
-                + $"'{CliGrammar.RecalculateOption}={RecalcMode.Off.ToToken()}', which is the default.",
-                reportPath));
-        }
 
         string input = commandLine.Arguments[0];
         bool piped = string.Equals(input, CliGrammar.StreamToken, StringComparison.Ordinal);
@@ -553,50 +531,6 @@ internal static class ConvertCommand
     /// <summary>A refusal before any run: FS-10 §4's exit-3 row, message and remedy.</summary>
     private static int Refuse(TextWriter diagnostics, string what, string remedy) =>
         CliDiagnostics.Refuse(diagnostics, new UsageError(what, Remedy: remedy));
-
-    /// <summary>
-    /// FS-10 §2's own words for a surface a build does not carry.
-    /// </summary>
-    /// <param name="diagnostics">Where every human line goes (FS-10 §1: stderr).</param>
-    /// <param name="what">The surface this build cannot serve.</param>
-    /// <param name="detail">Why, and what to do instead.</param>
-    /// <param name="reportPath">
-    /// The <c>--report</c> destination the run asked for, or <see langword="null"/> when it asked
-    /// for none.
-    /// </param>
-    /// <remarks>
-    /// <para>
-    /// <b>One caller</b>, and it is FS-10 §2's own row rather than an interim anything:
-    /// <c>--recalculate strict-v1</c> is milestone M4's. The branch that refused an accepted
-    /// workbook because no stage could render it is gone (RE-992), and so is the one
-    /// <see cref="Publish"/> used to suppress.
-    /// </para>
-    /// <para>
-    /// The usage block is deliberately not printed: nothing the user typed was wrong, so there is
-    /// no remedy in it.
-    /// </para>
-    /// <para>
-    /// <b>A refusal that swallows a <c>--report</c> says so.</b> This branch refuses before a run
-    /// begins, so there is no report to write and a user who named a destination and finds nothing
-    /// there is owed the reason rather than left to infer it. FS-00 §3 R2 puts a deviation on the
-    /// record at the moment of decision; there is no report to record this one in, precisely
-    /// because it is the report that is missing, so stderr is the only place it can go. Added to
-    /// the message and not to <see cref="Remedy"/>, because it is a statement about what happened
-    /// rather than an instruction, and it is omitted entirely when no destination was asked for.
-    /// </para>
-    /// </remarks>
-    private static int NotInThisBuild(
-        TextWriter diagnostics,
-        string what,
-        string detail,
-        string? reportPath) =>
-        Refuse(
-            diagnostics,
-            $"{what} is not available in this build.",
-            detail + (reportPath is null
-                ? string.Empty
-                : $" No report was written to '{reportPath}' either: a report for a run that "
-                    + "produced no document would say one exists."));
 
     private static ConvertOutcome Refused(int exitCode) => new(exitCode, null);
 

@@ -129,10 +129,10 @@ therefore the shortest end-to-end check that the union survives the hand-off fro
 shapes to the stage that subsets, with a real document at the end of it; `ShaperGlyphUsageTests` and
 `Rendlio.Layout.Tests` pin the two halves where each can fail on its own.
 
-One surface is still refused rather than converted, and it is not a stage: `--recalculate
-strict-v1` is milestone M4's, so FS-10 §2 gives it "not available in this build", exit 3, no
-document and no report — FS-10 §4's exit-2 row records it as the one stated exception to the
-scripting contract that exit ≤ 2 means the document exists.
+One value of one option can end in exit 2 without a document: `--recalculate strict-v1`, over a
+workbook with a formula that cannot be calculated as Excel does it (FS-11 §3.3). FS-10 §4's exit-2 row
+records it as the one stated exception to the scripting contract that exit ≤ 2 means the document
+exists.
 
 ## Assertions
 

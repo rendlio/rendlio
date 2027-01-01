@@ -33,6 +33,8 @@ public sealed class SandboxPolicyTests
             new SandboxDenial("--use-system-fonts", null, SandboxDenialReason.SystemFonts),
             new SandboxDenial("--recalculate", "strict-v1", SandboxDenialReason.RecalculationEngine),
             new SandboxDenial("RENDLIO_RECALCULATE", "strict-v1", SandboxDenialReason.RecalculationEngine),
+            new SandboxDenial("--recalculate", "auto", SandboxDenialReason.RecalculationEngine),
+            new SandboxDenial("RENDLIO_RECALCULATE", "auto", SandboxDenialReason.RecalculationEngine),
         ]);
     }
 

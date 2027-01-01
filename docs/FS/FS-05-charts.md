@@ -34,6 +34,8 @@ Purpose: Defines how Rendlio.Charts renders DrawingML charts (ChartML, `c:` name
 
 Per `c:ser`: name from `c:tx/c:strRef/c:strCache/c:pt[0]` (fallback `"SeriesN"`, `N` the series' `c:idx` plus one — `Series1` is what Excel shows); categories from `c:cat` (`c:strRef/c:strCache` or `c:numRef/c:numCache`; `c:multiLvlStrRef` → leaf level only, W4009); values from `c:val/c:numRef/c:numCache` (scatter: `c:xVal`, `c:yVal`). Each cache gives `ptCount` and sparse `c:pt idx` entries; missing idx = blank point. `c:pt/@formatCode` or cache-level `c:formatCode` feeds FS-02. A series with no value cache renders as no-data: it occupies a legend entry and a colour slot but plots nothing; W4001, feature occurrence approximated. If NO series has a cache, axes render with the empty default scale (§5 step 1) and the plot area is empty. A chart with no `c:ser` at all has no plot, no axes, no legend and no title, whatever it states: its chart area is all there is, on a worksheet as on a chart sheet (measured, §4).
 
+**Where the formulas of the workbook were calculated, the caches are made again from the cells** `c:f` names, before anything is plotted (FS-11 §3.6). They are as old as the saved results then, and a program that writes a workbook often leaves both out. A name in place of a range keeps the cache it has, and so does the chart of a pivot table (`c:pivotSource`).
+
 Category count n = max over series of ptCount(cat/val). Category labels: strings from strCache; numCache → formatted per its formatCode; absent c:cat → "1".."n".
 
 ## 3. Family geometry
@@ -876,7 +878,7 @@ points it is raised for — the ones the cache states, and not a blank slot §6 
 | URS scope item | Covered by |
 |---|---|
 | M1 stretch: 6 chart families (clustered column, clustered bar, line, pie, area, XY scatter) | §3, §4 |
-| M1 committed: cached-value rendering only | §2 (c:f never evaluated) |
+| M1 committed: cached-value rendering only | §2 (`c:f` is read only where the workbook was calculated) |
 | M4: charts certified ≥95% per family | §11 assertions + RUBRIC §9 |
 | Differentiator: compat report, no silent approximation | statuses + W4xxx tables throughout |
 | M1 committed: deterministic output mode | S8 in §11; no randomness in layout maths |

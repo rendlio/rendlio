@@ -395,6 +395,8 @@ public static class ChartReader
             bool statesRounded = false;
             int? style = null;
             bool userShapes = false;
+            bool visibleOnly = true;
+            bool ofPivotTable = false;
 
             ChartXml.Children(reader, () =>
             {
@@ -406,7 +408,7 @@ public static class ChartReader
                 switch (reader.LocalName)
                 {
                     case "chart":
-                        (title, autoTitleDeleted, plotArea, legend, blanks) = ReadChart(reader);
+                        (title, autoTitleDeleted, plotArea, legend, blanks, visibleOnly) = ReadChart(reader);
                         return true;
 
                     case "spPr":
@@ -416,6 +418,10 @@ public static class ChartReader
                     case "txPr":
                         txPr = ChartStyleReader.ReadTextProperties(reader, theme);
                         return true;
+
+                    case "pivotSource":
+                        ofPivotTable = true;
+                        return false;
 
                     case "roundedCorners":
                         rounded = ChartXml.Flag(reader);
@@ -454,15 +460,18 @@ public static class ChartReader
                 StatesUserShapes = userShapes,
                 RotationY = _rotationY,
                 LabelsOverMax = _labelsOverMax,
+                PlotsVisibleOnly = visibleOnly,
+                IsOfPivotTable = ofPivotTable,
             };
         }
 
         /// <summary>Whether a value outside a stated scale keeps its data label (<c>c:showDLblsOverMax</c>).</summary>
         private bool _labelsOverMax = true;
 
-        private (ChartTitle? Title, bool AutoTitleDeleted, PlotArea Plot, ChartLegend? Legend, DisplayBlanks? Blanks)
-            ReadChart(XmlReader reader)
+        private (ChartTitle? Title, bool AutoTitleDeleted, PlotArea Plot, ChartLegend? Legend, DisplayBlanks? Blanks,
+            bool VisibleOnly) ReadChart(XmlReader reader)
         {
+            bool visibleOnly = true;
             ChartTitle? title = null;
             bool autoTitleDeleted = false;
             PlotArea plot = new(null, [], [], null, null);
@@ -515,12 +524,16 @@ public static class ChartReader
                         _labelsOverMax = ChartXml.Flag(reader) ?? true;
                         return false;
 
+                    case "plotVisOnly":
+                        visibleOnly = ChartXml.Flag(reader) ?? true;
+                        return false;
+
                     default:
                         return false;
                 }
             });
 
-            return (title, autoTitleDeleted, plot, legend, blanks);
+            return (title, autoTitleDeleted, plot, legend, blanks, visibleOnly);
         }
 
         private PlotArea ReadPlotArea(XmlReader reader)
@@ -712,6 +725,7 @@ public static class ChartReader
             int idx = ChartSeries.Unstated;
             int order = ChartSeries.Unstated;
             string? name = null;
+            string? nameReference = null;
             FillStyle? fill = null;
             LineStyle? line = null;
             Marker? marker = null;
@@ -755,7 +769,11 @@ public static class ChartReader
                         return false;
 
                     case "tx":
-                        name ??= ReadSeriesName(reader);
+                        if (name is null)
+                        {
+                            (name, nameReference) = ReadSeriesName(reader);
+                        }
+
                         return true;
 
                     case "spPr":
@@ -832,6 +850,7 @@ public static class ChartReader
                 LabelRange = labelRange,
                 InvertFill = invertFill,
                 InvertLine = invertLine,
+                NameReference = nameReference,
             };
         }
 
@@ -901,9 +920,10 @@ public static class ChartReader
         /// exactly one point — so the two readings differ only on markup that states more than one
         /// name for one series, where the first is what the file said first.
         /// </remarks>
-        private string? ReadSeriesName(XmlReader reader)
+        private (string? Name, string? Reference) ReadSeriesName(XmlReader reader)
         {
             string? name = null;
+            string? reference = null;
 
             ChartXml.Children(reader, () =>
             {
@@ -926,6 +946,7 @@ public static class ChartReader
                             // and would find none here.
                             DataRef cache = ReadReference(reader, numeric: false, multiLevel: false);
                             name = cache.Points.Count > 0 ? cache.Points[0].Text : null;
+                            reference = cache.Reference;
                             return true;
                         }
 
@@ -936,7 +957,7 @@ public static class ChartReader
                 }
             });
 
-            return name;
+            return (name, reference);
         }
 
         private DataPoint ReadDataPoint(XmlReader reader)
@@ -1079,12 +1100,22 @@ public static class ChartReader
         private DataRef ReadReference(XmlReader reader, bool numeric, bool multiLevel)
         {
             DataRef? cache = null;
+            string? reference = null;
 
             ChartXml.Children(reader, () =>
             {
-                // c:f is deliberately not read: §2 is "cached values only" and the reference is to
-                // a range in a workbook this module is not handed.
-                if (cache is not null || !IsChart(reader))
+                if (!IsChart(reader))
+                {
+                    return false;
+                }
+
+                if (Is(reader, "f"))
+                {
+                    reference ??= ChartXml.Text(reader);
+                    return true;
+                }
+
+                if (cache is not null)
                 {
                     return false;
                 }
@@ -1105,7 +1136,7 @@ public static class ChartReader
                 }
             });
 
-            return cache ?? new DataRef(false, numeric, multiLevel, null, null, []);
+            return (cache ?? new DataRef(false, numeric, multiLevel, null, null, [])) with { Reference = reference };
         }
 
         /// <summary>Reads a <c>c:multiLvlStrCache</c>, keeping its first <c>c:lvl</c>.</summary>
@@ -1530,6 +1561,7 @@ public static class ChartReader
             bool? overlay = null;
             FillStyle? fill = null;
             LineStyle? line = null;
+            string? reference = null;
             ManualLayout? layout = null;
             TextProps? txPr = null;
             double? turn = null;
@@ -1544,7 +1576,11 @@ public static class ChartReader
                 switch (reader.LocalName)
                 {
                     case "tx":
-                        runs ??= ReadTitleText(reader, stated => turn = stated);
+                        if (runs is null)
+                        {
+                            (runs, reference) = ReadTitleText(reader, stated => turn = stated);
+                        }
+
                         return true;
 
                     case "overlay":
@@ -1574,6 +1610,7 @@ public static class ChartReader
                 TurnDeg = turn ?? (Math.Abs(txPr?.RotationDeg ?? 0.0) <= 90.0 ? txPr?.RotationDeg : null),
                 Fill = fill,
                 Line = line,
+                Reference = reference,
             };
         }
 
@@ -1581,9 +1618,10 @@ public static class ChartReader
         /// Reads a title's <c>c:tx</c>: the runs of its <c>c:rich</c>, or the cached first point of
         /// a <c>c:strRef</c> as a single run.
         /// </summary>
-        private IReadOnlyList<ChartTextRun>? ReadTitleText(XmlReader reader, Action<double?> turn)
+        private (IReadOnlyList<ChartTextRun>? Runs, string? Reference) ReadTitleText(XmlReader reader, Action<double?> turn)
         {
             IReadOnlyList<ChartTextRun>? runs = null;
+            string? reference = null;
 
             ChartXml.Children(reader, () =>
             {
@@ -1607,6 +1645,7 @@ public static class ChartReader
                         runs = cache.Points.Count > 0 && cache.Points[0].Text is { } text
                             ? [new ChartTextRun(text, null) { HasParagraphDefaults = true }]
                             : null;
+                        reference = cache.Reference;
                         return true;
 
                     default:
@@ -1614,7 +1653,7 @@ public static class ChartReader
                 }
             });
 
-            return runs;
+            return (runs, reference);
         }
 
         private ChartLegend ReadLegend(XmlReader reader)

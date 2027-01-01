@@ -8,7 +8,7 @@
 |---|---|---|
 | M1 | Guarded ZIP/OPC walker; hardened XML parsing; full limits registry and `ResourceGovernor`; timeout, memory soft cap, cancellation; no-partial-output protocol; analyzer rules; sandbox flag implementation; fuzz targets for zip walker, XML part parsers, number-format parser | — |
 | M1S | Image pre-decode guarding (pixel cap, per-sheet count) — lands with raster images; chart-parser fuzz target — lands with charts | — |
-| M4 | Formula structural caps active in strict-v1 (defined in FS-11 §3.2); hyperlink scheme allowlist (with hyperlinks GA) | — |
+| M4 | Formula structural caps, wherever a formula is read (defined in FS-11 §3.2); hyperlink scheme allowlist (with hyperlinks GA) | — |
 | M5 | Performance-tuned defaults re-validated against the 500-page/1 GB target | — |
 | OUT (permanent) | Macro/VBA execution (never executed, only detected by FS-01); external data refresh; any network access from the engine; decrypting encrypted workbooks | — |
 
@@ -33,7 +33,7 @@
 | T7 | sharedStrings/styles explosion | Millions of `si`/`xf` entries | Memory exhaustion | Entry-count caps (2M strings, 65,490 records in each table of the styles), streaming parse, exit 4; the report lists 1,000 warnings of a kind and counts the rest (FS-09 §6) | SEC-sharedstrings-explosion; SEC-styles-overflow |
 | T8 | Merged-range explosion | 100k+ `mergeCell` entries | Quadratic layout CPU | Cap 100k a sheet, exit 4; the overlap check of the parse compares a vector of ranges at once; the lookup of the layout grows with the ranges and not with the rows they span (sixteen thousand of them, each as tall as the sheet, are a file of 0.6 MB) | SEC-merge-explosion |
 | T9 | More cells than memory holds | Dimension spoofing; 1M-row sheets; a few pages at 10 % with columns a pixel wide, which a file of 2 KB fills with a hundred million formatted cells | CPU/memory exhaustion | Cell cap 50M, on the cells the file states and on those of its pages, exit 4; row-loop governor checkpoints | SEC-cells-cap; SEC-timeout-1m-rows |
-| T10 | Formula bomb | 8 KB deeply nested formulas fed to the strict-v1 parser | Parser stack/CPU blowup | Off mode never parses formula text; strict-v1 caps: length 8,192, depth 64, args 255 (FS-11 §3.2), closure cap 10M cells | REC-strict fixtures; engine-side fuzzing (§14.3) |
+| T10 | Formula bomb | 8 KB deeply nested formulas; a chain through every cell of a sheet; an array formula over all of them | Parser stack/CPU blowup | Length 8,192, depth 64, args 255 and 1,000,000 cells for one array formula (FS-11 §3.2); a chain takes no stack; the deadline is looked at every 1,024 formulas | shim tests; engine-side fuzzing (§14.3) |
 | T11 | Image decompression bomb | 100,000×100,000-pixel PNG/JPEG | Memory exhaustion during decode | Header-only bounds query before decode; 100 MP per-image cap; 1,000 images/sheet cap | SEC-image-100mp |
 | T12 | Font parsing attack | Malicious font file | Memory corruption in font stack | Fonts never read from input (§1.2); sandbox restricts to bundled fonts only | Code review; analyzer-audited font loading paths |
 | T13 | Memory exhaustion (general) | Any combination of the above | Host DoS | Memory soft cap with GC-monitored checkpoints (§7) | SEC memory tests |
@@ -189,8 +189,7 @@ This table is the single source of truth for every quantitative limit in Rendlio
 | Cells in one CF rule's statistics domain (FS-04) | `RENDLIO_MAX_CF_STATS_CELLS` | — | 4,000,000 | W2512 error; remaining rules skipped; conversion continues (defined in FS-04 §8) |
 | CF (rule × cell) evaluations per sheet (FS-04) | `RENDLIO_MAX_CF_EVALUATIONS` | — | 10,000,000 | W2512 error; remaining rules skipped; conversion continues (defined in FS-04 §8) |
 | Cells the sparklines of a sheet name (FS-04) | — (deliberate: the format's own length of a column) | — | 1,048,576 | none — the sparkline is not drawn and counts `unsupported`; conversion continues (defined in FS-04 §9.7) |
-| Recalc closure cells (FS-11) | `RENDLIO_MAX_RECALC_CELLS` | — | 10,000,000 | W6108, exit 4 (defined in FS-11) |
-| Formula length / depth / args (FS-11, strict-v1 only) | — | — | 8,192 chars / 64 / 255 | W6109, exit 3 (defined in FS-11) |
+| Formula length / depth / args (FS-11) | — | — | 8,192 chars / 64 / 255 | W6109; the workbook prints its saved results, or no document with `--recalculate=strict-v1` (defined in FS-11 §3.3) |
 | Number-format code length (FS-02) | — (deliberate, see below) | — | 255 UTF-16 units | W2109 warn; the code is rejected and `General` renders in its place; conversion continues; exit ≥ 1 (FS-10 §4) (defined in FS-02 §4) |
 | Compiled-format cache entries (FS-02) | — (deliberate, see below) | — | 10,000 | none — silent LRU eviction; output and report are unchanged (defined in FS-02 §5) |
 
@@ -248,7 +247,7 @@ A single governor instance flows through all pipeline stages. **Checkpoint caden
 1. on entry and exit of every pipeline stage;
 2. every 1,000 rows inside worksheet parsing and inside layout row processing;
 3. every 10,000 entries inside sharedStrings/styles parsing and every 10,000 XML nodes in the guarded reader;
-4. per IR page during rendering; per image decode; per engine batch during strict-v1 evaluation.
+4. per IR page during rendering; per image decode; per 1,024 formulas while the cells are calculated.
 
 Each `Checkpoint` call performs, in order: (a) throw if the **host's** token was cancelled; (b) elapsed wall clock vs timeout; (c) memory check per §7. A thrown `ResourceLimitException` unwinds to the single top-level handler, which runs the no-partial-output protocol (§10) and exits 4.
 
@@ -468,15 +467,15 @@ Read once at process start. When set, the engine additionally hard-disables:
 
 1. the user fonts directory option (any fonts-dir flag → W8112, exit 3);
 2. system font enumeration — bundled fonts only;
-3. `--recalculate=strict-v1` (W8112, exit 3);
+3. calculating cells: the mode is `off`, and `--recalculate=auto` and `--recalculate=strict-v1` are refused when they are asked for (W8112, exit 3);
 4. any future network-adjacent feature, categorically (the deny-list is in code next to the flag so every new feature must consciously pass it);
 5. and tightens defaults: timeout 60 s; the playground host also sets `RENDLIO_MAX_MEMORY` and a lower `RENDLIO_MAX_FILE_SIZE` via environment.
 
-**Formatting evaluation (FS-11 §2.7) STAYS AVAILABLE under the sandbox.** It is not a sixth item of the list above and is not a deny-list row: item 3 denies one *value* of `--recalculate`, and §2.7 runs in `off` mode, which item 3 leaves available and which is the only mode the sandbox permits at all. Three bounds already apply to it unchanged — FS-04 §8's (rule × cell) budget, this module's §8 watchdog and §9 cancellation, and FS-11 §5.4's isolation, under which the engine has no file-system, clock, RNG or network path — so the sandbox gains nothing by refusing it and loses the thing it exists to show: the playground is where an operator sees a dated template render its own conditional formatting, and a sandboxed playground that refused every `cfRule` formula would demonstrate the opposite of the product. The asymmetry with item 3 is deliberate and is the reason both can be true: `strict-v1` substitutes *cell values* computed by a native library over a hostile file's whole dependency closure, while §2.7 substitutes nothing and is bounded per rule by a published profile. This is a ruling, recorded here rather than left to each host; it is flagged for the operator to overturn, and overturning it is one deny-list row plus the sentence above.
+**Formatting evaluation (FS-11 §2.7) STAYS AVAILABLE under the sandbox.** It is not a sixth item of the list above and is not a deny-list row: item 3 denies the two *values* of `--recalculate` that calculate cells, and §2.7 runs in `off` mode too, which is the only one the sandbox permits. Three bounds already apply to it unchanged — FS-04 §8's (rule × cell) budget, this module's §8 watchdog and §9 cancellation, and FS-11 §5.4's isolation, under which the engine has no file-system, clock, RNG or network path — so the sandbox gains nothing by refusing it and loses the thing it exists to show: the playground is where an operator sees a dated template render its own conditional formatting, and a sandboxed playground that refused every `cfRule` formula would demonstrate the opposite of the product. The asymmetry with item 3 is deliberate and is the reason both can be true: calculating the cells puts every formula of a hostile file through a native library, while §2.7 substitutes nothing and is bounded per rule by a published profile. This is a ruling, recorded here rather than left to each host; it is flagged for the operator to overturn, and overturning it is one deny-list row plus the sentence above.
 
 The playground (marketing site, M2) wraps this sandboxed CLI; the sandbox flag is engine-level, so the same protection is available to any user embedding Rendlio in an untrusted-upload path.
 
-Implemented by `SandboxPolicy` in `Rendlio.Ooxml`: the flag (read once, through a single reader shared with the §5 default selection), the item-4 deny-list as data, and the two font capabilities item 1 and item 2 take away — stated as capabilities as well as deny-list rows because `RENDLIO_FONTS_DIR` reaches the resolver through the environment (FS-06 §1 step 1), not only through a flag an option parser sees. A refusal is a W8112 `GuardFault`, one per refused option; the option's spelling in the message is the refused thing, so a value-scoped row reads `--recalculate=strict-v1` and never `--recalculate` (which stays available in `off` mode).
+Implemented by `SandboxPolicy` in `Rendlio.Ooxml`: the flag (read once, through a single reader shared with the §5 default selection), the item-4 deny-list as data, and the two font capabilities item 1 and item 2 take away — stated as capabilities as well as deny-list rows because `RENDLIO_FONTS_DIR` reaches the resolver through the environment (FS-06 §1 step 1), not only through a flag an option parser sees. A refusal is a W8112 `GuardFault`, one per refused option; the option's spelling in the message is the refused thing, so a value-scoped row reads `--recalculate=strict-v1` and never `--recalculate`, which stays available with `off`.
 
 ## Feature registry entries
 
@@ -563,7 +562,7 @@ Under `spec/fixtures/SEC/<fixture-id>/`. Hostile inputs too large or too dangero
 | SEC-cancel | Cancellation triggered mid-layout in harness | W8111, exit 4, temp files deleted |
 | SEC-encrypted-cfb | CFB-magic file (encrypted OOXML) | FS-01 W1002, exit 3 (message names password protection) |
 | SEC-not-a-zip | Random bytes | FS-01 W1001, exit 3 |
-| SEC-sandbox-options | `RENDLIO_SANDBOX=1` with fonts-dir and `--recalculate=strict-v1` | W8112, exit 3 for each |
+| SEC-sandbox-options | `RENDLIO_SANDBOX=1` with fonts-dir, `--recalculate=auto` and `--recalculate=strict-v1` | W8112, exit 3 for each |
 
 ## Traceability
 

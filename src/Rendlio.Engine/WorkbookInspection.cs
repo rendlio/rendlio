@@ -336,6 +336,18 @@ public static class WorkbookInspection
         // this arm belongs to a library host that skipped its own check.
         CultureSpec culture = WorkbookConversion.RenderCulture(options);
 
+        // Through CfReferenceDate.Resolve rather than straight off the option, for the reason
+        // WorkbookConversion gives at its own call: §5.7's three-branch precedence has one
+        // implementation, and reading it a second way here is how this pipeline's answer and W2503's
+        // printed date would come to differ. The first branch wins outright — the guard above has
+        // already refused a run whose host resolved nothing — so the other two are unreachable, and
+        // the third argument is that same resolved date rather than a clock this assembly may not
+        // read (FS-00 §3 R4, FS-00 §9).
+        DateOnly cfReferenceDate = CfReferenceDate.Resolve(
+            referenceDate,
+            options.Deterministic,
+            referenceDate);
+
         TimeSpan started = governor.Elapsed;
 
         LoadedWorkbook loaded;
@@ -365,7 +377,14 @@ public static class WorkbookInspection
                 // the report anyway: on that path the loader reports the ledger from its own
                 // failure arm and the line below never runs, so a deferral that named no sentence
                 // would leave a diagnose of an unparseable workbook carrying `convert`'s.
-                deferredChartDetail: ChartParts.NotRenderedByThisVerbDetail);
+                deferredChartDetail: ChartParts.NotRenderedByThisVerbDetail,
+
+                // What a conversion would do with the formulas, so that no cell is said to print empty
+                // that would not. A diagnose refuses nothing, and says what a conversion would refuse.
+                calculation: new WorkbookCalculationRequest(
+                    options.EffectiveRecalculate == RecalcMode.StrictV1 ? RecalcMode.Auto : options.EffectiveRecalculate,
+                    cfReferenceDate,
+                    engineFactory));
         }
 
         TimeSpan parsedAt = governor.Elapsed;
@@ -382,18 +401,6 @@ public static class WorkbookInspection
         // ---- collection, FS-04 §9.6's sparkline classification beside it (RE-1395), and FS-03
         // ---- §5's print settings and FS-02's format codes (RE-1458). Beside them, stage 5's one
         // ---- page-free decision: FS-19's grade per drawing frame (RE-1434). ----
-        // Through CfReferenceDate.Resolve rather than straight off the option, for the reason
-        // WorkbookConversion gives at its own call: §5.7's three-branch precedence has one
-        // implementation, and reading it a second way here is how this pipeline's answer and W2503's
-        // printed date would come to differ. The first branch wins outright — the guard above has
-        // already refused a run whose host resolved nothing — so the other two are unreachable, and
-        // the third argument is that same resolved date rather than a clock this assembly may not
-        // read (FS-00 §3 R4, FS-00 §9).
-        DateOnly cfReferenceDate = CfReferenceDate.Resolve(
-            referenceDate,
-            options.Deterministic,
-            referenceDate);
-
         // FS-11 §2.7's evaluation, composed exactly as WorkbookConversion composes it — the same
         // default engine source, so one file's bytes reach the same rung from diagnose and from
         // convert — and disposed at the end of the pass that asks it anything, which here is the

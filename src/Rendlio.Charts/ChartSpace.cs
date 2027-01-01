@@ -132,4 +132,16 @@ public sealed record ChartSpace(
 
     /// <summary><c>c:view3D/c:rotY/@val</c> in degrees, or <see langword="null"/>: where a 3-D pie's first slice starts.</summary>
     public double? RotationY { get; init; }
+
+    /// <summary>
+    /// <c>c:plotVisOnly/@val</c>: cells in hidden rows and columns are left out of the points. That is so where
+    /// the element is absent.
+    /// </summary>
+    public bool PlotsVisibleOnly { get; init; } = true;
+
+    /// <summary>
+    /// Whether the chart is one of a pivot table (<c>c:pivotSource</c>): its points are the table's, without the
+    /// grand totals that stand among the cells it names.
+    /// </summary>
+    public bool IsOfPivotTable { get; init; }
 }

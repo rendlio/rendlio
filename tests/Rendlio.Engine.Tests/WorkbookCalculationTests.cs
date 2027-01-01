@@ -1,0 +1,412 @@
+using System.IO.Compression;
+using Rendlio.Charts;
+using Rendlio.Model;
+using Rendlio.Ooxml;
+using Rendlio.Recalc;
+using Rendlio.Report;
+
+namespace Rendlio.Engine.Tests;
+
+/// <summary>
+/// FS-11 §3.1, §3.3 and §3.6: when the formulas of a workbook are calculated, what a run comes to when they
+/// cannot be, and that charts are drawn from the new results. What the results are is not asked here: the engine
+/// is a double, so the suite says the same with and without the native library.
+/// </summary>
+public sealed class WorkbookCalculationTests
+{
+    private const string Missing = """<c r="B2"><f>A1*2</f></c>""";
+    private const string Saved = """<c r="B2"><f>A1*2</f><v>7</v></c>""";
+
+    private const string ChartOverB = """
+        <c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea><c:barChart>
+        <c:barDir val="col"/><c:grouping val="clustered"/><c:ser><c:idx val="0"/><c:order val="0"/>
+        <c:tx><c:strRef><c:f>S!$A$1</c:f></c:strRef></c:tx><c:cat><c:numRef><c:f>S!$A$1:$A$6</c:f></c:numRef></c:cat>
+        <c:val><c:numRef><c:f>S!$B$1:$B$6</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="1"/>
+        <c:pt idx="0"><c:v>99</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser><c:axId val="1"/><c:axId val="2"/>
+        </c:barChart></c:plotArea><c:plotVisOnly val="1"/></c:chart></c:chartSpace>
+        """;
+
+    [Theory]
+    [InlineData(RecalcMode.Auto, Missing, "", true)]
+    [InlineData(RecalcMode.Auto, Saved, "", false)]
+    [InlineData(RecalcMode.Auto, Saved, """<calcPr fullCalcOnLoad="1"/>""", true)]
+    [InlineData(RecalcMode.Auto, Missing, """<calcPr calcMode="manual" fullCalcOnLoad="1"/>""", false)]
+    [InlineData(RecalcMode.Auto, """<c r="B2"><v>7</v></c>""", """<calcPr fullCalcOnLoad="1"/>""", false)]
+    [InlineData(RecalcMode.Off, Missing, "", false)]
+    [InlineData(RecalcMode.StrictV1, Saved, "", true)]
+    public void A_workbook_is_calculated_when_it_needs_it_or_when_it_is_asked_for(
+        RecalcMode mode, string cell, string properties, bool isCalculated)
+    {
+        (LoadedWorkbook loaded, CompatibilityReport report) = Load(Package(cell, properties), mode);
+
+        ((CellValue.Number?)(B2(loaded) as CellValue.Number))?.Value
+            .ShouldBe(isCalculated ? 84 : 7);
+        loaded.Formulas.RecalcMode.ShouldBe(isCalculated ? RecalcMode.StrictV1 : RecalcMode.Off);
+        loaded.Formulas.ClosureSize.ShouldBe(isCalculated ? 1 : null);
+        report.Warnings.Any(static one => one.Code == RecalcWarnings.FormulasCalculated).ShouldBe(isCalculated);
+        report.Warnings.ShouldNotContain(one => isCalculated && one.Code == RecalcWarnings.MissingCachedResult);
+    }
+
+    [Fact]
+    public void Calculating_changes_no_exit_code()
+    {
+        using ConversionRunResult run = Convert(Package(Missing), RecalcMode.Auto, Calculated);
+
+        run.Outcome.Failure.ShouldBeNull();
+        run.Report.Result.ExitCode.ShouldBe(0);
+        run.Report.Formulas.ShouldBe(new FormulaReport(1, 1, RecalcMode.StrictV1, 1));
+    }
+
+    /// <summary>What a person has to know: these cells are empty because of this function, and the document is there.</summary>
+    [Fact]
+    public void A_workbook_that_cannot_be_calculated_prints_as_it_was_saved_and_says_why()
+    {
+        using ConversionRunResult run = Convert(Package(Missing), RecalcMode.Auto, Fancy);
+
+        run.Outcome.Outputs.ShouldHaveSingleItem();
+        run.Report.Result.ExitCode.ShouldBe(2);
+        ReportWarning why = run.Report.Warnings.Single(static one => one.Code == RecalcWarnings.NotCalculatedAsExcel);
+        why.Message.ShouldBe("Formulas not calculated: the function FANCY, in 1 formula(s)");
+        why.Location!.Ref.ShouldBe("B2");
+        run.Report.Warnings.ShouldContain(static one => one.Code == RecalcWarnings.MissingCachedResult);
+        run.Report.Features.ShouldContain(static one =>
+            one.Id == Features.F_REC_ProfileViolation && one.Status == FeatureStatus.Unsupported);
+        run.Report.Formulas.ShouldBe(new FormulaReport(1, 1, RecalcMode.Off, null));
+    }
+
+    [Fact]
+    public void Where_every_cell_has_a_saved_result_the_reason_is_a_remark()
+    {
+        using ConversionRunResult run =
+            Convert(Package(Saved, """<calcPr fullCalcOnLoad="1"/>"""), RecalcMode.Auto, Fancy);
+
+        run.Report.Result.ExitCode.ShouldBe(0);
+        run.Report.Warnings.Where(static one => one.Code.StartsWith("W6", StringComparison.Ordinal))
+            .Select(static one => (one.Code, one.Severity)).ShouldBe(
+        [
+            (RecalcWarnings.ValuesMayBeStale, WarningSeverity.Info),
+            (RecalcWarnings.NotCalculatedAsExcel, WarningSeverity.Info),
+        ],
+            ignoreOrder: true);
+    }
+
+    [Fact]
+    public void Strict_v1_writes_no_document_and_the_report_says_why()
+    {
+        using ConversionRunResult run = Convert(Package(Saved), RecalcMode.StrictV1, Fancy);
+
+        run.Outcome.Failure.ShouldBeOfType<FormulasRefusedException>();
+        run.Outcome.Outputs.ShouldBeEmpty();
+        Directory.GetFiles(run.Output.FullPath).ShouldBeEmpty();
+        run.Report.Result.ExitCode.ShouldBe(2);
+        run.Report.Formulas.RecalcMode.ShouldBe(RecalcMode.StrictV1);
+        run.Report.Warnings.ShouldContain(static one =>
+            one.Code == RecalcWarnings.NotCalculatedAsExcel && one.Severity == WarningSeverity.Warn);
+    }
+
+    /// <summary>A build without the library: nothing is wrong with the workbook (FS-11 §3.7).</summary>
+    [Fact]
+    public void Without_an_engine_auto_prints_what_was_saved_and_strict_v1_is_a_fault()
+    {
+        using ConversionRunResult auto = Convert(Package(Missing), RecalcMode.Auto, RecalcEngineSources.None);
+        auto.Report.Result.ExitCode.ShouldBe(1);
+        auto.Report.Warnings.ShouldContain(static one => one.Code == RecalcWarnings.EngineUnavailable);
+        auto.Outcome.Outputs.ShouldHaveSingleItem();
+
+        using ConversionRunResult strict = Convert(Package(Missing), RecalcMode.StrictV1, RecalcEngineSources.None);
+        strict.Report.Result.ExitCode.ShouldBe(5);
+        strict.Outcome.Outputs.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_sandboxed_run_calculates_nothing()
+    {
+        byte[] package = Package(Missing);
+        using var directory = new OutputDirectory();
+        string path = directory.PathTo("in.xlsx");
+        File.WriteAllBytes(path, package);
+
+        using var run = new ConversionRunResult(
+            ConversionRun.Options() with { Sandbox = true },
+            path: path,
+            engineFactory: static () => throw new InvalidOperationException("the engine was asked for"));
+
+        run.Report.Formulas.RecalcMode.ShouldBe(RecalcMode.Off);
+        run.Report.Result.ExitCode.ShouldBe(1);
+    }
+
+    /// <summary>A diagnose says what a conversion would do, and refuses nothing.</summary>
+    [Theory]
+    [InlineData(RecalcMode.Auto)]
+    [InlineData(RecalcMode.StrictV1)]
+    public void A_diagnose_calculates_too(RecalcMode mode)
+    {
+        Diagnose(Package(Missing), mode, Calculated).Formulas.ShouldBe(new FormulaReport(1, 1, RecalcMode.StrictV1, 1));
+
+        CompatibilityReport refused = Diagnose(Package(Missing), mode, Fancy);
+        refused.Result.ExitCode.ShouldBe(2);
+        refused.Warnings.ShouldContain(static one => one.Code == RecalcWarnings.NotCalculatedAsExcel);
+    }
+
+    /// <summary>
+    /// What Excel 16.0.20625 writes into a chart it saves (2026-12-30): a hidden row is left out, a text and an
+    /// error are 0, <c>#N/A</c> and an empty cell are no points, and a truth value is 1.
+    /// </summary>
+    [Fact]
+    public void A_chart_is_drawn_from_the_calculated_cells()
+    {
+        const string rows = """
+            <row r="1"><c r="A1"><v>42</v></c><c r="B1"><f>1</f></c></row><row r="2">%B2%</row>
+            <row r="3" hidden="1"><c r="A3"><v>5</v></c><c r="B3"><v>5</v></c></row>
+            <row r="4"><c r="A4"><v>6</v></c><c r="B4" t="e"><v>#N/A</v></c></row>
+            <row r="5"><c r="A5"><v>7</v></c><c r="B5" t="b"><v>1</v></c></row>
+            <row r="6"><c r="A6" s="1"><v>8</v></c><c r="B6" t="str"><v>x</v></c></row>
+            """;
+        (LoadedWorkbook loaded, _) = Load(
+            Package(rows.Replace("%B2%", Missing, StringComparison.Ordinal), chart: ChartOverB), RecalcMode.Auto);
+
+        ChartSeries series = loaded.Charts.Values.ShouldHaveSingleItem().PlotArea.Plots[0].Series[0];
+        series.Name.ShouldBe("42");
+        series.Values!.PtCount.ShouldBe(5);
+        series.Values.Points.Select(static point => (point.Idx, point.Number)).ShouldBe(
+            [(0, 11), (1, 84), (2, null), (3, 1), (4, 0)]);
+        series.Categories!.IsNumeric.ShouldBeTrue();
+        series.Categories.Points.Select(static point => (point.Idx, point.Number, point.FormatCode)).ShouldBe(
+            [(0, 42, null), (2, 6, null), (3, 7, null), (4, 8, "0%")]);
+
+        // A workbook that prints its saved results prints the chart as it was saved, too.
+        (loaded, _) = Load(Package(rows.Replace("%B2%", Saved, StringComparison.Ordinal)
+            .Replace("<f>1</f>", "<v>1</v>", StringComparison.Ordinal), chart: ChartOverB), RecalcMode.Auto);
+        loaded.Charts.Values.Single().PlotArea.Plots[0].Series[0].Values!.Points.ShouldHaveSingleItem().Number.ShouldBe(99);
+    }
+
+    /// <summary>
+    /// How many points Excel 16.0.20625 takes (2026-12-30) beside a table in A1:B6 with a total row: that row is
+    /// none where a range of the table ends in it.
+    /// </summary>
+    [Theory]
+    [InlineData("S!$A$2:$A$6", true, 4)]
+    [InlineData("S!$A$1:$A$6", true, 5)]
+    [InlineData("S!$A$5:$A$6", true, 1)]
+    [InlineData("S!$A$6", true, 1)]
+    [InlineData("S!$A$6:$B$6", true, 2)]
+    [InlineData("S!$A$2:$A$8", true, 7)]
+    [InlineData("S!$C$2:$C$6", true, 5)]
+    [InlineData("(S!$A$2:$A$5,S!$A$6)", true, 5)]
+    [InlineData("S!$A$2:$A$6", false, 5)]
+    public void The_total_row_of_a_table_is_no_point(string reference, bool visibleOnly, int points)
+    {
+        string chart = ChartOverB.Replace("S!$B$1:$B$6", reference, StringComparison.Ordinal);
+        if (!visibleOnly)
+        {
+            chart = chart.Replace("""plotVisOnly val="1" """.Trim(), """plotVisOnly val="0" """.Trim(), StringComparison.Ordinal);
+        }
+
+        (LoadedWorkbook loaded, _) = Load(Package(Missing, chart: chart), RecalcMode.Off);
+        var table = new SheetTable("T", new CellRange(new CellRef(1, 1), new CellRef(6, 2)), true, true, null);
+        WorkbookModel workbook = loaded.Workbook with { Sheets = [loaded.Workbook.Sheets[0] with { Tables = [table] }] };
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+
+        ChartValues.FromCells(loaded.Charts, workbook, loaded.Styles, regional: null, governor)
+            .Values.Single().PlotArea.Plots[0].Series[0].Values!.PtCount.ShouldBe(points);
+    }
+
+    /// <summary>The cells a pivot chart names hold its grand totals too, which it does not plot.</summary>
+    [Fact]
+    public void A_chart_of_a_pivot_table_keeps_its_points()
+    {
+        string chart = ChartOverB.Replace(
+            "<c:chart>", """<c:pivotSource><c:name>[a]S!P</c:name><c:fmtId val="0"/></c:pivotSource><c:chart>""", StringComparison.Ordinal);
+        (LoadedWorkbook loaded, _) = Load(Package(Missing, chart: chart), RecalcMode.Auto);
+
+        loaded.Formulas.RecalcMode.ShouldBe(RecalcMode.StrictV1);
+        loaded.Charts.Values.Single().PlotArea.Plots[0].Series[0].Values!.Points.ShouldHaveSingleItem().Number.ShouldBe(99);
+    }
+
+    /// <summary>Texts that Excel 16.0.20625 has for <c>TEXT</c> (2026-12-30).</summary>
+    [Theory]
+    [InlineData(1234.5, "#,##0.00", "1,234.50")]
+    [InlineData(-1234.567, "$#,##0.00;[Red]-$#,##0.00", "-$1,234.57")]
+    [InlineData(1234.5, """_($* #,##0.00_);_($* (#,##0.00);_($* "-"??_);_(@_)""", " $1,234.50 ")]
+    [InlineData(46385.75, "dddd, mmmm d, yyyy", "Tuesday, December 29, 2026")]
+    [InlineData(46385.75, "h:mm AM/PM", "6:00 PM")]
+    [InlineData(43.5, "[h]:mm", "1044:00")]
+    [InlineData(-5, "", "-")]
+    [InlineData(123456789012.345, "General", "1.23457E+11")]
+    [InlineData(-5, "d mmm yyyy", "#VALUE!")]
+    [InlineData(2958466, "yyyy", "#VALUE!")]
+    [InlineData(1, "00:00", null)]
+    [InlineData(1, "standard", null)]
+    public void Text_writes_as_the_cells_do(double value, string format, string? expected)
+    {
+        EngineValue? text = new TextInFormat(Workbook()).Write(EngineValue.OfNumber(value), format);
+
+        (text?.Kind == EngineValueKind.Error ? CellErrorLiterals.Of(text.Error) : text?.Text).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void Text_keeps_a_text_that_the_format_says_nothing_about()
+    {
+        TextInFormat texts = new(Workbook());
+
+        texts.Write(EngineValue.OfText("abc"), "0.00")!.Text.ShouldBe("abc");
+        texts.Write(EngineValue.OfText("abc"), "\"<\"@\">\"")!.Text.ShouldBe("<abc>");
+        texts.Write(EngineValue.OfText("abc"), string.Empty)!.Text.ShouldBe("abc");
+    }
+
+    private static CellValue B2(LoadedWorkbook loaded) =>
+        loaded.Workbook.Sheets[0].Rows.SelectMany(static row => row.Cells).Single(static cell => cell.Ref.ToA1() == "B2").Value;
+
+    private static WorkbookModel Workbook() => Load(Package(Saved), RecalcMode.Off).Loaded.Workbook;
+
+    private static IRecalcEngine Calculated() => new CellEngine([]);
+
+    private static IRecalcEngine Fancy() =>
+        new CellEngine([new FormulaCall(new FunctionCall("FANCY", []), 1, new SheetCell(0, new CellRef(2, 2)))]);
+
+    private static (LoadedWorkbook Loaded, CompatibilityReport Report) Load(byte[] bytes, RecalcMode mode)
+    {
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var package = GuardedPackage.Open(new MemoryStream(bytes), governor);
+        var report = new ReportBuilder(EngineWarnings.Messages);
+        LoadedWorkbook loaded = WorkbookLoading.Load(
+            package,
+            governor,
+            report,
+            calculation: new WorkbookCalculationRequest(mode, ConversionRun.ReferenceDate, Calculated));
+        return (loaded, report.Build(new ReportEnvelope(
+            RendlioBuild.Engine, new InputInfo(new string('0', 64), 0, null), [], ReportMode.Convert, 1, loaded.Formulas, Timings.Zero)));
+    }
+
+    private static ConversionRunResult Convert(byte[] bytes, RecalcMode mode, Func<IRecalcEngine?> engine)
+    {
+        using var directory = new OutputDirectory();
+        string path = directory.PathTo("in.xlsx");
+        File.WriteAllBytes(path, bytes);
+        return new ConversionRunResult(ConversionRun.Options() with { Recalculate = mode }, path: path, engineFactory: engine);
+    }
+
+    private static CompatibilityReport Diagnose(byte[] bytes, RecalcMode mode, Func<IRecalcEngine?> engine)
+    {
+        using var directory = new OutputDirectory();
+        string path = directory.PathTo("in.xlsx");
+        File.WriteAllBytes(path, bytes);
+        return ConversionEngine.Convert(
+            ConversionRun.Request(path, ConversionRun.Options() with { Recalculate = mode }) with { Mode = ReportMode.Diagnose },
+            WorkbookInspection.ForFile(path, engine),
+            static _ => { }).Report;
+    }
+
+    /// <summary>One sheet as a program writes it. <paramref name="cells"/> is the row 2, or whole rows.</summary>
+    private static byte[] Package(string cells, string properties = "", string? chart = null)
+    {
+        const string main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        const string office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        const string relationships = "http://schemas.openxmlformats.org/package/2006/relationships";
+        const string sheets = "application/vnd.openxmlformats-officedocument.spreadsheetml";
+        string rows = cells.StartsWith("<row", StringComparison.Ordinal)
+            ? cells
+            : $"""<row r="1"><c r="A1"><v>42</v></c></row><row r="2">{cells}</row>""";
+        var parts = new Dictionary<string, string>
+        {
+            ["[Content_Types].xml"] = $"""
+                <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+                <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                <Default Extension="xml" ContentType="application/xml"/>
+                <Override PartName="/xl/workbook.xml" ContentType="{sheets}.sheet.main+xml"/>
+                <Override PartName="/xl/styles.xml" ContentType="{sheets}.styles+xml"/>
+                <Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>
+                <Override PartName="/xl/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>
+                <Override PartName="/xl/worksheets/sheet1.xml" ContentType="{sheets}.worksheet+xml"/></Types>
+                """,
+            ["_rels/.rels"] = $"""<Relationships xmlns="{relationships}"><Relationship Id="rId1" Type="{office}/officeDocument" Target="xl/workbook.xml"/></Relationships>""",
+            ["xl/workbook.xml"] = $"""<workbook xmlns="{main}" xmlns:r="{office}"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets>{properties}</workbook>""",
+            ["xl/_rels/workbook.xml.rels"] = $"""
+                <Relationships xmlns="{relationships}"><Relationship Id="rId1" Type="{office}/worksheet" Target="worksheets/sheet1.xml"/>
+                <Relationship Id="rId2" Type="{office}/styles" Target="styles.xml"/></Relationships>
+                """,
+            ["xl/styles.xml"] = $"""
+                <styleSheet xmlns="{main}"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>
+                <fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border/></borders>
+                <cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf numFmtId="9" applyNumberFormat="1"/></cellXfs>
+                </styleSheet>
+                """,
+            ["xl/worksheets/sheet1.xml"] = $"""
+                <worksheet xmlns="{main}" xmlns:r="{office}"><sheetData>{rows}</sheetData>{(chart is null ? string.Empty : """<drawing r:id="rId1"/>""")}</worksheet>
+                """,
+        };
+        if (chart is not null)
+        {
+            parts["xl/worksheets/_rels/sheet1.xml.rels"] = $"""<Relationships xmlns="{relationships}"><Relationship Id="rId1" Type="{office}/drawing" Target="../drawings/drawing1.xml"/></Relationships>""";
+            parts["xl/drawings/_rels/drawing1.xml.rels"] = $"""<Relationships xmlns="{relationships}"><Relationship Id="rId1" Type="{office}/chart" Target="../charts/chart1.xml"/></Relationships>""";
+            parts["xl/drawings/drawing1.xml"] = """<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"/>""";
+            parts["xl/charts/chart1.xml"] = chart;
+        }
+
+        using var bytes = new MemoryStream();
+        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach ((string name, string text) in parts)
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(name).Open());
+                writer.Write(text);
+            }
+        }
+
+        return bytes.ToArray();
+    }
+
+    /// <summary>An engine that gives 84 for B2 and 11 for every other formula, and does no rule.</summary>
+    private sealed class CellEngine(IReadOnlyList<FormulaCall> calls) : IRecalcEngine
+    {
+        public Rendlio.Recalc.EngineInfo Info { get; } = new("fakecalc", "1.2.3", 1);
+
+        public RecalcProfile SupportedFunctions() => RecalcProfile.Published;
+
+        public IFormulaCalculation LoadFormulas(WorkbookModel model, IReadOnlyList<FormulaCell> formulas) =>
+            new Calculation(formulas, calls);
+
+        public IWorkbookHandle LoadWorkbook(WorkbookModel model, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("no rule asks here.");
+
+        public PreparedExpression PrepareExpression(
+            IWorkbookHandle workbook, int sheetIndex, CellRef origin, string formulaText) =>
+            throw new NotSupportedException("no rule asks here.");
+
+        public IReadOnlyList<EngineValue> EvaluateExpressions(
+            IWorkbookHandle workbook,
+            PreparedExpression expression,
+            IReadOnlyList<CellRef> cells,
+            EvalOptions options,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException("no rule asks here.");
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Calculation(IReadOnlyList<FormulaCell> formulas, IReadOnlyList<FormulaCall> calls)
+            : IFormulaCalculation
+        {
+            private bool _isDone;
+
+            public FormulaFacts Facts { get; } = new(formulas.Count, calls, []);
+
+            public IReadOnlyList<CalculatedCell> Calculate(int count, TextFunction text)
+            {
+                if (_isDone)
+                {
+                    return [];
+                }
+
+                _isDone = true;
+                return [.. formulas.Select(static one => new CalculatedCell(
+                    one.At, EngineValue.OfNumber(one.At.Cell.ToA1() == "B2" ? 84 : 11)))];
+            }
+
+            public void Dispose()
+            {
+            }
+        }
+    }
+}

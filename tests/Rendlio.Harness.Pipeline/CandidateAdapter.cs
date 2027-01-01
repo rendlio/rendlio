@@ -44,7 +44,7 @@ internal sealed record AdapterResult(
     /// <remarks>
     /// FS-10 §4's exit-2 row carries one exception — a <c>--recalculate=strict-v1</c> refusal
     /// produces no document — and it cannot arise here: FS-13 §3 step 1's command line passes no
-    /// <c>--recalculate</c>, so <c>off</c> is in force on every candidate render this harness makes.
+    /// <c>--recalculate</c>, so <c>auto</c> is in force on every candidate render this harness makes.
     /// Stated rather than left implicit, because the exception is the one thing that would make this
     /// property wrong, and the thing that rules it out is a flag's *absence* from
     /// <see cref="RendlioSheetsCli.Arguments"/> — which is not visible from here.

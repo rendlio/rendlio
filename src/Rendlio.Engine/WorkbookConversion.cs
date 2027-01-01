@@ -52,8 +52,11 @@ namespace Rendlio.Engine;
 /// into <c>canonicalizedOptionsJson</c> before any pipeline runs, so a value with no token stops
 /// <see cref="ConversionEngine.Convert"/> at the envelope and never reaches here. A caller has to
 /// assemble the pipeline itself to see it, which is the standing FS-14's library path gives it and
-/// what <c>WorkbookConversionTests</c> holds at both depths. No recalculation stage: FS-11's
-/// <c>strict-v1</c> is M4's and FS-10 §2 refuses the flag before a run begins.
+/// what <c>WorkbookConversionTests</c> holds at both depths.
+/// </para>
+/// <para>
+/// <b>The formulas</b> are calculated while the workbook is loaded, where that is wanted
+/// (<see cref="WorkbookCalculationRequest"/>, FS-11 §3): from there on a result is a result, whoever made it.
 /// </para>
 /// <para>
 /// <b>Its CLI caller is <c>ConvertCommand</c></b> (RE-992), which resolves FS-10 §2's <c>-o</c> into
@@ -314,6 +317,12 @@ public static class WorkbookConversion
 
         TimeSpan startedAt = governor.Elapsed;
 
+        // FS-04 §5.7's date, for the rules and for TODAY() and NOW() in cells: one date for one run.
+        DateOnly cfReferenceDate = CfReferenceDate.Resolve(
+            referenceDate,
+            options.Deterministic,
+            DateOnly.FromDateTime(instant.UtcDateTime));
+
         // ---- FS-00 §3 stages 1-2, and the one other thing R3 lets PARSE do: read. ----
         (LoadedWorkbook loaded, byte[]? contentId) = governor.RunStage(PipelineStage.Parse, () =>
         {
@@ -330,7 +339,9 @@ public static class WorkbookConversion
                     governor,
                     report,
                     regional,
-                    deferredChartDetail: ChartParts.NotRenderedDetail);
+                    deferredChartDetail: ChartParts.NotRenderedDetail,
+                    calculation: new WorkbookCalculationRequest(
+                        options.EffectiveRecalculate, cfReferenceDate, engineFactory));
             }
 
             // After the container handle is closed, so the two reads of one file never overlap, and
@@ -392,8 +403,8 @@ public static class WorkbookConversion
         // Composed after the model is built — stage 3's position, beside CachedValues.ReportOffMode
         // in WorkbookLoading — and disposed after LAYOUT, which is the last stage that asks it
         // anything. FS-04 §5.11's conditions, §5.1's computed operands and §4's formula thresholds
-        // are all evaluated through it, per rule and then per cell, against the cached values the
-        // file already carries; no cell value is recalculated and `formulas.recalcMode` stays `off`.
+        // are all evaluated through it, per rule and then per cell, against the values the cells have
+        // by now: the ones the file carries, or new ones where its formulas were calculated.
         //
         // The engine source is the default one — RecalcCfExpressionEvaluator composes FS-11 §4's
         // native adapter and probes §5.3's runtimes/<rid>/native/ for a library. §2.7's opening
@@ -405,11 +416,6 @@ public static class WorkbookConversion
         // The reference date is CfReferenceDate.Resolve's, the same value the layout stage is given
         // below: FS-11 §2.7 (d) binds TODAY() and NOW() to it, and reading §5.7's precedence a second
         // way here is how the engine's answer and W2503's printed date would come to differ.
-        DateOnly cfReferenceDate = CfReferenceDate.Resolve(
-            referenceDate,
-            options.Deterministic,
-            DateOnly.FromDateTime(instant.UtcDateTime));
-
         using var expressions = RecalcCfExpressionEvaluator.Create(
             workbook,
             cfReferenceDate,

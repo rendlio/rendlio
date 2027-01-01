@@ -378,49 +378,28 @@ public sealed partial class ConvertDeterminismLimitsTests
             + "verdict true under FS-10 §4's scripting contract.");
     }
 
+    /// <summary>A run that refuses to write a document still writes the report that says why (FS-12 §10.4).</summary>
     [Fact]
-    public void A_refusal_that_swallows_a_requested_report_says_so_on_stderr()
+    public void A_refusal_by_strict_v1_leaves_its_report()
     {
         using var scratch = new Scratch();
         string reportPath = Path.Combine(scratch.Path, "report.json");
+        string document = Path.Combine(scratch.Path, "out.pdf");
 
-        // The one refusal left that is taken before a run begins and therefore has no report to
-        // write: FS-10 §2's `--recalculate strict-v1` row. Driven over a workbook the engine
-        // ACCEPTS, so a pass cannot come from the input being refused first.
-        var asked = CliRun.Of(
+        var run = CliRun.Of(
             "sheets",
             CliGrammar.Convert,
-            Input(RenderingWorkbook),
+            Input("PARSE/formula-cached"),
             CliGrammar.ShortOutputOption,
-            Path.Combine(scratch.Path, "out.pdf"),
+            document,
             CliGrammar.RecalculateOption,
             RecalcMode.StrictV1.ToToken(),
             CliGrammar.ReportOption,
             reportPath);
 
-        asked.ExitCode.ShouldBe(InvalidUsage, asked.Diagnostics);
-        File.Exists(reportPath).ShouldBeFalse();
-
-        // FS-00 §3 R2 records a deviation at the moment of decision, and there is no report to
-        // record this one in — it is the report that is missing. So stderr is the only place it can
-        // go, and a user who named a destination and finds nothing there is owed the reason.
-        asked.Diagnostics.ShouldContain("No report was written");
-        asked.Diagnostics.ShouldContain(reportPath, Case.Sensitive);
-
-        var silent = CliRun.Of(
-            "sheets",
-            CliGrammar.Convert,
-            Input(RenderingWorkbook),
-            CliGrammar.ShortOutputOption,
-            Path.Combine(scratch.Path, "out.pdf"),
-            CliGrammar.RecalculateOption,
-            RecalcMode.StrictV1.ToToken());
-
-        silent.Diagnostics.ShouldNotContain(
-            "No report was written",
-            Case.Sensitive,
-            "the clause states what happened to a destination the run was given; a run that named "
-            + "none would be told about a file it never asked for.");
+        run.ExitCode.ShouldBe(2, run.Diagnostics);
+        File.Exists(document).ShouldBeFalse();
+        File.ReadAllText(reportPath).ShouldContain("\"status\": \"unsupported-content\"");
     }
 
     [Fact]

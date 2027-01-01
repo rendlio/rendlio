@@ -100,12 +100,13 @@ and default, checked by the same code. A value that is not allowed throws before
 | `RegionalProfile` | `string?` | `null` | `--regional-profile`, a shipped name or a path |
 | `FontDirectories` | `IReadOnlyList<string>` | empty | `--fonts-dir`, once for each entry |
 | `UseSystemFonts` | `bool` | `false` | `--use-system-fonts` |
+| `Recalculate` | `SheetsRecalculation`: `Auto`, `Off`, `StrictV1` | `Auto` | `--recalculate` |
 | `ReferenceDate` | `DateOnly?` | `null`: today in UTC | `--reference-date` |
 | `Deterministic` | `bool` | `false` | `--deterministic` |
 | `Timeout` | `TimeSpan?`, whole seconds | `null`: 300 s or `RENDLIO_TIMEOUT` | `--timeout` |
 | `MaxMemoryMegabytes` | `int?` | `null`: none or `RENDLIO_MAX_MEMORY` | `--max-memory` |
 
-Not here: `--recalculate`, whose only other value no build carries yet; `--emit-ir`, a tool for work on the engine; and
+Not here: `--emit-ir`, a tool for work on the engine; and
 `--report`, `--quiet`, `--verbose` and `--log-json`, which are about a console. A test holds the table and this list to
 the options `convert` has, so that a new one is taken in or named here.
 

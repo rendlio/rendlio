@@ -205,20 +205,16 @@ public static class DiagnoseCommand
                 // All three §7 rows this build resolves, not only those §3 gives a flag. FS-10 §7.1
                 // decides membership "per option row, once … Membership is a property of the row,
                 // not of the value", and settles the inert case outright — `--dpi` under
-                // `--format pdf` still enters. So "a diagnose resolves no font and recalculates
-                // nothing" is not a reason to echo `[]` and `off` at a host that set the
-                // variables; it is the same shape as the `dpi` this object already carries at its
+                // `--format pdf` still enters. So "a diagnose resolves no font" is not a reason to
+                // echo `[]` at a host that set the variable; it is the same shape as the `dpi` this object already carries at its
                 // default for a command with no `--dpi`. The FS-12 §5 rows settle it from inside
                 // this very object: `limits` below carries RENDLIO_TIMEOUT and RENDLIO_MAX_MEMORY
                 // into the echo although §3 gives this command neither flag, so two §7 variables
                 // already reach it by the environment alone.
                 //
-                // No refusal comes with them, and that is deliberate rather than an omission.
-                // FS-10 §2's "not available in this build" and FS-11 §3.8's milestone rejection
-                // are both written about a *conversion* asking for the strict-v1 engine; a
-                // diagnose is structure-only (FS-09 §5) and recalculates nothing, so it has not
-                // asked. Refusing it would be a rule no FS states, in the one command FS-10 §3
-                // exists to have people run when something is already wrong.
+                // No refusal comes with them, and that is deliberate: `strict-v1` refuses to write a
+                // document, and a diagnose writes none. It says what a conversion would do with the
+                // formulas, whatever the mode is.
                 Options = new ConvertOptions
                 {
                     Culture = commandLine.ValueOf(CliGrammar.CultureOption)

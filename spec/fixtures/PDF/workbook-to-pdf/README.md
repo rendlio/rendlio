@@ -81,7 +81,7 @@ printed whole. `WorkbookToPdfFixtureTests` asserts all of it.
 ### The deterministic digest
 
 ```
-sha256(out.pdf) = fa8fe0a48ee1b5a01620bdb22dd8399b2dbd7bc9ea26b1cfae039d420d6cbc19
+sha256(out.pdf) = 6e4a2ca6bacbfc96cc465a9818cdb430a260c0144372e51917bc51270988c9c7
 ```
 
 **One constant, asserted by the Windows run and by the Ubuntu run** —

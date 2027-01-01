@@ -107,10 +107,8 @@ them), establishes the input's FS-09 §2 identity, and hands `ConversionEngine` 
 reached the engine — FS-12 §10.4 makes it unconditional, and `ConvertCommand.Publish` no longer
 suppresses anything.
 
-One surface is still refused before a run begins, and it is a value rather than a command:
-`--recalculate strict-v1` is milestone M4's, so FS-10 §2 gives it "not available in this build",
-exit 3, no document and no report. That is the branch `A_refusal_that_swallows_a_requested_report_says_so_on_stderr`
-now drives.
+`--recalculate strict-v1` can end without a document and still leaves its report (FS-11 §3.3), which
+`A_refusal_by_strict_v1_leaves_its_report` drives.
 
 ## Assertions
 
@@ -194,8 +192,7 @@ Row 9 — `--report`:
 - `A_run_that_writes_a_document_writes_its_report_too` — the report of a completed conversion,
   whose `result.exitCode` is the code the process returned and whose `pages.count` describes a file
   that is there.
-- `A_refusal_that_swallows_a_requested_report_says_so_on_stderr` — and the clause is absent when no
-  destination was asked for.
+- `A_refusal_by_strict_v1_leaves_its_report` — a run that writes no document still says why.
 - `A_report_the_run_cannot_write_is_exit_3_and_names_the_path` — the destination that passes the
   up-front check and fails at write time, which is the only way into the FS-10 §4 exit-3 branch the
   other rows reach past. Over this fixture's own input, so the run wrote no document either.

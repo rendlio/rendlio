@@ -42,9 +42,10 @@ public sealed class WorkbookToPdfFixtureTests
     /// <see cref="DeterministicPdfEngineVersion"/>.
     /// </remarks>
     /// <remarks>
-    /// <b>Re-measured at RE-1152, at RE-1154 and at RE-1922.</b> FS-10 §7.1 gained three keys at the
+    /// <b>Re-measured at RE-1152, at RE-1154, at RE-1922 and at RE-1918.</b> FS-10 §7.1 gained three keys at the
     /// first — <c>activeSheet</c>, <c>ranges</c>, <c>splitSheets</c> — a fourth,
-    /// <c>regionalProfile</c>, at the second, and <c>defaultPaper</c> at the third; FS-07 §8.2 derives a
+    /// <c>regionalProfile</c>, at the second, and <c>defaultPaper</c> at the third; at RE-1918 the default of
+    /// <c>recalculate</c> became <c>auto</c>; FS-07 §8.2 derives a
     /// deterministic document's <c>/ID</c> from <c>SHA-256(inputBytes ‖ canonicalizedOptionsJson)</c>,
     /// so every key added to the form moves this digest for an unchanged command line, as §7.1 says
     /// outright. Nothing else about the document moved: the
@@ -52,7 +53,7 @@ public sealed class WorkbookToPdfFixtureTests
     /// whole of the difference.
     /// </remarks>
     private const string DeterministicPdfSha256 =
-        "fa8fe0a48ee1b5a01620bdb22dd8399b2dbd7bc9ea26b1cfae039d420d6cbc19";
+        "6e4a2ca6bacbfc96cc465a9818cdb430a260c0144372e51917bc51270988c9c7";
 
     /// <summary>
     /// The engine version <see cref="DeterministicPdfSha256"/> was measured at, and the one thing

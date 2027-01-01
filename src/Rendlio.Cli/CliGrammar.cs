@@ -161,11 +161,11 @@ public static class CliGrammar
     public const string UseSystemFontsOption = "--use-system-fonts";
 
     /// <summary>
-    /// FS-10 §2's <c>--recalculate</c> — the one row whose <em>value</em> decides whether this
-    /// build can serve the invocation at all (FS-11 §3.8, FS-12 §16.3).
+    /// FS-10 §2's <c>--recalculate</c>, whose <em>value</em> decides whether a sandboxed run serves it
+    /// (FS-11 §3.1, FS-12 §16.3).
     /// </summary>
     /// <remarks>
-    /// Named here rather than left as a literal in the two files that refuse it, so the refusal and
+    /// Named here rather than left as a literal in the files that read it, so that the refusal and
     /// the option table cannot come to spell it differently. <c>SandboxPolicy</c>'s deny-list keeps
     /// its own spelling deliberately — <c>Rendlio.Ooxml</c> cannot see this type, and FS-12 §16 is
     /// engine-level so its table may not depend on a CLI one — and the two are held against each
@@ -434,10 +434,10 @@ public static class CliGrammar
         {
             Name = RecalculateOption,
             Value = OptionValue.Choice,
-            Choices = ["off", SandboxPolicy.StrictV1],
-            Default = "off",
+            Choices = [SandboxPolicy.Auto, "off", SandboxPolicy.StrictV1],
+            Default = SandboxPolicy.Auto,
             EnvironmentVariable = CliEnvironment.RecalculateVariable,
-            Help = "recalculation mode; strict-v1 is not available yet and is refused",
+            Help = "auto calculates formulas saved without results; off never; strict-v1 all of them or no document",
         },
         new()
         {

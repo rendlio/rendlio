@@ -32,6 +32,25 @@ public enum SheetsPaperSize
     A5 = 4,
 }
 
+/// <summary>What is done about the formulas of a workbook (<c>--recalculate</c>).</summary>
+public enum SheetsRecalculation
+{
+    /// <summary>
+    /// A workbook with formulas that were saved without a result, as programs write them, is calculated, and so
+    /// is one that asks for it. Any other prints the results Excel saved.
+    /// </summary>
+    Auto = 0,
+
+    /// <summary>Nothing is calculated. A formula without a saved result prints empty.</summary>
+    Off = 1,
+
+    /// <summary>
+    /// Every workbook is calculated. One with a formula that cannot be calculated as Excel does it is not
+    /// converted, and the report of the <see cref="SheetsConversionException"/> names the formula.
+    /// </summary>
+    StrictV1 = 2,
+}
+
 /// <summary>
 /// The options of one conversion. They are the options of the command <c>rendlio sheets convert</c>, with
 /// the same defaults: a new instance prints every visible sheet of the workbook into one PDF.
@@ -134,6 +153,13 @@ public sealed record SheetsConvertOptions
     /// workbook can then look different on another computer.
     /// </summary>
     public bool UseSystemFonts { get; init; }
+
+    /// <summary>
+    /// Whether formulas are calculated (<c>--recalculate</c>). <c>TODAY</c> and <c>NOW</c> give
+    /// <see cref="ReferenceDate"/>. With <c>RENDLIO_SANDBOX=1</c> nothing is, and
+    /// <see cref="SheetsRecalculation.StrictV1"/> is refused.
+    /// </summary>
+    public SheetsRecalculation Recalculate { get; init; }
 
     /// <summary>
     /// The day that counts as today, for rules such as "last week" and for the date in a header or footer

@@ -324,13 +324,13 @@
         {
           "long": "--recalculate",
           "short": null,
-          "valueHint": "off|strict-v1",
+          "valueHint": "auto|off|strict-v1",
           "envVar": "RENDLIO_RECALCULATE",
-          "default": "off",
+          "default": "auto",
           "required": false,
           "repeatable": false,
           "milestone": "M1",
-          "description": "recalculation mode; strict-v1 is not available yet and is refused"
+          "description": "auto calculates formulas saved without results; off never; strict-v1 all of them or no document"
         },
         {
           "long": "--reference-date",

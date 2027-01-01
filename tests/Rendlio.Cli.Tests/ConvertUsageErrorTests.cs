@@ -449,9 +449,6 @@ public sealed class ConvertUsageErrorTests
         // Kept rather than deleted with the last `Interim_` row, because zero is the interesting
         // number: a command that started refusing again would be caught here and nowhere else, and
         // the row below keeps this a population rather than a sample.
-        //
-        // One surface is still refused and is deliberately outside this: `--recalculate strict-v1`
-        // is a value of a row rather than a command (FS-11 §3.8), and no invocation below passes it.
         string[] refused =
         [
             .. ReachingInvocations

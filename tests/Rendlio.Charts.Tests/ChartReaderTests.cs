@@ -589,7 +589,7 @@ public sealed class ChartReaderTests
     public void A_series_with_no_cache_states_so_rather_than_stating_an_empty_one()
     {
         // §2's no-data series — W4001, a legend entry and a colour slot and nothing plotted. The
-        // reference is present and carries only its c:f, which this module never reads.
+        // reference is present and carries only its c:f, which this module keeps and never plots.
         ChartSpace? model = ChartRun.Model(Wrap("""
             <c:plotArea><c:lineChart><c:ser>
             <c:val><c:numRef><c:f>Sales!$B$2:$B$4</c:f></c:numRef></c:val>
@@ -601,6 +601,27 @@ public sealed class ChartReaderTests
         values.HasCache.ShouldBeFalse();
         values.Points.ShouldBeEmpty();
         values.PtCount.ShouldBeNull();
+        values.Reference.ShouldBe("Sales!$B$2:$B$4");
+    }
+
+    /// <summary>What a workbook whose formulas were calculated draws its charts from (FS-11 §3.6).</summary>
+    [Fact]
+    public void Every_reference_to_cells_is_kept_and_so_is_whether_hidden_ones_count()
+    {
+        ChartSpace model = ChartRun.Model(Wrap("""
+            <c:title><c:tx><c:strRef><c:f>S!$A$1</c:f><c:strCache><c:pt idx="0"><c:v>t</c:v></c:pt></c:strCache></c:strRef></c:tx></c:title>
+            <c:plotArea><c:barChart><c:ser>
+            <c:tx><c:strRef><c:strCache><c:pt idx="0"><c:v>n</c:v></c:pt></c:strCache><c:f>S!$B$1</c:f></c:strRef></c:tx>
+            <c:val><c:numLit><c:pt idx="0"><c:v>1</c:v></c:pt></c:numLit></c:val>
+            </c:ser></c:barChart></c:plotArea><c:plotVisOnly val="0"/>
+            """)).ShouldNotBeNull();
+
+        model.Title.ShouldNotBeNull().Reference.ShouldBe("S!$A$1");
+        ChartSeries series = model.PlotArea.Plots[0].Series[0];
+        (series.Name, series.NameReference).ShouldBe(("n", "S!$B$1"));
+        series.Values.ShouldNotBeNull().Reference.ShouldBeNull("the numbers stand in the chart itself");
+        model.PlotsVisibleOnly.ShouldBeFalse();
+        ChartRun.Model(Wrap("<c:plotArea/>")).ShouldNotBeNull().PlotsVisibleOnly.ShouldBeTrue();
     }
 
     [Fact]
