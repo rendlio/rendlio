@@ -471,6 +471,114 @@ public sealed class HostileWorkbookTests
         Directory.EnumerateFileSystemEntries(run.Output.FullPath).ShouldBeEmpty("FS-12 §10: no document, whole or partial.");
     }
 
+    /// <summary>
+    /// FS-12 §6 and §10: the limits are asked for from deep inside a text now, so whichever question finds a run cancelled,
+    /// over its time or over its memory has to end it there. Nobody on the way out takes that for a shape or a page that
+    /// cannot be drawn, no file is left, and the document that stood in its place keeps its bytes.
+    /// </summary>
+    /// <param name="kind">What is written.</param>
+    /// <param name="limit">What the run is over.</param>
+    [Theory]
+    [InlineData("pdf", LimitKind.Memory)] // over it for this one question alone, so a question that is lost lets the run go on
+    [InlineData("split", LimitKind.Memory)]
+    [InlineData("png", LimitKind.Memory)]
+    [InlineData("pdf", LimitKind.Timeout)]
+    [InlineData("pdf", null)] // cancelled
+    public void Whichever_question_finds_a_run_over_its_limits_ends_it(string kind, LimitKind? limit)
+    {
+        string text = Repeat("lorem ", 80);
+        string sheet =
+            $"""<sheetData><row r="1"><c r="A1" s="1" t="inlineStr"><is><t>{text}</t></is></c></row></sheetData><headerFooter><oddHeader>&amp;L{text}</oddHeader></headerFooter><drawing r:id="rId1"/>""";
+        const string styles =
+            Fonts + """<cellXfs><xf/><xf applyAlignment="1"><alignment wrapText="1"/></xf></cellXfs>""";
+        string drawing = Box(text, "", "") + Box(text, "vertOverflow=\"clip\"", "") + Box(text, "", " rot=\"600000\"");
+        ConvertOptions options = ConversionRun.Options(format: kind == "png" ? OutputFormat.Png : OutputFormat.Pdf) with
+        {
+            SplitSheets = kind == "split",
+        };
+        byte[] workbook = Package(sheet, styles, names: "", drawing, picture: null, strings: null);
+
+        using var folder = new OutputDirectory();
+        string path = folder.PathTo("input.xlsx");
+        File.WriteAllBytes(path, workbook);
+        (ConversionOutcome whole, int questions) = Run(endsAt: int.MaxValue);
+        whole.Failure.ShouldBeNull();
+        questions.ShouldBeInRange(40, 200, "the texts ask most of them, and each is a conversion here");
+
+        IReadOnlyList<string> files = folder.FileNames();
+        files.Count.ShouldBe(2, "the workbook and one document or page");
+        string document = files.Single(static name => name != "input.xlsx");
+        folder.Plant(document, "yesterday's");
+
+        for (int at = 1; at <= questions; at++)
+        {
+            (ConversionOutcome outcome, int asked) = Run(endsAt: at);
+
+            // The time and the token are looked at before the memory, which is where this test hears a question. So what
+            // happens during the last one is found by nobody, and the document is finished.
+            if (at == questions && limit != LimitKind.Memory)
+            {
+                outcome.Failure.ShouldBeNull();
+                break;
+            }
+
+            string question = $"question {at} of {questions}";
+            outcome.ExitCode.ShouldBe(4, question);
+            if (limit is { } kindOfLimit)
+            {
+                outcome.Failure.ShouldBeOfType<ResourceLimitException>(question).Kind.ShouldBe(kindOfLimit, question);
+            }
+            else
+            {
+                outcome.Failure.ShouldBeAssignableTo<OperationCanceledException>(question);
+            }
+
+            outcome.Report.Warnings.Select(static warning => warning.Code).ShouldContain(
+                limit switch
+                {
+                    LimitKind.Memory => SecurityWarnings.MemoryCapExceeded,
+                    LimitKind.Timeout => SecurityWarnings.TimeoutExceeded,
+                    _ => SecurityWarnings.Cancelled,
+                },
+                question);
+
+            // A memory above the cap is looked at a second time, behind a collection.
+            asked.ShouldBe(limit == LimitKind.Memory ? at + 1 : at, $"nobody asks behind {question}");
+            folder.FileNames().ShouldBe(files, question);
+            folder.Read(document).ShouldBe("yesterday's", question);
+        }
+
+        (ConversionOutcome Outcome, int Asked) Run(int endsAt)
+        {
+            int asked = 0;
+            var clock = new FakeTimeProvider();
+            using var host = new CancellationTokenSource();
+            ResourceLimits limits = ResourceLimits.Defaults with { MaxMemoryBytes = 4L << 30 };
+            using var governor = new ResourceGovernor(limits, clock, Sample, static () => { }, host.Token);
+
+            return (Governed(path, folder, options, limits, governor), asked);
+
+            long Sample()
+            {
+                asked++;
+                if (limit == LimitKind.Memory)
+                {
+                    return asked == endsAt || asked == endsAt + 1L ? 5L << 30 : 0L;
+                }
+
+                if (asked == endsAt && limit is null)
+                {
+                    host.Cancel();
+                }
+                else if (asked == endsAt)
+                {
+                    clock.Advance(limits.Timeout);
+                }
+
+                return 0L;
+            }
+        }
+    }
     /// <summary>A small shape with a text of one run.</summary>
     private static string Box(string text, string body, string turn) =>
         $"""<xdr:twoCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="Box"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm{turn}><a:off x="0" y="0"/><a:ext cx="1219200" cy="571500"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:ln><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></xdr:spPr><xdr:txBody><a:bodyPr {body}/><a:p><a:r><a:t>{text}</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>""";
@@ -500,23 +608,28 @@ public sealed class HostileWorkbookTests
             },
             static () => { });
 
-        ConversionRequest request = ConversionRun.Request(path, options ?? ConversionRun.Options()) with { Limits = limits };
+        Governed(path, folder, options ?? ConversionRun.Options(), limits, governor).Failure.ShouldBeNull();
+        return asked;
+    }
+
+    /// <summary>A whole conversion into a folder, under a governor that the test keeps in its hands.</summary>
+    private static ConversionOutcome Governed(
+        string path, OutputDirectory folder, ConvertOptions options, ResourceLimits limits, ResourceGovernor governor)
+    {
+        ConversionRequest request = ConversionRun.Request(path, options) with { Limits = limits };
         var report = new ReportBuilder(EngineWarnings.Messages);
         ReportEnvelope envelope = OutputFixtures.Envelope();
         var context = new ConversionContext(request, envelope, report, governor);
-        ConversionDestination destination = request.Options.Format == OutputFormat.Png || request.Options.SplitSheets
+        ConversionDestination destination = options.Format == OutputFormat.Png || options.SplitSheets
             ? ConversionDestination.ToDirectory(folder.FullPath)
             : ConversionDestination.ToFile(folder.PathTo(ConversionRun.DocumentName), irPath: null);
 
-        ConversionOutcome outcome = OutputProtocol.Run(
+        return OutputProtocol.Run(
             report,
             envelope,
             outputs => WorkbookConversion.ForFile(path, destination, RecalcEngineSources.None)(context, outputs),
             static _ => { },
             governor);
-
-        outcome.Failure.ShouldBeNull();
-        return asked;
     }
 
     /// <summary>Converts a workbook of one sheet that is written here, under a minute and four gigabytes.</summary>
