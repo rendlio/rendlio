@@ -19,7 +19,11 @@ namespace Rendlio.Recalc.Native.Tests;
 /// puts a synthetic exception in front of <c>NativeRecalcEngine.LoadFailureDetail</c>, because
 /// driving that arm for real means corrupting the very library every other test here loads. What it
 /// measures is not the ABI but what this assembly PUBLISHES about a failure of it.</para>
+/// <para><b>It runs by itself</b>, when the other classes are done: one test holds how much the process grows,
+/// and a class beside it that converts a workbook moves that by more than fifty megabytes either way.</para>
 /// </remarks>
+[CollectionDefinition(nameof(NativeRecalcEngineTests), DisableParallelization = true)]
+[Collection(nameof(NativeRecalcEngineTests))]
 public sealed class NativeRecalcEngineTests
 {
     /// <summary>The Gantt header row's first day, 2026-09-10 — a Thursday.</summary>
