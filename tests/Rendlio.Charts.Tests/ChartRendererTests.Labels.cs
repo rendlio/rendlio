@@ -1,3 +1,4 @@
+using System.Collections;
 using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Report;
@@ -317,6 +318,42 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>A field of a label's text that names a cell is what the cell shows; without one it is what the file has in its place.</summary>
+    /// <summary>
+    /// A copy of many cells that many labels and fields share is looked through once, and a long one no further than a label can
+    /// show. What stands behind such a text is not looked at.
+    /// </summary>
+    [Fact]
+    public void The_cells_of_many_labels_and_fields_are_joined_once()
+    {
+        var sparse = new CountedPoints(5000, static at => at == 4999 ? "ok" : string.Empty);
+        var wordy = new CountedPoints(100_000, static at => $"text {at}");
+        var behind = new CountedPoints(10, static _ => "never");
+        DataRef shared = Of(sparse);
+        DataLabels fields = Off with { Runs = [.. Enumerable.Repeat(Field(shared), 200), Field(Of(wordy)), Field(Of(behind))] };
+        DataLabels linked = Off with { Link = shared };
+        ChartSeries series = Series(0, "one", [.. Enumerable.Repeat(10.0, 40)]) with { Labels = linked with { Points = [new PointLabel(0, fields)] } };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot() with { Series = [series] }, [Axes()[0], Axes()[1] with { Deleted = true }]));
+
+        ops.OfType<IrTextOp>().Count(static op => op.Unicode == "ok").ShouldBeGreaterThan(39, "one of every linked label, and those of the fields");
+        sparse.Read.ShouldBe(5000);
+        wordy.Read.ShouldBeInRange(500, 2000);
+        behind.Read.ShouldBe(0);
+
+        static DataRef Of(CountedPoints points) => new(true, false, false, points.Count, null, points);
+        static ChartTextRun Field(DataRef cells) => new("[CELLREF]", null) { Field = "CELLREF", Cells = cells };
+    }
+
+    [Theory]
+    [InlineData(0, "")]
+    [InlineData(1, "a")]
+    [InlineData(2, "ab")]
+    [InlineData(4, "ab c")]
+    [InlineData(5, "ab cd")]
+    [InlineData(99, "ab cd")]
+    public void A_copy_of_cells_is_joined_up_to_so_many_characters(int most, string expected) =>
+        Texts("ab", string.Empty, "cd").Joined(most).ShouldBe(expected);
+
     [Theory]
     [InlineData(true, "Half: 15")]
     [InlineData(false, "Half: [CELLREF]")]
@@ -772,6 +809,27 @@ public sealed partial class ChartRendererTests
         [.. texts.Select(static (text, at) => new CachePoint(at, null, text, null))]);
 
     /// <summary>The lines of one label with a text of its own, in a chart 360 pt wide and 240 pt high.</summary>
+    /// <summary>A copy of cells that counts how many of them are looked at.</summary>
+    private sealed class CountedPoints(int count, Func<int, string> text) : IReadOnlyList<CachePoint>
+    {
+        internal int Read { get; private set; }
+
+        public int Count => count;
+
+        public CachePoint this[int index] => new(index, null, text(index), null);
+
+        public IEnumerator<CachePoint> GetEnumerator()
+        {
+            for (int at = 0; at < count; at++)
+            {
+                Read++;
+                yield return this[at];
+            }
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     private IrTextOp[] LinesOf(string text, TextBody? body, TextBody? ofTheSeries = null)
     {
         DataLabels own = Off with { Link = Texts(text), Body = body, Position = "ctr" };

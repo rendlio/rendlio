@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Rendlio.Charts;
 
 /// <summary>
@@ -89,5 +91,29 @@ public sealed record DataRef(
     public string? Reference { get; init; }
 
     /// <summary>The texts of all the points, a blank between them: what a label shows that is linked to these cells (FS-05 §4.8).</summary>
-    internal string Joined => string.Join(' ', Points.Select(static point => point.Text).Where(static text => !string.IsNullOrEmpty(text)));
+    /// <param name="most">How many characters of it are wanted at most; the points behind them are not looked at.</param>
+    internal string Joined(int most)
+    {
+        var text = new StringBuilder();
+        foreach (CachePoint point in Points)
+        {
+            if (string.IsNullOrEmpty(point.Text))
+            {
+                continue;
+            }
+
+            if (text.Length > 0)
+            {
+                text.Append(' ');
+            }
+
+            text.Append(point.Text.AsSpan(0, Math.Min(point.Text.Length, Math.Max(0, most - text.Length))));
+            if (text.Length >= most)
+            {
+                break;
+            }
+        }
+
+        return text.Length > most ? text.ToString(0, most) : text.ToString();
+    }
 }

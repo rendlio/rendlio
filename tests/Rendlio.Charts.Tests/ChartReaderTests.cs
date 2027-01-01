@@ -1384,9 +1384,9 @@ public sealed class ChartReaderTests
 
         DataLabels labels = series.Labels.ShouldNotBeNull();
         labels.Requested.ShouldBeTrue("a link asks for a label, whatever the flags say");
-        labels.Points.Select(static point => (point.Labels.Link?.Reference, point.Labels.Link?.HasCache, point.Labels.Link?.Joined))
+        labels.Points.Select(static point => (point.Labels.Link?.Reference, point.Labels.Link?.HasCache, point.Labels.Link?.Joined(99)))
             .ShouldBe([("Data!$E$4", true, "Feb 20 kg"), ("Data!$E$5", false, string.Empty), (null, null, null)]);
-        labels.Points[2].Labels.Runs.ShouldNotBeNull().Select(static run => (run.Field, run.Cells?.Reference, run.Cells?.Joined))
+        labels.Points[2].Labels.Runs.ShouldNotBeNull().Select(static run => (run.Field, run.Cells?.Reference, run.Cells?.Joined(99)))
             .ShouldBe([("CELLREF", "Data!$D$4", "15"), ("CELLREF", "Data!$D$5", string.Empty), ("CELLREF", null, null), ("VALUE", null, null)]);
     }
 

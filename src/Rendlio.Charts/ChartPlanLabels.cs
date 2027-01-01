@@ -22,6 +22,8 @@ namespace Rendlio.Charts;
 /// </remarks>
 internal sealed partial class ChartPlanBuilder
 {
+    private readonly Dictionary<DataRef, string> _linkedTexts = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The detail a best-fit label outside its slice carries — Open 17.</summary>
     private const string BestFitOutsideDetail =
         "A pie's label does not fit into its slice, so it stands outside at the slice's middle. Excel then also "
@@ -145,21 +147,27 @@ internal sealed partial class ChartPlanBuilder
         string Share() => share is { } part ? FormatNumber(part, spec.Format ?? ChartDefaults.PercentFormat) : string.Empty;
         string Range() => labels.CellText(idx);
 
+        // What a label of more characters would show stands under the chart's edge.
+        int left = ChartDefaults.MaxLabelCharacters;
         List<TextSegment> segments = [];
         if (spec.Runs is { } runs)
         {
             foreach (ChartTextRun run in runs)
             {
-                segments.Add(Segment(run.Field switch
+                Add(run.Field switch
                 {
                     "VALUE" or "YVALUE" => Value(),
                     "CATEGORYNAME" or "XVALUE" => category,
                     "SERIESNAME" => one.Name,
                     "PERCENTAGE" => Share(),
                     "CELLRANGE" => Range(),
-                    "CELLREF" when run.Cells is { } cells => cells.Joined,
+                    "CELLREF" when run.Cells is { } cells => TextOf(cells),
                     _ => run.Text,
-                }, run.Props));
+                }, run.Props);
+                if (left == 0)
+                {
+                    break;
+                }
             }
         }
         else
@@ -179,19 +187,9 @@ internal sealed partial class ChartPlanBuilder
             ];
             string between = spec.Separator
                 ?? (share is not null && spec is { Category: true, Percent: true, Value: false, Series: false, Range: false } ? "\n" : ", ");
-            segments.Add(Segment(string.Join(between, parts), null));
+            Add(string.Join(between, parts), null);
         }
 
-        // What a label of more characters would show stands under the chart's edge.
-        int left = ChartDefaults.MaxLabelCharacters;
-        for (int at = 0; at < segments.Count; at++)
-        {
-            string text = segments[at].Text;
-            segments[at] = text.Length > left ? segments[at] with { Text = text[..left] } : segments[at];
-            left -= segments[at].Text.Length;
-        }
-
-        segments.RemoveAll(static segment => segment.Text.Length == 0);
         if (segments.All(static segment => string.IsNullOrWhiteSpace(segment.Text)))
         {
             return null;
@@ -254,10 +252,17 @@ internal sealed partial class ChartPlanBuilder
             spec.Key ? LegendItemOf(one, idx) : null,
             SampleOf([LegendItemOf(one, idx)], ChartText.Size(props, ChartDefaults.TextSizePt)));
 
-        TextSegment Segment(string text, TextProps? own)
+            text = text.Length > left ? text[..left] : text;
+            left -= text.Length;
+            if (text.Length == 0)
+            {
+                return;
+            }
+
+        void Add(string text, TextProps? own)
         {
             double sizePt = ChartText.Size(own, ChartText.Size(props, ChartDefaults.TextSizePt));
-            return new TextSegment(
+            segments.Add(new TextSegment(
                 text,
                 new FontKey(
                     _text.FamilyOf(own?.Family) ?? _text.Key(props).Family,
@@ -265,8 +270,22 @@ internal sealed partial class ChartPlanBuilder
                     own?.Italic ?? props?.Italic ?? false),
                 sizePt,
                 colour ?? own?.Color ?? _text.Color(props),
-                ChartText.Kerned(own?.KerningPt ?? props?.KerningPt ?? ChartDefaults.LabelKerningPt, sizePt) ?? false);
+                ChartText.Kerned(own?.KerningPt ?? props?.KerningPt ?? ChartDefaults.LabelKerningPt, sizePt) ?? false));
         }
+    /// <summary>
+    /// What a label shows that is linked to cells. Joined once for all the labels and fields of one copy, which may be many
+    /// over one long one.
+    /// </summary>
+    private string TextOf(DataRef cells)
+    {
+        if (!_linkedTexts.TryGetValue(cells, out string? text))
+        {
+            _linkedTexts.Add(cells, text = cells.Joined(ChartDefaults.MaxLabelCharacters));
+        }
+
+        return text;
+    }
+
     }
 
     /// <summary>
@@ -1159,7 +1178,7 @@ internal sealed class SeriesLabels
         }
 
         // A label that is linked to cells is their text and nothing else, and with no text it is not there (measured).
-        IReadOnlyList<ChartTextRun>? runs = own.Link is { HasCache: true } link ? [new ChartTextRun(link.Joined, null)] : own.Runs;
+        IReadOnlyList<ChartTextRun>? runs = own.Link is { HasCache: true } link ? [new ChartTextRun(string.Empty, null) { Field = "CELLREF", Cells = link }] : own.Runs;
 
         NumberFormat? format = own.NumberFormat ?? Stated.NumberFormat;
         return new LabelSpec(
