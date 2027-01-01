@@ -2766,7 +2766,7 @@ public sealed class CellContentLayoutTests
 
     /// <summary>
     /// A short text and one value far to the right of it: the pages between show nothing of the text, whatever its format,
-    /// and cost no more than under General. Laid out for each of them, twice the columns took four times as long.
+    /// and cost no more than under General. Laid out for each of them, the time grew with the square of the columns.
     /// </summary>
     /// <param name="titles">Whether the page repeats columns, which ask about a text beside them as well.</param>
     /// <param name="alignment">Its alignment; a right-aligned one runs to the left, and the value is there.</param>

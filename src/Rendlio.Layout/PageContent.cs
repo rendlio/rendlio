@@ -766,8 +766,8 @@ internal sealed class PageContent : IDisposable
     /// own (<see cref="PaintAcross"/>). The nearest value alone can reach the band, because it stops every text behind it.
     /// <para>
     /// A text is as long on every page as on the first that lays it out. Laid out anew for each, its neighbours are walked up
-    /// to that page every time (<see cref="CellSpill.Extend"/>): with one value in the last column, forty short texts in the
-    /// text format held the computer for minutes.
+    /// to that page every time (<see cref="CellSpill.Extend"/>), and the time grows with the square of the columns: one value
+    /// in the last of them is enough, far from a few short texts.
     /// </para>
     /// </remarks>
     private void PaintBeside(
