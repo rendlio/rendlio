@@ -52,6 +52,20 @@ public sealed class PivotFieldReaderTests
         names.Values.ShouldBe([new("Sum Amount", false, IsValues: true), new("Sum of Amount", false, IsValues: true)]);
     }
 
+    /// <summary>
+    /// What Excel prints for such caches (16.0.20625, 1 January 2027): a caption counts in a cache of cells too, an empty
+    /// one leaves the button empty, and a field of the data model without one shows its place in the model. Of a name with
+    /// a line end Excel's button has the first line alone; here it is read whole.
+    /// </summary>
+    [Theory]
+    [InlineData("""<cacheField name="Land" caption="Zed"/>""", "Zed")]
+    [InlineData("""<cacheField name="Port" caption="Quay_x000A_2"/>""", "Quay\n2")]
+    [InlineData("""<cacheField name="Year" caption=""/>""", "")]
+    [InlineData("""<cacheField name="[Trips].[Land].[Land]"/>""", "[Trips].[Land].[Land]")]
+    public void A_caption_counts_in_every_cache_and_the_name_only_without_one(string cache, string shown) =>
+        Read("""<pivotFields><pivotField/></pivotFields><rowFields><field x="0"/></rowFields>""", cache)
+            .ShouldNotBeNull().Rows.ShouldBe([new(shown, false)]);
+
     [Theory]
     [InlineData("""<pivotFields><pivotField><items><item x="0"/><item h="1" x="1"/></items></pivotField></pivotFields>""", "Land")]
     [InlineData("""<filters><filter fld="0" type="count"/></filters>""", "Land")]

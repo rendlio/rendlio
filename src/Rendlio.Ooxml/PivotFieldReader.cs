@@ -171,7 +171,9 @@ public sealed class PivotFieldReader(GuardedPackage package, OpcPartGraph graph,
         {
             Each(reader, "cacheFields", () => Each(reader, "cacheField", () =>
             {
-                string? name = Name(reader);
+                // Why: in the cache of a data model the name is the field's place there, [Trips].[Town].[Town], and the
+                // caption is what people see. Excel takes the caption in every cache, and an empty one too.
+                string? name = reader.GetAttribute("caption") is { } caption ? Readable(caption) : Name(reader);
                 int grouped = -1;
                 Each(reader, "fieldGroup", () => grouped = Index(reader.GetAttribute("base")));
                 fields.Add(new CacheField(name, grouped));
@@ -191,13 +193,12 @@ public sealed class PivotFieldReader(GuardedPackage package, OpcPartGraph graph,
             }
         });
 
-    private static string? Name(XmlReader reader)
-    {
-        if (reader.GetAttribute("name") is not { Length: > 0 } stated)
-        {
-            return null;
-        }
+    private static string? Name(XmlReader reader) =>
+        reader.GetAttribute("name") is { Length: > 0 } stated ? Readable(stated) : null;
 
+    /// <summary>A name as people read it: its escapes are signs again, and it is no longer than Excel lets one be.</summary>
+    private static string Readable(string stated)
+    {
         string name = XStringEscapes.Decode(stated);
         return name.Length > MaxNameLength ? name[..MaxNameLength] : name;
     }
@@ -206,7 +207,7 @@ public sealed class PivotFieldReader(GuardedPackage package, OpcPartGraph graph,
         int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int index) ? index : -1;
 
     /// <summary>One field of a pivot cache.</summary>
-    /// <param name="Name">What the source of the data calls it.</param>
+    /// <param name="Name">Its caption or, without one, what the source of the data calls it.</param>
     /// <param name="Groups">The field it groups, or -1.</param>
     private readonly record struct CacheField(string? Name, int Groups);
 
