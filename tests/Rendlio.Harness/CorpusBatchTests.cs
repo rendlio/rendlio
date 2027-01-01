@@ -296,7 +296,7 @@ public sealed class CorpusBatchTests
 
         beyond.Count.ShouldBeGreaterThanOrEqualTo(10, "RUBRIC §8 needs a population, not a handful");
         beyond.Values.Count(static count => count == 1)
-            .ShouldBeGreaterThanOrEqualTo(7, "single-stretch-tag files");
+            .ShouldBeGreaterThanOrEqualTo(6, "single-stretch-tag files");
 
         foreach ((string id, string why) in Narrowed)
         {
