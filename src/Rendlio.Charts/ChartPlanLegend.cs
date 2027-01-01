@@ -53,7 +53,7 @@ internal sealed partial class ChartPlanBuilder
                     continue;
                 }
 
-                own.Add(new LegendItem(one.Name, one.NoFill ? null : one.Color, one.Line) { Outline = one.Outline });
+                own.Add(new LegendItem(one.Name, one.NoFill ? null : one.Color, one.Line) { Outline = one.Outline, RichFill = one.RichFill });
             }
 
             if (group.Plots.Transposed ? !plot.Plot.Stacked && !backwards : plot.Plot.Stacked && !row)
@@ -544,7 +544,8 @@ internal sealed partial class ChartPlanBuilder
                     centre,
                     Math.Min(marker.SizePt, Math.Max(ChartDefaults.LegendMarkerCapPt, ChartDefaults.LegendMarkerCapFactor * legend.SizePt)),
                     marker.Paint,
-                    _ops);
+                    _ops,
+                    Filled(marker));
             }
 
             return;
@@ -556,7 +557,7 @@ internal sealed partial class ChartPlanBuilder
         var box = new IrRect(left, centre - (side / 2.0), width, side);
         if (item.Color is { } color)
         {
-            _ops.Add(new IrFillRectOp(box, color.Value));
+            Paint(_ops, box, color, item.RichFill);
         }
 
         if (item.Outline is { NoLine: false } outline && (outline.Color ?? item.Color) is { } edge)
@@ -618,6 +619,9 @@ internal readonly record struct LegendItem(string Name, Rgba? Color, LineLook? L
 {
     /// <summary>The outline the file states for the bars, the areas or the slice, or <see langword="null"/>.</summary>
     internal LineStyle? Outline { get; init; }
+
+    /// <summary>The gradient, pattern or picture the sample is filled with, or <see langword="null"/> for one in its colour.</summary>
+    internal FillStyle? RichFill { get; init; }
 }
 
 /// <summary>One legend entry as §9 measures it.</summary>

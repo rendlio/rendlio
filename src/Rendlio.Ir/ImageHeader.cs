@@ -210,6 +210,25 @@ public readonly record struct ImageHeader(
     bool PngHasSrgbChunk,
     bool PngHasIccp)
 {
+    /// <summary>
+    /// How many pixels the file says go into an inch, across and down, or <see langword="null"/> when it says
+    /// nothing or nothing usable: a PNG's <c>pHYs</c> in metres, a JPEG's JFIF density, a BMP's pixels per metre
+    /// and a TIFF's two resolutions. A GIF has none to state.
+    /// </summary>
+    /// <remarks>
+    /// What a picture's own size is, where nothing on the page gives it one: Excel lays the tiles of a chart's
+    /// picture fill by it (FS-05 §7.1), and takes 96 for a file that says nothing.
+    /// </remarks>
+    public (double X, double Y)? DotsPerInch { get; init; }
+
+    /// <summary>Centimetres and metres to the inch, the units the formats state their density in.</summary>
+    private const double CentimetresPerInch = 2.54;
+
+    private const double MetresPerInch = 0.0254;
+
+    private static (double X, double Y)? Density(double x, double y, double inch) =>
+        x > 0.0 && y > 0.0 ? (x * inch, y * inch) : null;
+
     /// <summary>The eight bytes every PNG opens with (PNG 1.2 §12.11).</summary>
     private static ReadOnlySpan<byte> PngSignature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
@@ -218,6 +237,9 @@ public readonly record struct ImageHeader(
 
     /// <summary><c>Adobe</c> — the <c>APP14</c> payload's identifier.</summary>
     private static ReadOnlySpan<byte> AdobeIdentifier => [0x41, 0x64, 0x6F, 0x62, 0x65];
+
+    /// <summary><c>JFIF</c> and a NUL — the <c>APP0</c> payload's identifier.</summary>
+    private static ReadOnlySpan<byte> JfifIdentifier => [0x4A, 0x46, 0x49, 0x46, 0x00];
 
     /// <summary>Length, type and CRC — what a PNG chunk costs beyond its payload.</summary>
     private const int PngChunkOverhead = 12;
@@ -232,6 +254,7 @@ public readonly record struct ImageHeader(
     private const uint SrgbTag = ((uint)'s' << 24) | ((uint)'R' << 16) | ((uint)'G' << 8) | 'B';
     private const uint IccpTag = ((uint)'i' << 24) | ((uint)'C' << 16) | ((uint)'C' << 8) | 'P';
     private const uint GamaTag = ((uint)'g' << 24) | ((uint)'A' << 16) | ((uint)'M' << 8) | 'A';
+    private const uint PhysTag = ((uint)'p' << 24) | ((uint)'H' << 16) | ((uint)'Y' << 8) | 's';
 
     /// <summary><c>IHDR</c>'s payload is exactly this long (PNG 1.2 §11.2.2).</summary>
     private const int IhdrLength = 13;
@@ -256,6 +279,13 @@ public readonly record struct ImageHeader(
 
     /// <summary>TIFF 6.0's <c>ImageLength</c> tag — the image's height.</summary>
     private const int TiffImageLength = 257;
+
+    /// <summary>TIFF 6.0's <c>XResolution</c> and <c>YResolution</c> tags, a fraction each, and the tag of their unit.</summary>
+    private const int TiffXResolution = 282;
+
+    private const int TiffYResolution = 283;
+
+    private const int TiffResolutionUnit = 296;
 
     /// <summary>
     /// The most IFD entries an Exif <c>APP1</c> walk will look at. An <c>APP1</c> payload is at
@@ -419,6 +449,7 @@ public readonly record struct ImageHeader(
 
         long width;
         long height;
+        (double X, double Y)? density = null;
         if (size == BmpCoreHeader)
         {
             width = BinaryPrimitives.ReadUInt16LittleEndian(bytes[18..]);
@@ -430,6 +461,10 @@ public readonly record struct ImageHeader(
             // int.MinValue has no positive counterpart — the order BmpDecoder takes the two steps in.
             width = BinaryPrimitives.ReadInt32LittleEndian(bytes[18..]);
             height = Math.Abs((long)BinaryPrimitives.ReadInt32LittleEndian(bytes[22..]));
+            density = Density(
+                BinaryPrimitives.ReadInt32LittleEndian(bytes[38..]),
+                BinaryPrimitives.ReadInt32LittleEndian(bytes[42..]),
+                MetresPerInch);
         }
 
         if (width <= 0 || width > int.MaxValue || height <= 0 || height > int.MaxValue)
@@ -437,7 +472,7 @@ public readonly record struct ImageHeader(
             return false;
         }
 
-        header = Bounds(ImageCodec.Bmp, (int)width, (int)height);
+        header = Bounds(ImageCodec.Bmp, (int)width, (int)height) with { DotsPerInch = density };
         return true;
     }
 
@@ -523,10 +558,28 @@ public readonly record struct ImageHeader(
 
         long width = 0;
         long height = 0;
+        double across = 0.0;
+        double down = 0.0;
+        long unit = 2;
         for (int index = 0; index < entries; index++)
         {
             ReadOnlySpan<byte> entry = bytes.Slice(at + (index * IfdEntryLength), IfdEntryLength);
             int tag = ReadUInt16(entry, littleEndian);
+            switch (tag)
+            {
+                case TiffXResolution:
+                    across = ReadTiffFraction(bytes, entry, littleEndian);
+                    break;
+
+                case TiffYResolution:
+                    down = ReadTiffFraction(bytes, entry, littleEndian);
+                    break;
+
+                case TiffResolutionUnit:
+                    _ = TryReadTiffValue(bytes, entry, littleEndian, out unit);
+                    break;
+            }
+
             if (tag is not (TiffImageWidth or TiffImageLength))
             {
                 continue;
@@ -558,8 +611,34 @@ public readonly record struct ImageHeader(
             return false;
         }
 
-        header = Bounds(ImageCodec.Tiff, (int)width, (int)height);
+        header = Bounds(ImageCodec.Tiff, (int)width, (int)height) with
+        {
+            DotsPerInch = unit switch
+            {
+                2 => Density(across, down, 1.0),
+                3 => Density(across, down, CentimetresPerInch),
+                _ => null,
+            },
+        };
+
         return true;
+    }
+
+    /// <summary>The fraction an IFD entry points to, or 0 when it is none that can be read.</summary>
+    /// <param name="tiff">The encoded image.</param>
+    /// <param name="entry">The twelve-byte entry, whose type has to be <c>RATIONAL</c>.</param>
+    /// <param name="littleEndian">Whether the file is <c>II</c>-ordered.</param>
+    private static double ReadTiffFraction(ReadOnlySpan<byte> tiff, ReadOnlySpan<byte> entry, bool littleEndian)
+    {
+        uint offset = ReadUInt32(entry[8..], littleEndian);
+        if (ReadUInt16(entry[2..], littleEndian) != 5 || offset + 8L > tiff.Length)
+        {
+            return 0.0;
+        }
+
+        ReadOnlySpan<byte> fraction = tiff.Slice((int)offset, 8);
+        uint divisor = ReadUInt32(fraction[4..], littleEndian);
+        return divisor == 0 ? 0.0 : (double)ReadUInt32(fraction, littleEndian) / divisor;
     }
 
     /// <summary>
@@ -687,6 +766,7 @@ public readonly record struct ImageHeader(
         bool hasSrgb = false;
         bool hasIccp = false;
         uint? gamma = null;
+        (double X, double Y)? density = null;
 
         at += PngChunkOverhead + IhdrLength;
         while (TryReadChunkHeader(bytes, at, out int length, out uint type))
@@ -713,6 +793,13 @@ public readonly record struct ImageHeader(
             {
                 gamma = BinaryPrimitives.ReadUInt32BigEndian(payload);
             }
+            else if (type == PhysTag && payload.Length == 9 && payload[8] == 1)
+            {
+                density = Density(
+                    BinaryPrimitives.ReadUInt32BigEndian(payload),
+                    BinaryPrimitives.ReadUInt32BigEndian(payload[4..]),
+                    MetresPerInch);
+            }
 
             at += PngChunkOverhead + length;
         }
@@ -732,7 +819,10 @@ public readonly record struct ImageHeader(
             JpegExifOrientation: null,
             PngGamma: gamma,
             PngHasSrgbChunk: hasSrgb,
-            PngHasIccp: hasIccp);
+            PngHasIccp: hasIccp)
+        {
+            DotsPerInch = density,
+        };
 
         return true;
     }
@@ -816,6 +906,7 @@ public readonly record struct ImageHeader(
         JpegProcess process = JpegProcess.None;
         int? adobe = null;
         int? orientation = null;
+        (double X, double Y)? density = null;
 
         int at = 2;
         while (at < bytes.Length)
@@ -907,7 +998,11 @@ public readonly record struct ImageHeader(
                 continue;
             }
 
-            if (marker == 0xEE)
+            if (marker == 0xE0)
+            {
+                density ??= ReadJfifDensity(payload);
+            }
+            else if (marker == 0xEE)
             {
                 adobe ??= ReadAdobeTransform(payload);
             }
@@ -942,9 +1037,34 @@ public readonly record struct ImageHeader(
             JpegExifOrientation: orientation,
             PngGamma: null,
             PngHasSrgbChunk: false,
-            PngHasIccp: false);
+            PngHasIccp: false)
+        {
+            DotsPerInch = density,
+        };
 
         return true;
+    }
+
+    /// <summary>
+    /// The density of an <c>APP0</c> JFIF segment: two versions, a unit, two 16-bit counts. Unit 0 states the shape
+    /// of a pixel and no size.
+    /// </summary>
+    private static (double X, double Y)? ReadJfifDensity(ReadOnlySpan<byte> payload)
+    {
+        int at = JfifIdentifier.Length;
+        if (payload.Length < at + 7 || !payload[..at].SequenceEqual(JfifIdentifier))
+        {
+            return null;
+        }
+
+        double x = BinaryPrimitives.ReadUInt16BigEndian(payload[(at + 3)..]);
+        double y = BinaryPrimitives.ReadUInt16BigEndian(payload[(at + 5)..]);
+        return payload[at + 2] switch
+        {
+            1 => Density(x, y, 1.0),
+            2 => Density(x, y, CentimetresPerInch),
+            _ => null,
+        };
     }
 
     /// <summary>Whether the marker is one of ITU-T T.81 Table B.1's frame headers.</summary>

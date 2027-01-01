@@ -144,6 +144,9 @@ internal sealed record BandedGradient(ImmutableArray<GradientBandStop> Stops, Gr
     /// everywhere as fast as where it moves fastest: what decides how many bands the gradient needs.
     /// </summary>
     internal double Steepness => _steepness ??= GradientBands.SteepnessOf(this);
+
+    /// <summary>Whether something shows through a part of it.</summary>
+    internal bool Translucent => Ordered.Any(static stop => !stop.Color.IsOpaque);
 }
 
 /// <summary>
@@ -153,7 +156,7 @@ internal sealed record BandedGradient(ImmutableArray<GradientBandStop> Stops, Gr
 /// <param name="Polygons">
 /// The target's polygons clipped to the band, in the frame the target was given in — where the
 /// band's colour shows once every band is painted. Empty where the band reaches no part of the target
-/// with an area — a band <see cref="ShapeFramePainter"/> drops.
+/// with an area — a band <c>ShapeFramePainter</c> drops.
 /// </param>
 /// <param name="Painted">
 /// The target's polygons clipped to what the band is painted over: the band itself and, where the
@@ -181,9 +184,10 @@ internal readonly record struct GradientBand(
 /// <para>
 /// <b>One helper, three fronts.</b> Nothing here knows what a shape is: the caller hands over the stops,
 /// the layout, the rectangle the gradient is laid over and the target polygons, all in one frame, and
-/// gets the bands back in that frame. A shape's caller is <see cref="ShapeFramePainter"/>, which decides
+/// gets the bands back in that frame. A chart's caller is in Rendlio.Charts, which compiles this file too. A
+/// shape's is <c>ShapeFramePainter</c>, which decides
 /// the frame from <c>@rotWithShape</c> and the rectangle from <c>a:tileRect</c>; a cell's is
-/// <see cref="CellFillLayer"/>, which passes the cell, or the merged range, and the part of it that the
+/// <c>CellFillLayer</c>, which passes the cell, or the merged range, and the part of it that the
 /// page shows.
 /// </para>
 /// <para>
@@ -267,6 +271,13 @@ internal static class GradientBands
     /// <summary>The narrowest band worth drawing, in points: the narrowest strip of Excel's.</summary>
     private const double FineWidthPt = 0.24;
 
+    /// <summary>
+    /// The narrowest band of a gradient that is not opaque: three pixels at 96 dots per inch. No band of it can lie
+    /// under the next one, so that a viewer lets a little of the page through at each edge, and fewer edges are
+    /// fewer of those lines.
+    /// </summary>
+    private const double TranslucentWidthPt = 2.25;
+
     /// <summary>The change from which an eye finds the edge between two bands.</summary>
     private const double VisibleStep = 8.0;
 
@@ -341,7 +352,7 @@ internal static class GradientBands
         {
             GradientBandLayout.Linear linear => new StripCut(linear, rectangle, count),
             GradientBandLayout.Concentric concentric => new RingCut(concentric, rectangle, count),
-            GradientBandLayout.Circular circular => new DiscCut(circular, rectangle, count),
+            GradientBandLayout.Circular => new DiscCut(rectangle, count),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(gradient),
                 gradient.Layout,
@@ -417,9 +428,8 @@ internal static class GradientBands
         ArgumentNullException.ThrowIfNull(gradient);
 
         double extent = ExtentPt(gradient.Layout, rectangle);
-        return (
-            Whole(Math.Min(gradient.Steepness / FineStep, extent / FineWidthPt)),
-            Whole(Math.Min(gradient.Steepness / VisibleStep, extent / PixelPt)));
+        int wanted = Whole(Math.Min(gradient.Steepness / FineStep, extent / (gradient.Translucent ? TranslucentWidthPt : FineWidthPt)));
+        return (wanted, Math.Min(wanted, Whole(Math.Min(gradient.Steepness / VisibleStep, extent / PixelPt))));
 
         static int Whole(double bands) => bands >= MaxCount ? MaxCount : bands > 1.0 ? (int)Math.Ceiling(bands) : 1;
     }
@@ -455,6 +465,51 @@ internal static class GradientBands
         return bands < count ? Math.Max(1, (int)Math.Ceiling(bands)) : count;
     }
 
+    /// <summary>
+    /// What one band costs: how many corners are held against how many edges to cut it out, and above that how
+    /// many corners it may itself have, each of which is written and held in memory.
+    /// </summary>
+    /// <param name="gradient">The gradient.</param>
+    /// <param name="rectangle">The rectangle it is laid over, in points.</param>
+    /// <param name="corners">How many corners the outline has that is filled.</param>
+    /// <returns>A count, for a caller that has many gradients or a long outline.</returns>
+    internal static long WorkFor(BandedGradient gradient, IrRect rectangle, long corners)
+    {
+        ArgumentNullException.ThrowIfNull(gradient);
+
+        switch (gradient.Layout)
+        {
+            // One piece of two edges.
+            case GradientBandLayout.Linear:
+                return CornerWork * Math.Max(1, corners);
+
+            // Four pieces of four edges.
+            case GradientBandLayout.Concentric:
+                return 4 * CornerWork * Math.Max(1, corners);
+
+            // Two circles, and the outline takes on their corners as it is cut.
+            default:
+                long sides = SidesOf(RadiusOf(rectangle));
+                return 2 * sides * (Math.Max(1, corners) + sides);
+        }
+    }
+
+    /// <summary>What a corner costs that is written, in corners that are held against an edge.</summary>
+    private const long CornerWork = 24;
+
+    /// <summary>How many sides the figure has that stands for a circle.</summary>
+    /// <remarks>
+    /// A side of a figure of n sides round a circle of radius r stands r (1 / cos (π/n) − 1) off it, about
+    /// r π² / 2n².
+    /// </remarks>
+    private static int SidesOf(double radius)
+    {
+        double wanted = Math.PI * Math.Sqrt(radius / (2.0 * CircleTolerancePt));
+        return wanted >= MostSides ? MostSides : Math.Max(8, (int)Math.Ceiling(wanted));
+    }
+
+    private const int MostSides = 180;
+
     /// <summary>How long the way is from the gradient's beginning to its end, in the rectangle's own unit.</summary>
     private static double ExtentPt(GradientBandLayout layout, IrRect rectangle)
     {
@@ -470,8 +525,8 @@ internal static class GradientBands
                     rectangle.W * Math.Max(Math.Abs(focus.Left), Math.Abs(focus.Right)),
                     rectangle.H * Math.Max(Math.Abs(focus.Top), Math.Abs(focus.Bottom)));
 
-            case GradientBandLayout.Circular circular:
-                return RadiusOf(rectangle, CentreOf(circular, rectangle));
+            case GradientBandLayout.Circular:
+                return RadiusOf(rectangle);
 
             default:
                 return 0.0;
@@ -506,24 +561,9 @@ internal static class GradientBands
         return (cos, sin);
     }
 
-    /// <summary>The point the circles of a gradient lie round: the middle of its focus.</summary>
-    private static (double X, double Y) CentreOf(GradientBandLayout.Circular circular, IrRect rectangle)
-    {
-        var focus = Box.Of(circular.Focus.Of(rectangle) ?? rectangle);
-        return (focus.CentreX, focus.CentreY);
-    }
-
-    /// <summary>How far the farthest corner of the rectangle is from a point.</summary>
-    private static double RadiusOf(IrRect rectangle, (double X, double Y) centre)
-    {
-        double farthest = 0.0;
-        foreach ((double x, double y) in Corners(rectangle))
-        {
-            farthest = Math.Max(farthest, ((x - centre.X) * (x - centre.X)) + ((y - centre.Y) * (y - centre.Y)));
-        }
-
-        return Math.Sqrt(farthest);
-    }
+    /// <summary>How far the corners of the rectangle are from its middle.</summary>
+    private static double RadiusOf(IrRect rectangle) =>
+        Math.Sqrt((rectangle.W * rectangle.W) + (rectangle.H * rectangle.H)) / 2.0;
 
     /// <summary><see cref="BandedGradient.Steepness"/>, read off <see cref="MaxCount"/> equal steps.</summary>
     internal static double SteepnessOf(BandedGradient gradient)
@@ -946,8 +986,8 @@ internal static class GradientBands
     }
 
     /// <summary>
-    /// The circles: <c>count</c> equal widths of the way from the middle of the focus to the rectangle's
-    /// farthest corner, the last ring unbounded.
+    /// The circles: <c>count</c> equal widths of the way from the middle of the rectangle to its corners, the last
+    /// ring unbounded.
     /// </summary>
     /// <remarks>
     /// A ring is no union of a few convex pieces, so it is not returned as half-planes: it is what the target
@@ -956,24 +996,19 @@ internal static class GradientBands
     /// </remarks>
     private sealed class DiscCut : Cut
     {
-        private const int MostSides = 180;
-
         private readonly int _count;
         private readonly double _x;
         private readonly double _y;
         private readonly double _radius;
         private readonly ImmutableArray<(double X, double Y)> _sides;
 
-        internal DiscCut(GradientBandLayout.Circular circular, IrRect rectangle, int count)
+        internal DiscCut(IrRect rectangle, int count)
         {
             _count = count;
-            (_x, _y) = CentreOf(circular, rectangle);
-            _radius = RadiusOf(rectangle, (_x, _y));
+            (_x, _y) = (rectangle.X + (rectangle.W / 2.0), rectangle.Y + (rectangle.H / 2.0));
+            _radius = RadiusOf(rectangle);
 
-            // A side of a figure of n sides round a circle of radius r stands r (1 / cos (π/n) − 1) off it, about
-            // r π² / 2n².
-            double wanted = Math.PI * Math.Sqrt(_radius / (2.0 * CircleTolerancePt));
-            int sides = wanted >= MostSides ? MostSides : Math.Max(8, (int)Math.Ceiling(wanted));
+            int sides = SidesOf(_radius);
             ImmutableArray<(double X, double Y)>.Builder normals = ImmutableArray.CreateBuilder<(double X, double Y)>(sides);
             for (int side = 0; side < sides; side++)
             {

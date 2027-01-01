@@ -127,6 +127,12 @@ public sealed record ChartSpace(
     /// </summary>
     public bool StatesEffects { get; init; }
 
+    /// <summary>
+    /// The image parts its picture fills name, each once, in the order they are met: what the caller opens for
+    /// <see cref="ChartRenderContext.Pictures"/>.
+    /// </summary>
+    public IReadOnlyList<string> PictureParts { get; init; } = [];
+
     /// <summary>Whether shapes are drawn inside the chart (<c>c:userShapes</c>), which nothing here draws.</summary>
     public bool StatesUserShapes { get; init; }
 

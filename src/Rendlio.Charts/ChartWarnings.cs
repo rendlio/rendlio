@@ -92,7 +92,7 @@ public static class ChartWarnings
     /// <summary>§8: an unknown marker symbol name; a circle is used.</summary>
     public const string UnknownMarkerSymbol = "W4014";
 
-    /// <summary>§7: a gradient, pattern or picture fill approximated as a solid.</summary>
+    /// <summary>§7.1: a gradient, pattern or picture fill that is not drawn as Excel draws it, but in one colour or otherwise more simply.</summary>
     public const string FillApproximatedAsSolid = "W4015";
 
     /// <summary>§5 step 8: a logarithmic axis; the linear scale is used.</summary>
@@ -163,7 +163,7 @@ public static class ChartWarnings
         new(
             FillApproximatedAsSolid,
             WarningSeverity.Info,
-            "Gradient/pattern/picture fill approximated as solid"),
+            "Gradient/pattern/picture fill simplified"),
         new(
             LogarithmicAxisUnsupported,
             WarningSeverity.Warn,

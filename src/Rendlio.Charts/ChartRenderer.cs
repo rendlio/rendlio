@@ -83,14 +83,15 @@ public static class ChartRenderer
 
 /// <summary>The §4 pipeline for one chart, and the state it carries between its eight steps.</summary>
 /// <remarks>
-/// Split across ten files: this one is §4's frame, title and reporting; <c>ChartPlanGroups.cs</c> is §1's plot
+/// Split across eleven files: this one is §4's frame, title and reporting; <c>ChartPlanGroups.cs</c> is §1's plot
 /// selection and §5.1's two pairs of axes, with what is painted in which order; <c>ChartPlanLegend.cs</c> is §9's
 /// legend and <c>ChartPlanAxes.cs</c> §5's axes with the bands they take; <c>ChartPlanLabels.cs</c> is §4.8's labels;
 /// <c>ChartPlanGeometry.cs</c> is the plot's own fill and gridlines and §3.1's bars; <c>ChartPlanLines.cs</c>
 /// is §3.2's polylines and §8's markers; <c>ChartPlanAreas.cs</c> is §3.4's area polygons;
 /// <c>ChartPlanPie.cs</c> is §3.3's pie, which takes §4 steps 1–3 and 7–8 and skips the axis steps;
-/// and <c>ChartPlanScatter.cs</c> is §3.5's scatter, on two value axes the others' axis code draws.
-/// One class rather than ten because every step reads the rectangle the step before it left, and a
+/// <c>ChartPlanScatter.cs</c> is §3.5's scatter, on two value axes the others' axis code draws; and
+/// <c>ChartPlanFills.cs</c> is §7.1's gradients, patterns and pictures, wherever they are.
+/// One class rather than eleven because every step reads the rectangle the step before it left, and a
 /// seam between them would be a rectangle handed over rather than a pipeline.
 /// </remarks>
 internal sealed partial class ChartPlanBuilder
@@ -121,10 +122,6 @@ internal sealed partial class ChartPlanBuilder
     private const string ManualLayoutDetail =
         "The plot area's c:manualLayout states no width or no height, so it gives no rectangle; the automatic "
         + "layout is used.";
-
-    /// <summary>The detail §7's gradient/pattern/picture arm carries.</summary>
-    private const string SolidFillDetail =
-        "A gradient, pattern or picture fill is drawn as a solid of its first stop or foreground colour.";
 
     /// <summary>The detail a theme with no accents carries — FS-05 OPEN-32.</summary>
     private const string NoAccentsDetail =
@@ -324,8 +321,7 @@ internal sealed partial class ChartPlanBuilder
         if (selection.First.Members.All(static member => member.Family == PlotFamily.Scatter))
         {
             BuildScatter(selection);
-            Flush();
-            return new ChartPlan(_ops);
+            return Finished();
         }
 
         List<AxisGroup> groups = ReadGroups(selection, out CategoryLabels categories, out DateAxis? dates);
@@ -344,9 +340,7 @@ internal sealed partial class ChartPlanBuilder
         PaintTitle(inner);
         PaintLegend(legend);
         PaintButtons();
-
-        Flush();
-        return new ChartPlan(_ops);
+        return Finished();
     }
 
     /// <summary>
@@ -731,6 +725,11 @@ internal sealed partial class ChartPlanBuilder
         }
 
         ReportSeriesDecorations(member, one);
+        if (Rich(one.InvertFill) is { } turned)
+        {
+            // Its bars are drawn in one colour (§3.1).
+            Simplified(turned);
+        }
 
         Dictionary<int, PointLook>? points = PointLooks(one, index);
         return new PlottedSeries(
@@ -742,9 +741,11 @@ internal sealed partial class ChartPlanBuilder
             hasCache)
         {
             NoFill = one.Fill is { Kind: FillKind.None },
+            RichFill = Rich(one.Fill),
             InvertNegative = one.InvertIfNegative == true,
             Inverted = one.InvertFill is { Kind: not FillKind.None } inverted ? SeriesColor(index, inverted) : null,
             InvertedOutline = OutlineOf(one.InvertLine, index),
+            StatedLine = one.Line,
             PointLooks = points,
 
             // §7: the one series of a chart whose colours vary takes the cycle point by point, and in §9's legend
@@ -763,6 +764,7 @@ internal sealed partial class ChartPlanBuilder
                     Line: null)
                 {
                     Outline = points?.GetValueOrDefault(slot)?.Line ?? OutlineOf(one.Line, Varies(member.Plot) ? slot : index),
+                    RichFill = points?.GetValueOrDefault(slot) is { NoFill: not null } look ? look.RichFill : Rich(one.Fill),
                 }
                 : null,
         };
@@ -783,7 +785,7 @@ internal sealed partial class ChartPlanBuilder
         Dictionary<int, PointLook>? looks = null;
         foreach (DataPoint point in one.Points)
         {
-            if (point.Idx is not { } at || (point.Fill is null && point.Line is null))
+            if (point.Idx is not { } at)
             {
                 continue;
             }
@@ -792,7 +794,12 @@ internal sealed partial class ChartPlanBuilder
             looks[at] = new PointLook(
                 point.Fill is null or { Kind: FillKind.None } ? null : SeriesColor(index, point.Fill),
                 point.Fill is null ? null : point.Fill.Kind == FillKind.None,
-                point.Line is { FillUnstated: true } ? null : point.Line);
+                point.Line is { FillUnstated: true } ? null : point.Line)
+            {
+                RichFill = Rich(point.Fill),
+                InvertNegative = point.InvertIfNegative == true,
+                StatedLine = point.Line,
+            };
         }
 
         return looks;
@@ -859,12 +866,9 @@ internal sealed partial class ChartPlanBuilder
                 ReportColorTransforms(fill);
                 return solid;
 
-            // §7: "gradient/pattern/picture fills → solid of first stop/foreground, W4015,
-            // approximated". The cycle is what answers a fill whose first stop the colour ladder
-            // could not resolve either — something was asked for and something has to be drawn.
+            // The one colour of a gradient, a pattern or a picture (§7.1), for what is drawn in one: the first
+            // stop, the foreground, or the cycle's where the colour ladder resolves neither.
             case { Kind: FillKind.Gradient or FillKind.Pattern or FillKind.Picture }:
-                Warn(ChartWarnings.FillApproximatedAsSolid, []);
-                Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, SolidFillDetail);
                 ReportColorTransforms(fill);
                 return fill.FirstStopOrForeground ?? CycleColor(index, SeriesCount);
 
@@ -1104,11 +1108,13 @@ internal sealed partial class ChartPlanBuilder
 
         bool rounded = _chart.RoundedCorners;
         IReadOnlyList<IrPathSeg> outline = rounded ? RoundedRectangle(_frame) : Rectangle(_frame);
-        if (fill is { } background)
+        if (rounded)
         {
-            _ops.Add(rounded
-                ? new IrFillPathOp(outline, background.Value, IrFillRule.Nonzero)
-                : new IrFillRectOp(_frame, background.Value));
+            Paint(_ops, outline, fill, Rich(_chart.AreaFill));
+        }
+        else
+        {
+            Paint(_ops, _frame, fill, Rich(_chart.AreaFill));
         }
 
         // §4 step 1's border. One closed strokePath rather than four line ops: a rectangle's corners

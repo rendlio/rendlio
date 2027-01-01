@@ -1124,7 +1124,7 @@ internal sealed partial class ShapeFramePainter
         IrRect placed = Upright(offset, extent, turned, toGroup);
         if (placed.W > 0.0
             && placed.H > 0.0
-            && _charts?.Painter.Plan(new ChartFramePlanRequest(_charts.Sheet, chart, placed, where)) is { } plan)
+            && _charts?.Painter.Plan(new ChartFramePlanRequest(_charts.Sheet, chart, placed, where) { Pictures = _charts.Pictures }) is { } plan)
         {
             _ops.Add(new ShapePictureOp(plan, placed));
         }
@@ -2197,4 +2197,8 @@ internal enum ShapeFrameSkip
 /// <summary>What the charts standing in a sheet's groups are drawn with (FS-19 §9.3).</summary>
 /// <param name="Sheet">The sheet.</param>
 /// <param name="Painter">The run's chart painter, the one an anchored chart goes to.</param>
-internal sealed record GroupedCharts(Sheet Sheet, IChartFramePainter Painter);
+/// <param name="Pictures">The pictures their elements are filled with (<see cref="ChartFramePlanRequest.Pictures"/>).</param>
+internal sealed record GroupedCharts(
+    Sheet Sheet,
+    IChartFramePainter Painter,
+    Func<string, PictureCrop?, int?, FramePicture?>? Pictures = null);

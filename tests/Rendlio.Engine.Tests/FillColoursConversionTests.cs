@@ -4,9 +4,9 @@ using SkiaSharp;
 namespace Rendlio.Engine.Tests;
 
 /// <summary>
-/// The colours of a page's gradients and patterns beside the ones Excel printed (FS-01 §6.5): a test workbook goes
-/// the whole way to a picture of its pages, and at every place that its <c>colours.tsv</c> names the picture has
-/// Excel's colour.
+/// The colours of a page's gradients, patterns and pictures beside the ones Excel printed (FS-01 §6.5 for cells,
+/// FS-05 §7.1 for charts): a test workbook goes the whole way to a picture of its pages, and at every place that its
+/// <c>colours.tsv</c> names the picture has Excel's colour.
 /// </summary>
 /// <remarks>
 /// The places were read off Excel's own PDF, which lies beside the workbook, by
@@ -26,6 +26,7 @@ public sealed class FillColoursConversionTests
 
     [Theory]
     [InlineData("STY/gradient-fills", 121)]
+    [InlineData("CHT/rich-fills", 228)]
     public void Every_place_has_the_colour_Excel_printed(string fixture, int count)
     {
         using ConversionRunResult run = ConversionRun.Run(
@@ -61,9 +62,14 @@ public sealed class FillColoursConversionTests
         (sum / count).ShouldBeLessThanOrEqualTo(MostOnAverage);
     }
 
-    /// <summary>The mean of the four by four dots about a place, which are 0.96 by 0.96 points.</summary>
+    /// <summary>The mean of the four by four dots about a place, which are 0.96 by 0.96 points; of a pattern's dot the one.</summary>
     private static SKColor Mean(SKBitmap pixels, Place place)
     {
+        if (place.What.StartsWith("dot ", StringComparison.Ordinal))
+        {
+            return pixels.GetPixel((int)(place.X * Dpi / 72.0), (int)(place.Y * Dpi / 72.0));
+        }
+
         int left = (int)Math.Round((place.X * Dpi / 72.0) - 2.0);
         int top = (int)Math.Round((place.Y * Dpi / 72.0) - 2.0);
         (int red, int green, int blue) = (0, 0, 0);

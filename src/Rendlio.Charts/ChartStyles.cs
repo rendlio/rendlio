@@ -3,8 +3,7 @@ using Rendlio.Model;
 namespace Rendlio.Charts;
 
 /// <summary>
-/// Which DrawingML fill element a <c>c:spPr</c> carried — FS-05 §7's "gradient/pattern/picture
-/// fills → solid of first stop/foreground, W4015, approximated".
+/// Which DrawingML fill element a <c>c:spPr</c> carried (FS-05 §7).
 /// </summary>
 public enum FillKind
 {
@@ -17,13 +16,13 @@ public enum FillKind
     /// <summary><c>a:solidFill</c>.</summary>
     Solid,
 
-    /// <summary><c>a:gradFill</c> — §7 renders it as the first stop's colour.</summary>
+    /// <summary><c>a:gradFill</c> (§7.1).</summary>
     Gradient,
 
-    /// <summary><c>a:pattFill</c> — §7 renders it as the foreground colour.</summary>
+    /// <summary><c>a:pattFill</c> (§7.1).</summary>
     Pattern,
 
-    /// <summary><c>a:blipFill</c> — §7 renders it as a solid, and there is no colour to take.</summary>
+    /// <summary><c>a:blipFill</c> (§7.1).</summary>
     Picture,
 }
 
@@ -36,9 +35,9 @@ public enum FillKind
 /// solid fill whose colour FS-01 §6.7.2 gives no reading for.
 /// </param>
 /// <param name="FirstStopOrForeground">
-/// The first gradient stop's colour, or a pattern's <c>a:fgClr</c> — §7's W4015 input, which is
-/// the colour the renderer paints in place of the gradient or pattern. <see langword="null"/> for
-/// every other kind, and for a picture fill, which has no colour at all.
+/// The first gradient stop's colour, or a pattern's <c>a:fgClr</c>: what is painted where the gradient or
+/// the pattern itself cannot be, with W4015. <see langword="null"/> for every other kind, and for a picture
+/// fill, which has no colour at all.
 /// </param>
 /// <param name="UnappliedTransforms">
 /// Whether the colour carried a DrawingML transform FS-01 §6.7 names without a formula
@@ -58,7 +57,17 @@ public sealed record FillStyle(
     Rgba? Solid,
     Rgba? FirstStopOrForeground,
     bool UnappliedTransforms,
-    bool SubstitutedSystemColor);
+    bool SubstitutedSystemColor)
+{
+    /// <summary>The gradient, for an <c>a:gradFill</c>.</summary>
+    public ChartGradient? Gradient { get; init; }
+
+    /// <summary>The pattern, for an <c>a:pattFill</c>.</summary>
+    public ChartHatch? Hatch { get; init; }
+
+    /// <summary>The picture, for an <c>a:blipFill</c>.</summary>
+    public ChartPicture? Picture { get; init; }
+}
 
 /// <summary>
 /// One <c>a:ln</c> as the file states it — the outline of a chart area, a plot area, a series or

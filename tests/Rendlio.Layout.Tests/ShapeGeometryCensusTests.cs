@@ -46,6 +46,7 @@ public sealed class ShapeGeometryCensusTests
     private static readonly string[] GeometryFiles =
     [
         "src/Rendlio.Layout/ArrowheadGeometry.cs",
+        "src/Rendlio.Layout/BezierFlattening.Subpaths.cs",
         "src/Rendlio.Layout/BezierFlattening.cs",
         "src/Rendlio.Layout/CustomGeometry.cs",
         "src/Rendlio.Layout/DegreeTrig.cs",

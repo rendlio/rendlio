@@ -54,4 +54,13 @@ public sealed record ChartRenderContext(
     /// labels a date axis that begins at nought by them.
     /// </summary>
     public bool StrictDates { get; init; }
+
+    /// <summary>
+    /// The picture that fills an element, as the caller has it, or <see langword="null"/> where it has none:
+    /// this module opens no media.
+    /// </summary>
+    public Func<ChartPicture, ChartImage?>? Pictures { get; init; }
+
+    /// <summary>What every chart planned with this context, or with a copy of it, takes its share of.</summary>
+    internal ChartFillBudget Fills { get; init; } = new();
 }

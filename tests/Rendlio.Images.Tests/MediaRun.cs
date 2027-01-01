@@ -109,11 +109,15 @@ internal static class MediaRun
     /// The transcode's registration and decoders, built over the run's governor — or
     /// <see langword="null"/> for the conversion's own (<see cref="MediaNormalisation.Apply"/>).
     /// </param>
+    /// <param name="change">What is changed in the model that was read, or <see langword="null"/>.</param>
+    /// <param name="chartPictures">The image parts a chart part is filled with, or <see langword="null"/>.</param>
     /// <returns>The outcome.</returns>
     internal static MediaRunResult Of(
         byte[] container,
         ResourceLimits? limits = null,
-        Func<ResourceGovernor, TranscodeSeams>? seams = null)
+        Func<ResourceGovernor, TranscodeSeams>? seams = null,
+        Func<WorkbookModel, WorkbookModel>? change = null,
+        Func<string, IReadOnlyList<string>>? chartPictures = null)
     {
         ArgumentNullException.ThrowIfNull(container);
 
@@ -131,9 +135,10 @@ internal static class MediaRun
             MediaParts.Report(graph, builder);
             WorkbookIntake intake = WorkbookIntakeReader.Read(package, graph, governor, builder);
             DrawingFrames.Report(intake.Workbook, builder);
+            WorkbookModel read = change is null ? intake.Workbook : change(intake.Workbook);
             workbook = seams is null
-                ? MediaNormalisation.Apply(package, graph, governor, builder, intake.Workbook)
-                : MediaNormalisation.ApplyWith(package, graph, governor, builder, intake.Workbook, seams(governor));
+                ? MediaNormalisation.Apply(package, graph, governor, builder, read, chartPictures)
+                : MediaNormalisation.ApplyWith(package, graph, governor, builder, read, seams(governor), chartPictures);
         }
         catch (ContainerGuardException exception)
         {

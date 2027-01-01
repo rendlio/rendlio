@@ -52,7 +52,7 @@ internal readonly record struct HalfPlane(double A, double B, double C)
 /// every point outside it has none. So a counter-wound run — <c>donut</c>'s inner ring, which FS-19
 /// <b>OPEN-32</b>'s nonzero rule reads as a hole — is still counter-wound inside every band it
 /// reaches, and still hollows that band, as long as a band's runs reach the fill rule in one
-/// operation, which is how <see cref="ShapeFramePainter"/> emits them.
+/// operation, which is how <c>ShapeFramePainter</c> emits them.
 /// </para>
 /// <para>
 /// <b>What the output may contain.</b> A concave subject that leaves the region and comes back

@@ -27,7 +27,7 @@ namespace Rendlio.Images;
 /// </para>
 /// <para>
 /// <b>Internal, and only one value is ever built outside a test</b> — <see cref="For"/>, which is
-/// what <see cref="MediaNormalisation.Apply(GuardedPackage, OpcPartGraph, ResourceGovernor, Rendlio.Report.ReportBuilder, Rendlio.Model.WorkbookModel)"/>
+/// what <see cref="MediaNormalisation.Apply(GuardedPackage, OpcPartGraph, ResourceGovernor, Rendlio.Report.ReportBuilder, Rendlio.Model.WorkbookModel, Func{string, IReadOnlyList{string}})"/>
 /// passes. No consumer of the package can substitute a decoder.
 /// </para>
 /// </remarks>

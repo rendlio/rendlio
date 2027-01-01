@@ -122,6 +122,9 @@ public static class ChartReader
         ArgumentNullException.ThrowIfNull(report);
 
         bool? excel2007 = null;
+        var images = new Lazy<ILookup<string, GraphPart>>(() => graph.Parts
+            .Where(static part => part is { Role: PartRole.Image, Part: not null })
+            .ToLookup(static part => part.Source, OpcPartName.Comparer));
         var models = new Dictionary<string, ChartSpace>(OpcPartName.Comparer);
         var seen = new HashSet<string>(OpcPartName.Comparer);
 
@@ -136,6 +139,7 @@ public static class ChartReader
             }
 
             bool styled = HasStylePart(graph, entry.Name);
+            Func<string, string?> resolve = Pictures(images, entry.Name);
 
             // Wrapped, because PartReader's type parameter is constrained to a reference type and
             // its own null means "the optional arm fired" — a different outcome from "the part
@@ -147,7 +151,7 @@ public static class ChartReader
                 report,
                 entry,
                 PartRequirement.Optional,
-                reader => new ChartPartRead(Parse(reader, entry.Name, theme, governor, styled)))
+                reader => new ChartPartRead(Parse(reader, entry.Name, theme, governor, styled, resolve)))
                 ?.Space;
 
             if (space is not null)
@@ -182,6 +186,10 @@ public static class ChartReader
     /// Whether the part's own relationships reach a chart style part — a fact about the graph
     /// rather than about the markup, so the caller supplies it.
     /// </param>
+    /// <param name="resolve">
+    /// The image part that a relationship id of this part names, or nothing where it names none. A picture
+    /// fill has no picture without it.
+    /// </param>
     /// <returns>
     /// The model, or <see langword="null"/> when the part is not well-formed or its root is not
     /// <c>c:chartSpace</c>.
@@ -196,7 +204,8 @@ public static class ChartReader
         string partName,
         ResolvedTheme? theme,
         ResourceGovernor governor,
-        bool hasStylePart = false)
+        bool hasStylePart = false,
+        Func<string, string?>? resolve = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(partName);
@@ -204,7 +213,7 @@ public static class ChartReader
 
         try
         {
-            return new Pass(partName, theme, governor, hasStylePart).Run(reader);
+            return new Pass(partName, theme, governor, hasStylePart, resolve).Run(reader);
         }
         catch (XmlException)
         {
@@ -273,7 +282,7 @@ public static class ChartReader
     /// <param name="governor">The run's governor.</param>
     /// <returns>What the element states, without a theme to resolve a colour against.</returns>
     internal static DataLabels ReadDataLabels(XmlReader reader, ResourceGovernor governor) =>
-        new Pass(string.Empty, theme: null, governor, hasStylePart: false).ReadDataLabels(reader);
+        new Pass(string.Empty, theme: null, governor, hasStylePart: false, resolve: null).ReadDataLabels(reader);
 
     /// <summary>Whether a chart part states a <c>c14:style</c>, read past FS-01 §2.3's filter.</summary>
     private static bool StatesStyle2010(
@@ -315,6 +324,26 @@ public static class ChartReader
             applyMarkupCompatibility: false) == "yes";
     }
 
+    /// <summary>What the relationship ids of one chart part name, among the images of the package.</summary>
+    /// <remarks>Worked out at the first picture fill, which few charts have.</remarks>
+    private static Func<string, string?> Pictures(Lazy<ILookup<string, GraphPart>> images, string chartPart)
+    {
+        Dictionary<string, string>? names = null;
+        return id =>
+        {
+            if (names is null)
+            {
+                names = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (GraphPart image in images.Value[chartPart])
+                {
+                    names.TryAdd(image.RelationshipId, image.Part!.Name);
+                }
+            }
+
+            return names.GetValueOrDefault(id);
+        };
+    }
+
     /// <summary>
     /// Whether the chart part declares a relationship to one of FS-01 §2.4's chart style parts.
     /// </summary>
@@ -339,7 +368,12 @@ public static class ChartReader
     /// theme, the checkpoint counter and the part name are threaded through every level of the
     /// walk and none of them changes within one part.
     /// </summary>
-    private sealed class Pass(string partName, ResolvedTheme? theme, ResourceGovernor governor, bool hasStylePart)
+    private sealed class Pass(
+        string partName,
+        ResolvedTheme? theme,
+        ResourceGovernor governor,
+        bool hasStylePart,
+        Func<string, string?>? resolve)
     {
         /// <summary>
         /// FS-12 §6 names no cadence for a chart part, so the entry cadence is used for the reason
@@ -370,10 +404,56 @@ public static class ChartReader
 
         private bool _effects;
         private double? _rotationY;
+        private readonly List<string> _pictures = [];
+        private readonly HashSet<string> _named = new(OpcPartName.Comparer);
 
         /// <summary>One <c>c:spPr</c>, remembering whether any of them states an effect.</summary>
         private (FillStyle? Fill, LineStyle? Line) Shape(XmlReader reader) =>
-            ChartStyleReader.ReadShapeProperties(reader, theme, () => _effects = true);
+            ChartStyleReader.ReadShapeProperties(reader, theme, () => _effects = true, PictureOf);
+
+        private string? PictureOf(string relationship)
+        {
+            string? part = resolve?.Invoke(relationship);
+            if (part is not null && _named.Add(part))
+            {
+                _pictures.Add(part);
+            }
+
+            return part;
+        }
+
+        /// <summary>A picture fill together with the <c>c:pictureOptions</c> beside it.</summary>
+        private static FillStyle? WithOptions(FillStyle? fill, (string? Format, double? StackUnit) options) =>
+            fill is { Picture: { } picture }
+                ? fill with { Picture = picture with { Format = options.Format, StackUnit = options.StackUnit } }
+                : fill;
+
+        /// <summary>One <c>c:pictureOptions</c>: how a picture fills a bar.</summary>
+        private static (string? Format, double? StackUnit) ReadPictureOptions(XmlReader reader)
+        {
+            string? format = null;
+            double? unit = null;
+            ChartXml.Children(reader, () =>
+            {
+                if (IsChart(reader))
+                {
+                    switch (reader.LocalName)
+                    {
+                        case "pictureFormat":
+                            format = reader.GetAttribute("val");
+                            break;
+
+                        case "pictureStackUnit":
+                            unit = ChartXml.Number(reader.GetAttribute("val"));
+                            break;
+                    }
+                }
+
+                return false;
+            });
+
+            return (format, unit);
+        }
 
         private static bool IsChart(XmlReader reader) =>
             string.Equals(reader.NamespaceURI, ChartParts.ChartNamespace, StringComparison.Ordinal);
@@ -491,6 +571,7 @@ public static class ChartReader
                 AutoTitleUnstated = autoTitleDeleted is null,
                 Style = style,
                 StatesEffects = _effects,
+                PictureParts = _pictures,
                 StatesUserShapes = userShapes,
                 Pivot = pivotTable is null ? null : (pivot ?? NoButtons) with { Table = pivotTable },
                 RotationY = _rotationY,
@@ -802,6 +883,7 @@ public static class ChartReader
             DataRef? labelRange = null;
             FillStyle? invertFill = null;
             LineStyle? invertLine = null;
+            (string? Format, double? StackUnit) options = default;
 
             ChartXml.Children(reader, () =>
             {
@@ -843,6 +925,10 @@ public static class ChartReader
                     case "invertIfNegative":
                         invert = ChartXml.Flag(reader) ?? true;
                         return false;
+
+                    case "pictureOptions":
+                        options = ReadPictureOptions(reader);
+                        return true;
 
                     case "marker":
                         marker ??= ReadMarker(reader);
@@ -893,7 +979,7 @@ public static class ChartReader
                 idx,
                 order,
                 name,
-                fill,
+                WithOptions(fill, options),
                 line,
                 marker,
                 points,
@@ -1027,6 +1113,8 @@ public static class ChartReader
             LineStyle? line = null;
             Marker? marker = null;
             int? explosion = null;
+            bool? invert = null;
+            (string? Format, double? StackUnit) options = default;
 
             ChartXml.Children(reader, () =>
             {
@@ -1040,6 +1128,14 @@ public static class ChartReader
                     case "idx":
                         idx ??= ChartXml.Integer(reader);
                         return false;
+
+                    case "invertIfNegative":
+                        invert = ChartXml.Flag(reader) ?? true;
+                        return false;
+
+                    case "pictureOptions":
+                        options = ReadPictureOptions(reader);
+                        return true;
 
                     case "spPr":
                         (fill, line) = Shape(reader);
@@ -1058,7 +1154,7 @@ public static class ChartReader
                 }
             });
 
-            return new DataPoint(idx, fill, line, marker, explosion);
+            return new DataPoint(idx, WithOptions(fill, options), line, marker, explosion) { InvertIfNegative = invert };
         }
 
         private Marker ReadMarker(XmlReader reader)

@@ -939,12 +939,12 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// §7's W4015 arm for a marker's own fill and for a point's: a gradient is drawn as its first
-    /// stop and a pattern as its foreground, each raising W4015 where it is stated, and each edged in the
+    /// §7.1's W4015 arm for a marker's own fill and for a point's, where neither could be read: a gradient is its
+    /// one colour and a pattern its foreground, each raising W4015 where it is stated, and each edged in the
     /// series' colour.
     /// </summary>
     [Fact]
-    public void A_marker_gradient_or_a_point_pattern_is_drawn_as_a_solid_with_W4015()
+    public void A_marker_gradient_or_a_point_pattern_that_could_not_be_read_is_one_colour_with_W4015()
     {
         var orange = Rgba.FromRgb(0xFF, 0x80, 0x00);
         var purple = Rgba.FromRgb(0x70, 0x30, 0xA0);
@@ -974,7 +974,7 @@ public sealed partial class ChartRendererTests
             .ShouldHaveSingleItem();
         colours.Status.ShouldBe(FeatureStatus.Approximated);
         colours.Detail.ShouldNotBeNull();
-        colours.Detail.ShouldContain("first stop or foreground");
+        colours.Detail.ShouldContain("in one colour");
     }
 
     /// <summary>

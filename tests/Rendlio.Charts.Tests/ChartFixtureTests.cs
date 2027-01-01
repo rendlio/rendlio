@@ -366,7 +366,8 @@ public sealed class ChartFixtureTests
     /// <remarks>
     /// <b>The sentence moved when the pie landed, and the boundary did not.</b> chart1 is a pie
     /// whose chart area is <c>a:blipFill</c>-ed. While no family drew it, its sentence was §12's
-    /// W4021 and the fill's was part of it. §3.3 now draws chart1, so §7's picture-fill rule runs:
+    /// W4021 and the fill's was part of it. §3.3 now draws chart1, so §7.1's picture-fill rule runs,
+    /// and the chart has rounded corners, which no picture is cut to:
     /// W4015 on the chart's frame, and <c>F-CHT-series-colors</c> <c>approximated</c> — which, in a
     /// package with no theme, it already is (FS-05 <c>OPEN-32</c>(a)), so the entry's detail is the
     /// first deviation recorded against it rather than the fill's. What has not moved is FS-01
@@ -397,7 +398,7 @@ public sealed class ChartFixtureTests
         detection.All(ParseWarnings.MetafileNotRendered).ShouldBeEmpty();
 
         // And through a whole conversion, which is where the chart is drawn: still no F-IMG-* entry
-        // and no media code — and the chart's own sentence is §7's, located on chart1's frame.
+        // and no media code — and the chart's own sentence is §7.1's, located on chart1's frame.
         ChartConversion run = ChartConversionRun.ConvertFile(RepoPaths.FixtureFile(Fixture, Main));
 
         run.Report.Features.Where(static entry => entry.Id.StartsWith("F-IMG-", StringComparison.Ordinal))
@@ -406,7 +407,7 @@ public sealed class ChartFixtureTests
         run.All(ParseWarnings.MetafileNotRendered).ShouldBeEmpty();
 
         ReportWarning fill = run.All(ChartWarnings.FillApproximatedAsSolid).ShouldHaveSingleItem(
-            "chart1's chart-area a:blipFill is the one non-solid fill in the package");
+            "chart1's chart-area a:blipFill is the one rich fill in the package, and its corners are round");
         fill.Location?.ObjectId.ShouldBe("Pie 1", "the frame that embeds chart1");
         fill.Severity.ShouldBe(WarningSeverity.Info);
 

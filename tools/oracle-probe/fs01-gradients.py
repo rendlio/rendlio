@@ -1,14 +1,15 @@
 """FS-01 section 6.5: the gradients of cells, and FS-05 section 7: every kind of fill in a chart, out of Excel's own PDF.
 
-    python fs01-gradients.py author <dir>         # the probe workbooks and the test workbook, into <dir>/in
+    python fs01-gradients.py author <dir>         # the probe workbooks and the two test workbooks, into <dir>/in
     python fs01-gradients.py export <dir>         # Excel's PDF of every workbook in <dir>/in, into <dir>/out
-    python fs01-gradients.py read <dir>           # the colours of the test workbook's places off Excel's pages, as colours.tsv
+    python fs01-gradients.py read <dir>           # the colours of the test workbooks' places off Excel's pages, as <name>.tsv
 
 A gradient of a cell comes out of Excel as strips of one colour when it runs along an edge and as a picture when it does
 not, so both were read off a page drawn at 600 dpi and held against the rules in FS-01 section 6.5. A workbook that Excel
 does not open says so in the export, which is a finding as well.
 
-The test workbook is `spec/fixtures/STY/gradient-fills`. A place of it is a square of 0.96 pt, a tile of a cell's pattern.
+The test workbooks are `spec/fixtures/STY/gradient-fills` and `spec/fixtures/CHT/rich-fills`. A place of theirs is a square of
+0.96 pt, a tile of a cell's pattern; one that says "dot" is the middle of a dot of a chart's pattern, a square of 0.24 pt.
 
 One Excel serves everybody on a computer: take a turn for `export`. Needs PyMuPDF to read. Dev-time tooling: no gate
 depends on it.
@@ -271,11 +272,11 @@ def test_sheets(styles):
     return [one, two, three], boxes
 
 
-def colour(page, x, y, dotted):
+def colour(page, x, y, dotted, half=4):
     """The colour of 0.96 by 0.96 points about a place, on whole dots of 600 to the inch: the mean of dots, else the middle one."""
     import pymupdf as fitz
-    left, top = round(round(x / 0.12 - 4) * 0.12, 4), round(round(y / 0.12 - 4) * 0.12, 4)
-    dots = page.get_pixmap(matrix=fitz.Matrix(600 / 72, 600 / 72), clip=fitz.Rect(left, top, left + 0.96, top + 0.96), alpha=False)
+    left, top = round(round(x / 0.12 - half) * 0.12, 4), round(round(y / 0.12 - half) * 0.12, 4)
+    dots = page.get_pixmap(matrix=fitz.Matrix(600 / 72, 600 / 72), clip=fitz.Rect(left, top, left + 0.24 * half, top + 0.24 * half), alpha=False)
     channels = [sorted(dots.samples[i::3]) for i in range(3)]
     return "".join("%02X" % round(sum(c) / len(c) if dotted else c[len(c) // 2]) for c in channels)
 
@@ -285,12 +286,19 @@ def read(directory):
     fitz.TOOLS.set_aa_level(0)  # or the paper shows between two of Excel's strips
     _, boxes = test_sheets(Styles())
     with fitz.open(os.path.join(directory, "out", "gradient-fills.pdf")) as book, \
-            open(os.path.join(directory, "colours.tsv"), "w", encoding="utf-8", newline="\n") as out:
+            open(os.path.join(directory, "gradient-fills.tsv"), "w", encoding="utf-8", newline="\n") as out:
         out.write("page\tx\ty\tcolour\twhat\n")
         for page, what, x, y, w, h, places in boxes:
             for u, v in places:
                 at = (x + u * w, y + v * h)
                 out.write("%d\t%.2f\t%.2f\t%s\t%s, %g across, %g down\n" % (page, *at, colour(book[page - 1], *at, what.split()[0] in dict(HATCHED)), what, u, v))
+    with fitz.open(os.path.join(directory, "out", "rich-fills.pdf")) as book, \
+            open(os.path.join(directory, "rich-fills.tsv"), "w", encoding="utf-8", newline="\n") as out:
+        out.write("page\tx\ty\tcolour\twhat\n")
+        for page, what, x, y in test_charts()[1]:
+            if what.startswith(("tile", "a crop")) and len({colour(book[page - 1], x + a, y + b, False) for a in (-0.72, 0.72) for b in (-0.72, 0.72)}) > 1:
+                continue  # where two colours of the picture meet, a printed dot decides
+            out.write("%d\t%.3f\t%.3f\t%s\t%s\n" % (page, x, y, colour(book[page - 1], x, y, False, 1 if what.startswith("dot") else 4), what))
 
 
 # ----------------------------------------------------------------------------------------------------------------- charts
@@ -475,30 +483,228 @@ def chart_pages():
             ("Second page moved", 83, 0.71, 13, low(31, 200)), ("At 69", 69, 0.62, 0, low(20, 190))]
 
 
-def author_charts(name):
+# ------------------------------------------------------------------------------------------- the test workbook of the charts
+
+def bare(markup, x=0.05, y=0.1, w=0.9, h=0.8):
+    """A chart whose plot lies where its layout says, with nothing beside it: the axes are deleted, the values end at 5."""
+    layout = ('<c:layout><c:manualLayout><c:layoutTarget val="inner"/><c:xMode val="edge"/><c:yMode val="edge"/><c:x val="%g"/><c:y val="%g"/>'
+              '<c:w val="%g"/><c:h val="%g"/></c:manualLayout></c:layout>') % (x, y, w, h)
+    values_axis = '<c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/>'
+    ends = '<c:max val="5"/><c:min val="%d"/></c:scaling>' % (-5 if "<c:v>-" in markup else 0)
+    return (markup.replace("<c:plotArea><c:layout/>", "<c:plotArea>" + layout).replace('<c:delete val="0"/>', '<c:delete val="1"/>')
+            .replace(values_axis + "</c:scaling>", values_axis + ends))
+
+
+def one_by_one(markup, old, news):
+    """The markup with each `old` in turn replaced by the next of `news`; there are as many of both."""
+    parts = markup.split(old)
+    assert len(parts) == len(news) + 1, (len(parts), len(news))
+    return parts[0] + "".join(new + part for new, part in zip(news, parts[1:]))
+
+
+GREY = '<a:solidFill>%s</a:solidFill>' % rgb("FFE0E0E0")
+FADE = "00" + RED[2:]
+SHADED = [
+    ("two down", grad(TWO)), ("three, 45", grad(THREE, lin(45))), ("three, 45 scaled", grad(THREE, lin(45, 1))), ("rect", grad(THREE, focus())),
+    ("circle", grad(THREE, focus("circle"))), ("rect off centre", grad(THREE, focus("rect", 20000, 70000, 80000, 30000))),
+    ("a longer tile", grad(THREE, lin(0) + '<a:tileRect r="-100000"/>')), ("a path and a tile", grad(THREE, focus("rect", 0, 0, 100000, 100000, FAR))),
+    ("hard edge", grad(((0, RED), (0.5, GOLD), (0.5, GREEN), (1, BLUE)))), ("to clear", grad(((0, RED), (1, FADE)))),
+    ("one colour half clear", grad(((0, "80" + RED[2:]), (1, "FF" + RED[2:]))))]
+DOTTED = [(name, hatch(name)) for name in ("cross", "horzBrick", "dkDnDiag", "pct25", "sphere")] + [
+    ("wdUpDiag half clear", hatch("wdUpDiag", "80" + RED[2:]))]
+FILLED = [
+    ("stretch", blip(), options("stretch")), ("stack", blip(), options("stack")),
+    ("stackScale", blip(), options("stackScale", '<c:pictureStackUnit val="1.5"/>')),
+    ("crop", blip('<a:srcRect l="50000" t="0" r="0" b="50000"/>' + STRETCH), ""), ("set in", blip('<a:stretch><a:fillRect l="25000" t="10000" r="0" b="0"/></a:stretch>'), ""),
+    ("alpha", blip(effects='<a:alphaModFix amt="40000"/>'), ""), ("tile", blip(TILE % (0, 0, 50000, 50000, "none", "tl")), ""),
+    ("tile from the middle", blip(TILE % (63500, 0, 60000, 60000, "x", "ctr")), "")]
+CUT = '<a:srcRect l="25000" t="25000" r="0" b="0"/>'
+CROPPED = [
+    ("a crop stretched", blip(CUT + STRETCH), ""), ("a crop piled up", blip(CUT + STRETCH), options("stack")),
+    ("a crop in tiles", blip(CUT + TILE % (0, 0, 100000, 100000, "none", "tl")), ""),
+    ("a crop in small tiles", blip(CUT + TILE % (0, 0, 60000, 60000, "none", "ctr")), "")]
+WIDE = '<a:ln w="38100">%s</a:ln>'
+
+
+def test_charts():
+    """The pages as `chart_pages` has them, and (page, what, x, y) of every place."""
+    places = []
+
+    def bars(page, margin, scale, box, cases, value, at, dots=False):
+        """The places (u, v) of every bar's box, or the middles of the dots of its pattern next to them."""
+        x, y, w, h = box
+        slot = 0.9 * w / len(cases)
+        for i, case in enumerate(cases):
+            left, width = x + 0.05 * w + slot * (i + 1 / 6), slot / 1.5
+            top, height = y + 0.1 * h + 0.8 * h * (1 - value / 5), 0.8 * h * value / 5
+            for u, v in at:
+                px, py = margin + scale * (left + u * width), margin + scale * (top + v * height)
+                if dots:  # on the grid that begins as far before the page's corner as the sheet begins after it
+                    px, py = ((round((p + margin) / 0.75 - 0.5) + 0.5) * 0.75 - margin for p in (px, py))
+                places.append((page, "%s%s, %g across, %g down" % ("dot of " if dots else "", case[0], u, v), px, py))
+
+    def under(x, y, w, h, names, value, at):
+        """The places of bars that hang from the middle of a plot from -5 to 5, on the third page."""
+        slot = 0.9 * w / len(names)
+        for i, name in enumerate(names):
+            for u, v in at:
+                places.append((3, "%s, %g across, %g down" % (name, u, v), 36 + x + 0.05 * w + slot * (i + 1 / 6 + u / 1.5),
+                               36 + y + 0.1 * h + 0.4 * h * (1 + v * value / 5)))
+
+    four, spread_out = ((.1, .13), (.9, .17), (.42, .57), (.2, .88)), ((.2, .2), (.27, .31), (.34, .42), (.41, .53), (.48, .64), (.55, .75), (.62, .86))
+    one = [((0, 0, 500, 150), bare(chart("col", [(None, [4] * len(SHADED), [(fill, "") for _, fill in SHADED], "")], plot=GREY))),
+           ((0, 160, 500, 130), bare(chart("col", [(None, [4] * len(DOTTED), [(fill, "") for _, fill in DOTTED], "")], plot=GREY))),
+           ((0, 300, 500, 150), bare(chart("col", [(blip(), [4] * len(FILLED), [(fill, more) for _, fill, more in FILLED], "")], plot=GREY)))]
+    bars(1, 36, 1, one[0][0], SHADED, 4, four)
+    bars(1, 36, 1, one[1][0], DOTTED, 4, spread_out, True)
+    bars(1, 36, 1, one[2][0], FILLED, 4, four)
+
+    # Two series over and under nought, turned round below it; bars on their side; a pie; an area; the chart itself.
+    turned = bare(chart("col", [(fill, (4, -4), [], "") for fill in (SHADED[0][1], SHADED[1][1], hatch("horz"), blip())])
+                  .replace('invertIfNegative val="0"', 'invertIfNegative val="1"'))
+    one.append(((0, 460, 250, 120), turned))
+    for at, (what, fill) in enumerate((("two down", 0), ("three, 45", 1), (None, 2), ("picture", 3))):
+        for negative in (0, 1):
+            bar = 0.9 * 250 / 2 / 4.5
+            left, top = 0.05 * 250 + 0.45 * 250 * negative + bar * (0.25 + at), 460 + 0.1 * 120 + 0.8 * 120 * (0.5 if negative else 0.1)
+            for u, v in ((.2, .1), (.8, .4), (.4, .9)) if what else ():
+                places.append((1, "%s, %s, %g across, %g down" % (what, "under nought" if negative else "over nought", u, v),
+                               36 + left + u * bar, 36 + top + v * 0.8 * 120 * 0.4))
+    side = bare(chart("bar", [(None, (4, 4, 4), [(SHADED[1][1], ""), (blip(), options("stack")), (SHADED[4][1], "")], "")]))
+    one.append(((260, 460, 240, 120), side))
+    slot = 0.8 * 120 / 3
+    for i, what in enumerate(("three, 45", "stack", "circle")):
+        for u, v in four:
+            places.append((1, "%s on its side, %g across, %g down" % (what, u, v),
+                           36 + 260 + 0.05 * 240 + u * 0.9 * 240 * 0.8, 36 + 460 + 0.1 * 120 + slot * (2 - i + 1 / 6 + v / 1.5)))
+    pie = bare(chart("pie", [(None, (1, 1, 1, 1), [(SHADED[0][1], ""), (SHADED[1][1], ""), (SHADED[4][1], ""), (SHADED[3][1], "")], "")]), 0.1, 0.1, 0.8, 0.8)
+    one.append(((0, 590, 120, 120), pie))
+    for u, v in ((.6, .2), (.8, .4), (.6, .6), (.8, .7), (.2, .6), (.4, .8), (.3, .3), (.45, .1)):
+        places.append((1, "a slice, %g across, %g down of the pie" % (u, v), 36 + 12 + u * 96, 36 + 590 + 12 + v * 96))
+    area = bare(chart("area", [(SHADED[4][1], (5, 2, 4, 5), [], "")], plot=blip(), area=SHADED[1][1]))
+    one.append(((130, 590, 370, 120), area))
+    slot = 0.9 * 370 / 4
+    for what, x, y in (("the area", 1, .5), ("the area", 2, .8), ("the area", 3, .3), ("the area", 3.4, .9), ("the plot", 1.6, .2), ("the plot", 3.8, .1),
+                       ("the plot", .2, .9), ("the chart", -.1, .02), ("the chart", 2.1, 1.05), ("the chart", 4.1, 1.05)):
+        places.append((1, "%s, %g slots across, %g down" % (what, x, y), 36 + 130 + 0.05 * 370 + x * slot, 36 + 590 + 0.1 * 120 + y * 96))
+
+    # Half as large, on a sheet whose margins are no whole number of tiles.
+    margin = 0.83 * 72
+    half_cases = [SHADED[4], SHADED[1], DOTTED[0], DOTTED[1], ("tile at 50 %", blip(TILE % (0, 0, 100000, 100000, "none", "tl"))),
+                  ("tile from the middle at 50 %", blip(TILE % (63500, 0, 80000, 80000, "x", "ctr")))]
+    half = [((0, 0, 520, 220), bare(chart("col", [(None, [4] * 6, [(fill, "") for _, fill in half_cases], "")], plot=GREY)))]
+    bars(2, margin, 0.5, half[0][0], half_cases[:2] + [("", ""), ("", "")] + half_cases[4:], 4, four)
+    bars(2, margin, 0.5, half[0][0], [("", ""), ("", "")] + half_cases[2:4] + [("", ""), ("", "")], 4, spread_out, True)
+    places[:] = [place for place in places if not place[1].startswith((",", "dot of ,"))]
+
+    # Bars under nought: what a point says of being turned, what outline a turned one keeps; and pictures with a crop.
+    solid, blue, green = ('<a:solidFill>%s</a:solidFill>' % rgb(value) for value in (RED, BLUE, GREEN))
+    names, points = zip(
+        ("a point that says nothing", (SHADED[0][1], None)), ("a point that is not turned", (SHADED[0][1], "0")),
+        ("a hollow point that says nothing", (blue, None)), ("a solid point that is not turned", (blue, "0")),
+        ("a hollow point", (blue, "1")), ("no point", None))
+    flags = ["1"] + [point[1] for point in points[:-1]]
+    said = one_by_one(bare(chart("col", [(solid, [-4] * 6, [(point[0], "") for point in points[:-1]], "")], plot=GREY)),
+                      '<c:invertIfNegative val="0"/>', ["" if flag is None else '<c:invertIfNegative val="%s"/>' % flag for flag in flags])
+    third = [((0, 0, 500, 130), said)]
+    under(0, 0, 500, 130, names, 4, ((.3, .2), (.6, .9)))
+    edged = [("an outline without a colour", solid, WIDE % ""), ("an outline that is none", solid, WIDE % NO_FILL),
+             ("a green outline", solid, WIDE % green), ("a gradient with a green outline", SHADED[0][1], WIDE % green),
+             ("a pattern with a green outline", hatch("horz"), WIDE % green), ("no fill", NO_FILL, NO_LINE)]
+    for i, (name, fill, line) in enumerate(edged):
+        box = (i * 84, 140, 80, 130)
+        third.append((box, bare(chart("col", [(fill, [-4], [], "")], plot=GREY).replace(NO_LINE, line)
+                                .replace('invertIfNegative val="0"', 'invertIfNegative val="1"'))))
+        under(*box, [name], 4, ((.5, .3), (.5, 1), (0, .6)))
+    third.append(((0, 280, 500, 150), bare(chart("col", [(None, [4] * 4, [(fill, more) for _, fill, more in CROPPED], "")], plot=GREY))))
+    bars(3, 36, 1, third[-1][0], CROPPED, 4, four)
+    return [("Fills", 100, 0.5, 0, one), ("Half", 50, 0.83, 0, half), ("Turned", 100, 0.5, 0, third)], places
+
+
+# ------------------------------------------------------------------------------------------------- what the first charts left open
+
+MIDDLE = (50000, 50000, 50000, 50000)
+
+
+def open_charts():
+    """Every question a workbook of its own where Excel may refuse the answer; the rest on a few pages."""
+    gradients = [
+        ("two at 0", grad(((0, RED), (0, GREEN), (1, BLUE)))), ("two at 1", grad(((0, RED), (1, GREEN), (1, BLUE)))),
+        ("three at 50", grad(((0, RED), (.5, GOLD), (.5, GREEN), (.5, "FF000000"), (1, BLUE)))), ("the other order", grad(((0, RED), (.5, GREEN), (.5, GOLD), (1, BLUE)))),
+        ("backwards", grad(((1, BLUE), (.3, GOLD), (0, RED)))), ("all half clear", grad(((0, "80" + RED[2:]), (1, "80" + BLUE[2:])))),
+        ("crossed", grad(THREE, focus("rect", 70000, 60000, 60000, 70000))), ("crossed circle", grad(THREE, focus("circle", 70000, 60000, 60000, 70000)))]
+    wide = [
+        ("three at 0", grad(((0, RED), (0, GREEN), (0, GOLD), (1, BLUE)))), ("three at 1", grad(((0, RED), (1, GREEN), (1, GOLD), (1, BLUE)))),
+        ("crossed across", grad(THREE, focus("circle", 70000, 30000, 60000, 70000))), ("crossed down", grad(THREE, focus("circle", 20000, 60000, 80000, 70000))),
+        ("a circle about a rectangle", grad(THREE, focus("circle", 10000, 20000, 50000, 30000))), ("a rectangle", grad(THREE, focus("rect", 10000, 20000, 50000, 30000))),
+        ("crossed across, rect", grad(THREE, focus("rect", 70000, 30000, 60000, 70000))), ("past the box", grad(THREE, focus("rect", -20000, -20000, 120000, 120000))),
+        ("circle past the box", grad(THREE, focus("circle", -20000, -20000, 120000, 120000)))]
+    foci = [(what, grad(THREE, focus(kind, *at))) for kind in ("circle", "rect") for what, at in (
+        ("inside", (20000, 70000, 80000, 30000)), ("the right corner", (100000, 0, 0, 100000)), ("the middle of an edge", (0, 50000, 100000, 50000)),
+        ("near a corner", (10000, 10000, 90000, 90000)), ("nothing stated", (0, 0, 0, 0)), ("across nothing stated", (0, 20000, 0, 30000)),
+        ("from an edge", (0, 0, 50000, 50000)), ("less than a point", (80000, 20000, 0, 60000)))]
+    tiled = [("a circle, tile " + tile, grad(THREE, focus("circle", *at, "<a:tileRect%s/>" % tile))) for tile, at in (
+        (' r="-50000"', MIDDLE), (' l="-100000"', MIDDLE), (' l="-200000" t="-100000"', MIDDLE), (' r="-100000" b="-100000"', (0, 0, 100000, 100000)),
+        (' l="25000" t="25000" r="25000" b="25000"', MIDDLE), (' l="-100000" t="50000"', MIDDLE), (' l="60000" r="60000"', MIDDLE))]
+    asked = [("no scale", grad(THREE, "")), ("no angle", grad(THREE, "<a:lin/>")), ("rect alone", grad(THREE, '<a:path path="rect"/>')),
+             ("circle alone", grad(THREE, '<a:path path="circle"/>')), ("no kind", grad(THREE, "<a:path/>")),
+             ("no front", '<a:pattFill prst="cross"><a:bgClr>%s</a:bgClr></a:pattFill>' % rgb(GOLD)),
+             ("no back", '<a:pattFill prst="cross"><a:fgClr>%s</a:fgClr></a:pattFill>' % rgb(RED)),
+             ("no kind of pattern", '<a:pattFill><a:fgClr>%s</a:fgClr><a:bgClr>%s</a:bgClr></a:pattFill>' % (rgb(RED), rgb(GOLD)))]
+    box, wall = (0, 40, 520, 200), chart("col", [(hatch("horzBrick"), (4, 4), [], "")], area=hatch("cross"))
+    unit = [("no unit", blip(), options("stackScale")), ("tile", blip(TILE % (0, 0, 100000, 100000, "none", "tl")), "")]
+    dense = [(fill.replace('r:embed="rId1"', 'r:embed="rId2"'), more) for _, fill, more in unit]
+    first = [(box, bare(chart("col", [(None, [4] * len(gradients), [(fill, "") for _, fill in gradients], "")], plot=GREY))),
+             ((0, 250, 520, 200), bare(chart("col", [(blip(), [4] * 4, [(fill, more) for _, fill, more in unit] + dense, "")]))),
+             ((0, 460, 520, 150), chart("col", [(blip(), (4, 3), [], options(kind)) for kind in ("stretch", "stack")], legend=GREY))]
+    more = [((0, 40 + 165 * at, 500, 155), bare(chart("col", [(None, [4] * len(cases), [(fill, "") for _, fill in cases], "")], plot=GREY)))
+            for at, cases in enumerate((wide, foci[:8], foci[8:], tiled))]
+    centred = '<printOptions horizontalCentered="1" verticalCentered="1"/>'
+    pages = [("Open", 100, 0.5, 0, first), ("Foci", 100, 0.5, 0, more), ("Centred", 100, 0.5, 0, [(box, wall)]), ("Titles", 100, 0.5, 20, [(box, wall), ((0, 330, 520, 200), wall)])]
+    author = lambda name, pages, **more: (name, pages, more)
+    return [author("open", pages, more={"Centred": centred}, titles="Titles")] + [
+        author("open-" + what.replace(" ", "-"), [("Odd", 100, 0.5, 0, [(box, bare(chart("col", [(fill, (4, 4), [], "")], plot=GREY)))])]) for what, fill in asked]
+
+
+def author_charts(name, sheets, more={}, titles=""):
     pages, parts, number = [], [], 0
-    image = HEAD + '<Relationships xmlns="%s"><Relationship Id="rId1" Type="%s/image" Target="../media/image1.png"/></Relationships>' % (shapes.PACKAGE, REL)
-    for title, _, _, second, frames in chart_pages():
+    image = HEAD + '<Relationships xmlns="%s">%s</Relationships>' % (shapes.PACKAGE, "".join(
+        '<Relationship Id="rId%d" Type="%s/image" Target="../media/image%d.png"/>' % (at, REL, at) for at in ((1, 2) if titles else (1,))))
+    for title, _, _, second, frames in sheets:
         after = '<rowBreaks count="1" manualBreakCount="1"><brk id="%d" max="16383" man="1"/></rowBreaks>' % (second - 1)
-        page = shapes.Page(title, shapes.ONE, after=after if second else "")
+        page = shapes.Page(title, shapes.ONE, more.get(title, ""), after=after if second else "")
         for box, markup in frames:
             number += 1
             parts += [("xl/charts/chart%d.xml" % number, shapes.CHART_KIND, markup), ("xl/charts/_rels/chart%d.xml.rels" % number, None, image)]
             page.absolute(box, page.chart("Chart %d" % number, box, "chart%d.xml" % number))
         pages.append(page)
-    parts.append(("xl/media/image1.png", None, png(48, 32, lambda x, y: shapes.QUARTERS[(x >= 24) + 2 * (y >= 16)])))
-    shapes.write(name, pages, parts=parts)
+    picture = png(48, 32, lambda x, y: shapes.QUARTERS[(x >= 24) + 2 * (y >= 16)])
+    parts.append(("xl/media/image1.png", None, picture))
+    names = ""
+    if titles:  # rows on every page, and the same picture at twice the dots to the inch
+        parts.append(("xl/media/image2.png", None, denser(picture)))
+        at = [sheet[0] for sheet in sheets].index(titles)
+        names = '<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="%d">%s!$1:$2</definedName></definedNames>' % (at, titles)
+    shapes.write(name, pages, parts=parts, names=names)
 
     # The page's scale and margins are the one thing that writer has fixed.
     with zipfile.ZipFile(name) as book:
         held = {info.filename: book.read(info) for info in book.infolist()}
-    for at, (_, scale, margin, _, _) in enumerate(chart_pages(), 1):
+    for at, (_, scale, margin, _, _) in enumerate(sheets, 1):
         part = "xl/worksheets/sheet%d.xml" % at
         text = held[part].replace(b'paperSize="1"', b'paperSize="1" scale="%d"' % scale)
         held[part] = text.replace(b'left="0.5"', b'left="%g"' % margin).replace(b'top="0.5"', b'top="%g"' % margin)
     with zipfile.ZipFile(name, "w", zipfile.ZIP_DEFLATED) as book:
         for part, data in held.items():
             book.writestr(zipfile.ZipInfo(part, (1980, 1, 1, 0, 0, 0)), data)
+
+
+def denser(picture):
+    """The picture with a pHYs of 192 dots to the inch in the place of 96."""
+    import struct
+    import zlib
+    old, new = (b"pHYs" + struct.pack(">IIB", dots, dots, 1) for dots in (3780, 7560))
+    return picture.replace(old + struct.pack(">I", zlib.crc32(old)), new + struct.pack(">I", zlib.crc32(new)))
 
 
 def author(directory):
@@ -509,7 +715,10 @@ def author(directory):
     for name, markup in ODD.items():
         styles = Styles()
         write_cells(os.path.join(directory, "in", name + ".xlsx"), [spread("Odd", styles, [(name, markup)])], styles)
-    author_charts(os.path.join(directory, "in", "charts.xlsx"))
+    author_charts(os.path.join(directory, "in", "charts.xlsx"), chart_pages())
+    author_charts(os.path.join(directory, "in", "rich-fills.xlsx"), test_charts()[0])
+    for name, pages, more in open_charts():
+        author_charts(os.path.join(directory, "in", name + ".xlsx"), pages, **more)
     styles = Styles()
     write_cells(os.path.join(directory, "in", "gradient-fills.xlsx"), test_sheets(styles)[0], styles)
 

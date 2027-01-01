@@ -57,8 +57,8 @@ internal sealed partial class ChartPlanBuilder
     /// an area chart, and its legend keeps one entry (measured, FS-05 §7).
     /// </para>
     /// <para>
-    /// <b>A fill of <c>a:noFill</c> paints nothing.</b> §7 states a solid fill's override and the
-    /// solid a gradient, pattern or picture is drawn as, and nothing for <c>a:noFill</c>; FS-19 §4
+    /// <b>A fill of <c>a:noFill</c> paints nothing.</b> §7 states a solid fill's override and §7.1
+    /// those of more than one colour, and neither says anything for <c>a:noFill</c>; FS-19 §4
     /// states it for the same DrawingML fill on a shape — nothing is painted, <c>rendered</c> — and
     /// that is the reading: the series draws no polygon, and §9's square, which it would fill, is not
     /// painted either (FS-05 <c>OPEN-37</c>(i)). Nothing the file asked for is left out, so nothing is
@@ -101,6 +101,7 @@ internal sealed partial class ChartPlanBuilder
             hasCache)
         {
             NoFill = one.Fill is { Kind: FillKind.None },
+            RichFill = Rich(one.Fill),
         };
     }
 
@@ -165,7 +166,7 @@ internal sealed partial class ChartPlanBuilder
 
                 if (!one.NoFill)
                 {
-                    body.Add(new IrFillPathOp(path, one.Color.Value, IrFillRule.Nonzero));
+                    Paint(body, path, one.Color, one.RichFill);
                 }
 
                 // An outline goes round the whole polygon, down to the axis and along it.

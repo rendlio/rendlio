@@ -133,12 +133,15 @@ public sealed class ChartReaderTests
         series.Labels.ShowValue.ShouldBe(true);
         series.Labels.NumberFormat.ShouldBe(new NumberFormat("0.0%", SourceLinked: false));
 
-        // §7's picture fill on the chart area — W4015's input, and the fill FS-01 §2.1 hands to
-        // this module rather than to F-IMG-*. There is no colour to take from a blip.
+        // §7.1's picture fill on the chart area, the fill FS-01 §2.1 hands to this module rather than to
+        // F-IMG-*. There is no colour to take from a blip.
         chart.AreaFill.ShouldNotBeNull();
         chart.AreaFill.Kind.ShouldBe(FillKind.Picture);
         chart.AreaFill.Solid.ShouldBeNull();
         chart.AreaFill.FirstStopOrForeground.ShouldBeNull();
+        string picture = chart.PictureParts.ShouldHaveSingleItem();
+        picture.ShouldBe("xl/media/chartfill.bmp");
+        chart.AreaFill.Picture.ShouldNotBeNull().ImagePartName.ShouldBe(picture);
 
         // A pie has no axes, and §5's list is the plot area's own.
         chart.PlotArea.Axes.ShouldBeEmpty();
@@ -696,9 +699,8 @@ public sealed class ChartReaderTests
     [Fact]
     public void A_gradient_fill_carries_its_first_stop_and_a_pattern_its_foreground()
     {
-        // §7: "gradient/pattern/picture fills → solid of first stop/foreground, W4015,
-        // approximated". The colour the renderer will paint is read here so the warning can be
-        // raised over a value rather than over a second read.
+        // The one colour of §7.1, for an element or a line that takes no more than one: it stands beside the
+        // gradient and the pattern, which are read whole.
         ChartSpace? gradient = ChartRun.Model(Wrap("""
             <c:plotArea><c:barChart><c:ser><c:spPr><a:gradFill><a:gsLst>
             <a:gs pos="0"><a:srgbClr val="112233"/></a:gs>

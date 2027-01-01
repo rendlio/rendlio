@@ -1014,7 +1014,7 @@
             }
           ],
           "rgba": "#000000ff",
-          "widthPt": 0.5
+          "widthPt": 0.75
         },
         {
           "op": "fillRect",
@@ -1083,7 +1083,7 @@
             }
           ],
           "rgba": "#000000ff",
-          "widthPt": 0.5
+          "widthPt": 0.75
         },
         {
           "op": "fillRect",
@@ -1142,7 +1142,7 @@
             }
           ],
           "rgba": "#000000ff",
-          "widthPt": 0.5
+          "widthPt": 0.75
         },
         {
           "op": "fillRect",
@@ -1201,7 +1201,7 @@
             }
           ],
           "rgba": "#000000ff",
-          "widthPt": 0.5
+          "widthPt": 0.75
         },
         {
           "op": "restore"

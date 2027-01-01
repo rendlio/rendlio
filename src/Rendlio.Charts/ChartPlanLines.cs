@@ -226,12 +226,6 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>§7's entries for a marker's own fill and outline — raised where they are stated, once.</summary>
     private void ReportMarkerPaint(FillStyle? fill, LineStyle? line)
     {
-        if (fill is { Kind: FillKind.Gradient or FillKind.Pattern or FillKind.Picture })
-        {
-            Warn(ChartWarnings.FillApproximatedAsSolid, []);
-            Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, SolidFillDetail);
-        }
-
         if (fill is { } stated)
         {
             ReportColorTransforms(stated);
@@ -282,8 +276,23 @@ internal sealed partial class ChartPlanBuilder
         };
 
         double width = Width(line?.WidthPt, LineWidthPt);
-        return new SeriesMarker(symbol, size, new MarkerPaint(fillColor, outline, width) { Dash = DashOf(line?.Dash, width) });
+        if (outline is null && Rich(fill) is { } rich && !MarkerGeometry.IsFilled(symbol))
+        {
+            // Lines that take the colour of the fill for want of one of their own.
+            Simplified(rich);
+        }
+
+        return new SeriesMarker(symbol, size, new MarkerPaint(fillColor, outline, width)
+        {
+            Dash = DashOf(line?.Dash, width),
+            RichFill = Rich(fill),
+        });
     }
+
+    /// <summary>How a marker's shape is filled that has more than one colour, or <see langword="null"/> for one that has not.</summary>
+    private Action<IReadOnlyList<IrPathSeg>>? Filled(SeriesMarker marker) => marker.Paint.RichFill is { } rich
+        ? path => Paint(_ops, path, marker.Paint.Fill, rich)
+        : null;
 
     /// <summary>
     /// §3.2 for one planned line plot: per series in document order, its polylines and then its markers.
@@ -393,7 +402,7 @@ internal sealed partial class ChartPlanBuilder
             && x >= plotRect.X - EdgeSlack && x <= plotRect.X + plotRect.W + EdgeSlack
             && y >= plotRect.Y - EdgeSlack && y <= plotRect.Y + plotRect.H + EdgeSlack)
         {
-            MarkerGeometry.Draw(marker.Symbol, x, y, marker.SizePt, marker.Paint, _ops);
+            MarkerGeometry.Draw(marker.Symbol, x, y, marker.SizePt, marker.Paint, _ops, Filled(marker));
         }
     }
 

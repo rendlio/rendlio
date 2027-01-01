@@ -8,11 +8,11 @@ namespace Rendlio.Ir.Tests;
 /// <param name="Values">Its values.</param>
 internal sealed record TiffTag(ushort Tag, ushort Type, long[] Values)
 {
-    /// <summary>How many bytes one value of this type occupies.</summary>
+    /// <summary>How many bytes one value of this type occupies; of a RATIONAL, one of its two numbers.</summary>
     internal int Size => Type switch
     {
         3 => 2,
-        4 => 4,
+        4 or 5 => 4,
         _ => 1,
     };
 
@@ -119,7 +119,7 @@ internal static class TiffWriter
 
             Write16(tiff, field, entry.Tag, little);
             Write16(tiff, field + 2, entry.Type, little);
-            Write32(tiff, field + 4, (uint)data.Length, little);
+            Write32(tiff, field + 4, (uint)(entry.Type == 5 ? data.Length / 2 : data.Length), little);
 
             int target = entry.Bytes > 4 ? placed[entry.Tag] : field + 8;
             if (entry.Bytes > 4)

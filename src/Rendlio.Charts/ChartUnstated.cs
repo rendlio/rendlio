@@ -70,6 +70,7 @@ internal static class ChartUnstated
             .. plot.Series.Select(one => one with
             {
                 InvertIfNegative = one.InvertIfNegative ?? !excel2007,
+                Points = [.. one.Points.Select(point => point with { InvertIfNegative = point.InvertIfNegative ?? !excel2007 })],
                 Smooth = plot.Element is "lineChart" or "scatterChart" ? IsCurve(one.Smooth, plot.Smooth, excel2007) : one.Smooth,
                 Labels = Complete(one.Labels, excel2007, IsPie(plot)),
             }),

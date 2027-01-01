@@ -361,10 +361,11 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// A <c>c:dPt</c> gradient is §7's first stop, with W4015 — on a point exactly as on a series.
+    /// A <c>c:dPt</c> gradient that could not be read is §7.1's one colour, with W4015 — on a point exactly as on a
+    /// series.
     /// </summary>
     [Fact]
-    public void A_point_gradient_is_drawn_as_its_first_stop_with_W4015()
+    public void A_point_gradient_that_could_not_be_read_is_one_colour_with_W4015()
     {
         ChartSeries series = PieSeries(0, "share", [30.0, 20.0]) with
         {

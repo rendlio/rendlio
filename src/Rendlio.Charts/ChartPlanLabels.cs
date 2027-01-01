@@ -945,9 +945,9 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>A label's outline with the fill and the edge it states.</summary>
     private void PaintLabelShape(IReadOnlyList<IrPathSeg> path, LabelSpec spec)
     {
-        if (spec.Fill is { } fill && AreaFill(fill) is { } color)
+        if (spec.Fill is { } fill)
         {
-            _ops.Add(new IrFillPathOp(path, color.Value, IrFillRule.Nonzero));
+            Paint(_ops, path, AreaFill(fill), Rich(fill));
         }
 
         if (spec.Line is { NoLine: false, FillUnstated: false } line)

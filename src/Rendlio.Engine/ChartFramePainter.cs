@@ -81,7 +81,7 @@ internal sealed class ChartFramePainter : IChartFramePainter
         ChartPlan? plan = ChartRenderer.Plan(
             chart,
             request.SheetRect,
-            alreadyReported ? Discarding() : _context,
+            (alreadyReported ? Discarding() : _context) with { Pictures = Pictures(request) },
             request.Location);
 
         if (plan is null)
@@ -93,6 +93,14 @@ internal sealed class ChartFramePainter : IChartFramePainter
         _detected.Consume(partName);
         return new FramePlan(plan);
     }
+
+    /// <summary>The pictures the layout has to give, in the renderer's own spelling.</summary>
+    private static Func<ChartPicture, ChartImage?>? Pictures(ChartFramePlanRequest request) =>
+        request.Pictures is not { } pictures
+            ? null
+            : picture => picture.ImagePartName is { } part && pictures(part, picture.Crop, picture.Alpha) is { } image
+                ? new ChartImage(image.Width, image.Height, image.Paint)
+                : null;
 
     /// <summary>
     /// A context whose accumulator is thrown away, for the second graphic frame that embeds a chart

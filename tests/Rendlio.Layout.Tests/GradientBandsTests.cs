@@ -737,11 +737,11 @@ public sealed class GradientBandsTests
     }
 
     [Fact]
-    public void Circles_lie_round_the_middle_of_the_focus_and_reach_the_farthest_corner()
+    public void Circles_lie_round_the_middle_of_the_rectangle_and_reach_its_corners()
     {
-        // Round the top left corner of the 100 × 50 box the farthest corner is 111.8 pt away: the first of two
-        // bands is the quarter of a disc of half that, the second the rest of the box.
-        ImmutableArray<GradientBand> bands = Circles(new GradientInsets(0.0, 0.0, 1.0, 1.0), 2);
+        // The rectangle is twice the 100 × 50 box each way and has its middle in the box's top left corner, 111.8 pt
+        // from its own ones: the first of two bands is the quarter of a disc of half that, the second the rest.
+        ImmutableArray<GradientBand> bands = Circles(new IrRect(-100.0, -50.0, 200.0, 100.0), 2);
 
         double radius = Math.Sqrt((100.0 * 100.0) + (50.0 * 50.0)) / 2.0;
         double cut = Math.Sqrt((radius * radius) - (50.0 * 50.0));
@@ -750,14 +750,18 @@ public sealed class GradientBandsTests
         (Area(bands[0].Polygons) + Area(bands[1].Polygons)).ShouldBe(5000.0, 1e-6);
         Extent(bands[0]).Right.ShouldBe(radius, 0.2);
 
-        // Round the middle the bands are whole rings, which the hole of a ring does not fill.
-        ImmutableArray<GradientBand> rings = Circles(new GradientInsets(0.5, 0.5, 0.5, 0.5), 8);
+        // Over the box itself the bands are whole rings, which the hole of a ring does not fill.
+        ImmutableArray<GradientBand> rings = Circles(Box, 8);
         rings.Sum(static band => Area(band.Polygons)).ShouldBe(5000.0, 1e-6);
         double one = 111.80339887498948 / 2.0 / 8.0;
         Area(rings[1].Polygons).ShouldBe(Math.PI * 3.0 * one * one, 3.0);
 
-        static ImmutableArray<GradientBand> Circles(GradientInsets focus, int count) => GradientBands.Band(
-            new BandedGradient(BlackToWhite, new GradientBandLayout.Circular(focus)), Box, Outline("rect"), count);
+        // Over a smaller rectangle the last band is all that lies farther out.
+        ImmutableArray<GradientBand> small = Circles(new IrRect(40.0, 20.0, 20.0, 10.0), 4);
+        Area(small[3].Polygons).ShouldBe(5000.0 - (Math.PI * 125.0 * 9.0 / 16.0), 3.0);
+
+        static ImmutableArray<GradientBand> Circles(IrRect rectangle, int count) => GradientBands.Band(
+            new BandedGradient(BlackToWhite, new GradientBandLayout.Circular()), rectangle, Outline("rect"), count);
     }
 
     [Fact]
@@ -785,8 +789,24 @@ public sealed class GradientBandsTests
             wide with { Layout = new GradientBandLayout.Concentric(new GradientInsets(0.5, 0.5, 0.5, 0.5)) },
             new IrRect(0, 0, 12, 6)).Wanted.ShouldBe(25);
         GradientBands.CountFor(
-            wide with { Layout = new GradientBandLayout.Circular(new GradientInsets(0.0, 0.0, 1.0, 1.0)) },
-            new IrRect(0, 0, 6, 8)).Wanted.ShouldBe(42);
+            wide with { Layout = new GradientBandLayout.Circular() },
+            new IrRect(0, 0, 6, 8)).Wanted.ShouldBe(21);
+    }
+
+    /// <summary>
+    /// The edges of bands that something shows through are seen, so there are no more of them than it takes: none
+    /// narrower than three pixels at 96 dots per inch.
+    /// </summary>
+    [Fact]
+    public void A_gradient_that_is_not_opaque_has_bands_of_three_pixels_and_no_narrower_ones()
+    {
+        BandedGradient clear = new(
+            [new GradientBandStop(0.0, Rgba.Black), new GradientBandStop(1.0, new Rgba(0x00000000u))],
+            new GradientBandLayout.Linear(0.0, Scaled: true),
+            Straight: true);
+        clear.Translucent.ShouldBeTrue();
+        (clear with { Stops = BlackToWhite }).Translucent.ShouldBeFalse();
+        GradientBands.CountFor(clear, new IrRect(0, 0, 45, 50)).ShouldBe((20, 20));
     }
 
     [Fact]

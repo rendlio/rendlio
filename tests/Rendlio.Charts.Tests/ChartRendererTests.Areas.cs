@@ -39,9 +39,9 @@ public sealed partial class ChartRendererTests
             .ShouldBeEmpty();
     }
 
-    /// <summary>§7: a gradient fill is drawn as its first stop and reported with W4015.</summary>
+    /// <summary>§7.1: a gradient whose stops could not be read is its one colour, and reported with W4015.</summary>
     [Fact]
-    public void A_gradient_area_fill_is_its_first_stop_and_W4015()
+    public void An_area_whose_gradient_could_not_be_read_is_its_one_colour_and_W4015()
     {
         var stop = Rgba.FromRgb(0x12, 0x34, 0x56);
         ChartSeries series = Sparse(0, "first", [10.0, 20.0, 30.0]) with
@@ -560,9 +560,9 @@ public sealed partial class ChartRendererTests
         ];
     }
 
-    /// <summary>§4 step 6 with §7's arm: a pattern-filled plot area is its foreground and W4015.</summary>
+    /// <summary>§4 step 6 with §7.1's arm: a plot area whose pattern could not be read is its foreground, and W4015.</summary>
     [Fact]
-    public void A_pattern_plot_area_fill_is_its_foreground_and_W4015()
+    public void A_plot_area_whose_pattern_could_not_be_read_is_its_foreground_and_W4015()
     {
         var foreground = Rgba.FromRgb(0x20, 0x40, 0x60);
         ChartSpace chart = Chart(AreaPlot(Sparse(0, "first", [10.0, 20.0, 30.0])), Axes());

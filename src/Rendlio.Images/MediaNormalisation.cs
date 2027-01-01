@@ -164,6 +164,10 @@ public static class MediaNormalisation
     /// </param>
     /// <param name="report">The run accumulator.</param>
     /// <param name="workbook">The model, with each sheet's drawing part already read into it.</param>
+    /// <param name="chartPictures">
+    /// The image parts that fill elements of a chart, by the chart's part name (FS-05 §7.1), or
+    /// <see langword="null"/> for a caller that draws no chart.
+    /// </param>
     /// <returns>
     /// The same model with <see cref="WorkbookModel.Media"/> filled — every other member
     /// unchanged, and the input left untouched.
@@ -190,15 +194,16 @@ public static class MediaNormalisation
         OpcPartGraph graph,
         ResourceGovernor governor,
         ReportBuilder report,
-        WorkbookModel workbook)
+        WorkbookModel workbook,
+        Func<string, IReadOnlyList<string>>? chartPictures = null)
     {
         ArgumentNullException.ThrowIfNull(governor);
 
-        return ApplyWith(package, graph, governor, report, workbook, TranscodeSeams.For(governor));
+        return ApplyWith(package, graph, governor, report, workbook, TranscodeSeams.For(governor), chartPictures);
     }
 
     /// <summary>
-    /// <see cref="Apply(GuardedPackage, OpcPartGraph, ResourceGovernor, ReportBuilder, WorkbookModel)"/>
+    /// <see cref="Apply(GuardedPackage, OpcPartGraph, ResourceGovernor, ReportBuilder, WorkbookModel, Func{string, IReadOnlyList{string}})"/>
     /// over a given set of <see cref="TranscodeSeams"/> — the conversion's own, or a test's.
     /// </summary>
     /// <param name="package">The container, still open.</param>
@@ -207,6 +212,7 @@ public static class MediaNormalisation
     /// <param name="report">The run accumulator.</param>
     /// <param name="workbook">The model.</param>
     /// <param name="seams">The registration and the three decoders a transcode calls.</param>
+    /// <param name="chartPictures">The image parts that fill elements of a chart, or <see langword="null"/>.</param>
     /// <returns>The model with its media table filled.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     internal static WorkbookModel ApplyWith(
@@ -215,7 +221,8 @@ public static class MediaNormalisation
         ResourceGovernor governor,
         ReportBuilder report,
         WorkbookModel workbook,
-        TranscodeSeams seams)
+        TranscodeSeams seams,
+        Func<string, IReadOnlyList<string>>? chartPictures = null)
     {
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(graph);
@@ -312,6 +319,19 @@ public static class MediaNormalisation
                         // DrawingReader sets that value only with a resolved part name, and
                         // Rendlio.Model.PictureSource records the invariant.
                         break;
+                }
+            }
+
+            // The pictures that fill a chart's bars, its plot or its boxes (FS-05 §7.1), a chartsheet's chart
+            // among them. One whose bytes are not admitted is the chart's to report.
+            foreach (DrawingFrame chart in chartPictures is null ? [] : sheet.Drawings.SelectMany(DrawingFrames.Charts))
+            {
+                if (chart is { Hidden: false, PrintsWithSheet: true, ChartPartName: { } chartPart })
+                {
+                    foreach (string fill in chartPictures!(chartPart))
+                    {
+                        pass.Admit(sheet.Name, DrawingFrames.Locate(sheet, chart), fill);
+                    }
                 }
             }
 
@@ -698,7 +718,10 @@ public static class MediaNormalisation
                     bytes,
                     header.Width,
                     header.Height,
-                    header.HasAlpha));
+                    header.HasAlpha)
+                {
+                    DotsPerInch = header.DotsPerInch,
+                });
         }
 
         /// <summary>
@@ -789,7 +812,10 @@ public static class MediaNormalisation
 
                 Media.Add(
                     partName,
-                    new MediaImage(partName, PngToken, png, image.Width, image.Height, image.Alpha is not null));
+                    new MediaImage(partName, PngToken, png, image.Width, image.Height, image.Alpha is not null)
+                    {
+                        DotsPerInch = header.DotsPerInch,
+                    });
 
                 // One sentence per part, each in the source format's own token: W4101's {codec} is
                 // what was transcoded, which is the header's — the claim is about work done.

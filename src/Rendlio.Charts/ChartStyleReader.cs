@@ -39,6 +39,7 @@ internal static class ChartStyleReader
     /// <param name="reader">A reader positioned on the shape-properties element.</param>
     /// <param name="theme">The workbook's resolved theme, or <see langword="null"/>.</param>
     /// <param name="onEffect">Told when the properties state an effect: a shadow, a glow, a bevel.</param>
+    /// <param name="resolve">The image part that a relationship of the chart part names, or nothing.</param>
     /// <returns>
     /// The fill and the outline the element states, each <see langword="null"/> when it states
     /// none.
@@ -46,7 +47,8 @@ internal static class ChartStyleReader
     internal static (FillStyle? Fill, LineStyle? Line) ReadShapeProperties(
         XmlReader reader,
         ResolvedTheme? theme,
-        Action? onEffect = null)
+        Action? onEffect = null,
+        Func<string, string?>? resolve = null)
     {
         FillStyle? fill = null;
         LineStyle? line = null;
@@ -88,7 +90,7 @@ internal static class ChartStyleReader
             // DrawingMlColors.ReadFirst states for a colour.
             if (fill is null && Kind(reader.LocalName) is { } kind)
             {
-                fill = ReadFill(reader, kind, theme);
+                fill = ReadFill(reader, kind, theme, resolve);
                 return true;
             }
 
@@ -205,16 +207,9 @@ internal static class ChartStyleReader
     /// <param name="reader">A reader positioned on the fill element.</param>
     /// <param name="kind">Which fill it is, from <see cref="Kind"/>.</param>
     /// <param name="theme">The workbook's resolved theme, or <see langword="null"/>.</param>
+    /// <param name="resolve">The image part that a relationship of the chart part names, or nothing.</param>
     /// <returns>The fill.</returns>
-    /// <remarks>
-    /// FS-05 §7 renders a gradient as its <b>first stop</b> and a pattern as its <b>foreground</b>,
-    /// each with W4015. Both are read here as the colour the renderer will need — the first
-    /// <c>a:gs</c> in document order for a gradient, the <c>a:fgClr</c> by name for a pattern. The
-    /// pattern's is taken by name rather than by position because <c>a:bgClr</c> is a sibling of
-    /// the same shape, and "the first colour" would be the wrong one on a file that writes them
-    /// out of schema order.
-    /// </remarks>
-    internal static FillStyle ReadFill(XmlReader reader, FillKind kind, ResolvedTheme? theme)
+    internal static FillStyle ReadFill(XmlReader reader, FillKind kind, ResolvedTheme? theme, Func<string, string?>? resolve = null)
     {
         switch (kind)
         {
@@ -228,26 +223,17 @@ internal static class ChartStyleReader
                     solid.SubstitutedSystemColor);
 
             case FillKind.Gradient:
-                DrawingMlColor stop = FirstDescendant(reader, "gs", theme);
-                return new FillStyle(
-                    kind,
-                    null,
-                    stop.Color,
-                    stop.UnappliedTransforms,
-                    stop.SubstitutedSystemColor);
+                return ChartFillReader.Gradient(reader, theme);
 
             case FillKind.Pattern:
-                DrawingMlColor foreground = FirstDescendant(reader, "fgClr", theme);
-                return new FillStyle(
-                    kind,
-                    null,
-                    foreground.Color,
-                    foreground.UnappliedTransforms,
-                    foreground.SubstitutedSystemColor);
+                return ChartFillReader.Hatch(reader, theme);
+
+            case FillKind.Picture:
+                return ChartFillReader.Picture(reader, resolve);
 
             default:
-                // a:noFill, a:blipFill, a:grpFill — none of them states a colour. The element is
-                // still consumed, because the caller's walk owns the end-tag contract.
+                // a:noFill and a:grpFill state no colour. The element is still consumed, because the
+                // caller's walk owns the end-tag contract.
                 ChartXml.Skip(reader);
                 return new FillStyle(kind, null, null, false, false);
         }
@@ -457,40 +443,6 @@ internal static class ChartStyleReader
 
     private static bool IsDrawingMl(XmlReader reader) =>
         string.Equals(reader.NamespaceURI, OoxmlNamespaces.DrawingMl, StringComparison.Ordinal);
-
-    /// <summary>The colour of the first descendant element with a given local name.</summary>
-    private static DrawingMlColor FirstDescendant(XmlReader reader, string localName, ResolvedTheme? theme)
-    {
-        if (reader.IsEmptyElement)
-        {
-            return DrawingMlColor.None;
-        }
-
-        DrawingMlColor found = DrawingMlColor.None;
-        bool taken = false;
-        int depth = reader.Depth;
-
-        while (reader.Read())
-        {
-            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
-            {
-                break;
-            }
-
-            if (taken
-                || reader.NodeType != XmlNodeType.Element
-                || !IsDrawingMl(reader)
-                || !string.Equals(reader.LocalName, localName, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            taken = true;
-            found = DrawingMlColors.ReadFirst(reader, theme);
-        }
-
-        return found;
-    }
 
     /// <summary>Reads one <c>a:p</c>, taking its <c>a:pPr/a:defRPr</c>.</summary>
     private static TextProps? ReadParagraphDefaults(XmlReader reader, ResolvedTheme? theme)

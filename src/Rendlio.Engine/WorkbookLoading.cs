@@ -268,7 +268,13 @@ public static class WorkbookLoading
         // probe host, which paginates and needs no pixel — folding this in would open every media
         // part of every workbook in a corpus sweep, and would need a ReportBuilder that form does
         // not have.
-        workbook = MediaNormalisation.Apply(package, graph, governor, report, workbook);
+        workbook = MediaNormalisation.Apply(
+            package,
+            graph,
+            governor,
+            report,
+            workbook,
+            part => chartModels.TryGetValue(part, out ChartSpace? chart) ? chart.PictureParts : []);
 
         // FS-11, over the finished model and with the package still open: the results of the formulas, as
         // they were saved or calculated. A chart and a linked shape hold a copy of the cells they show, and

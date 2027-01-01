@@ -55,6 +55,9 @@ internal readonly record struct MarkerPaint(Rgba? Fill, Rgba? Outline, double Ou
 {
     /// <summary>The pen's dash pattern, in points, or <see langword="null"/>.</summary>
     internal IReadOnlyList<double>? Dash { get; init; }
+
+    /// <summary>The gradient, pattern or picture a filled shape has in the place of its colour (§7.1), or <see langword="null"/>.</summary>
+    internal FillStyle? RichFill { get; init; }
 }
 
 /// <summary>
@@ -170,6 +173,7 @@ internal static class MarkerGeometry
     /// <param name="sizePt">§8's side/diameter, in points.</param>
     /// <param name="paint">The marker's fill and pen.</param>
     /// <param name="ops">Where the ops go, in paint order.</param>
+    /// <param name="filled">Fills the outline of a filled shape in the place of its one colour, or <see langword="null"/>.</param>
     /// <remarks>
     /// <b>Filled shapes are a <c>fillPath</c>, stroked shapes a <c>strokePath</c>.</b> §8 says so in
     /// as many words, at a 0.75 pt pen. A filled shape whose file states an outline of its own gets
@@ -185,7 +189,8 @@ internal static class MarkerGeometry
         double cy,
         double sizePt,
         MarkerPaint paint,
-        List<IrOp> ops)
+        List<IrOp> ops,
+        Action<IReadOnlyList<IrPathSeg>>? filled = null)
     {
         if (symbol == MarkerSymbol.None || !(sizePt > 0.0))
         {
@@ -196,7 +201,11 @@ internal static class MarkerGeometry
 
         if (IsFilled(symbol))
         {
-            if (paint.Fill is { } fill)
+            if (filled is not null)
+            {
+                filled(path);
+            }
+            else if (paint.Fill is { } fill)
             {
                 ops.Add(new IrFillPathOp(path, fill.Value, IrFillRule.Nonzero));
             }

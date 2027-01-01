@@ -120,9 +120,7 @@ internal sealed partial class ChartPlanBuilder
         PaintTitle(inner);
         PaintLegend(legend);
         PaintButtons();
-
-        Flush();
-        return new ChartPlan(_ops);
+        return Finished();
     }
 
     /// <summary>
@@ -232,6 +230,7 @@ internal sealed partial class ChartPlanBuilder
             Line: null)
         {
             Outline = OutlineOf(points.GetValueOrDefault(slot)?.Line ?? series.Line, vary ? slot : 0),
+            RichFill = Rich(points.GetValueOrDefault(slot)?.Fill ?? series.Fill),
         };
 
         var slices = new List<PieSlice>();
@@ -253,7 +252,7 @@ internal sealed partial class ChartPlanBuilder
             }
 
             LegendItem look = Look(slot);
-            slices.Add(new PieSlice(slot, number, look.Color, Base(slot), look.Outline)
+            slices.Add(new PieSlice(slot, number, look.Color, Base(slot), look.Outline, look.RichFill)
             {
                 OwnExplosion = points.GetValueOrDefault(slot)?.Explosion is { } own ? Pulled(own) : null,
             });
@@ -356,11 +355,8 @@ internal sealed partial class ChartPlanBuilder
             case { Kind: FillKind.None }:
                 return null;
 
-            // §7: "gradient/pattern/picture fills → solid of first stop/foreground, W4015,
-            // approximated" — on a point exactly as on a series.
+            // Its one colour, on a point exactly as on a series.
             case { Kind: FillKind.Gradient or FillKind.Pattern or FillKind.Picture }:
-                Warn(ChartWarnings.FillApproximatedAsSolid, []);
-                Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, SolidFillDetail);
                 ReportColorTransforms(fill);
                 return fill.FirstStopOrForeground ?? baseColor;
 
@@ -463,7 +459,7 @@ internal sealed partial class ChartPlanBuilder
             {
                 if (slice.Fill is { } fill)
                 {
-                    body.Add(new IrFillPathOp(wedge, fill.Value, IrFillRule.Nonzero));
+                    Paint(body, wedge, fill, slice.RichFill);
                 }
 
                 // §3.3 states no outline; §3.1's "c:spPr/a:ln honoured when explicit" is read across
@@ -501,12 +497,14 @@ internal sealed partial class ChartPlanBuilder
 /// <param name="Fill">The slice's fill, or <see langword="null"/> for a point whose <c>c:dPt</c> says <c>a:noFill</c>.</param>
 /// <param name="BaseColor">The colour the point takes from §7 alone — an outline's fallback.</param>
 /// <param name="Outline">The <c>a:ln</c> the point or its series states, or <see langword="null"/>.</param>
+/// <param name="RichFill">The gradient, pattern or picture the point or its series states, or <see langword="null"/>.</param>
 internal readonly record struct PieSlice(
     int Slot,
     double Value,
     Rgba? Fill,
     Rgba BaseColor,
-    LineStyle? Outline)
+    LineStyle? Outline,
+    FillStyle? RichFill = null)
 {
     /// <summary>What its own <c>c:explosion</c> says in place of the series', as a fraction of the radius, or <see langword="null"/>.</summary>
     internal double? OwnExplosion { get; init; }

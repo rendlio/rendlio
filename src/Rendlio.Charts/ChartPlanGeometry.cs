@@ -14,10 +14,6 @@ internal sealed partial class ChartPlanBuilder
     // ------------------------------------------------------------- §4 step 6 ---
 
     /// <summary>§4 step 6's plot-area fill: the file's own, or what the chart's style gives one that states none.</summary>
-    /// <remarks>
-    /// A gradient, pattern or picture fill takes §7's arm, as §4 step 1's chart-area fill does: the
-    /// first stop or the foreground, W4015, <c>approximated</c>.
-    /// </remarks>
     private void PaintPlotFill(IrRect plotRect)
     {
         if (plotRect.W <= 0.0 || plotRect.H <= 0.0)
@@ -25,11 +21,8 @@ internal sealed partial class ChartPlanBuilder
             return;
         }
 
-        Rgba? fill = _chart.PlotArea.Fill is { } stated ? AreaFill(stated) : _style.PlotFill;
-        if (fill is { } color)
-        {
-            _ops.Add(new IrFillRectOp(plotRect, color.Value));
-        }
+        FillStyle? stated = _chart.PlotArea.Fill;
+        Paint(_ops, plotRect, stated is null ? _style.PlotFill : AreaFill(stated), Rich(stated));
     }
 
     /// <summary>The plot area's own border, which has none unless the file states one: over the gridlines, under the series.</summary>
@@ -44,9 +37,9 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>A box the file gives a fill or a border: nothing where it states neither.</summary>
     private void PaintBox(IrRect box, FillStyle? fill, LineStyle? line)
     {
-        if (fill is not null && AreaFill(fill) is { } color)
+        if (fill is not null)
         {
-            _ops.Add(new IrFillRectOp(box, color.Value));
+            Paint(_ops, box, AreaFill(fill), Rich(fill));
         }
 
         if (line is { NoLine: false, FillUnstated: false })
@@ -89,7 +82,7 @@ internal sealed partial class ChartPlanBuilder
         return [.. pattern.Select((length, at) => Math.Max(0.0, at % 2 == 0 ? length - ends : length + ends) * widthPt)];
     }
 
-    /// <summary>What an area whose <c>c:spPr</c> states that fill is painted with, or <see langword="null"/> for nothing.</summary>
+    /// <summary>The one colour of an area whose <c>c:spPr</c> states that fill, or <see langword="null"/> when it has none.</summary>
     private Rgba? AreaFill(FillStyle fill)
     {
         switch (fill)
@@ -99,8 +92,6 @@ internal sealed partial class ChartPlanBuilder
                 return solid;
 
             case { Kind: FillKind.Gradient or FillKind.Pattern or FillKind.Picture }:
-                Warn(ChartWarnings.FillApproximatedAsSolid, []);
-                Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, SolidFillDetail);
                 ReportColorTransforms(fill);
                 return fill.FirstStopOrForeground;
 
@@ -258,6 +249,8 @@ internal sealed partial class ChartPlanBuilder
             return;
         }
 
+        double unit = (slots.Transposed ? plotRect.W : plotRect.H) / Math.Abs(group.Scale.Max - group.Scale.Min);
+
         for (int j = 0; j < plot.Series.Count; j++)
         {
             PlottedSeries one = plot.Series[j];
@@ -277,14 +270,26 @@ internal sealed partial class ChartPlanBuilder
                     continue;
                 }
 
+                PointLook? own = one.PointLooks?.GetValueOrDefault(i);
+                LegendItem? varied = one.Varied?.Invoke(i);
+                FillStyle? rich = own is { Color: not null } ? own.RichFill : varied is { } listed ? listed.RichFill : one.RichFill;
+                var stand = new BarStand(!slots.Transposed, StandsOnItsNearEdge(plotRect, group, from, to), unit);
+
+                // A fill of a:noFill paints nothing, and an explicit outline still draws the bar's
+                // edge (FS-05 OPEN-37(i)).
+                Rgba color = own?.Color ?? varied?.Color ?? one.Color;
+                bool painted = varied is { } point ? point.Color is not null : !(own?.NoFill ?? one.NoFill);
+
                 // A bar that hangs from an axis crossing over its value is no negative one.
-                if (one.InvertNegative && (one.Stack is null ? to : to - from) < 0.0)
+                bool inverted = (one.Stack is null ? to : to - from) < 0.0 && (own?.InvertNegative ?? one.InvertNegative);
+                if (painted && inverted && rich is null)
                 {
-                    // Excel's hollow negative bar: white, edged thinly in black — or the colour the file has for it.
+                    // Excel's hollow negative bar: white, and never without an edge. An outline that has no colour, or
+                    // is none, gives it its width. Or the colour the file has for it, edged as that says.
                     body.Add(new IrFillRectOp(bar, (one.Inverted ?? Rgba.White).Value));
                     if (one.Inverted is null)
                     {
-                        body.Add(new IrStrokePathOp(Rectangle(bar), Rgba.Black.Value, LineWidthPt));
+                        body.Add(Outlined(Rectangle(bar), own?.StatedLine ?? one.StatedLine ?? UnstatedLine, _style.Dark));
                     }
                     else if (one.InvertedOutline is { NoLine: false } edge)
                     {
@@ -294,14 +299,9 @@ internal sealed partial class ChartPlanBuilder
                     continue;
                 }
 
-                // A fill of a:noFill paints nothing, and an explicit outline still draws the bar's
-                // edge (FS-05 OPEN-37(i)).
-                PointLook? own = one.PointLooks?.GetValueOrDefault(i);
-                LegendItem? varied = one.Varied?.Invoke(i);
-                Rgba color = own?.Color ?? varied?.Color ?? one.Color;
-                if (varied is { } point ? point.Color is not null : !(own?.NoFill ?? one.NoFill))
+                if (painted)
                 {
-                    body.Add(new IrFillRectOp(bar, color.Value));
+                    Paint(body, bar, color, rich, stand, inverted);
                 }
 
                 // §3.1 step 4: "No outline by default; c:spPr/a:ln honoured when explicit." A
@@ -378,6 +378,14 @@ internal sealed partial class ChartPlanBuilder
             ? new IrRect(low, first, high - low, bars.Width)
             : new IrRect(first, low, bars.Width, high - low);
     }
+
+    /// <summary>An outline of which the file says nothing.</summary>
+    private static readonly LineStyle UnstatedLine = new(null, null, false, false, false) { FillUnstated = true };
+
+    /// <summary>Whether a bar stands on its upper or its left edge, which is the nearer one to the page's corner.</summary>
+    private static bool StandsOnItsNearEdge(IrRect plotRect, AxisGroup group, double from, double to) =>
+        ValuePosition(plotRect, group.Slots.Transposed, group.Scale, Clamp(from, group.Scale))
+        < ValuePosition(plotRect, group.Slots.Transposed, group.Scale, Clamp(to, group.Scale));
 
     /// <summary>A closed rectangular path — the one shape §3.1 and §4 step 1 both stroke.</summary>
     internal static IReadOnlyList<IrPathSeg> Rectangle(IrRect rect) =>

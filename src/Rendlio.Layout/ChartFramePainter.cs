@@ -117,7 +117,14 @@ public sealed record ChartFramePlanRequest(
     Sheet Sheet,
     DrawingFrame Frame,
     IrRect SheetRect,
-    ReportLocation Location);
+    ReportLocation Location)
+{
+    /// <summary>
+    /// The picture of an image part, by its name, what is cut off it, and how opaque it is drawn; or
+    /// <see langword="null"/> on a run that has none to give.
+    /// </summary>
+    public Func<string, PictureCrop?, int?, FramePicture?>? Pictures { get; init; }
+}
 
 /// <summary>
 /// One chart frame that will be drawn, laid out once in sheet space and emitted once per page that

@@ -382,6 +382,12 @@ public sealed class LayoutEngine : ILayoutEngine
                 {
                     _inputs.Governor?.Checkpoint(PipelineStage.Layout);
                     pages.Add(AssembleChartsheetPage(
+                        new ChartPictures(
+                            new PictureSources(
+                                images,
+                                new SvgPictureTranslations(_inputs.Theme, _inputs.Governor, SvgLimits.Defaults),
+                                _inputs.Governor),
+                            report),
                         sheet,
                         chartsheet,
                         chartsheetSetup,
@@ -579,6 +585,7 @@ public sealed class LayoutEngine : ILayoutEngine
     /// FS-03 §4.3's chartsheet page: §12's layer 1 with the header and the footer on it, and over them layer
     /// 7's one chart frame — layers 2–6 have no input on a sheet with no cells.
     /// </summary>
+    /// <param name="pictures">The pictures the chart's elements may be filled with.</param>
     /// <param name="sheet">The chartsheet, as pass 1 left it.</param>
     /// <param name="page">§4.3's decision: the frame drawn, its rectangle and the page's placement.</param>
     /// <param name="setup">The chartsheet's own resolved page setup (§5).</param>
@@ -607,6 +614,7 @@ public sealed class LayoutEngine : ILayoutEngine
     /// </para>
     /// </remarks>
     private IrPage AssembleChartsheetPage(
+        ChartPictures pictures,
         SheetPages sheet,
         ChartsheetPage page,
         ResolvedPageSetup setup,
@@ -619,7 +627,10 @@ public sealed class LayoutEngine : ILayoutEngine
         if (page is { Frame: { } frame, SheetRect: { } rect } && _inputs.ChartPainter is { } painter)
         {
             IChartFramePlan? plan = painter.Plan(
-                new ChartFramePlanRequest(sheet.Sheet, frame, rect, DrawingFrames.Locate(sheet.Sheet, frame)));
+                new ChartFramePlanRequest(sheet.Sheet, frame, rect, DrawingFrames.Locate(sheet.Sheet, frame))
+                {
+                    Pictures = pictures.Picture,
+                });
 
             // A body with no area (OPEN-28's floor) shows nothing, so nothing is painted into it — the
             // plan was still made, because the occurrences its decision owes are owed by the decision

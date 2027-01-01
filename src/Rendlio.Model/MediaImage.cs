@@ -83,4 +83,11 @@ public sealed record MediaImage(
     ReadOnlyMemory<byte> Bytes,
     int Width,
     int Height,
-    bool HasAlpha);
+    bool HasAlpha)
+{
+    /// <summary>
+    /// How many pixels the part says go into an inch, across and down, or <see langword="null"/> when it says
+    /// nothing: the part's own statement, also where <see cref="Bytes"/> are a transcode that repeats it nowhere.
+    /// </summary>
+    public (double X, double Y)? DotsPerInch { get; init; }
+}

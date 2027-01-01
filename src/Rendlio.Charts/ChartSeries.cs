@@ -19,7 +19,14 @@ public sealed record DataPoint(
     FillStyle? Fill,
     LineStyle? Line,
     Marker? Marker,
-    int? Explosion);
+    int? Explosion)
+{
+    /// <summary>
+    /// The point's own <c>c:invertIfNegative/@val</c>, or <see langword="null"/> when it does not say. A point
+    /// that has a <c>c:dPt</c> goes by its own and not by its series' (FS-05 §3.1).
+    /// </summary>
+    public bool? InvertIfNegative { get; init; }
+}
 
 /// <summary>
 /// One <c>c:ser</c> — a series as FS-05 §2 extracts it and §7 colours it.

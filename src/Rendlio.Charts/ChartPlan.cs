@@ -25,13 +25,21 @@ namespace Rendlio.Charts;
 public sealed class ChartPlan
 {
     private readonly IReadOnlyList<IrOp> _sheetOps;
+    private readonly IReadOnlyDictionary<IrOp, FillDrawing>? _fills;
 
     /// <summary>Creates a plan over ops already in sheet points.</summary>
     /// <param name="sheetOps">The ops, in paint order.</param>
-    internal ChartPlan(IReadOnlyList<IrOp> sheetOps)
+    /// <param name="fills">
+    /// What stands on the page in the place of some of them: a gradient, a pattern or a picture (FS-05 §7.1).
+    /// By the op itself and not by its value, which two bars may share.
+    /// </param>
+    internal ChartPlan(IReadOnlyList<IrOp> sheetOps, IReadOnlyDictionary<IrOp, FillDrawing>? fills = null)
     {
-        _sheetOps = sheetOps.All(static op => Alpha(op) == Opaque) ? sheetOps : Isolated(sheetOps);
+        _fills = fills is { Count: > 0 } ? fills : null;
+        _sheetOps = sheetOps.All(op => Alpha(op) == Opaque || Dressed(op) is not null) ? sheetOps : Isolated(sheetOps);
     }
+
+    private FillDrawing? Dressed(IrOp op) => _fills?.GetValueOrDefault(op);
 
     private const byte Opaque = 0xFF;
 
@@ -39,12 +47,12 @@ public sealed class ChartPlan
     /// The ops with every translucent one in a <c>save</c>/<c>restore</c> of its own — FS-07 §4 gives the
     /// opacity back no other way — and without those that nothing would be seen of.
     /// </summary>
-    private static List<IrOp> Isolated(IReadOnlyList<IrOp> ops)
+    private List<IrOp> Isolated(IReadOnlyList<IrOp> ops)
     {
         var isolated = new List<IrOp>(ops.Count + 2);
         foreach (IrOp op in ops)
         {
-            switch (Alpha(op))
+            switch (Dressed(op) is null ? Alpha(op) : Opaque)
             {
                 case Opaque:
                     isolated.Add(op);
@@ -84,7 +92,8 @@ public sealed class ChartPlan
     /// <param name="transform">Sheet points → this page's points (FS-03 §5.3).</param>
     /// <param name="clip">
     /// The page rectangle the host will clip the result to. A clip with no area holds no part of the frame; and a text
-    /// that lies outside it is not there, because it would be found, and read out, on a page that does not show it.
+    /// that lies outside it is not there, because it would be found, and read out, on a page that does not show it. The
+    /// grid a pattern's dots lie on begins with it, which is the sheet's part of the page (FS-05 §7.1).
     /// </param>
     /// <returns>The ops, in paint order; empty when this page draws nothing of the chart.</returns>
     public IReadOnlyList<IrOp> Paint(ChartFrameTransform transform, IrRect clip)
@@ -98,7 +107,11 @@ public sealed class ChartPlan
         foreach (IrOp op in _sheetOps)
         {
             IrOp placed = Place(op, transform);
-            if (placed is not IrTextOp text || Shows(text, clip))
+            if (Dressed(op) is { } fill)
+            {
+                fill.Paint(placed, transform, clip, ops);
+            }
+            else if (placed is not IrTextOp text || Shows(text, clip))
             {
                 ops.Add(placed);
             }

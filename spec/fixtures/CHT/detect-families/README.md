@@ -62,8 +62,9 @@ chart1's `c:chartSpace/c:spPr/a:blipFill` — a real picture fill, not an unrefe
 FS-01 §2.1 keeps it out of `F-IMG-*` ("an `image` part reached from a **chart** part belongs to FS-05
 with the rest of the chart") and FS-05 §12's last paragraph is where it lands: the chart's own
 sentence is the fill's, and the media part gets no second entry. Under §12's detection pass that
-sentence is chart1's W4021 and its per-construct entries. A **conversion** draws chart1, so there §7's
-picture-fill rule runs and the sentence is **W4015** on chart1's frame.
+sentence is chart1's W4021 and its per-construct entries. A **conversion** draws chart1, so there §7.1's
+picture-fill rule runs: the chart states no `c:roundedCorners` and so has them, no picture is cut to them, and the
+sentence is **W4015** on chart1's frame.
 `ChartFixtureTests.The_chart_sourced_picture_fill_is_left_to_FS_05_and_FS_05_speaks_for_it` asserts
 every half — no `F-IMG-*` entry and no W4102/W4103 in either run, *and* the chart reported.
 

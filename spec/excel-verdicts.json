@@ -530,6 +530,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CHT/rich-fills/input.xlsx",
+      "sha256": "9424b3a8e5e299f9e6c5a5da166c37d758f9242e64e78bedc61a17b2663eb17f",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CHT/rich-fills/README.md §Excel verdict — Excel opened it and exported excel.pdf from it.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/CHT/scatter-styles/input.xlsx",
       "sha256": "54c92b29e02aaf06d20f95da69eeee0fc8ec52963a0a0b04a93a500674681688",
       "verdict": "opens",

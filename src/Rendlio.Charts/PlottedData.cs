@@ -272,7 +272,16 @@ internal sealed record PlottedSeries(
     /// </summary>
     internal bool NoFill { get; init; }
 
-    /// <summary>Whether the series' negative bars are drawn otherwise than the others: hollow, or in <see cref="Inverted"/> (§3.1).</summary>
+    /// <summary>
+    /// The gradient, pattern or picture its bars or areas are filled with (§7.1), or <see langword="null"/> for a
+    /// series in its colour.
+    /// </summary>
+    internal FillStyle? RichFill { get; init; }
+
+    /// <summary>
+    /// Whether the series' negative bars are turned: hollow or in <see cref="Inverted"/>, or their fill the other way
+    /// round (§3.1, §7.1).
+    /// </summary>
     internal bool InvertNegative { get; init; }
 
     /// <summary>The colour the file gives those bars, or <see langword="null"/>.</summary>
@@ -280,6 +289,9 @@ internal sealed record PlottedSeries(
 
     /// <summary>The outline it gives them, or <see langword="null"/>.</summary>
     internal LineStyle? InvertedOutline { get; init; }
+
+    /// <summary>The outline the series states, as its file has it: the edge of a hollow bar goes by it (§3.1).</summary>
+    internal LineStyle? StatedLine { get; init; }
 
     /// <summary>
     /// What each point is drawn with where the series' colours vary by point (§7), which is what §9's legend
@@ -310,7 +322,17 @@ internal sealed record PlottedSeries(
 /// <param name="Color">Its fill's colour, or <see langword="null"/> when it states none.</param>
 /// <param name="NoFill">Whether its fill is <c>a:noFill</c>, or <see langword="null"/> when it states no fill.</param>
 /// <param name="Line">Its outline, or <see langword="null"/> when it states none.</param>
-internal sealed record PointLook(Rgba? Color, bool? NoFill, LineStyle? Line);
+internal sealed record PointLook(Rgba? Color, bool? NoFill, LineStyle? Line)
+{
+    /// <summary>The gradient, pattern or picture its fill is, or <see langword="null"/>.</summary>
+    internal FillStyle? RichFill { get; init; }
+
+    /// <summary>Whether it is turned when it is negative, which a point with a <c>c:dPt</c> says for itself (§3.1).</summary>
+    internal bool InvertNegative { get; init; }
+
+    /// <summary>As <see cref="PlottedSeries.StatedLine"/>, of the point.</summary>
+    internal LineStyle? StatedLine { get; init; }
+}
 
 /// <summary>
 /// One scatter series' plotted points, (x, y) pairs in document <c>idx</c> order, held as the sparse

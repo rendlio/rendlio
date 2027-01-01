@@ -213,27 +213,47 @@ public static class DrawingFrames
         return frame switch
         {
             { Kind: DrawingFrameKind.Picture or DrawingFrameKind.EmbeddedObject } => [frame],
-            { Content: GroupContent group } => Members(group, frame, frame.Hidden),
+            { Content: GroupContent group } => Members(group, frame, frame.Hidden, static (member, anchored) => member.AsPicture(anchored)),
             _ => [],
         };
+    }
 
-        static IEnumerable<DrawingFrame> Members(GroupContent group, DrawingFrame anchored, bool hidden)
+    /// <summary>Every chart one anchored frame puts on the page, as <see cref="Pictures"/> lists its pictures.</summary>
+    /// <param name="frame">The anchored frame.</param>
+    /// <returns>The charts as frames; a hidden one is marked.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="frame"/> is null.</exception>
+    public static IEnumerable<DrawingFrame> Charts(DrawingFrame frame)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+
+        return frame switch
         {
-            foreach (GroupMember member in group.Members)
+            { Kind: DrawingFrameKind.GraphicFrame, Graphic: GraphicFrameContent.Chart } => [frame],
+            { Content: GroupContent group } => Members(group, frame, frame.Hidden, static (member, anchored) => member.AsChart(anchored)),
+            _ => [],
+        };
+    }
+
+    private static IEnumerable<DrawingFrame> Members(
+        GroupContent group,
+        DrawingFrame anchored,
+        bool hidden,
+        Func<GroupMember, DrawingFrame, DrawingFrame?> wanted)
+    {
+        foreach (GroupMember member in group.Members)
+        {
+            if (wanted(member, anchored) is { } found)
             {
-                if (member.AsPicture(anchored) is { } picture)
+                if (found.Kind != DrawingFrameKind.FormControl)
                 {
-                    if (picture.Kind != DrawingFrameKind.FormControl)
-                    {
-                        yield return hidden ? picture with { Hidden = true } : picture;
-                    }
+                    yield return hidden ? found with { Hidden = true } : found;
                 }
-                else if (member.Content is GroupContent nested)
+            }
+            else if (member.Content is GroupContent nested)
+            {
+                foreach (DrawingFrame inner in Members(nested, anchored, hidden || member.Hidden, wanted))
                 {
-                    foreach (DrawingFrame inner in Members(nested, anchored, hidden || member.Hidden))
-                    {
-                        yield return inner;
-                    }
+                    yield return inner;
                 }
             }
         }

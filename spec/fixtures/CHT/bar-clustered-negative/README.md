@@ -75,7 +75,7 @@ The category axis is the vertical one, so `S = H/n`, and with `m = 2`, `g = 1.5`
 `x(0)` is **217.1049**. Q1's `Plan` of −400 runs from there **to the right**, because the axis is
 mirrored, and Q3's `Plan` of +600 to the **left**. That sign flip is §11's F5 and F7 together.
 
-**The four negative bars are hollow** — filled white with a 0.5 pt black edge — because the series say
+**The four negative bars are hollow** — filled white with a 0.75 pt edge in the theme's dk1 — because the series say
 nothing about `c:invertIfNegative` in a part Excel did not write (§3.1 step 5). The four positive ones
 are in their series' colours.
 

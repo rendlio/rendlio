@@ -129,6 +129,7 @@ public sealed class StrictFormConversionTests
     [InlineData("CHT/data-labels-defaults")]
     [InlineData("CHT/date-axis")]
     [InlineData("CHT/pivot-field-buttons")]
+    [InlineData("CHT/rich-fills")]
     [InlineData("CHT/secondary-axis")]
     [InlineData("CHT/title-legend-text")]
     [InlineData("IMG/embedded-objects")]
@@ -160,6 +161,7 @@ public sealed class StrictFormConversionTests
     /// <param name="fixture">The workbook.</param>
     /// <param name="sheet">The one sheet that is compared, where painting all of them takes long.</param>
     [Theory]
+    [InlineData("CHT/rich-fills")]
     [InlineData("IMG/grouped-pictures")]
     [InlineData("IMG/picture-crop")]
     [InlineData("LAY/shape-fills", "Contours")]

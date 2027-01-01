@@ -255,7 +255,7 @@ public sealed class DrawingLayer
             IChartFramePlan? plan = frame switch
             {
                 { Kind: DrawingFrameKind.GraphicFrame, Graphic: GraphicFrameContent.Chart } =>
-                    chartPainter?.Plan(new ChartFramePlanRequest(sheet.Sheet, frame, stated, where)),
+                    chartPainter?.Plan(new ChartFramePlanRequest(sheet.Sheet, frame, stated, where) { Pictures = charts?.Pictures }),
 
                 // FS-19 §2–§7 and §11: the autoshape, the text box, the connector, the group and the
                 // diagram with a finished drawing, all through one painter because §8 says a connector's
