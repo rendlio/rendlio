@@ -35,6 +35,21 @@ public sealed class HeaderFooterTokenizerTests
         tokens.Right.ShouldBe([new HeaderFooterTextToken("C")]);
     }
 
+    [Theory]
+    [InlineData("&LA&CB&RC", "Left Center Right")]
+    [InlineData("&RA&P&LB&RC&CD", "Right Left Center")]
+    [InlineData("A&LB", "Center Left")]
+    [InlineData("&C&LA&CB", "Left Center")]
+    [InlineData("&C&B&14&K00B050&\"Arial,Bold\"&LA&R&D", "Left Right")]
+    [InlineData("&C &L&G", "Center Left")]
+    [InlineData("&R\n&LA", "Right Left")]
+    [InlineData("&L&C&R", "")]
+    public void The_sections_stand_in_the_order_the_string_writes_in_them(string text, string order)
+    {
+        // §11.4: the first text of a footer is the first of its string. A marker and codes alone write nothing.
+        string.Join(' ', Tokenize(text).Order).ShouldBe(order);
+    }
+
     [Fact]
     public void A_doubled_ampersand_is_one_literal_ampersand()
     {

@@ -473,6 +473,51 @@ internal sealed class PageContent : IDisposable
         _cells.ReportSheet(sheetName);
     }
 
+    /// <summary>Whether a cell's text, or that of the merged range it anchors, is printed smaller than its font to fit (§8.7).</summary>
+    /// <param name="sheet">The sheet.</param>
+    /// <param name="row">The cell's row.</param>
+    /// <param name="cell">The cell, on this page or beside it.</param>
+    /// <param name="grid">The columns of the print area.</param>
+    /// <param name="merges">The sheet's merged ranges.</param>
+    /// <param name="setup">The sheet's page setup.</param>
+    /// <param name="facets">What the sheet's rules decided per cell.</param>
+    /// <returns>The answer the cell is drawn by. Asking it writes no record.</returns>
+    internal bool IsShrunk(
+        Sheet sheet,
+        Row row,
+        Cell cell,
+        SheetGrid grid,
+        MergeIndex merges,
+        ResolvedPageSetup setup,
+        ICellFacets facets)
+    {
+        int style = StyleTable.StyleIndexFor(cell, row, sheet.Columns);
+        CellFormat format = _styles.Resolve(style);
+        if (!CellContentLayout.ShrinkApplies(format.Alignment))
+        {
+            return false;
+        }
+
+        // Any height does: only a text that stands upright in one line is made smaller.
+        CellRange? merge = merges.Covering(row.Index1, cell.Ref.Col1);
+        int last = merge?.To.Col1 ?? cell.Ref.Col1;
+        return _unrecorded.Layout(new CellSite(
+            sheet,
+            row,
+            cell,
+            format,
+            CellContentLayout.RunWidth(grid, cell.Ref.Col1, last),
+            HeightPt: 1.0,
+            cell.Ref.Col1,
+            last,
+            grid,
+            merges,
+            setup.Errors,
+            merge,
+            Scale: setup.ScalePercent / 100.0,
+            Look: Look(facets.For(sheet, cell.Ref), style, format))) is { Shrunk: true };
+    }
+
     /// <summary>One stated cell of a drawn row, unless §8.9 draws it as part of a merged range.</summary>
     private void PaintCell(
         Sheet sheet,

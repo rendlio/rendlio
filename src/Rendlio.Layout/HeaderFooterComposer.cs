@@ -281,10 +281,13 @@ internal sealed class HeaderFooterComposer
         double spanStart = setup.Hf.AlignWithMargins ? setup.Margins.Left : UnalignedMarginPt;
         double spanEnd = setup.PaperWPt - (setup.Hf.AlignWithMargins ? setup.Margins.Right : UnalignedMarginPt);
 
-        // Black, or in another size than the cells: nothing to ask the last cell for.
-        bool first = lastCellIsIn is not null
+        // Black, or in another size than the cells: nothing to ask the last cell for. Else it is about the first text of
+        // the string, which need not be the one farthest to the left.
+        HeaderFooterSection? first = lastCellIsIn is not null
             && (_defaultFont.Color ?? DefaultColor) != DefaultColor
-            && (setup.Hf.ScaleWithDoc || setup.ScalePercent == 100);
+            && (setup.Hf.ScaleWithDoc || setup.ScalePercent == 100)
+                ? tokens.Order.Cast<HeaderFooterSection?>().FirstOrDefault(section => tokens.Of(section!.Value).Any(static token => token.Writes))
+                : null;
 
         foreach (HeaderFooterSection section in Sections)
         {
@@ -310,19 +313,16 @@ internal sealed class HeaderFooterComposer
             bool plain = lines is [{ Pieces: [{ Picture: null } only] }] && only.Style == end;
             double inset = plain ? PlainInsetPt : 0.0;
 
-            if (first && lines.Exists(static line => line.Pieces.Count > 0))
+            if (section == first
+                && plain
+                && !stream.Any(static token => token is HeaderFooterColorToken)
+                && RecordOf(end, stream.OfType<HeaderFooterFontToken>().LastOrDefault()) is int record)
             {
-                first = false;
-                if (plain
-                    && !stream.Any(static token => token is HeaderFooterColorToken)
-                    && RecordOf(end, stream.OfType<HeaderFooterFontToken>().LastOrDefault()) is int record)
+                bool? same = lastCellIsIn!(record);
+                sheet.FooterColorOpen |= same is null;
+                if (same is true)
                 {
-                    bool? same = lastCellIsIn!(record);
-                    sheet.FooterColorOpen |= same is null;
-                    if (same is true)
-                    {
-                        lines[0].Pieces[0] = lines[0].Pieces[0] with { Style = end with { Rgba = DefaultColor.Value } };
-                    }
+                    lines[0].Pieces[0] = lines[0].Pieces[0] with { Style = end with { Rgba = DefaultColor.Value } };
                 }
             }
 
@@ -425,17 +425,25 @@ internal sealed class HeaderFooterComposer
             bool withFamily = named || _defaultFont.Family is not null;
             at = withFamily && _defaultFont.Family is null && IsSame(_defaultFont, asked)
                 ? _records.Count
-                : _records.TakeWhile(record => record.Family is not null != withFamily || !IsSame(record, asked)).Count();
+                : FirstLike(_records, asked, withFamily);
             _recordOf.Add((style, named), at);
         }
 
         return at < _records.Count ? at : null;
-
-        static bool IsSame(FontRecord record, FontRecord asked) =>
-            string.Equals(record.Name, asked.Name, StringComparison.OrdinalIgnoreCase)
-            && (record.Charset ?? 0) == (asked.Charset ?? 0)
-            && record with { Name = asked.Name, Charset = asked.Charset, Family = asked.Family, Scheme = asked.Scheme } == asked;
     }
+
+    /// <summary>§11.4: the first font record that looks like a font.</summary>
+    /// <param name="records">The records of the file.</param>
+    /// <param name="asked">The font.</param>
+    /// <param name="withFamily">Whether it states a <c>family</c>.</param>
+    /// <returns>Where the record stands; the number of records when none looks like it.</returns>
+    internal static int FirstLike(IReadOnlyList<FontRecord> records, FontRecord asked, bool withFamily) =>
+        records.TakeWhile(record => record.Family is not null != withFamily || !IsSame(record, asked)).Count();
+
+    private static bool IsSame(FontRecord record, FontRecord asked) =>
+        string.Equals(record.Name, asked.Name, StringComparison.OrdinalIgnoreCase)
+        && (record.Charset ?? 0) == (asked.Charset ?? 0)
+        && record with { Name = asked.Name, Charset = asked.Charset, Family = asked.Family, Scheme = asked.Scheme } == asked;
 
     /// <summary>The line under a text: §11.4, an accounting one of the first font is not drawn.</summary>
     private static UnderlineKind Drawn(UnderlineKind underline) =>

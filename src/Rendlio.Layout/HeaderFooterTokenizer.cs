@@ -391,6 +391,7 @@ internal static class HeaderFooterTokenizer
         private readonly List<HeaderFooterToken> _left = [];
         private readonly List<HeaderFooterToken> _center = [];
         private readonly List<HeaderFooterToken> _right = [];
+        private readonly List<HeaderFooterSection> _order = [];
         private readonly StringBuilder _pending = new();
         private HeaderFooterSection _section = HeaderFooterSection.Center;
 
@@ -399,7 +400,7 @@ internal static class HeaderFooterTokenizer
         internal void Add(HeaderFooterToken token)
         {
             Flush();
-            Current.Add(token);
+            Put(token);
         }
 
         internal void Switch(HeaderFooterSection section)
@@ -411,7 +412,7 @@ internal static class HeaderFooterTokenizer
         internal TokenizedHeaderFooter Finish()
         {
             Flush();
-            return new TokenizedHeaderFooter(_left, _center, _right);
+            return new TokenizedHeaderFooter(_left, _center, _right) { Order = _order };
         }
 
         private List<HeaderFooterToken> Current => _section switch
@@ -428,8 +429,17 @@ internal static class HeaderFooterTokenizer
                 return;
             }
 
-            Current.Add(new HeaderFooterTextToken(_pending.ToString()));
+            Put(new HeaderFooterTextToken(_pending.ToString()));
             _pending.Clear();
+        }
+
+        private void Put(HeaderFooterToken token)
+        {
+            Current.Add(token);
+            if (token.Writes && !_order.Contains(_section))
+            {
+                _order.Add(_section);
+            }
         }
     }
 }

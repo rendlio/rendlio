@@ -58,10 +58,12 @@ internal sealed class HeaderFooterResolution(PictureSources sources, ResolvedThe
     internal TokenizedHeaderFooter Resolve(Sheet sheet, HeaderFooterVariant variant, bool footer, TokenizedHeaderFooter tokens)
     {
         var where = ReportLocation.ForSheet(sheet.Name);
-        return new TokenizedHeaderFooter(
-            Section(HeaderFooterSection.Left),
-            Section(HeaderFooterSection.Center),
-            Section(HeaderFooterSection.Right));
+        return tokens with
+        {
+            Left = Section(HeaderFooterSection.Left),
+            Center = Section(HeaderFooterSection.Center),
+            Right = Section(HeaderFooterSection.Right),
+        };
 
         IReadOnlyList<HeaderFooterToken> Section(HeaderFooterSection section)
         {

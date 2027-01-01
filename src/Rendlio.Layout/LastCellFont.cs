@@ -23,15 +23,20 @@ namespace Rendlio.Layout;
 /// </para>
 /// <para>
 /// <b>The font is the record of the cell's style,</b> not its look: the same font in another record is another one, and
-/// neither the runs of a rich text nor the colour of a number format change it. A conditional format or a table
-/// style that states something of the font does.
+/// neither the runs of a rich text nor the colour of a number format change it. Where a conditional format or a table
+/// style states something of the font, it is the first record of the file that looks like what comes out, if there is
+/// one. A text that is made smaller to fit its cell (§8.7) is in no record, unless it stands to the right of the page.
 /// </para>
 /// </remarks>
 /// <param name="sheet">The sheet.</param>
 /// <param name="styles">The workbook's styles.</param>
-/// <param name="facets">What the sheet's rules and tables decided per cell.</param>
-internal sealed class LastCellFont(Sheet sheet, StyleTable styles, ICellFacets facets)
+/// <param name="facets">What the sheet's rules decided per cell.</param>
+/// <param name="isShrunk">Whether the text of a cell, in one print area's columns, is made smaller to fit it.</param>
+internal sealed class LastCellFont(Sheet sheet, StyleTable styles, ICellFacets facets, Func<Row, Cell, SheetGrid, bool> isShrunk)
 {
+    private readonly Dictionary<CellRef, int> _records = [];
+    private readonly Dictionary<CellRef, bool> _shrunk = [];
+
     /// <summary>
     /// The most merged ranges of a sheet that Excel was seen to take in the order the file lists them. With more of
     /// them the order is one of Excel's own.
@@ -72,8 +77,8 @@ internal sealed class LastCellFont(Sheet sheet, StyleTable styles, ICellFacets f
         ];
         if (merged.Length > 0)
         {
-            bool one = IsIn(merged[^1]);
-            return sheet.Merges.Count <= MergesInFileOrder || Array.TrueForAll(merged, cell => IsIn(cell) == one) ? one : null;
+            bool one = IsPrintedIn(merged[^1]);
+            return sheet.Merges.Count <= MergesInFileOrder || Array.TrueForAll(merged, cell => IsPrintedIn(cell) == one) ? one : null;
         }
 
         (Row Row, Cell Cell)? last = null;
@@ -99,7 +104,7 @@ internal sealed class LastCellFont(Sheet sheet, StyleTable styles, ICellFacets f
                 return IsIn(last!.Value);
             }
 
-            beside |= (inner is not null && IsIn((row, inner))) || (right is not null && IsIn((row, right)));
+            beside = beside || (inner is not null && IsIn((row, inner))) || (right is not null && IsIn((row, right)));
         }
 
         return beside ? null : false;
@@ -155,9 +160,55 @@ internal sealed class LastCellFont(Sheet sheet, StyleTable styles, ICellFacets f
                 ? (row, cell)
                 : null;
 
-        bool IsIn((Row Row, Cell Cell) at) =>
-            styles.Resolve(StyleTable.StyleIndexFor(at.Cell, at.Row, sheet.Columns)).FontId == fontId
-            && !facets.For(sheet, at.Cell.Ref).Claims.Any(static claim => claim.Facet
-                is CfFacet.FontBold or CfFacet.FontItalic or CfFacet.FontStrike or CfFacet.FontUnderline or CfFacet.FontColor);
+        // Of a cell to the right Excel has the font in hand before it makes the text smaller, of every other one after.
+        bool IsIn((Row Row, Cell Cell) at) => at.Cell.Ref.Col1 > columns[^1] ? RecordOf(at.Row, at.Cell) == fontId : IsPrintedIn(at);
+
+        bool IsPrintedIn((Row Row, Cell Cell) at) => RecordOf(at.Row, at.Cell) == fontId && !IsShrunk(at.Row, at.Cell, grid);
+    }
+
+    private bool IsShrunk(Row row, Cell cell, SheetGrid grid)
+    {
+        if (!_shrunk.TryGetValue(cell.Ref, out bool shrunk))
+        {
+            shrunk = isShrunk(row, cell, grid);
+            _shrunk.Add(cell.Ref, shrunk);
+        }
+
+        return shrunk;
+    }
+
+    /// <summary>The font record a cell is written in, its rules and its table's style included; the number of records for none of the file's.</summary>
+    private int RecordOf(Row row, Cell cell)
+    {
+        if (_records.TryGetValue(cell.Ref, out int known))
+        {
+            return known;
+        }
+
+        int style = StyleTable.StyleIndexFor(cell, row, sheet.Columns);
+        int font = styles.Resolve(style).FontId;
+        CfResolvedFacets rules = facets.For(sheet, cell.Ref);
+        bool restated = rules.Claims.Any(static claim => claim.Facet
+            is CfFacet.FontBold or CfFacet.FontItalic or CfFacet.FontStrike or CfFacet.FontUnderline or CfFacet.FontColor);
+
+        // A negative one is the font that a table style made.
+        if (restated || font < 0)
+        {
+            CfCellFormat look = CfComposition.Compose(rules, CfComposition.Base(styles, style), styles);
+            FontRecord own = styles.ResolveFont(font);
+            FontRecord printed = own with
+            {
+                Bold = look.Bold,
+                Italic = look.Italic,
+                Strike = look.Strike,
+                Underline = look.Underline,
+                Color = look.FontColor,
+                ColorKind = look.FontColor == own.Color ? own.ColorKind : FontColorKind.Stated,
+            };
+            font = HeaderFooterComposer.FirstLike(styles.Fonts, printed, printed.Family is not null);
+        }
+
+        _records.Add(cell.Ref, font);
+        return font;
     }
 }

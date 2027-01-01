@@ -48,6 +48,16 @@ but the first one, whose color the last column gives.
 | `Plain to the right` | 37, 38 | the same without the alignment | red, black |
 | `Merged below` | 39, 40 | dark on the first page, rows 1 and 2; own in the merged range `A3:C3` on the second | black, black |
 | `Merged farther` | 41, 42 | the same with `A4:C4` | red, black |
+| `Middle first` | 43 | own; the footer is `&CMiddle&LLeft&RRight` | red, and `Middle` is black |
+| `Right first` | 44 | own; `&RRight&LLeft&CMiddle` | red, and `Right` is black |
+| `Blank in the middle first` | 45 | own; `&C &LLeft&RRight` | no text is black |
+| `Code in the middle first` | 46 | own; `&C&B&LLeft&RRight` | black |
+| `Shrunk` | 47 | own with `shrinkToFit`, and the text is longer than its column | red |
+| `Shrink that fits` | 48 | the same with a text that fits | black |
+| `Shrunk and merged` | 49 | own with `shrinkToFit`, longer than the merged range `A1:C1` | red |
+| `Shrink that fits, merged` | 50 | the same with a text that is longer than column A and fits the range | black |
+| `Rule without effect` | 51 | own, and a conditional format with `<b val="0"/>` | black |
+| `Bold by a rule` | 52 | own, and a conditional format that makes it bold; the footer is `&BLeft` | black |
 
 ## Ground truth
 
@@ -64,7 +74,7 @@ document properties.
 
 ## Assertions
 
-`tests/Rendlio.Layout.Tests/HeaderFooterExcelFixtureTests.cs`: 42 pages, and on each the texts of `excel.json` and no
+`tests/Rendlio.Layout.Tests/HeaderFooterExcelFixtureTests.cs`: 52 pages, and on each the texts of `excel.json` and no
 other, 0.3 pt from Excel's baseline and 1.6 pt from its left end at most, in the same color to two steps of 255; and the
 header, the sheet and the footer painted in the order of `excel.json`.
 

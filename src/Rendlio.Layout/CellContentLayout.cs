@@ -192,6 +192,9 @@ internal sealed record CellContent(
 
     /// <summary>Where a display begins that its format fills the cell with; <see langword="null"/> for every other one.</summary>
     internal double? FilledFromPt { get; init; }
+
+    /// <summary>Whether §8.7 made the text smaller than its font, so that it fits the cell.</summary>
+    internal bool Shrunk { get; init; }
 }
 
 /// <summary>From where to where a text covers its row, in the coordinates of its cell.</summary>
@@ -1468,6 +1471,7 @@ internal sealed class CellContentLayout
         return new CellContent(content, clip, pieces.LineCount, rotatedHeightPt, StackedHeightPt: null, reach, acrossTo)
         {
             FilledFromPt = filled && upright && !inOnePiece && !shrinks ? contentLeft : null,
+            Shrunk = shrink is { Shrunk: true },
         };
 
         // The width of a line at the size it was divided at: at full size it may be a pixel or two over the edge.
@@ -2714,8 +2718,8 @@ internal sealed class CellContentLayout
     private static bool Visible(IReadOnlyList<OutSegment> segments, CellDisplay display) =>
         new CellDisplay(segments, display.ColorOverride, display.Class, display.NumericHashEligible).IsVisible;
 
-    /// <summary>The union width of a centerContinuous run's columns, hidden ones at zero (§8.2).</summary>
-    private static double RunWidth(SheetGrid grid, int first, int last)
+    /// <summary>The width of several columns together, hidden ones at zero: of a centerContinuous run (§8.2), of a merged range.</summary>
+    internal static double RunWidth(SheetGrid grid, int first, int last)
     {
         double width = 0.0;
         for (int column = first; column <= last; column++)

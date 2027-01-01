@@ -43,22 +43,25 @@ def font(size=11, colour=OWN, name="Calibri", marks=""):
 FONTS = {"own": font(), "twin": font(), "other": font(name="Arial", colour='<color rgb="FF101010"/>'), "own 14": font(14), "own bold": font(marks="<b/>"),
          "own blue": font(colour=BLUE), "own arial": font(name="Arial")}
 FORMATS = {"hidden": ";;;", "blue": "[Blue]0"}
-# A cell format per font, two of the first font with a number format, and one aligned to the right.
-STYLES = [(name, 0) for name in FONTS] + [("own", 170), ("own", 171), ("own", "right")]
-HIDDEN, COLOURED, RIGHT = len(FONTS), len(FONTS) + 1, len(FONTS) + 2
+# A cell format per font, and four of the first font: two with a number format, one aligned to the right, one shrunk to fit.
+ALIGNED = {"right": 'horizontal="right"', "shrink": 'shrinkToFit="1"'}
+STYLES = [(name, 0) for name in FONTS] + [("own", 170), ("own", 171), ("own", "right"), ("own", "shrink")]
+HIDDEN, COLOURED, RIGHT, SHRINK = range(len(FONTS), len(STYLES))
+# What a rule or a table style may say of a font.
+DXFS = [BLUE, '<b val="0"/>', "<b/>"]
 
 
 def styles():
     names = list(FONTS)
     xfs = "".join('<xf numFmtId="%d" fontId="%d" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1" applyAlignment="1"%s' % (
-        0 if fmt == "right" else fmt, names.index(name), '><alignment horizontal="right"/></xf>' if fmt == "right" else "/>") for name, fmt in STYLES)
+        0 if fmt in ALIGNED else fmt, names.index(name), "><alignment %s/></xf>" % ALIGNED[fmt] if fmt in ALIGNED else "/>") for name, fmt in STYLES)
     return ('%s<styleSheet xmlns="%s"><numFmts count="2">%s</numFmts><fonts count="%d">%s</fonts><fills count="2"><fill><patternFill patternType="none"/></fill>'
             '<fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs>'
             '<cellXfs count="%d">%s</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
-            '<dxfs count="1"><dxf><font>%s</font></dxf></dxfs><tableStyles count="1"><tableStyle name="Blue text" pivot="0" count="1">'
+            '<dxfs count="%d">%s</dxfs><tableStyles count="1"><tableStyle name="Blue text" pivot="0" count="1">'
             '<tableStyleElement type="wholeTable" dxfId="0"/></tableStyle></tableStyles></styleSheet>') % (
         H.HEAD, H.MAIN, "".join('<numFmt numFmtId="%d" formatCode="%s"/>' % (170 + n, code) for n, code in enumerate(FORMATS.values())),
-        len(FONTS), "".join(FONTS.values()), len(STYLES), xfs, BLUE)
+        len(FONTS), "".join(FONTS.values()), len(STYLES), xfs, len(DXFS), "".join("<dxf><font>%s</font></dxf>" % one for one in DXFS))
 
 
 def cell(ref, style="own", text="cell"):
@@ -82,7 +85,7 @@ THREE = "&LLeft&CMiddle&RRight"
 MERGED = '<mergeCells count="1"><mergeCell ref="A1:C1"/></mergeCells>'
 COLUMN = {"breaks": '<colBreaks count="1" manualBreakCount="1"><brk id="1" max="1048575" man="1"/></colBreaks>'}
 ROW = '<rowBreaks count="1" manualBreakCount="1"><brk id="2" max="16383" man="1"/></rowBreaks>'
-RULE = '<conditionalFormatting sqref="A1"><cfRule type="uniqueValues" dxfId="0" priority="1"/></conditionalFormatting>'
+RULE = '<conditionalFormatting sqref="A1"><cfRule type="uniqueValues" dxfId="%d" priority="1"/></conditionalFormatting>'
 RUNS = '<r><rPr><b/><sz val="11"/>%s<rFont val="Arial"/></rPr><t>cell blue</t></r>' % BLUE
 
 # name: (rows, the footer, what else the sheet has). README.md of the fixture says what each one asks.
@@ -99,7 +102,7 @@ SHEETS = {
     "Hidden row": (row(1, cell("A1", "other")) + row(2, cell("A2"), more=' hidden="1"'), THREE, {}),
     "Number": (row(1, cell("A1", COLOURED, 12)), THREE, {}),
     "Rich text": (row(1, cell("A1", "own", RUNS)), THREE, {}),
-    "Rule": (row(1, cell("A1")), THREE, {"after": RULE}),
+    "Rule": (row(1, cell("A1")), THREE, {"after": RULE % 0}),
     "Table": (row(1, cell("A1", "other", "head")) + row(2, cell("A2")), THREE, {"table": True}),
     "Size": (row(1, cell("A1", "own 14")), "&L&14Left&CMiddle", {}),
     "Bold": (row(1, cell("A1", "own bold")), "&L&BLeft&CMiddle", {}),
@@ -121,6 +124,16 @@ SHEETS = {
     "Plain to the right": (row(1, cell("A1", "other")) + row(2, cell("B2")), THREE, COLUMN),
     "Merged below": (row(1, cell("A1", "other")) + row(3, cell("A3")), THREE, {"after": MERGED.replace("A1:C1", "A3:C3"), "breaks": ROW}),
     "Merged farther": (row(1, cell("A1", "other")) + row(4, cell("A4")), THREE, {"after": MERGED.replace("A1:C1", "A4:C4"), "breaks": ROW}),
+    "Middle first": (row(1, cell("A1")), "&CMiddle&LLeft&RRight", {}),
+    "Right first": (row(1, cell("A1")), "&RRight&LLeft&CMiddle", {}),
+    "Blank in the middle first": (row(1, cell("A1")), "&C &LLeft&RRight", {}),
+    "Code in the middle first": (row(1, cell("A1")), "&C&B&LLeft&RRight", {}),
+    "Shrunk": (row(1, cell("A1", SHRINK, "longer than one column")), THREE, {}),
+    "Shrink that fits": (row(1, cell("A1", SHRINK)), THREE, {}),
+    "Shrunk and merged": (row(1, cell("A1", SHRINK, "a good deal longer than all of its three columns")), THREE, {"after": MERGED}),
+    "Shrink that fits, merged": (row(1, cell("A1", SHRINK, "longer than one column")), THREE, {"after": MERGED}),
+    "Rule without effect": (row(1, cell("A1")), THREE, {"after": RULE % 1}),
+    "Bold by a rule": (row(1, cell("A1")), "&L&BLeft&CMiddle", {"after": RULE % 2}),
 }
 # The sheets whose first row is repeated on every page.
 REPEATED = ("Repeated row", "Repeated row above")

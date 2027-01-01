@@ -934,6 +934,9 @@ public sealed class HeaderFooterComposerTests
     [InlineData(1, "A1 dark|C1 own", "C1:D1", "black", "a merged range in the next column")]
     [InlineData(1, "A1 dark|D1 own", "D1:D2", "red", "one farther to the right")]
     [InlineData(2, "C1 dark|A1 own", "A1:B1", "red", "one to the left")]
+    [InlineData(2, "C1 own|A2 own shrunk", "", "red", "a text to the left that is made smaller to fit its cell is in another font")]
+    [InlineData(1, "A1 dark|C2 own right shrunk", "", "black", "one to the right is not")]
+    [InlineData(1, "A1 own|C1 own shrunk", "C1:D1", "red", "and a merged range is")]
     [InlineData(1, "A1 dark|A2 own empty|C1 dark", "A2:B2", "red", "an empty merged range on the page")]
     [InlineData(1, "C1 dark|D2 own", "", "open", "a page without a value of its own, and the font beside it")]
     [InlineData(1, "C1 dark|C2 dark", "", "red", "such a page, and another font beside it")]
@@ -953,8 +956,10 @@ public sealed class HeaderFooterComposerTests
             CellAlignment.Default with { Horizontal = HorizontalAlignment.Left, Indent = 1 },
             CellAlignment.Default with { Horizontal = HorizontalAlignment.Fill },
             CellAlignment.Default with { TextRotation = 45 },
+            CellAlignment.Default with { ShrinkToFit = true },
+            CellAlignment.Default with { Horizontal = HorizontalAlignment.Right, ShrinkToFit = true },
         ];
-        string[] aligned = ["", "right", "center", "across", "right indent", "left indent", "fill", "slanted"];
+        string[] aligned = ["", "right", "center", "across", "right indent", "left indent", "fill", "slanted", "shrunk", "right shrunk"];
         IEnumerable<Cell> stated = cells.Split('|').Select(cell =>
         {
             string[] said = cell.Split(' ', 3);
@@ -963,7 +968,8 @@ public sealed class HeaderFooterComposerTests
             bool empty = rest.StartsWith("empty", StringComparison.Ordinal);
             string alignment = number ? rest[2..].Trim() : empty ? rest[5..].Trim() : rest;
             int style = (Array.IndexOf(fonts, said[1]) * aligned.Length) + Array.IndexOf(aligned, alignment);
-            return number ? Number(said[0], 12, style) : empty ? Blank(said[0], style) : TestSheets.Text(said[0], "x", style);
+            string text = alignment.EndsWith("shrunk", StringComparison.Ordinal) ? "a text longer than its column and the next" : "x";
+            return number ? Number(said[0], 12, style) : empty ? Blank(said[0], style) : TestSheets.Text(said[0], text, style);
         });
         Sheet sheet = Of(
             [.. stated.GroupBy(static cell => cell.Ref.Row1).OrderBy(static row => row.Key).Select(static row => PlainRow(row.Key, [.. row.OrderBy(static cell => cell.Ref.Col1)]))],
@@ -1091,6 +1097,146 @@ public sealed class HeaderFooterComposerTests
 
         op.Unicode.Trim().ShouldBe("text");
         op.Rgba.ShouldBe(black ? Rgba.Black.Value : red.Value, why);
+    }
+
+    [Theory]
+    [InlineData("&LLeft&CMiddle&RRight", "Left")]
+    [InlineData("&CMiddle&LLeft&RRight", "Middle")]
+    [InlineData("&RRight&CMiddle&LLeft", "Right")]
+    [InlineData("Middle&LLeft", "Middle")]
+    [InlineData("&CPage &P of &N&LCompany", "Page 1 of 1")]
+    [InlineData("&C&LLeft&RRight", "Left")]
+    [InlineData("&C&B&LLeft", "Left")]
+    [InlineData("&C &LLeft", " ")]
+    [InlineData("&C&K00B050Middle&LLeft", "")]
+    [InlineData("&C&BMiddle&LLeft", "")]
+    [InlineData("&COne\nTwo&LLeft", "")]
+    [InlineData("&C\n&LLeft", "")]
+    [InlineData("&C&G&LLeft", "Left")]
+    [InlineData("&C&LLeft&CMiddle", "Left")]
+    public void The_first_text_of_a_footer_is_the_first_of_its_string(string footer, string black)
+    {
+        // §11.4, measured: which section comes first is the string's to say, and the first with something in it
+        // decides. Is that one a blank, in a color of its own, in another font or of two lines, then no other text is black.
+        IrTextOp[] texts = Text(Layout(
+            [Sheet(string.Empty, footer)],
+            LayoutEngineRun.Options,
+            Styles([Xf()], fonts: [FontRecord.Default with { Color = Rgba.FromRgb(0xC0_0000u) }])));
+
+        string.Join('|', texts.Where(static op => op.Rgba == Rgba.Black.Value).Select(static op => op.Unicode)).ShouldBe(black);
+    }
+
+    [Fact]
+    public void A_picture_can_be_what_a_footer_begins_with()
+    {
+        // §11.4, measured: then no text is black; a &G without a picture (above) is nothing.
+        var red = Rgba.FromRgb(0xC0_0000u);
+        Text(Layout(
+            [Sheet(string.Empty, "&C&G&LLeft") with { HeaderPictures = [new HeaderFooterPicture("CF", 60.0, 30.0, PictureSource.Embedded, Logo)] }],
+            LayoutEngineRun.Options,
+            Styles([Xf()], fonts: [FontRecord.Default with { Color = red }]),
+            media: PictureFramePainterTests.Media(Logo)))
+            .ShouldHaveSingleItem().Rgba.ShouldBe(red.Value);
+    }
+
+    [Theory]
+    [InlineData("A1 short", "", false, true, "a text that fits")]
+    [InlineData("A1 long", "", false, false, "one that is made smaller")]
+    [InlineData("A1 long", "", true, true, "in a cell that wraps nothing is made smaller")]
+    [InlineData("A1 long", "A1:F1", false, true, "one that fits its merged range")]
+    [InlineData("A1 long", "A1:B1", false, false, "and one that does not")]
+    [InlineData("A1 1234567890123", "", false, false, "a number")]
+    [InlineData("A1 12", "", false, true, "a number that fits")]
+    [InlineData("A1 long|A2 short", "", false, true, "it is not the last one")]
+    [InlineData("A1 short|A2 long", "", false, false, "the last one alone counts")]
+    public void A_text_made_smaller_to_fit_its_cell_is_in_another_font(string cells, string merged, bool wraps, bool black, string why)
+    {
+        // §11.4 and §8.7, measured: shrinkToFit alone changes nothing, a text that it makes smaller is in no record.
+        var red = Rgba.FromRgb(0xC0_0000u);
+        Cell[] stated =
+        [
+            .. cells.Split('|').Select(static cell => cell.Split(' ')).Select(static said => said[1] switch
+            {
+                "short" => TestSheets.Text(said[0], "short"),
+                "long" => TestSheets.Text(said[0], "a text longer than its column and the next"),
+                _ => Number(said[0], double.Parse(said[1], CultureInfo.InvariantCulture)),
+            }),
+        ];
+
+        (LayoutResult Result, CompatibilityReport Report) run = Layout(
+            [
+                Of(
+                    [.. stated.Select(static cell => PlainRow(cell.Ref.Row1, cell))],
+                    merges: merged.Length == 0 ? [] : [Range(merged.Split(':')[0], merged.Split(':')[1])]) with { Print = Print(string.Empty, "&Lfoot") },
+            ],
+            LayoutEngineRun.Options,
+            Styles(
+                [Xf() with { Alignment = CellAlignment.Default with { ShrinkToFit = true, WrapText = wraps } }],
+                fonts: [FontRecord.Default with { Color = red }]));
+
+        Text(run).ShouldHaveSingleItem().Rgba.ShouldBe(black ? Rgba.Black.Value : red.Value, why);
+        run.Report.Feature(Features.F_LAY_Hf, FeatureStatus.Approximated).ShouldBeNull(why);
+    }
+
+    [Theory]
+    [InlineData("regular", "not bold", "", true, "a rule that changes nothing")]
+    [InlineData("regular", "red", "", true, "nor does the color the cell has")]
+    [InlineData("regular", "bold", "", false, "one that makes it bold")]
+    [InlineData("regular", "bold", "&B", true, "and a footer in bold")]
+    [InlineData("bold", "not bold", "", true, "a bold cell that a rule makes regular")]
+    [InlineData("bold", "not bold", "&B", false, "and a footer in bold")]
+    [InlineData("bold", "bold", "&B", true, "a bold one stays bold")]
+    [InlineData("black", "red", "", true, "a rule that gives a cell the footer's color")]
+    [InlineData("regular", "italic", "", false, "one that makes it italic")]
+    [InlineData("regular", "italic", "&I", false, "no record of the file is in italics")]
+    [InlineData("themed", "not bold", "", true, "the color of the theme stays one")]
+    [InlineData("narrow", "bold", "&B", false, "a text that fits in regular and is made smaller in bold")]
+    [InlineData("narrow", "", "", true, "and the same without the rule")]
+    [InlineData("regular", "struck", "", false, "a line through it")]
+    [InlineData("regular", "underlined", "", false, "a line under it")]
+    [InlineData("regular", "filled", "", true, "a rule that says nothing of the font")]
+    [InlineData("made", "", "&B", true, "a font that a table style made")]
+    [InlineData("made", "", "", false, "and another footer")]
+    public void A_cell_is_in_the_font_that_its_rules_make_of_it(string cell, string rule, string codes, bool black, string why)
+    {
+        // §11.4, measured: what counts is the font a cell is printed in, and that is the first record that looks like it.
+        var red = Rgba.FromRgb(0xC0_0000u);
+        FontRecord first = FontRecord.Default with { Color = red, ColorKind = cell == "themed" ? FontColorKind.Theme : FontColorKind.Stated };
+        DxfFont says = rule switch
+        {
+            "bold" => DxfFont.None with { Bold = true },
+            "not bold" => DxfFont.None with { Bold = false },
+            "italic" => DxfFont.None with { Italic = true },
+            "red" => DxfFont.None with { Color = red },
+            "struck" => DxfFont.None with { Strike = true },
+            "underlined" => DxfFont.None with { Underline = UnderlineKind.Single },
+            _ => DxfFont.None,
+        };
+        CellFormat shrinks = Xf() with { Alignment = CellAlignment.Default with { ShrinkToFit = true } };
+        StyleTable plain = Styles([Xf(), Xf(fontId: 1), Xf(fontId: 2), Xf(), shrinks], fonts: [first, first with { Bold = true }, FontRecord.Default]);
+        var styles = new StyleTable(
+            plain.CellFormats,
+            plain.NamedFormats,
+            plain.NamedStyles,
+            plain.NumberFormats,
+            plain.Fonts,
+            plain.Fills,
+            plain.Borders,
+            [DxfRecord.None with { Font = says }],
+            plain.TableStyleCount,
+            plain.Palette)
+        {
+            AddedFormats = [Xf(fontId: -1)],
+            AddedFonts = [first with { Bold = true }],
+        };
+        int style = Array.IndexOf(["made", "regular", "bold", "black", "themed", "narrow"], cell) - 1;
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", cell == "narrow" ? new string('i', 18) : "x", style: style))]) with
+        {
+            Print = Print(string.Empty, $"&L{codes}foot"),
+        };
+
+        Text(Layout([CfTestRules.With(sheet, CfTestRules.Rule(CfRuleType.UniqueValues, "A1", "A1", dxfId: 0))], LayoutEngineRun.Options, styles))
+            .ShouldHaveSingleItem().Rgba.ShouldBe(black ? Rgba.Black.Value : red.Value, why);
     }
 
     [Theory]

@@ -30,6 +30,7 @@ public sealed class HeaderFooterResolutionTests : IDisposable
         tokens.Left[1].ShouldBeOfType<HeaderFooterPictureToken>().Plan.ShouldNotBeNull();
         tokens.Left.Skip(2).ShouldBe([new HeaderFooterTextToken("b"), new HeaderFooterTextToken("c")]);
         tokens.Center.ShouldBeEmpty();
+        tokens.Order.ShouldBe([HeaderFooterSection.Left, HeaderFooterSection.Center]);
 
         report.Feature(Features.F_LAY_HfPicture, FeatureStatus.Rendered).ShouldNotBeNull().Locations.ShouldBe([AtPicture]);
         report.Feature(Features.F_LAY_HfPicture, FeatureStatus.Skipped).ShouldNotBeNull().Locations.ShouldBe([AtSheet]);

@@ -467,7 +467,11 @@ public sealed class LayoutEngine : ILayoutEngine
             var notes = NoteBoxLayer.Plan(sheet, _inputs.NormalFace, _inputs.NormalSizePt, noteText);
 
             HeaderFooterSheetState state = HeaderFooterComposer.Begin(sheet.Sheet, setup);
-            var lastCell = new LastCellFont(sheet.Sheet, _inputs.Styles, facets);
+            var lastCell = new LastCellFont(
+                sheet.Sheet,
+                _inputs.Styles,
+                facets,
+                (row, cell, columns) => content.IsShrunk(sheet.Sheet, row, cell, columns, merges.Index, setup, facets));
             int pageInSheet = 0;
             foreach (AreaPages area in sheet.Areas)
             {

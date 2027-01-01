@@ -78,6 +78,9 @@ internal abstract record HeaderFooterToken
     private protected HeaderFooterToken()
     {
     }
+
+    /// <summary>Whether the token puts something into its section, a line break included, and not only changes the style of what follows.</summary>
+    internal bool Writes => this is HeaderFooterTextToken or HeaderFooterFieldToken or HeaderFooterPictureToken or HeaderFooterLineBreakToken;
 }
 
 /// <summary>Literal characters, after §11.1's escapes were resolved. Never empty and never holds a LF.</summary>
@@ -163,6 +166,12 @@ internal sealed record TokenizedHeaderFooter(
 {
     /// <summary>The tokenisation of the empty string: three empty streams.</summary>
     internal static TokenizedHeaderFooter Empty { get; } = new([], [], []);
+
+    /// <summary>
+    /// The sections that the string writes something in (<see cref="HeaderFooterToken.Writes"/>), in the order in which it
+    /// does: it need not be left, centre, right. A section of codes alone is not among them.
+    /// </summary>
+    internal IReadOnlyList<HeaderFooterSection> Order { get; init; } = [];
 
     /// <summary>Whether every section is empty — nothing to lay out.</summary>
     internal bool IsEmpty => Left.Count == 0 && Center.Count == 0 && Right.Count == 0;

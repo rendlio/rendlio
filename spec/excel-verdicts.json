@@ -979,7 +979,7 @@
     },
     {
       "path": "spec/fixtures/LAY/hf-footer-color/input.xlsx",
-      "sha256": "c120622edac0bac6e88e21c2fee231768e4757fc27052d874472f5ed5678eb04",
+      "sha256": "92fba43f7ce26c0e5dccf9d706f2a369c5116f40e5c9f23296299a48111fb337",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/hf-footer-color/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-footer-color.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
