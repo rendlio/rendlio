@@ -351,7 +351,8 @@ public sealed partial class ChartRendererTests
     {
         ChartPlot plot = Radar(
             Line(0, "dots", [10.0, 20.0, 30.0], Circle()) with { Smooth = true },
-            Line(1, "bare", [30.0, 20.0, 10.0], NoMarker())) with { RadarStyle = style };
+            Line(1, "bare", [30.0, 20.0, 10.0], NoMarker())) with
+        { RadarStyle = style };
 
         IReadOnlyList<IrOp> ops = Paint(Chart(plot, RadarAxes()));
 
