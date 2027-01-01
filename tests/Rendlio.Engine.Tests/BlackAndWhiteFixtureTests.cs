@@ -150,7 +150,8 @@ public sealed class BlackAndWhiteFixtureTests : IClassFixture<BlackAndWhiteFixtu
             _document = ConversionRun.Run(emitIr: true, path: Path);
             _ir = JsonDocument.Parse(File.ReadAllBytes(_document.Output.PathTo(ConversionRun.IrName)));
             using ConversionRunResult drawn = ConversionRun.Run(ConversionRun.Options(format: OutputFormat.Png, dpi: Dpi, pngPattern: "p{page}.png"), path: Path);
-            _pictures = [.. Names.Select((_, index) => SKBitmap.Decode(drawn.Output.PathTo(string.Create(CultureInfo.InvariantCulture, $"p{index + 1}.png"))))];
+            // From their bytes: a file that Skia opens itself is held by every program another test starts in that moment.
+            _pictures = [.. Names.Select((_, index) => SKBitmap.Decode(File.ReadAllBytes(drawn.Output.PathTo(string.Create(CultureInfo.InvariantCulture, $"p{index + 1}.png")))))];
         }
 
         internal string Path { get; } = System.IO.Path.Combine(RepoPaths.Fixture(Directory), "input.xlsx");
