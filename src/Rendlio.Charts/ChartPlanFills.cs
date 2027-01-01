@@ -15,7 +15,7 @@ internal sealed partial class ChartPlanBuilder
     private const string FillSimplifiedDetail =
         "A gradient, pattern or picture fill is drawn more simply than Excel draws it: in one colour, in steps "
         + "of colour that can be seen or with fine lines between them, once where Excel repeats it, or without "
-        + "an effect of the picture (FS-05 §7.1).";
+        + "an effect of the picture.";
 
     private readonly Dictionary<IrOp, FillDrawing> _fills = new(ReferenceEqualityComparer.Instance);
     private readonly List<(IrOp Shape, FillStyle Fill)> _dressed = [];

@@ -53,7 +53,7 @@ Colours, fills and style records.
 | W2001 | warn | `Unknown numFmtId {id}; General used.` |
 | W2002 | warn | `Invalid colour on {element}; default substituted.` |
 | W2003 | info | `Pattern fill '{patternType}' approximated as coverage blend.` |
-| W2004 | info | `Gradient fill approximated as midpoint solid.` |
+| W2004 | info | `Too many gradient fills on a page of sheet '{sheet}'; some are drawn in visible steps.` |
 | W2005 | warn | `Indexed colour {i} out of palette; default used.` |
 | W2006 | warn | `dxf index {i} out of range; differential format ignored.` |
 | W2007 | info | `xfId {i} out of range; named-style membership unresolved (no effect on formatting).` |
@@ -150,7 +150,7 @@ Kinds of charts and parts of them.
 | W4012 | info | `Legend entries clipped after {n}` |
 | W4013 | info | `Data labels approximated` |
 | W4014 | warn | `Unknown marker symbol '{name}'; circle used` |
-| W4015 | info | `Gradient/pattern/picture fill approximated as solid` |
+| W4015 | info | `Gradient/pattern/picture fill simplified` |
 | W4016 | warn | `Logarithmic axis unsupported; linear scale used` |
 | W4017 | info | `Date axis treated as category axis` |
 | W4018 | info | `Chart style part ignored; built-in defaults used` |

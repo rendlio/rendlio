@@ -1551,7 +1551,7 @@ the column it ends or begins with is hidden, its first row has the line of that 
 a page break the lines are those of §6.9 (`STY/pivot-style-breaks` has a page for every row and every column).
 
 **What prints otherwise.** The buttons with which items are folded, which Excel prints on demand (`@printDrill`), are left
-out: `F-PARSE-tables` `approximated`. The same entry and W2003 and W2004 stand for what §6.9 names. These differ in lines, the
+out: `F-PARSE-tables` `approximated`. The same entry and `F-STY-fills-gradient` stand for what §6.9 names. These differ in lines, the
 report does not say so, and none was seen on the pages of a real workbook (all from sheets made to find them):
 
 - a `blankRow` with a line on its right has it behind its first cell too, where other parts have a line there;
