@@ -110,6 +110,92 @@ public sealed class FormControlPainterTests
         ops.ShouldNotBeEmpty("its frame is there in any case");
     }
 
+    /// <summary>
+    /// Entries that stand in the file show as they are, each on one line. A reference goes before them, also one that
+    /// names no cells (Excel 16.0, 31 December 2026).
+    /// </summary>
+    [Theory]
+    [InlineData(null, "Fir|| A = 1 |twolines", "rendered")]
+    [InlineData("Trees", "Elm|Yew", "rendered")]
+    [InlineData("Lists!#REF!", "", "rendered")]
+    [InlineData("Moving", "", "unsupported")]
+    public void A_list_shows_the_entries_that_stand_in_the_file(string? reference, string expected, string status)
+    {
+        (_, FormControlPlan plan, FeatureEntry entry) = Laid(
+            new FormControl(FormControlKind.ListBox) { Entries = reference, OwnEntries = ["Fir", "", " A = 1 ", "two\r\nlines"] });
+
+        string.Join('|', plan.Entries.Select(static one => Words(one.Ops))).ShouldBe(expected);
+        plan.Entries.ShouldAllBe(static one => one.Ops.OfType<IrTextOp>().Select(static op => op.YBaselinePt).Distinct().Count() < 2, "an entry is one line");
+        entry.Status.ToString().ToLowerInvariant().ShouldBe(status);
+    }
+
+    /// <summary>They are chosen, counted and scrolled like entries of cells.</summary>
+    [Fact]
+    public void An_entry_of_the_file_is_chosen_by_its_number()
+    {
+        string[] own = [.. Enumerable.Range(1, 40).Select(static at => "own " + at.ToString(CultureInfo.InvariantCulture))];
+
+        Words(Drawn(new FormControl(FormControlKind.DropDown) { OwnEntries = own, Chosen = 7 })).ShouldBe("own 7");
+        Words(Drawn(new FormControl(FormControlKind.DropDown) { OwnEntries = own, Chosen = 7, LinkedCell = "$A$11" })).ShouldBe("own 3");
+        Words(Drawn(new FormControl(FormControlKind.DropDown) { OwnEntries = own, Chosen = 7, LinkedCell = "$A$6" })).ShouldBe("own 40", "a number past the end");
+        Words(Drawn(new FormControl(FormControlKind.DropDown) { OwnEntries = own })).ShouldBeEmpty();
+        FormControlPlan list = Laid(new FormControl(FormControlKind.ListBox) { OwnEntries = own, Value = 12, AllChosen = [14] }).Plan;
+        (list.First, list.Count, list.Entries.Count, Words(list.Entries[1].Ops), list.Entries[1].IsChosen).ShouldBe((12, 40, 6, "own 14", true));
+    }
+
+    /// <summary>
+    /// A text as long as a string may be, that a file puts into thousands of controls, is worked out once: as one string,
+    /// as copies of it, and as the text of a name.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_reference_is_worked_out_once(bool copies)
+    {
+        using var stage = ShapeTextStage.Create(new ReportBuilder(LayoutEngineRun.Messages));
+        FormControlSheet sheet = Sheet(stage);
+        string reference = string.Join(',', Enumerable.Repeat("Lists!$C$1:$C$2", 2_000));
+        FormControl[] controls =
+        [
+            .. Enumerable.Range(0, 50).Select(_ =>
+            {
+                string own = copies ? new string(reference) : reference;
+                return new FormControl(FormControlKind.DropDown) { Entries = own, LinkedCell = own };
+            }),
+        ];
+        _ = Ask(controls[0]);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        foreach (FormControl control in controls)
+        {
+            Ask(control).ShouldBe(2);
+        }
+
+        // Working one out takes hundreds of thousands of bytes.
+        (GC.GetAllocatedBytesForCurrentThread() - before).ShouldBeLessThan(100_000);
+
+        int Ask(FormControl control)
+        {
+            _ = sheet.Cells.Linked(sheet.Sheet, control.LinkedCell);
+            return sheet.Cells.Entries(sheet.Sheet, control, out bool _).ShouldNotBeNull().Count;
+        }
+    }
+
+    /// <summary>A reference without a sheet means the one it is written on, and what is kept of it on one is not another's.</summary>
+    [Fact]
+    public void A_reference_means_the_cells_of_its_own_sheet()
+    {
+        using var stage = ShapeTextStage.Create(new ReportBuilder(LayoutEngineRun.Messages));
+        FormControlSheet sheet = Sheet(stage);
+        FormControl control = new(FormControlKind.ListBox) { Entries = "$C$1:$C$2" };
+        Sheet other = sheet.Cells.Entries(sheet.Sheet, new FormControl(FormControlKind.ListBox) { Entries = "Trees" }, out _).ShouldNotBeNull().Sheet;
+
+        Text(sheet.Sheet).ShouldBe("Oak");
+        Text(other).ShouldBe("Elm");
+
+        string Text(Sheet from) => sheet.Cells.Text(sheet.Cells.Entries(from, control, out _).ShouldNotBeNull(), 1);
+    }
+
     /// <summary>A list that allows several shows them all and does not ask its cell; any other has one at most.</summary>
     [Fact]
     public void A_list_frames_the_entries_that_are_chosen()
@@ -253,6 +339,62 @@ public sealed class FormControlPainterTests
             double[] end = Edges(ops.First(static op => Colour(op) == 0xF0F0F0FFu));
             return (Math.Round(end[2] - end[0], 6), ops.Any(static op => Colour(op) == 0xA0A0A0FFu));
         }
+    }
+
+    /// <summary>
+    /// The track of a list is grey above its thumb and below it, as Excel prints one of twelve entries whose first three or
+    /// five are above the list: where the grey begins and ends, and where the thumb ends, in points from the top.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 15.0, 15.0, 45.3)]
+    [InlineData(3, 15.0, 27.6, 57.9)]
+    [InlineData(5, 15.0, 35.9, 66.4)]
+    public void The_track_of_a_list_is_grey_on_both_sides_of_its_thumb(int above, double from, double to, double end)
+    {
+        IReadOnlyList<IrOp> ops = Drawn(
+            new FormControl(FormControlKind.ListBox) { OwnEntries = [.. Enumerable.Repeat("Oak", 12)], Value = above }, height: 80.46);
+        double[][] grey = [.. ops.Where(static op => Colour(op) == 0xC8C8C8FFu).Select(Edges)];
+        double[] shade = Edges(ops.Single(static op => Colour(op) == 0xA0A0A0FFu));
+
+        shade[3].ShouldBe(end, 0.3);
+        grey.Length.ShouldBe(above is 0 or 5 ? 1 : 2);
+        if (above > 0)
+        {
+            grey[0][1].ShouldBe(from, 0.3);
+            grey[0][3].ShouldBe(to, 0.3);
+        }
+
+        if (above < 5)
+        {
+            grey[^1][1].ShouldBe(end, 0.3);
+            grey[^1][3].ShouldBe(80.46 - 14.9, 1e-9);
+        }
+    }
+
+    /// <summary>
+    /// A line that would be thinner than 0.14 points on the paper is as wide as that, whatever the scale, and one without a
+    /// width too; it stands where its own width puts it (Excel 16.0, 31 December 2026).
+    /// </summary>
+    [Theory]
+    [InlineData(0.0, 1.0, 0.14)]
+    [InlineData(8.504e-5, 1.0, 0.14)]
+    [InlineData(0.1, 1.0, 0.14)]
+    [InlineData(0.15, 1.0, 0.15)]
+    [InlineData(0.2, 0.6, 0.14)]
+    [InlineData(0.25, 0.6, 0.15)]
+    [InlineData(0.05, 2.0, 0.14)]
+    [InlineData(0.1, 2.0, 0.2)]
+    [InlineData(4.0, 1.0, 4.0)]
+    public void A_line_has_the_least_width_that_Excel_prints(double stated, double scale, double drawn)
+    {
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var stage = ShapeTextStage.Create(report);
+        DrawingFrame frame = Frame(new FormControl(FormControlKind.CheckBox)) with { Box = new LegacyBox(null, Rgba.Black, stated) };
+        IrStrokePathOp line = FormControlPainter.Plan(frame, new IrRect(10.0, 10.0, 100.0, 20.0), Where, Sheet(stage), stage.Layout, report).ShouldNotBeNull()
+            .Paint(new FrameTransform(0.0, 0.0, scale), new IrRect(0.0, 0.0, 600.0, 800.0)).OfType<IrStrokePathOp>().First();
+
+        line.WidthPt.ShouldBe(drawn, 1e-9);
+        Edges(line)[0].ShouldBe((10.0 - (stated / 2.0)) * scale, 1e-9);
     }
 
     /// <summary>The white behind a chosen entry is as high in low rows as in high ones, and ends where the bar begins.</summary>

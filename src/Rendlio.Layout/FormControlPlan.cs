@@ -28,6 +28,7 @@ internal sealed class FormControlPlan(IrRect rect, FormControlKind kind, LegacyB
     private const uint White = 0xFFFFFFFFu;
     private const uint Face = 0xF0F0F0FFu;
     private const uint Shade = 0xA0A0A0FFu;
+    private const uint ListTrack = 0xC8C8C8FFu;
 
     /// <summary>A dot of Excel's printer at 600 to the inch.</summary>
     private const double Dot = 0.12;
@@ -354,12 +355,14 @@ internal sealed class FormControlPlan(IrRect rect, FormControlKind kind, LegacyB
             return;
         }
 
+        // The thumb is a little longer than its share, and so past the end of the track in a list scrolled to its last entry.
         double thumb = Math.Min(track, (track * rows / Count) + 0.96);
-        double before = (track - thumb) * First / (Count - rows);
-        drawing.Fill(left, bar, bar, before + thumb, Face);
+        double before = track * First / Count;
+        drawing.Fill(left, bar, bar, before, ListTrack);
+        drawing.Fill(left, bar + before, bar, thumb, Face);
         drawing.Fill(left, bar + before + thumb - (9 * Dot), bar, 8 * Dot, Shade);
         drawing.Fill(left, bar + before + thumb - Dot, bar, Dot, Black);
-        drawing.Fill(left, bar + before + thumb, bar, track - before - thumb, 0xC8C8C8FFu);
+        drawing.Fill(left, bar + before + thumb, bar, track - before - thumb, ListTrack);
     }
 
     /// <summary>The ops of one control in its own box.</summary>

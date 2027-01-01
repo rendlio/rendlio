@@ -147,6 +147,9 @@ internal static class EmbeddedObjectPainter
 /// <param name="picture">Its picture, or <see langword="null"/>.</param>
 internal sealed class EmbeddedObjectPlan(IrRect rect, LegacyBox? box, PictureFramePlan? picture) : IChartFramePlan
 {
+    /// <summary>How wide Excel draws a line that would be thinner than this on the paper, one without a weight among them.</summary>
+    private const double HairlinePt = 0.14;
+
     /// <summary>The fill and the line this plan draws.</summary>
     internal LegacyBox? Box => box;
 
@@ -185,7 +188,7 @@ internal sealed class EmbeddedObjectPlan(IrRect rect, LegacyBox? box, PictureFra
                     new('Z', []),
                 ],
                 line.Value,
-                width));
+                Math.Max(width, HairlinePt)));
         }
 
         return ops;

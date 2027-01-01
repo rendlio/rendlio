@@ -81,32 +81,67 @@ internal static class FormControlReader
             _ => null,
         };
 
-        return new StatedControl(kind is not { } known
-            ? null
-            : new FormControl(known)
+        if (kind is not { } known)
+        {
+            return new StatedControl(null);
+        }
+
+        var control = new FormControl(known)
+        {
+            State = reader.GetAttribute("checked") switch
             {
-                State = reader.GetAttribute("checked") switch
-                {
-                    "Checked" => FormControlState.On,
-                    "Mixed" => FormControlState.Mixed,
-                    _ => FormControlState.Off,
-                },
-                LinkedCell = Reference("fmlaLink"),
-                Entries = Reference("fmlaRange"),
-                Chosen = Number("sel"),
-                AllChosen = reader.GetAttribute("seltype") is "multi" or "extended"
-                    ? Chosen(reader.GetAttribute("multiSel") ?? string.Empty)
-                    : null,
-                Value = Number("val"),
-                Minimum = Number("min"),
-                Maximum = Number("max"),
-                Horizontal = XmlAttributes.ReadBoolean(reader.GetAttribute("horiz"), Root + "/@horiz", report, where),
-            });
+                "Checked" => FormControlState.On,
+                "Mixed" => FormControlState.Mixed,
+                _ => FormControlState.Off,
+            },
+            LinkedCell = Reference("fmlaLink"),
+            Entries = Reference("fmlaRange"),
+            Chosen = Number("sel"),
+            AllChosen = reader.GetAttribute("seltype") is "multi" or "extended"
+                ? Chosen(reader.GetAttribute("multiSel") ?? string.Empty)
+                : null,
+            Value = Number("val"),
+            Minimum = Number("min"),
+            Maximum = Number("max"),
+            Horizontal = XmlAttributes.ReadBoolean(reader.GetAttribute("horiz"), Root + "/@horiz", report, where),
+        };
+
+        // Behind the attributes, which the reader leaves with the first child.
+        return new StatedControl(control with { OwnEntries = OwnEntries(reader) });
 
         string? Reference(string attribute) => reader.GetAttribute(attribute)?.Trim() is { Length: > 0 } text ? text : null;
 
         int Number(string attribute) =>
             XmlAttributes.ReadIndex(reader.GetAttribute(attribute), Root + "/@" + attribute, report, where) ?? 0;
+    }
+
+    /// <summary>What <c>AddItem</c> of a macro puts into a list: <c>itemLst/item/@val</c>.</summary>
+    private static List<string>? OwnEntries(XmlReader reader)
+    {
+        List<string>? entries = null;
+        XmlSubtree.Children(reader, () =>
+        {
+            if (Is("itemLst"))
+            {
+                XmlSubtree.Children(reader, () =>
+                {
+                    if (Is("item"))
+                    {
+                        (entries ??= []).Add(reader.GetAttribute("val") ?? string.Empty);
+                    }
+
+                    return false;
+                });
+                return true;
+            }
+
+            return false;
+        });
+        return entries;
+
+        bool Is(string name) =>
+            string.Equals(reader.LocalName, name, StringComparison.Ordinal)
+            && string.Equals(reader.NamespaceURI, OoxmlNamespaces.SpreadsheetMlX14, StringComparison.Ordinal);
     }
 }
 

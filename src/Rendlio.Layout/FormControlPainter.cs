@@ -136,7 +136,7 @@ internal static class FormControlPainter
         bool unknown = false;
         bool cut = false;
         FormControlEntries? entries = control.Kind is FormControlKind.DropDown or FormControlKind.ListBox
-            ? sheet?.Cells.Entries(sheet.Sheet, control.Entries, out unknown)
+            ? sheet?.Cells.Entries(sheet.Sheet, control, out unknown)
             : null;
 
         FormControlPlan? plan = null;

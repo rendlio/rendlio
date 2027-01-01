@@ -38,6 +38,10 @@ public sealed class LegacyDrawingReaderTests
     [InlineData("""stroked="t" strokeweight="12700" """, "", null, "#000000ff", 1.0)]
     [InlineData("""stroked="t" strokeweight="1pt" """, """<v:stroke color="blue" weight="3pt"/>""", null, "#0000ffff", 3.0)]
     [InlineData("""stroked="t" """, """<v:stroke on="false"/>""", null, null, 0.0)]
+    [InlineData("""stroked="t" strokecolor="red" """, """<v:stroke opacity=".5"/>""", null, "#ff000080", 0.75)]
+    [InlineData("""stroked="t" """, """<v:stroke o:relid="rId1" filltype="pattern"/>""", null, null, 0.0)]
+    [InlineData("""stroked="t" """, """<v:stroke filltype="pattern"/>""", null, "#000000ff", 0.75)]
+    [InlineData("""stroked="t" strokeweight="2e1pt" """, "", null, "#000000ff", 20.0)]
     [InlineData(Boxed, """<v:path fillok="f" strokeok="f"/>""", null, null, 0.0)]
 
     // Widths that are none.

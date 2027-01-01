@@ -61,6 +61,9 @@ public sealed record FormControl(FormControlKind Kind)
     /// <summary>The reference of the cells that a list or a drop-down takes its entries from, or <see langword="null"/>.</summary>
     public string? Entries { get; init; }
 
+    /// <summary>The entries that stand in the file itself, or <see langword="null"/>. <see cref="Entries"/> goes before them.</summary>
+    public IReadOnlyList<string>? OwnEntries { get; init; }
+
     /// <summary>The chosen entry, counted from 1; 0 for none.</summary>
     public int Chosen { get; init; }
 
@@ -89,6 +92,7 @@ public sealed record FormControl(FormControlKind Kind)
         && State == other.State
         && string.Equals(LinkedCell, other.LinkedCell, StringComparison.Ordinal)
         && string.Equals(Entries, other.Entries, StringComparison.Ordinal)
+        && ModelSequence.Equal(OwnEntries, other.OwnEntries)
         && Chosen == other.Chosen
         && ModelSequence.Equal(AllChosen, other.AllChosen)
         && Value == other.Value
@@ -99,6 +103,6 @@ public sealed record FormControl(FormControlKind Kind)
 
     /// <inheritdoc/>
     public override int GetHashCode() => HashCode.Combine(
-        HashCode.Combine(Kind, State, LinkedCell, Entries, Chosen, ModelSequence.Hash(AllChosen)),
+        HashCode.Combine(Kind, State, LinkedCell, Entries, ModelSequence.Hash(OwnEntries), Chosen, ModelSequence.Hash(AllChosen)),
         HashCode.Combine(Value, Minimum, Maximum, Horizontal, Text));
 }

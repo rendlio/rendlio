@@ -210,10 +210,11 @@ internal static class LegacyDrawingReader
             : null;
     }
 
+    /// <summary>A number, with an exponent or without: Excel writes a line that was given no weight as <c>3e-5mm</c>.</summary>
     private static double? Number(ReadOnlySpan<char> text) =>
         double.TryParse(
             text,
-            NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+            NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent,
             CultureInfo.InvariantCulture,
             out double number)
         && double.IsFinite(number)
@@ -235,6 +236,13 @@ internal static class LegacyDrawingReader
             _ => Number(value),
         };
     }
+
+    /// <summary>A colour through which that much of what lies below is seen.</summary>
+    /// <param name="colour">The colour.</param>
+    /// <param name="opacity">How much of it is there, or <see langword="null"/> for all.</param>
+    private static Rgba Through(Rgba colour, double? opacity) => opacity is { } share
+        ? new Rgba((colour.Value & 0xFFFF_FF00u) | (uint)Math.Round(255.0 * Math.Clamp(share, 0.0, 1.0)))
+        : colour;
 
     /// <summary>A colour: <c>#rrggbb</c>, <c>#rgb</c> or a name, each with an index in brackets or without.</summary>
     private static Rgba? Colour(string text)
@@ -315,7 +323,9 @@ internal static class LegacyDrawingReader
         private string? _fillColour;
         private string? _lineColour;
         private string? _weight;
-        private double? _opacity;
+        private double? _fillOpacity;
+        private double? _lineOpacity;
+        private bool _patterned;
         private string? _image;
         private PictureCrop? _crop;
         private DrawingAnchor? _anchor;
@@ -325,6 +335,7 @@ internal static class LegacyDrawingReader
         private FormControlState _state;
         private string? _link;
         private string? _entries;
+        private List<string>? _ownEntries;
         private int _chosen;
         private IReadOnlyList<int>? _allChosen;
         private bool _several;
@@ -373,15 +384,12 @@ internal static class LegacyDrawingReader
             {
                 if ((_filled ?? type.Filled ?? true) && (_fillable ?? type.Fillable ?? true))
                 {
-                    fill = Stated(_fillColour, Rgba.White, "fillcolor");
-                    fill = _opacity is { } share && fill is { } opaque
-                        ? new Rgba((opaque.Value & 0xFFFF_FF00u) | (uint)Math.Round(255.0 * Math.Clamp(share, 0.0, 1.0)))
-                        : fill;
+                    fill = Fill();
                 }
 
                 if ((_stroked ?? type.Stroked ?? true) && (_strokable ?? type.Strokable ?? true))
                 {
-                    line = Stated(_lineColour, Rgba.Black, "strokecolor");
+                    line = _patterned ? null : Line();
                 }
             }
 
@@ -400,8 +408,8 @@ internal static class LegacyDrawingReader
 
         internal LegacyForm Form()
         {
-            Rgba? fill = _filled ?? true ? Stated(_fillColour, Rgba.White, "fillcolor") : null;
-            Rgba? line = _stroked ?? true ? Stated(_lineColour, Rgba.Black, "strokecolor") : null;
+            Rgba? fill = _filled ?? true ? Fill() : null;
+            Rgba? line = (_stroked ?? true) && !_patterned ? Line() : null;
             return new LegacyForm(
                 Id,
                 _grouped ? null : _anchor,
@@ -415,6 +423,7 @@ internal static class LegacyDrawingReader
                         State = _state,
                         LinkedCell = _link,
                         Entries = _entries,
+                        OwnEntries = _ownEntries,
                         Chosen = _chosen,
                         AllChosen = _several ? _allChosen ?? [] : null,
                         Value = _value,
@@ -425,6 +434,10 @@ internal static class LegacyDrawingReader
                     },
                 _constructs);
         }
+
+        private Rgba Fill() => Through(Stated(_fillColour, Rgba.White, "fillcolor"), _fillOpacity);
+
+        private Rgba Line() => Through(Stated(_lineColour, Rgba.Black, "strokecolor"), _lineOpacity);
 
         private Rgba Stated(string? text, Rgba otherwise, string attribute)
         {
@@ -487,7 +500,7 @@ internal static class LegacyDrawingReader
                 case "fill":
                     _filled = Flag(reader.GetAttribute("on")) ?? _filled;
                     _fillColour = reader.GetAttribute("color") ?? _fillColour;
-                    _opacity = Fraction(reader.GetAttribute("opacity"));
+                    _fillOpacity = Fraction(reader.GetAttribute("opacity"));
                     Undrawn(reader, "v:fill", "type", "solid");
                     break;
 
@@ -495,6 +508,12 @@ internal static class LegacyDrawingReader
                     _stroked = Flag(reader.GetAttribute("on")) ?? _stroked;
                     _lineColour = reader.GetAttribute("color") ?? _lineColour;
                     _weight = reader.GetAttribute("weight") ?? _weight;
+                    _lineOpacity = Fraction(reader.GetAttribute("opacity"));
+
+                    // Of a line that is a picture, as every pattern is, Excel prints nothing.
+                    _patterned = reader.GetAttribute("filltype") is { } paint
+                        && !string.Equals(paint, "solid", StringComparison.OrdinalIgnoreCase)
+                        && reader.GetAttribute("relid", OoxmlNamespaces.VmlOffice) is not null;
                     Undrawn(reader, "v:stroke", "dashstyle", "solid");
                     Undrawn(reader, "v:stroke", "linestyle", "single");
                     break;
@@ -622,6 +641,10 @@ internal static class LegacyDrawingReader
 
                     case "FmlaRange":
                         _entries = Reference(reader);
+                        return true;
+
+                    case "ListItem":
+                        (_ownEntries ??= []).Add(XmlText.Read(reader));
                         return true;
 
                     case "Sel":

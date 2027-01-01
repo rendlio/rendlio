@@ -471,7 +471,13 @@ public sealed class Fs06Open2ProbeEvidenceTests
     /// The workbooks of FS-03 §8.11 and §14.4 (RE-1926): check boxes in cells and form controls, which only Excel
     /// makes as Excel does. They have nothing to say on a row height.
     /// </summary>
-    private static readonly string[] Fs03FormControls = ["LAY/cell-check-boxes/input.xlsx", "LAY/form-controls/input.xlsx"];
+    private static readonly string[] Fs03FormControls =
+    [
+        "LAY/cell-check-boxes/input.xlsx",
+        "LAY/form-control-entries-legacy/input.xlsx",
+        "LAY/form-control-entries/input.xlsx",
+        "LAY/form-controls/input.xlsx",
+    ];
 
     [Fact]
     public void Every_Excel_authored_workbook_under_spec_fixtures_is_declared_and_eight_are_this_sweeps_FS06_OPEN2()

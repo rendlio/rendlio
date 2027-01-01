@@ -1199,7 +1199,8 @@ public sealed class WorkbookProbeReaderTests
         // mc:Choice Requires="a14" beside an empty mc:Fallback (common.xlsx), and the box of a note, in the
         // mc:Fallback beside an empty mc:Choice Requires="v" (input.xlsx).
         //
-        // LAY/form-controls is a save as well, and each of its controls is wrapped in the first of these two ways.
+        // LAY/form-controls and LAY/form-control-entries are saves as well, and each of their controls is wrapped in
+        // the first of these two ways.
         //
         // The other saves hold ordinary chart frames and pictures, and Excel left those bare.
         //
@@ -1214,6 +1215,7 @@ public sealed class WorkbookProbeReaderTests
                 "spec/fixtures/CHT/chartex/input.xlsx :: xl/drawings/drawing1.xml",
                 "spec/fixtures/IMG/embedded-objects/input.xlsx :: xl/drawings/drawing1.xml",
                 "spec/fixtures/IMG/embedded-objects/input.xlsx :: xl/drawings/drawing2.xml",
+                "spec/fixtures/LAY/form-control-entries/input.xlsx :: xl/drawings/drawing1.xml",
                 "spec/fixtures/LAY/form-controls/input.xlsx :: xl/drawings/drawing1.xml",
                 "spec/fixtures/LAY/form-controls/input.xlsx :: xl/drawings/drawing2.xml",
                 "spec/fixtures/LAY/shapes-basic/input.xlsx :: xl/drawings/drawing1.xml",
@@ -1344,6 +1346,8 @@ public sealed class WorkbookProbeReaderTests
         ["spec/fixtures/IMG/grouped-pictures/input.xlsx"] = "30625",
         ["spec/fixtures/IMG/picture-crop/input.xlsx"] = "30430",
         ["spec/fixtures/LAY/cell-check-boxes/input.xlsx"] = "30625",
+        ["spec/fixtures/LAY/form-control-entries-legacy/input.xlsx"] = "30625",
+        ["spec/fixtures/LAY/form-control-entries/input.xlsx"] = "30625",
         ["spec/fixtures/LAY/form-controls/input.xlsx"] = "30625",
         ["spec/fixtures/PARSE/strict-form/common.xlsx"] = "30625",
         ["spec/fixtures/PARSE/strict-form/input.xlsx"] = "30625",
@@ -1365,6 +1369,8 @@ public sealed class WorkbookProbeReaderTests
     private static readonly HashSet<string> WrapperTakenOut = new(StringComparer.Ordinal)
     {
         "spec/fixtures/LAY/cell-check-boxes/input.xlsx",
+        "spec/fixtures/LAY/form-control-entries-legacy/input.xlsx",
+        "spec/fixtures/LAY/form-control-entries/input.xlsx",
         "spec/fixtures/LAY/form-controls/input.xlsx",
         "spec/fixtures/PARSE/strict-form/common.xlsx",
         "spec/fixtures/PARSE/strict-form/input.xlsx",

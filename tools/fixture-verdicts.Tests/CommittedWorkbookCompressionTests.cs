@@ -96,9 +96,10 @@ public sealed class CommittedWorkbookCompressionTests
     /// 16.0.20625 saved in both forms of the format: what it writes in the strict one is the evidence.
     /// <c>tools/oracle-probe/fs01-strict-form.ps1</c> is the driver that wrote both, without the names and the
     /// folder.</para>
-    /// <para><c>LAY/cell-check-boxes</c> and <c>LAY/form-controls</c> are FS-03 §8.11's and §14.4's workbooks
+    /// <para><c>LAY/cell-check-boxes</c>, <c>LAY/form-controls</c>, <c>LAY/form-control-entries</c> and
+    /// <c>LAY/form-control-entries-legacy</c> are FS-03 §8.11's and §14.4's workbooks
     /// (2026-12-31, RE-1926), saved by Excel 16.0.20625: what it writes for a check box in a cell and for a form
-    /// control is the evidence. <c>tools/oracle-probe/fs03-form-controls.ps1</c> is the driver that wrote both, without
+    /// control is the evidence. <c>tools/oracle-probe/fs03-form-controls.ps1</c> is the driver that wrote them, without
     /// the names and the folder.</para>
     /// <para>All of them are outside the defect this class exists for: no generator in this
     /// repository re-packs them, so their bytes cannot become a function of a .NET runtime.</para>
@@ -124,6 +125,8 @@ public sealed class CommittedWorkbookCompressionTests
         "spec/fixtures/IMG/grouped-pictures/input.xlsx",
         "spec/fixtures/IMG/picture-crop/input.xlsx",
         "spec/fixtures/LAY/cell-check-boxes/input.xlsx",
+        "spec/fixtures/LAY/form-control-entries-legacy/input.xlsx",
+        "spec/fixtures/LAY/form-control-entries/input.xlsx",
         "spec/fixtures/LAY/form-controls/input.xlsx",
         "spec/fixtures/LAY/hash-hinting-budget/input.xlsx",
         "spec/fixtures/LAY/mdw-probes/input-aptos-11-bold.xlsx",

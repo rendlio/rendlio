@@ -41,6 +41,7 @@ public sealed class FormControlConversionTests
     [Theory]
     [InlineData("LAY/form-controls", OutputFormat.Pdf, "de-DE")]
     [InlineData("LAY/form-controls", OutputFormat.PdfA, "tr-TR")]
+    [InlineData("LAY/form-control-entries-legacy", OutputFormat.Pdf, "de-DE")]
     [InlineData("LAY/cell-check-boxes", OutputFormat.PdfA, "ar-SA")]
     public void Every_run_writes_the_same_bytes(string fixture, OutputFormat format, string culture)
     {

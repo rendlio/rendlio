@@ -44,6 +44,37 @@ public sealed class FormControlReaderTests
         Describe(frame.Control).ShouldBe(expected);
     }
 
+    /// <summary>
+    /// The entries that a macro put into a list stand in the part itself, each as it is written, and only an <c>item</c>
+    /// of the <c>itemLst</c> is one. What the legacy drawing says of them counts only without a part.
+    /// </summary>
+    [Theory]
+    [InlineData("""<itemLst><item val="Oak"/><item val=""/><item val="  A &amp; B&#xA;"/></itemLst>""", "ListBox Off own=Oak||  A & B\n sel=1")]
+    [InlineData("""<itemLst><item/><item val="Oak"><item val="inside"/></item><other val="x"/></itemLst>""", "ListBox Off own=|Oak sel=1")]
+    [InlineData("""<item val="outside"/><extLst><itemLst><item val="deeper"/></itemLst></extLst>""", "ListBox Off sel=1")]
+    [InlineData("""<itemLst xmlns="urn:another"><item val="x"/></itemLst>""", "ListBox Off sel=1")]
+    [InlineData("<itemLst/>", "ListBox Off sel=1")]
+    public void The_entries_of_the_file_itself_are_read(string inner, string expected) =>
+        Describe(Only(
+            shape: Shape(kind: "List", client: "<x:Sel>9</x:Sel><x:ListItem>of the legacy drawing</x:ListItem>"),
+            properties: $"""<formControlPr xmlns="{X14}" objectType="List" sel="1">{inner}</formControlPr>""").Control).ShouldBe(expected);
+
+    /// <summary>One entry is a string like any other, and one that is too long stops the run.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_entry_longer_than_a_string_may_be_stops_the_run(bool part)
+    {
+        ResourceLimits limits = ResourceLimits.Defaults with { MaxStringLength = 200 };
+
+        Of(200).Only.Sheet.Drawings.ShouldHaveSingleItem().Control.ShouldNotBeNull().OwnEntries.ShouldHaveSingleItem().Length.ShouldBe(200);
+        Of(201).FaultCode.ShouldBe("W8102");
+
+        WorksheetRunResult Of(int length) => part
+            ? Run(properties: $"""<formControlPr xmlns="{X14}" objectType="List"><itemLst><item val="{new string('x', length)}"/></itemLst></formControlPr>""", limits: limits)
+            : Run(controls: string.Empty, vml: Part(Shape(kind: "List", client: $"<x:ListItem>{new string('x', length)}</x:ListItem>")), limits: limits);
+    }
+
     /// <summary>What another program wrote in the place of the part is none, and the legacy drawing speaks for it.</summary>
     [Theory]
     [InlineData("""<formControlPr objectType="Radio"/>""")]
@@ -66,6 +97,7 @@ public sealed class FormControlReaderTests
     [InlineData("Drop", "<x:FmlaRange>$A$1:$A$3</x:FmlaRange><x:Sel>2</x:Sel><x:Val>1</x:Val>", "DropDown Off entries=$A$1:$A$3 sel=2 val=1")]
     [InlineData("List", "<x:SelType>Multi</x:SelType><x:MultiSel>2, 3</x:MultiSel>", "ListBox Off all=2/3")]
     [InlineData("List", "<x:SelType>Extend</x:SelType>", "ListBox Off all=")]
+    [InlineData("Drop", "<x:Sel>2</x:Sel><x:ListItem>Oak</x:ListItem><x:ListItem/><x:ListItem>  A &amp; B\n</x:ListItem>", "DropDown Off own=Oak||  A & B\n sel=2")]
     [InlineData("Scroll", "<x:Val>5</x:Val><x:Min>2</x:Min><x:Max>8</x:Max><x:Horiz/>", "ScrollBar Off val=5 2..8 across")]
     [InlineData("Scroll", "<x:Horiz>False</x:Horiz><x:Val>-1</x:Val><x:Max>many</x:Max>", "ScrollBar Off")]
     [InlineData("Button", "", "Button Off")]
@@ -207,6 +239,42 @@ public sealed class FormControlReaderTests
         (frame.Constructs?.Elements.Count ?? 0).ShouldBe(constructs);
     }
 
+    /// <summary>
+    /// What shows through a fill and a line, a weight with an exponent, as Excel writes a line that was given none, and
+    /// a line of a pattern, of which Excel prints nothing.
+    /// </summary>
+    [Theory]
+    [InlineData("""fillcolor="red" """, """<v:fill opacity=".5"/>""", "#ff000080", "#000000ff", 0.75)]
+    [InlineData("""filled="f" """, """<v:stroke opacity="32768f"/>""", null, "#00000080", 0.75)]
+    [InlineData("""strokecolor="red" """, """<v:fill opacity="25%"/><v:stroke opacity="0"/>""", "#ffffff40", "#ff000000", 0.75)]
+    [InlineData("""strokeweight="3e-5mm" """, "", "#ffffffff", "#000000ff", 8.504e-5)]
+    [InlineData("""strokeweight="1.5E1px" """, "", "#ffffffff", "#000000ff", 11.25)]
+    [InlineData("""strokeweight="1e400pt" """, "", "#ffffffff", "#000000ff", 0.75)]
+    [InlineData("""strokeweight="4pt" """, """<v:stroke o:relid="rId1" filltype="pattern"/>""", "#ffffffff", null, 4.0)]
+    [InlineData("""strokeweight="4pt" """, """<v:stroke filltype="pattern"/>""", "#ffffffff", "#000000ff", 4.0)]
+    [InlineData("""strokeweight="4pt" """, """<v:stroke filltype="solid"/>""", "#ffffffff", "#000000ff", 4.0)]
+    public void A_box_lets_through_what_its_opacity_says(string look, string inner, string? fill, string? line, double width)
+    {
+        DrawingFrame frame = Only(shape: Shape(look: look, inner: inner));
+
+        LegacyBox box = frame.Box.ShouldNotBeNull();
+        (box.Fill?.ToString()).ShouldBe(fill);
+        (box.Line?.ToString()).ShouldBe(line);
+        box.LineWidthPt.ShouldBe(width, 1e-8);
+        frame.Constructs.ShouldBeNull("nothing of it is lost");
+    }
+
+    /// <summary>Excel prints the fill of a label as if nothing were seen through it.</summary>
+    [Fact]
+    public void Nothing_is_seen_through_a_label()
+    {
+        DrawingFrame frame = Only(
+            shape: Shape(look: """fillcolor="red" """, inner: """<v:fill opacity=".5"/>"""),
+            properties: $"""<formControlPr xmlns="{X14}" objectType="Label"/>""");
+
+        (frame.Box?.Fill?.ToString()).ShouldBe("#ff0000ff");
+    }
+
     /// <summary>A control in a group is a member of it, and is not there a second time.</summary>
     [Fact]
     public void A_control_in_a_group_is_a_member_of_it()
@@ -314,6 +382,7 @@ public sealed class FormControlReaderTests
             Invariant($"{control.Kind} {control.State}"),
             control.LinkedCell is { } link ? "link=" + link : null,
             control.Entries is { } entries ? "entries=" + entries : null,
+            control.OwnEntries is { } own ? "own=" + string.Join('|', own) : null,
             control.Chosen == 0 ? null : Invariant($"sel={control.Chosen}"),
             control.AllChosen is { } all ? "all=" + string.Join('/', all) : null,
             control.Value == 0 ? null : Invariant($"val={control.Value}"),

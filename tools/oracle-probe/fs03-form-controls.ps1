@@ -1,10 +1,11 @@
 #Requires -Version 7
 # FS-03 section 14.4 and section 8.11: form controls and check boxes in cells, as Excel prints them.
-#   pwsh -File fs03-form-controls.ps1 -Directory <dir> [-Names controls,boxes] [-Export]
-# Writes <dir>/controls.xlsx (LAY/form-controls) and <dir>/boxes.xlsx (LAY/cell-check-boxes), without the names that
-# Excel puts into a workbook, and exports the workbooks of that folder. With -Export it only exports.
+#   pwsh -File fs03-form-controls.ps1 -Directory <dir> [-Names controls,boxes,stored,legacy] [-Export]
+# Writes <dir>/controls.xlsx (LAY/form-controls), <dir>/boxes.xlsx (LAY/cell-check-boxes), <dir>/stored.xlsx
+# (LAY/form-control-entries) and, of that one, <dir>/legacy.xlsx (LAY/form-control-entries-legacy), without the names
+# that Excel puts into a workbook, and exports the workbooks of that folder. With -Export it only exports.
 # fs03-form-controls.py reads Excel's answers out of the documents.
-param([Parameter(Mandatory)][string] $Directory, [string[]] $Names = @('controls', 'boxes'), [switch] $Export)
+param([Parameter(Mandatory)][string] $Directory, [string[]] $Names = @('controls', 'boxes', 'stored', 'legacy'), [switch] $Export)
 
 $ErrorActionPreference = 'Stop'
 . $PSScriptRoot/../real-workbooks/lib/excel.ps1
@@ -35,6 +36,30 @@ function Save-Workbook($book, [string] $name) {
     $book.SaveAs($raw, 51); $book.Close($false)
     Remove-Traces $raw "$Directory/$name.xlsx"
     Remove-Item $raw
+}
+
+# The same workbook with every part of text as $change gives it back; a part it gives nothing for is left out.
+function Edit-Package([string] $from, [string] $into, [scriptblock] $change) {
+    $written = [IO.MemoryStream]::new()
+    $source = [IO.Compression.ZipFile]::OpenRead($from)
+    $target = [IO.Compression.ZipArchive]::new($written, 'Create', $true)
+    try {
+        foreach ($entry in $source.Entries) {
+            $held = [IO.MemoryStream]::new()
+            $read = $entry.Open(); $read.CopyTo($held); $read.Dispose()
+            $bytes = $held.ToArray()
+            if ($entry.FullName -match '\.(xml|rels|vml)$') {
+                $text = & $change $entry.FullName ([Text.Encoding]::UTF8.GetString($bytes))
+                if ($null -eq $text) { continue }
+                $bytes = [Text.Encoding]::UTF8.GetBytes($text)
+            }
+            $new = $target.CreateEntry($entry.FullName, 'Optimal')
+            $new.LastWriteTime = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
+            $write = $new.Open(); $write.Write($bytes); $write.Dispose()
+        }
+    }
+    finally { $target.Dispose(); $source.Dispose() }
+    [IO.File]::WriteAllBytes($into, $written.ToArray())
 }
 
 # One control, named after what it is there for. The place is in points.
@@ -176,14 +201,93 @@ function Write-Boxes($excel) {
     Save-Workbook $book 'boxes'
 }
 
+# Lists and drop-downs whose entries stand in the file and in no cell, and what a fill and a line may be. Every corner
+# is one of a cell, so that the anchors say the same whatever display the workbook was saved on.
+function Write-Stored($excel) {
+    $book = New-Workbook $excel 'Stored'
+    $sheet = $book.Worksheets.Item(1)
+    [RealWorkbooks.Com]::Set($sheet.Range('A1:J22'), 'RowHeight', 18.0)
+    $sheet.Range('A16:I20').Interior.Color = 0xFFCC99
+    Put $sheet 'A1' 'Entries of the file'
+    $words = 'Oak', 'Larch', 'Steel', 'Glass and gypsum, in plates', 'Fir', 'Beech', 'Ash', 'Elm', 'Yew', 'Pine', 'Birch', 'Box'
+    $odd = '', '  two blanks before', "line`nend", 'A & B "c"', ('long ' * 40).Trim()
+
+    function At([string] $range) { $r = $sheet.Range($range); return [double[]]@($r.Left, $r.Top, $r.Width, $r.Height) }
+    function Add-List([string] $kind, [string] $name, [string] $range, [string[]] $entries, [int] $chosen) {
+        $shape = Add-Control $sheet $kind $name (At $range)
+        foreach ($entry in $entries) { $shape.ControlFormat.AddItem($entry) }
+        if ($chosen) { $shape.ControlFormat.Value = $chosen }
+        $shape
+    }
+
+    Add-List Drop 'Chosen' 'A2:B2' $words 2 | Out-Null
+    $linked = Add-List Drop 'Linked to 3' 'D2:E2' $words 0; $linked.ControlFormat.LinkedCell = 'K1'
+    Add-List Drop 'Nothing chosen' 'G2:H2' $words 0 | Out-Null
+    Add-List List 'One chosen' 'A4:B8' $words 2 | Out-Null
+    $several = Add-List List 'Several chosen' 'D4:E8' $words[0..4] 0
+    $several.OLEFormat.Object.MultiSelect = -4154; $several.OLEFormat.Object.Selected = [bool[]]@($false, $true, $false, $true, $false)
+    Add-List List 'Scrolled' 'G4:H8' $words 5 | Out-Null
+    Add-List List 'Odd words' 'A10:C14' $odd 3 | Out-Null
+    $past = Add-List Drop 'Past the end' 'E10:G10' $words[0..4] 0; $past.ControlFormat.LinkedCell = 'K2'
+    Add-List Drop 'An empty one' 'E12:G12' $odd 1 | Out-Null
+    Put $sheet 'K1' 3; Put $sheet 'K2' 99
+
+    $looks = [ordered]@{
+        'Half a fill' = 'Check', 'A16:B16', { param($s) $s.Fill.Visible = -1; $s.Fill.ForeColor.RGB = 255; $s.Fill.Transparency = 0.5; $s.Line.Visible = 0 }
+        'Half a line' = 'Check', 'D16:E16', { param($s) $s.Fill.Visible = 0; $s.Line.Visible = -1; $s.Line.Weight = 4; $s.Line.ForeColor.RGB = 0; $s.Line.Transparency = 0.5 }
+        'Both' = 'Option', 'G16:H16', { param($s) $s.Fill.Visible = -1; $s.Fill.ForeColor.RGB = 0xFFFFFF; $s.Fill.Transparency = 0.7; $s.Line.Visible = -1; $s.Line.Weight = 2; $s.Line.ForeColor.RGB = 0xC00000; $s.Line.Transparency = 0.3 }
+        'A line without a weight' = 'Check', 'A18:C18', { param($s) $s.Fill.Visible = 0; $s.Line.Visible = -1; $s.Line.ForeColor.RGB = 0 }
+        'A thin line' = 'Option', 'E18:F18', { param($s) $s.Fill.Visible = 0; $s.Line.Visible = -1; $s.Line.Weight = 0.05; $s.Line.ForeColor.RGB = 0 }
+        'A line of a pattern' = 'Check', 'A20:C20', { param($s) $s.Fill.Visible = 0; $s.Line.Visible = -1; $s.Line.Weight = 4; $s.Line.ForeColor.RGB = 0; $s.Line.BackColor.RGB = 0xFFFFFF; $s.Line.Pattern = 9 }
+        'A quarter point' = 'Check', 'E20:F20', { param($s) $s.Fill.Visible = 0; $s.Line.Visible = -1; $s.Line.Weight = 0.25; $s.Line.ForeColor.RGB = 0 }
+    }
+    foreach ($name in $looks.Keys) {
+        $kind, $range, $look = $looks[$name]
+        $shape = Add-Control $sheet $kind $name (At $range) @{ Caption = $name }
+        & $look $shape
+    }
+
+    Page $sheet 100
+    $sheet.PageSetup.PrintArea = 'A1:I22'
+    Save-Workbook $book 'stored'
+
+    # Excel has no property for how far a list is scrolled.
+    Edit-Package "$Directory/stored.xlsx" "$Directory/stored.xlsx" {
+        param([string] $name, [string] $text)
+        if ($name -like 'xl/ctrlProps/ctrlProp*' -and $text -match 'objectType="List"' -and $text -match ' sel="5"') { return $text -replace ' val="0"', ' val="3"' }
+        if ($name -like '*.vml') {
+            return [regex]::Replace($text, '(?s)<x:ClientData ObjectType="List">.*?</x:ClientData>', { param($one) $one.Value -match '<x:Sel>5<' ? ($one.Value -replace '<x:Val>0<', '<x:Val>3<') : $one.Value })
+        }
+        $text
+    }
+}
+
+# What Excel 2007 wrote of the same workbook: no part of a control and no stand-in, and only the legacy drawing left.
+function Write-Legacy {
+    Edit-Package "$Directory/stored.xlsx" "$Directory/legacy.xlsx" {
+        param([string] $name, [string] $text)
+        if ($name -match '^xl/(ctrlProps/|drawings/(_rels/)?drawing)') { return }
+        if ($name -match '^xl/worksheets/sheet\d+\.xml$') {
+            $text = $text -replace '(?s)<mc:AlternateContent[^>]*><mc:Choice Requires="x14"><controls>.*?</controls></mc:Choice></mc:AlternateContent>', ''
+            $text = $text -replace '<drawing r:id="[^"]*"/>', ''
+            if ($text -match '<(controls|drawing)[ >]') { throw "$name still names what is gone" }
+        }
+        elseif ($name -match '^xl/worksheets/_rels/') { $text = $text -replace '<Relationship [^>]*(relationships/ctrlProp|relationships/drawing)"[^>]*/>', '' }
+        elseif ($name -eq '[Content_Types].xml') { $text = $text -replace '<Override PartName="/xl/(ctrlProps|drawings)/[^>]*/>', '' }
+        $text
+    }
+}
+
 if (-not $Export) {
     $excel = Start-Excel
     try {
         Set-Limit $excel 6
         if ($Names -contains 'controls') { Write-Controls $excel }
         if ($Names -contains 'boxes') { Write-Boxes $excel }
+        if ($Names -contains 'stored') { Write-Stored $excel }
     }
     finally { Stop-Excel $excel }
+    if ($Names -contains 'legacy') { Write-Legacy }
 }
 
 foreach ($name in $Names) {

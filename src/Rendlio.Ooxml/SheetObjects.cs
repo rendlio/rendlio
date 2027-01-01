@@ -375,14 +375,15 @@ internal static class SheetObjects
 
         /// <summary>
         /// What Excel prints of the fill and the line that the legacy drawing gives a control: both of a check box and an
-        /// option button, the fill of a label, and nothing of the others, whatever is stated there.
+        /// option button, the fill of a label, through which nothing is seen, and nothing of the others, whatever is
+        /// stated there.
         /// </summary>
         private static (LegacyBox? Box, IReadOnlyList<string> Constructs) BoxOf(FormControlKind? kind, LegacyForm? form) =>
             (kind, form?.Box) switch
             {
                 (FormControlKind.CheckBox or FormControlKind.OptionButton, { } box) => (box, form!.Constructs),
-                (FormControlKind.Label, { Fill: not null } box) => (
-                    box with { Line = null },
+                (FormControlKind.Label, { Fill: { } fill } box) => (
+                    box with { Fill = fill.ToOpaque(), Line = null },
                     [.. form!.Constructs.Where(static name => !name.Contains("stroke", StringComparison.Ordinal))]),
                 _ => (null, []),
             };
