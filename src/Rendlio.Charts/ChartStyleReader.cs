@@ -340,7 +340,7 @@ internal static class ChartStyleReader
             if (runs.Count > 0)
             {
                 // A paragraph is a line of its own.
-                runs.Add(runs[^1] with { Text = "\n" });
+                runs.Add(BreakAfter(runs[^1]));
             }
 
             TextProps? defaults = null;
@@ -367,7 +367,7 @@ internal static class ChartStyleReader
 
                 if (IsDrawingMl(reader) && string.Equals(reader.LocalName, "br", StringComparison.Ordinal))
                 {
-                    runs.Add((runs.Count > 0 ? runs[^1] : new ChartTextRun(string.Empty, null)) with { Text = "\n" });
+                    runs.Add(BreakAfter(runs.Count > 0 ? runs[^1] : new ChartTextRun(string.Empty, null)));
                     return false;
                 }
 
@@ -393,6 +393,9 @@ internal static class ChartStyleReader
 
         return runs;
     }
+
+    /// <summary>A line break in the look of the run before it. Behind a field it is no field: it would show that one again.</summary>
+    private static ChartTextRun BreakAfter(ChartTextRun run) => run with { Text = "\n", Field = null, FieldId = null };
 
     /// <summary>What an <c>a:bodyPr</c> says of how a data label's text stands in its box.</summary>
     private static TextBody ReadBody(XmlReader reader) =>

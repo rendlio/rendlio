@@ -1390,6 +1390,27 @@ public sealed class ChartReaderTests
             .ShouldBe([("CELLREF", "Data!$D$4", "15"), ("CELLREF", "Data!$D$5", string.Empty), ("CELLREF", null, null), ("VALUE", null, null)]);
     }
 
+    /// <summary>
+    /// §4.8: a new paragraph behind a field, and a line break, which is what Shift and Enter make of one, is an end of a line and
+    /// not that field again (measured).
+    /// </summary>
+    [Theory]
+    [InlineData("</a:p><a:p>")]
+    [InlineData("<a:br/>")]
+    public void A_line_break_behind_a_field_is_no_field(string lineBreak)
+    {
+        ChartSeries series = ChartRun.Model(Wrap($$"""
+            <c:plotArea><c:barChart><c:ser><c:idx val="0"/><c:dLbls><c:dLbl><c:idx val="0"/><c:tx><c:rich>
+            <a:p><a:fld id="{AA}" type="CELLREF"><a:rPr b="1"/><a:t>[CELLREF]</a:t></a:fld>{{lineBreak}}<a:fld type="VALUE"><a:t>[VALUE]</a:t></a:fld>{{lineBreak}}<a:r><a:t>reached</a:t></a:r></a:p>
+            </c:rich></c:tx></c:dLbl></c:dLbls></c:ser></c:barChart></c:plotArea>
+            """)).ShouldNotBeNull().PlotArea.Plots[0].Series[0];
+
+        IReadOnlyList<ChartTextRun> runs = series.Labels.ShouldNotBeNull().Points.ShouldHaveSingleItem().Labels.Runs.ShouldNotBeNull();
+        runs.Select(static run => (run.Text, run.Field, run.FieldId)).ShouldBe(
+            [("[CELLREF]", "CELLREF", "{AA}"), ("\n", null, null), ("[VALUE]", "VALUE", null), ("\n", null, null), ("reached", null, null)]);
+        runs[1].Props.ShouldBe(runs[0].Props, "a break is as high as what stands before it");
+    }
+
     /// <summary>§5.2: what a date axis counts in, and what its major unit does; a word that is none of the three is the schema's days.</summary>
     [Fact]
     public void The_units_of_a_date_axis_are_read()
