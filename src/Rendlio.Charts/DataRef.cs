@@ -29,8 +29,8 @@ namespace Rendlio.Charts;
 public sealed record CachePoint(int? Idx, double? Number, string? Text, string? FormatCode)
 {
     /// <summary>
-    /// Whether a numeric cache says <c>#N/A</c> here, the one error Excel keeps in it: a blank point whose bar counts as
-    /// a zero on its axis (§6).
+    /// Whether a numeric cache says <c>#N/A</c> here, the one error Excel keeps in it: a blank point that a line runs on
+    /// over, and whose bar counts as a zero on its axis (§6).
     /// </summary>
     public bool NotAvailable { get; init; }
 }
