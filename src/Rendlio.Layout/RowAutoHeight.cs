@@ -372,8 +372,11 @@ internal sealed class RowAutoHeight
             bool turned = IsTurned(style);
             IReadOnlyList<RichRun>? runs = RunsOf(cell);
             bool divided = runs is not null || (cell.Value is CellValue.Text && CellContentLayout.WrapApplies(format.Alignment));
+
+            // A check box never turns (§8.11): it asks for a line of its font at a slant too.
+            bool checkBox = format.CheckBox && cell.Value is CellValue.Boolean;
             AutoHeightCell? asked = null;
-            if (merge is null && CellContentLayout.TurnsIntoLines(format.Alignment, cell.Value))
+            if (merge is null && !checkBox && CellContentLayout.TurnsIntoLines(format.Alignment, cell.Value))
             {
                 // How that is laid out depends on the height that the rest of the row asks for.
                 (inLines ??= []).Add((cell, format));
@@ -391,7 +394,7 @@ internal sealed class RowAutoHeight
             // A text whose every part states its own font is as high as those, also in a cell of a larger one, and what wraps at
             // a slant does not ask even for a line of its font (measured).
             if (turned
-                ? merge is null && cell.Value is not CellValue.Blank && !CellContentLayout.WrapsAtASlant(format.Alignment)
+                ? merge is null && cell.Value is not CellValue.Blank && (checkBox || !CellContentLayout.WrapsAtASlant(format.Alignment))
                 : asked is null || runs is null || runs.Any(static run => run.Props is null))
             {
                 row.Add(LineOf(style));

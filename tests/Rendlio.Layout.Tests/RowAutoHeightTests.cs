@@ -22,6 +22,7 @@ public sealed class RowAutoHeightTests
     private const int WrappedXf = 4;
     private const int LargeUprightLinesXf = 5;
     private const int LargeSlantedLinesXf = 6;
+    private const int LargeSlantedCheckBoxXf = 7;
 
     private static readonly ExcelLine[] Lines = [new(20, 4), new(34, 7), new(26, 12)];
 
@@ -34,6 +35,7 @@ public sealed class RowAutoHeightTests
             Xf() with { Alignment = CellAlignment.Default with { WrapText = true } },
             Xf(fontId: 1) with { Alignment = CellAlignment.Default with { WrapText = true, TextRotation = 90 } },
             Xf(fontId: 1) with { Alignment = CellAlignment.Default with { WrapText = true, TextRotation = 45 } },
+            Xf(fontId: 1) with { Alignment = CellAlignment.Default with { WrapText = true, TextRotation = 45 }, CheckBox = true },
         ],
         fonts: [FontRecord.Default, FontRecord.Default, FontRecord.Default]);
 
@@ -128,6 +130,17 @@ public sealed class RowAutoHeightTests
     {
         Height(Row(1, Number("A1", 1), Number("B1", 2, LargeUprightLinesXf))).ShouldBe(34);
         Height(Row(1, Number("A1", 1), Number("B1", 2, LargeSlantedLinesXf))).ShouldBe(20);
+    }
+
+    /// <summary>FS-03 §8.11: no angle and no wrapping changes a check box. Any other value of that format is turned as ever.</summary>
+    [Fact]
+    public void A_check_box_asks_for_a_line_of_its_font_also_at_a_slant_where_it_wraps()
+    {
+        Row row = Row(1, Number("A1", 1), Number("B1", 1, LargeSlantedCheckBoxXf) with { Value = new CellValue.Boolean(true) });
+
+        Height(row).ShouldBe(34);
+        Height(row with { HeightPt = 30.0 }).ShouldBe(34, "the stored height counts for what is turned only");
+        Height(Row(1, Number("A1", 1), Number("B1", 2, LargeSlantedCheckBoxXf))).ShouldBe(20);
     }
 
     [Fact]
