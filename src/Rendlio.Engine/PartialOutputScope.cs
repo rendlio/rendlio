@@ -51,6 +51,12 @@ public sealed class PartialOutputScope : IDisposable
     /// </summary>
     private const StringComparison PathComparison = StringComparison.OrdinalIgnoreCase;
 
+    /// <summary>
+    /// How much of a document is stored between two looks at the run's limits. A busy disk takes a few tenths of a
+    /// second for it, and half a minute for the largest documents whole.
+    /// </summary>
+    internal const int CheckpointBytes = 2 * 1024 * 1024;
+
     private readonly ResourceGovernor? _governor;
     private readonly TransientLockRetry _retry;
     private readonly FileSystemQuestions _ask;
@@ -179,6 +185,35 @@ public sealed class PartialOutputScope : IDisposable
     public void Write(string finalPath, Action<Stream> writeDocument)
     {
         ArgumentNullException.ThrowIfNull(writeDocument);
+        WriteFile(finalPath, writeDocument);
+    }
+
+    /// <summary>
+    /// Writes one output document that stands in memory whole, as <see cref="Write"/> does, and
+    /// takes a governor checkpoint (FS-12 §6) between its parts as well as behind it.
+    /// </summary>
+    /// <param name="finalPath">Where the document belongs once the whole set succeeds. Its directory must exist.</param>
+    /// <param name="document">The document.</param>
+    /// <inheritdoc cref="Write" path="/exception"/>
+    public void WriteWhole(string finalPath, ReadOnlyMemory<byte> document) =>
+        WriteFile(finalPath, stream =>
+        {
+            for (int at = 0; at < document.Length; at += CheckpointBytes)
+            {
+                if (at > 0)
+                {
+                    // Stored, and not only handed to the operating system: else the flush at the end would do all
+                    // the waiting in one go.
+                    stream.Flush(flushToDisk: true);
+                    _governor?.Checkpoint(PipelineStage.Render);
+                }
+
+                stream.Write(document.Span.Slice(at, Math.Min(CheckpointBytes, document.Length - at)));
+            }
+        });
+
+    private void WriteFile(string finalPath, Action<FileStream> writeDocument)
+    {
         (string final, string partial) = Resolve(finalPath);
         EnsureWritable();
 

@@ -32,11 +32,16 @@ namespace Rendlio.Layout;
 /// Whether this is the text of a shape. Excel divides it as a cell's, but a line may also end beside a Chinese,
 /// Japanese or Korean character, and no hyphen stands over the edge (FS-19 §7.2).
 /// </param>
+/// <param name="Checkpoint">
+/// Called while places for a line to end at are looked for, every so many letters (FS-12 §6), or <see langword="null"/>. A
+/// text may have none for a very long time, and nothing is measured meanwhile.
+/// </param>
 internal readonly record struct LineFill(
     double AvailablePt,
     Func<IReadOnlyList<StyledRun>, double> Measure,
     bool Cell = false,
-    bool Shape = false);
+    bool Shape = false,
+    Action? Checkpoint = null);
 
 /// <summary>
 /// What the line a stretch of text begins on carries already, in the place of which nothing of the stretch can stand.
@@ -196,7 +201,7 @@ internal static class CellLines
         int start = 0;
 
         // Looked for as far as they are asked for: who wants the first lines alone does not pay for the whole text.
-        using IEnumerator<(int Start, int End)> rest = (fill.Shape ? ShapeWords(logical) : Words(logical)).GetEnumerator();
+        using IEnumerator<(int Start, int End)> rest = (fill.Shape ? ShapeWords(logical, fill.Checkpoint) : Words(logical)).GetEnumerator();
         List<(int Start, int End)> words = [];
         for (int word = 0; Has(word); word++)
         {
@@ -361,12 +366,21 @@ internal static class CellLines
     /// The pieces of a shape's text a line may end between: a cell's words, and some of FS-06 §12's opportunities
     /// as well. A slash, a comma or an at-sign ends no line there either.
     /// </summary>
-    private static IEnumerable<(int Start, int End)> ShapeWords(string logical)
+    private static IEnumerable<(int Start, int End)> ShapeWords(string logical, Action? checkpoint)
     {
-        // Asked for once a text needs them: one of letters, spaces and hyphens does not, however long it is.
-        HashSet<int>? opportunities = null;
-        bool IsOpportunity(int at) =>
-            (opportunities ??= [.. LineBreaker.Segment(logical).Select(static unit => unit.Start)]).Contains(at);
+        // Worked out once a text needs them, which one of letters, spaces and hyphens does not, and as far as the words
+        // are asked for: what a box shows may be the first lines of a text of a hundred million letters.
+        using IEnumerator<LineBreakUnit> opportunities = LineBreaker.Units(logical, checkpoint).GetEnumerator();
+        int opportunity = 0;
+        bool IsOpportunity(int at)
+        {
+            while (opportunity < at && opportunities.MoveNext())
+            {
+                opportunity = opportunities.Current.Start;
+            }
+
+            return opportunity == at;
+        }
 
         int start = 0;
         for (int at = 1; at < logical.Length; at++)

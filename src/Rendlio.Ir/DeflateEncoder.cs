@@ -69,6 +69,9 @@ internal sealed class DeflateEncoder : IDisposable
     /// <summary>Input bytes accumulated before a block is closed. See the type's remarks.</summary>
     private const int BlockByteLimit = 65000;
 
+    /// <summary>How many bytes are read between two looks at the run's limits (FS-12 §6).</summary>
+    private const int CheckpointInterval = 1 << 20;
+
     /// <summary>RFC 1951 §3.2.4's cap on one stored block.</summary>
     private const int MaxStoredBlock = 65535;
 
@@ -210,8 +213,9 @@ internal sealed class DeflateEncoder : IDisposable
     /// <c>FlateDecode</c> filter reads (ISO 32000-1 §7.4.4).
     /// </summary>
     /// <param name="data">The bytes to compress; may be empty.</param>
+    /// <param name="checkpoint">As <see cref="PinnedDeflate.CompressZlib"/> takes it.</param>
     /// <returns>The zlib stream: two header bytes, the deflate data, and a big-endian Adler-32.</returns>
-    internal static byte[] CompressZlib(ReadOnlySpan<byte> data)
+    internal static byte[] CompressZlib(ReadOnlySpan<byte> data, Action? checkpoint = null)
     {
         DeflateBitWriter sink = new(Math.Max(64, data.Length / 2));
 
@@ -222,7 +226,7 @@ internal sealed class DeflateEncoder : IDisposable
         sink.WriteByte(0x9C);
 
         using DeflateEncoder encoder = new(sink);
-        encoder.Run(data);
+        encoder.Run(data, checkpoint);
 
         sink.AlignToByte();
 
@@ -371,11 +375,18 @@ internal sealed class DeflateEncoder : IDisposable
         _ => 0,
     };
 
-    private void Run(ReadOnlySpan<byte> data)
+    private void Run(ReadOnlySpan<byte> data, Action? checkpoint)
     {
         int position = 0;
+        int asked = 0;
         while (position < data.Length)
         {
+            if (position - asked >= CheckpointInterval)
+            {
+                asked = position;
+                checkpoint?.Invoke();
+            }
+
             int chain = position + MinMatch <= data.Length ? _head[HashAt(data, position)] : -1;
             InsertUpTo(data, position + 1);
 

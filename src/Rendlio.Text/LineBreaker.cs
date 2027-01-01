@@ -84,37 +84,65 @@ public static class LineBreaker
     /// <param name="text">The logical string of one cell, or of one hard-break segment of it.</param>
     /// <returns>The units, ascending and contiguous; empty when the text is.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <c>null</c>.</exception>
-    public static IReadOnlyList<LineBreakUnit> Segment(string text)
+    public static IReadOnlyList<LineBreakUnit> Segment(string text) => [.. Units(text)];
+
+    /// <summary>
+    /// The units of <see cref="Segment"/>, each worked out when it is asked for: who wants the first lines of a text
+    /// alone reads no more of it than they hold, and one character beyond.
+    /// </summary>
+    /// <param name="text">The logical string of one cell, or of one hard-break segment of it.</param>
+    /// <param name="checkpoint">
+    /// Called after every ten thousand characters that are read, so that a host can end a long text by throwing
+    /// (FS-12 §6), or <see langword="null"/>. A unit can be as long as the text, so whoever asks for the next one
+    /// does not know how long it takes.
+    /// </param>
+    /// <returns>The units, ascending and contiguous; empty when the text is.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is <c>null</c>.</exception>
+    public static IEnumerable<LineBreakUnit> Units(string text, Action? checkpoint = null)
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        List<LineBreakUnit> units = [];
-        if (text.Length == 0)
+        return Divide(text, checkpoint);
+    }
+
+    private static IEnumerable<LineBreakUnit> Divide(string text, Action? checkpoint)
+    {
+        using IEnumerator<Cluster> clusters = Fold(text, checkpoint).GetEnumerator();
+        if (!clusters.MoveNext())
         {
-            return units;
+            yield break;
         }
 
-        List<Cluster> clusters = Fold(text);
-        int[] previousNonSpace = PreviousNonSpace(clusters);
-
-        var state = State.Start(clusters[0]);
+        Cluster? twoBefore = null;
+        Cluster before = clusters.Current;
+        Cluster? next = Next(clusters);
+        Cluster? lastNonSpace = null;
+        LineBreakClass? beforeLastNonSpace = null;
+        var state = State.Start(before);
         int start = 0;
-        for (int index = 1; index < clusters.Count; index++)
+        while (next is { } after)
         {
-            Break decision = Decide(clusters, previousNonSpace, state, index);
-            if (decision != Break.Prohibited)
+            if (before.Class != LineBreakClass.SP)
             {
-                int at = clusters[index].Start;
-                units.Add(new LineBreakUnit(start, at - start, decision == Break.Mandatory));
-                start = at;
+                (lastNonSpace, beforeLastNonSpace) = (before, twoBefore?.Class);
             }
 
-            state = state.Advance(clusters[index]);
+            next = Next(clusters);
+            Break decision = Decide(new Place(twoBefore, before, after, next, lastNonSpace, beforeLastNonSpace), state);
+            if (decision != Break.Prohibited)
+            {
+                yield return new LineBreakUnit(start, after.Start - start, decision == Break.Mandatory);
+                start = after.Start;
+            }
+
+            state = state.Advance(after);
+            (twoBefore, before) = (before, after);
         }
 
-        units.Add(new LineBreakUnit(start, text.Length - start, IsHardBreak(clusters[^1].Class)));
-        return units;
+        yield return new LineBreakUnit(start, text.Length - start, IsHardBreak(before.Class));
     }
+
+    private static Cluster? Next(IEnumerator<Cluster> clusters) => clusters.MoveNext() ? clusters.Current : null;
 
     /// <summary>
     /// The scripts in one string whose line breaking UAX&#160;#14 leaves to a dictionary, in the
@@ -239,14 +267,21 @@ public static class LineBreaker
     /// <remarks>
     /// Folding here rather than inside the rules is what makes the three lookback rules
     /// (LB21a, LB28a's third form, LB30a's parity) countable: they are written about characters,
-    /// and after this pass one index is one character in the annex's sense.
+    /// and after this pass one cluster is one character in the annex's sense.
     /// </remarks>
-    private static List<Cluster> Fold(string text)
+    private static IEnumerable<Cluster> Fold(string text, Action? checkpoint)
     {
-        List<Cluster> clusters = [];
+        Cluster? open = null;
+        int read = 0;
         int index = 0;
         while (index < text.Length)
         {
+            if (++read == TextShaper.CheckpointInterval)
+            {
+                read = 0;
+                checkpoint?.Invoke();
+            }
+
             int codePoint = text[index];
             int length = 1;
             if (char.IsHighSurrogate(text[index])
@@ -259,26 +294,31 @@ public static class LineBreaker
 
             LineBreakClass combining = LineBreakProperty.Of(codePoint);
             bool isMark = combining is LineBreakClass.CM or LineBreakClass.ZWJ;
-            if (isMark && clusters.Count > 0 && CanCarryMarks(clusters[^1].Class))
+            if (isMark && open is { } carrier && CanCarryMarks(carrier.Class))
             {
-                clusters[^1] = clusters[^1] with
-                {
-                    EndsWithZeroWidthJoiner = combining == LineBreakClass.ZWJ,
-                };
+                open = carrier with { EndsWithZeroWidthJoiner = combining == LineBreakClass.ZWJ };
             }
             else
             {
-                clusters.Add(new Cluster(
+                if (open is { } complete)
+                {
+                    yield return complete;
+                }
+
+                open = new Cluster(
                     index,
                     isMark ? LineBreakClass.AL : combining,
                     codePoint,
-                    combining == LineBreakClass.ZWJ));
+                    combining == LineBreakClass.ZWJ);
             }
 
             index += length;
         }
 
-        return clusters;
+        if (open is { } last)
+        {
+            yield return last;
+        }
     }
 
     /// <summary>LB9's <c>X</c>: any class but the six a combining mark may not attach to.</summary>
@@ -291,28 +331,26 @@ public static class LineBreaker
             or LineBreakClass.ZW);
 
     /// <summary>
-    /// For each cluster, the index of the last non-<c>SP</c> cluster strictly before it, or −1.
+    /// One place a line may end at, with the characters the rules look at around it. No more of the text than that is
+    /// kept, however long it is.
     /// </summary>
-    /// <remarks>
-    /// Five rules are written <c>… SP* ×</c> (LB8, LB14, LB15a, LB16, LB17) and each needs the
-    /// character on the far side of a run of spaces. Precomputed in one pass rather than scanned
-    /// back per position, so a cell padded with a long run of spaces stays linear.
-    /// </remarks>
-    private static int[] PreviousNonSpace(List<Cluster> clusters)
-    {
-        int[] previous = new int[clusters.Count];
-        int last = -1;
-        for (int index = 0; index < clusters.Count; index++)
-        {
-            previous[index] = last;
-            if (clusters[index].Class != LineBreakClass.SP)
-            {
-                last = index;
-            }
-        }
-
-        return previous;
-    }
+    /// <param name="TwoBefore">The cluster before <paramref name="Before"/>, or <c>null</c> at the start of the text.</param>
+    /// <param name="Before">The cluster the line would end with.</param>
+    /// <param name="After">The cluster the next line would begin with.</param>
+    /// <param name="Next">The cluster behind <paramref name="After"/>, or <c>null</c> at the end of the text.</param>
+    /// <param name="LastNonSpace">
+    /// The last cluster up to <paramref name="Before"/> that is no <c>SP</c>, or <c>null</c>. Five rules are written
+    /// <c>… SP* ×</c> (LB8, LB14, LB15a, LB16, LB17) and each needs the character on the far side of a run of spaces.
+    /// Carried along rather than scanned back per position, so a cell padded with a long run of spaces stays linear.
+    /// </param>
+    /// <param name="BeforeLastNonSpace">The class of the cluster before that one, or <c>null</c> at the start of the text.</param>
+    private readonly record struct Place(
+        Cluster? TwoBefore,
+        Cluster Before,
+        Cluster After,
+        Cluster? Next,
+        Cluster? LastNonSpace,
+        LineBreakClass? BeforeLastNonSpace);
 
     /// <summary>
     /// The running lookback three rules need: LB30a's regional-indicator parity and LB25's
@@ -364,27 +402,22 @@ public static class LineBreaker
         || cluster.BaseCodePoint == LineBreakProperty.DottedCircle;
 
     /// <summary>
-    /// Whether a line may break before <paramref name="index"/>, by the first of UAX&#160;#14's
+    /// Whether a line may break at <paramref name="place"/>, by the first of UAX&#160;#14's
     /// rules that matches there.
     /// </summary>
     /// <remarks>
     /// The rules are in the annex's order and each is labelled with its number, because the order
     /// is the algorithm: several pairs are named by two rules that disagree, and the earlier one
     /// wins. LB1 was applied when <see cref="LineBreakProperty"/>'s table was derived, LB2 is the
-    /// loop starting at 1, LB3 is the final unit <see cref="Segment"/> always closes, and LB9/LB10
+    /// loop starting behind the first cluster, LB3 is the final unit <see cref="Units"/> always closes, and LB9/LB10
     /// are <see cref="Fold"/>. Everything else is here, in one place, so a rule cannot be half
     /// implemented in two.
     /// </remarks>
-    private static Break Decide(
-        List<Cluster> clusters,
-        int[] previousNonSpace,
-        State state,
-        int index)
+    private static Break Decide(in Place place, State state)
     {
-        Cluster before = clusters[index - 1];
-        Cluster after = clusters[index];
-        int beforeSpaces = previousNonSpace[index];
-        LineBreakClass acrossSpaces = beforeSpaces < 0 ? LineBreakClass.AL : clusters[beforeSpaces].Class;
+        Cluster before = place.Before;
+        Cluster after = place.After;
+        LineBreakClass acrossSpaces = place.LastNonSpace?.Class ?? LineBreakClass.AL;
 
         // LB4 — BK !
         if (before.Class == LineBreakClass.BK)
@@ -469,8 +502,9 @@ public static class LineBreaker
 
         // LB15a — (sot | BK | CR | LF | NL | OP | QU | GL | SP | ZW) [\p{Pi}&QU] SP* ×
         if (acrossSpaces == LineBreakClass.QU
-            && LineBreakProperty.IsInitialQuotation(clusters[beforeSpaces].BaseCodePoint)
-            && (beforeSpaces == 0 || OpensQuotation(clusters[beforeSpaces - 1].Class)))
+            && place.LastNonSpace is { } quotation
+            && LineBreakProperty.IsInitialQuotation(quotation.BaseCodePoint)
+            && (place.BeforeLastNonSpace is not { } opening || OpensQuotation(opening)))
         {
             return Break.Prohibited;
         }
@@ -478,7 +512,7 @@ public static class LineBreaker
         // LB15b — × [\p{Pf}&QU] ( SP | GL | WJ | CL | QU | CP | EX | IS | SY | BK | CR | LF | NL | ZW | eot )
         if (after.Class == LineBreakClass.QU
             && LineBreakProperty.IsFinalQuotation(after.BaseCodePoint)
-            && (index + 1 == clusters.Count || ClosesQuotation(clusters[index + 1].Class)))
+            && (place.Next is not { } closing || ClosesQuotation(closing.Class)))
         {
             return Break.Prohibited;
         }
@@ -522,8 +556,7 @@ public static class LineBreaker
 
         // LB21a — HL (HY | BA) ×
         if (before.Class is LineBreakClass.HY or LineBreakClass.BA
-            && index >= 2
-            && clusters[index - 2].Class == LineBreakClass.HL)
+            && place.TwoBefore?.Class == LineBreakClass.HL)
         {
             return Break.Prohibited;
         }
@@ -579,8 +612,7 @@ public static class LineBreaker
         if (IsAffix(before.Class)
             && (after.Class == LineBreakClass.NU
                 || (after.Class is LineBreakClass.OP or LineBreakClass.HY
-                    && index + 1 < clusters.Count
-                    && clusters[index + 1].Class == LineBreakClass.NU)))
+                    && place.Next?.Class == LineBreakClass.NU)))
         {
             return Break.Prohibited;
         }
@@ -660,8 +692,8 @@ public static class LineBreaker
 
         //         (AK | ◌ | AS) VI × (AK | ◌)
         if (before.Class == LineBreakClass.VI
-            && index >= 2
-            && IsAksara(clusters[index - 2])
+            && place.TwoBefore is { } aksara
+            && IsAksara(aksara)
             && IsAksaraLetter(after))
         {
             return Break.Prohibited;
@@ -670,8 +702,7 @@ public static class LineBreaker
         //         (AK | ◌ | AS) × (AK | ◌ | AS) VF
         if (IsAksara(before)
             && IsAksara(after)
-            && index + 1 < clusters.Count
-            && clusters[index + 1].Class == LineBreakClass.VF)
+            && place.Next?.Class == LineBreakClass.VF)
         {
             return Break.Prohibited;
         }

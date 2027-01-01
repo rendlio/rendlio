@@ -12,7 +12,7 @@ FS-00 §3 R4 (determinism is a product feature), FS-00 §5 (TFMs; licence policy
 
 **The compressor behind FS-07 §8.4 is first-party code in `src/Rendlio.Render.Pdf`.** It is a
 complete RFC 1951 deflate encoder inside an RFC 1950 zlib wrapper — roughly 800 lines across six
-files — reached through one seam, `IFlate`, whose only implementation is `PinnedFlate.Instance`.
+files — reached through one seam, `IFlate`, whose only implementation is `PinnedFlate`.
 
 **No dependency is added and none is vendored.** There is no new `PackageReference`, no
 `spec/dependency-policy.json` row, no `vendoredAssets` component, no SBOM entry and no provenance

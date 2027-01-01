@@ -450,6 +450,10 @@ internal static class ShapeTextRules
 
     /// <summary>Every paragraph's bullet, its number counted as Excel counts it (FS-19 §7.3).</summary>
     /// <param name="body">The body.</param>
+    /// <param name="count">
+    /// The shaper's count of letters, called with nought for each paragraph, so that the limits of a run are looked at in
+    /// a body of millions of them (FS-12 §6), or <see langword="null"/>.
+    /// </param>
     /// <returns>One entry per paragraph: its bullet, or <see langword="null"/> where it draws none.</returns>
     /// <remarks>
     /// <para>
@@ -465,7 +469,7 @@ internal static class ShapeTextRules
     /// An empty paragraph ends its level's count too, unless it carries the same number itself.
     /// </para>
     /// </remarks>
-    internal static IReadOnlyList<ParagraphBullet?> Bullets(TextBody body)
+    internal static IReadOnlyList<ParagraphBullet?> Bullets(TextBody body, Action<int>? count = null)
     {
         ArgumentNullException.ThrowIfNull(body);
 
@@ -473,6 +477,7 @@ internal static class ShapeTextRules
         Dictionary<int, (string? Scheme, int StartAt, int Counted)> counts = [];
         for (int at = 0; at < bullets.Length; at++)
         {
+            count?.Invoke(0);
             TextParagraph paragraph = body.Paragraphs[at];
             int level = paragraph.Properties?.Level ?? 0;
             var number = paragraph.Properties?.Bullet as TextBullet.AutoNumber;
@@ -628,13 +633,18 @@ internal static class ShapeTextRules
     /// <param name="body">A body that <see cref="Draws"/>.</param>
     /// <param name="exactClip">Whether §7.4's clip can be given (<see cref="ClipsExactly"/>).</param>
     /// <param name="fontColour">The frame's <c>a:fontRef</c> colour, for the colour ladder.</param>
+    /// <param name="count">As <see cref="Bullets"/> takes it.</param>
     /// <returns>The rules.</returns>
-    internal static IEnumerable<ShapeTextRule> Rules(TextBody body, bool exactClip, ShapeColor? fontColour)
+    internal static IEnumerable<ShapeTextRule> Rules(
+        TextBody body,
+        bool exactClip,
+        ShapeColor? fontColour,
+        Action<int>? count = null)
     {
         ArgumentNullException.ThrowIfNull(body);
 
         BodyProperties properties = body.Properties;
-        IReadOnlyList<ParagraphBullet?> bullets = Bullets(body);
+        IReadOnlyList<ParagraphBullet?> bullets = Bullets(body, count);
 
         // FS-19's scope table: a warp other than textNoShape, and the body's 3-D, are WordArt text
         // effects §7 does not apply.
@@ -653,6 +663,7 @@ internal static class ShapeTextRules
 
         for (int at = 0; at < body.Paragraphs.Count; at++)
         {
+            count?.Invoke(0);
             TextParagraph paragraph = body.Paragraphs[at];
             if (!paragraph.Runs.Any(HasCharacters))
             {

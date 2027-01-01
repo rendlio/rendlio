@@ -110,6 +110,33 @@ public class IrPlaybackTests
         Assert.Equal(asked, calls);
     }
 
+    [Theory]
+    [InlineData("fillPath", 99_900, 3)]
+    [InlineData("strokePath", 99_900, 3)]
+    [InlineData("text", 99_900, 3)]
+    [InlineData("text", 49_900, 2)]
+    [InlineData("text", 49_899, 1)]
+    public void Play_counts_the_segments_and_the_glyphs_that_an_op_holds(string kind, int held, int asked)
+    {
+        // One line of a turned text is one path of a million segments, so a page of a few ops can take as long as one
+        // of thousands.
+        IrPathSeg[] path = [new('M', [0.0, 0.0]), .. Enumerable.Repeat(new IrPathSeg('L', [1.0, 1.0]), held - 1)];
+        DocumentIr one = SpecFixtures.ZOrderStandard();
+        IrOp op = kind switch
+        {
+            "fillPath" => one.Pages[0].Ops.OfType<IrFillPathOp>().First() with { Path = path },
+            "strokePath" => one.Pages[0].Ops.OfType<IrStrokePathOp>().First() with { Path = path },
+            _ => one.Pages[0].Ops.OfType<IrTextOp>().First() with { Glyphs = [.. Enumerable.Repeat(new IrGlyph(1, 1.0, 0.0, 0.0), held)] },
+        };
+        DocumentIr document = one with { Pages = [one.Pages[0] with { Ops = [op, op] }] };
+        using RecordingEmitter recorder = new();
+        int calls = 0;
+
+        IrPlayback.Play(document, recorder, Meta, PdfProfile.Pdf17, SpecFixtures.PayloadsFor(document), () => calls++);
+
+        Assert.Equal(asked, calls);
+    }
+
     [Fact]
     public void Play_replays_every_op_of_the_golden_in_the_order_the_file_carries()
     {

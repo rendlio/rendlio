@@ -306,6 +306,65 @@ public sealed class HostileWorkbookTests
     }
 
     /// <summary>
+    /// A line without a letter costs a hundred (FS-12 §6), each time it is walked over: ten million of them in one shape are
+    /// a hundred kilobytes in the file.
+    /// </summary>
+    /// <param name="piece">What is repeated inside the shape's text.</param>
+    /// <param name="walks">How often the layout walks over it.</param>
+    [Theory]
+    [InlineData("<a:p/>", 8)] // its rules, its bullet twice and its text are looked at, its line is divided, shaped, placed and drawn
+    [InlineData("<a:p><a:r><a:t>a</a:t></a:r>LINES</a:p>", 5)] // the last four of these, and once the pieces between two breaks
+    [InlineData("<a:p><a:r><a:t>aFEEDS</a:t></a:r></a:p>", 5)]
+    [InlineData("<a:p><a:r><a:t>a</a:t></a:r>RUNS</a:p>", 1)]
+    public void Lines_without_a_letter_ask_for_the_limits_too(string piece, int walks)
+    {
+        const int many = 5_000;
+
+        (Asked(many) - Asked(0)).ShouldBeInRange(walks * many / 100, (walks * many / 100) + 2);
+
+        int Asked(int times)
+        {
+            string body = piece
+                .Replace("LINES", Repeat("<a:br/>", times), StringComparison.Ordinal)
+                .Replace("FEEDS", Repeat("\n", times), StringComparison.Ordinal)
+                .Replace("RUNS", Repeat("<a:r><a:t/></a:r>", times), StringComparison.Ordinal);
+            string paragraphs = body == piece ? Repeat(piece, times) : body;
+            return Checkpoints(Drawn, drawing: Box("a", "", "").Replace("</xdr:txBody>", paragraphs + "</xdr:txBody>", StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>
+    /// What a stream of the PDF is packed from and what of the file is stored are counted, in one document and in one of
+    /// its own sheet: three megabytes of a picture, which every document packs, and as many on the disk where they do not
+    /// pack.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_large_picture_asks_for_the_limits_while_it_is_packed_and_stored(bool split)
+    {
+        const int side = 1_000;
+        byte[] noise = new byte[side * side * 3];
+        new Random(1).NextBytes(noise);
+
+        var small = new DecodedImage(10, 10, new byte[300], Alpha: null);
+        var plain = new DecodedImage(side, side, new byte[noise.Length], Alpha: null);
+        var mixed = new DecodedImage(side, side, noise, Alpha: null);
+
+        // Each pair is two workbooks of one size, which are read alike.
+        (Asked(PngEncoder.EncodeCompressed(plain)) - Asked(PngEncoder.EncodeCompressed(small)))
+            .ShouldBe(2, "a question to each whole megabyte of its samples");
+        (Asked(PngEncoder.Encode(mixed)) - Asked(PngEncoder.Encode(plain)))
+            .ShouldBe(1, "and one between the first two megabytes of the file and the rest");
+
+        int Asked(byte[] picture) => Checkpoints(
+            Drawn, drawing: Picture, options: ConversionRun.Options() with { SplitSheets = split }, picture: picture);
+    }
+
+    private const string Picture =
+        """<xdr:oneCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="952500" cy="952500"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Picture"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="952500"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>""";
+
+    /// <summary>
     /// FS-12 §6 item 4: a page of ten thousand cells is written in more than one go, into a document of its own sheet
     /// and as a picture as well as into one document.
     /// </summary>
@@ -418,11 +477,16 @@ public sealed class HostileWorkbookTests
 
     /// <summary>How often a whole conversion asks for the limits of its run, counted where it samples the memory.</summary>
     private static int Checkpoints(
-        string sheet, string styles = Fonts + OneFormat, string names = "", string? drawing = null, ConvertOptions? options = null)
+        string sheet,
+        string styles = Fonts + OneFormat,
+        string names = "",
+        string? drawing = null,
+        ConvertOptions? options = null,
+        byte[]? picture = null)
     {
         using var folder = new OutputDirectory();
         string path = folder.PathTo("input.xlsx");
-        File.WriteAllBytes(path, Package(sheet, styles, names, drawing, picture: null, strings: null));
+        File.WriteAllBytes(path, Package(sheet, styles, names, drawing, picture, strings: null));
 
         int asked = 0;
         ResourceLimits limits = ResourceLimits.Defaults with { MaxMemoryBytes = 4L << 30 };

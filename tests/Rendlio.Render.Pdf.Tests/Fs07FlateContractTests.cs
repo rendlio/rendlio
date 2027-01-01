@@ -34,6 +34,37 @@ public class Fs07FlateContractTests
     }
 
     [Fact]
+    public void A_host_is_asked_after_every_megabyte_and_no_byte_depends_on_it()
+    {
+        // FS-12 §6: the content of one page can be hundreds of megabytes, and packing them takes minutes.
+        byte[] data = new byte[(5 << 19) + 1];
+        for (int at = 0; at < data.Length; at++)
+        {
+            data[at] = (byte)((at * 31 % 251) ^ (at >> 9));
+        }
+
+        int asked = 0;
+        var asking = PinnedFlate.Asking(() => asked++);
+
+        Assert.Equal(PinnedFlate.Instance.Compress(data), asking.Compress(data));
+        Assert.Equal(2, asked);
+
+        asking.Compress(data.AsSpan(0, 1 << 20));
+        Assert.Equal(2, asked);
+
+        asked = 0;
+        var stopped = PinnedFlate.Asking(() =>
+        {
+            asked++;
+            throw new OperationCanceledException();
+        });
+
+        Assert.Throws<OperationCanceledException>(() => stopped.Compress(data));
+        Assert.Equal(1, asked);
+        Assert.Throws<ArgumentNullException>(static () => PinnedFlate.Asking(null!));
+    }
+
+    [Fact]
     public void The_machinery_behind_the_seam_is_not_public()
     {
         // The seam is the public surface; RFC 1951 is an implementation. A consumer that bound to

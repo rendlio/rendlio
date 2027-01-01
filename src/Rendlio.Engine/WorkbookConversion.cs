@@ -678,18 +678,13 @@ public static class WorkbookConversion
             renderStartedAt = governor.Elapsed;
             pageCount = governor.RunStage(PipelineStage.Render, () =>
             {
-                using var emitter = new PdfSharpEmitter(document)
+                Action checkpoint = () => governor.Checkpoint(PipelineStage.Render);
+                using var emitter = new PdfSharpEmitter(document, PinnedFlate.Asking(checkpoint))
                 {
                     TrackNativeBytes = governor.AddTrackedNativeBytes,
                     MaxImagePixels = governor.Limits.MaxImagePixels,
                 };
-                byte[] pdf = IrPlayback.Play(
-                    document,
-                    emitter,
-                    meta,
-                    pdfProfile,
-                    payloads,
-                    () => governor.Checkpoint(PipelineStage.Render));
+                byte[] pdf = IrPlayback.Play(document, emitter, meta, pdfProfile, payloads, checkpoint);
 
                 // FS-07 §12, on the bytes EndDoc returned and before they are written: the budget is
                 // a report entry and never a refusal, so the same bytes go on to the scope either
@@ -1194,7 +1189,7 @@ public static class WorkbookConversion
     {
         if (destination.Path is { } path)
         {
-            outputs.Write(path, stream => stream.Write(pdf));
+            outputs.WriteWhole(path, pdf);
         }
         else if (destination.Stream is { } sink)
         {
@@ -1537,6 +1532,7 @@ public static class WorkbookConversion
         ResourceGovernor governor)
     {
         IReadOnlyDictionary<int, PdfFontPayload> payloads = Payloads(fonts, shaper, report);
+        Action checkpoint = () => governor.Checkpoint(PipelineStage.Render);
         int pages = 0;
 
         // FS-07 §9 resolves one Title from --title or the input's stem, and both are facts about the run
@@ -1557,26 +1553,20 @@ public static class WorkbookConversion
                 SplitDocumentId(runId, fileName));
 
             byte[] pdf;
-            using (var emitter = new PdfSharpEmitter(split.Document)
+            using (var emitter = new PdfSharpEmitter(split.Document, PinnedFlate.Asking(checkpoint))
             {
                 TrackNativeBytes = governor.AddTrackedNativeBytes,
                 MaxImagePixels = governor.Limits.MaxImagePixels,
             })
             {
-                pdf = IrPlayback.Play(
-                    split.Document,
-                    emitter,
-                    meta,
-                    profile,
-                    payloads,
-                    () => governor.Checkpoint(PipelineStage.Render));
+                pdf = IrPlayback.Play(split.Document, emitter, meta, profile, payloads, checkpoint);
 
                 PdfSizeBudget.Record(pdf, report);
                 PdfNotdefPlaceholders.Record(emitter.NotdefPlaceholders, report);
                 PdfImageReport.Record(emitter.ImageOutcomes, report);
             }
 
-            scope.Write(Path.Combine(directory, fileName), stream => stream.Write(pdf));
+            scope.WriteWhole(Path.Combine(directory, fileName), pdf);
 
             sheetOutputs[split.SheetIndex] = fileName;
             pages += split.Document.Pages.Count;

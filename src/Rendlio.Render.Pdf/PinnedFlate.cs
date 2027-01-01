@@ -7,10 +7,15 @@ namespace Rendlio.Render.Pdf;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Stateless and therefore safe to share; <see cref="Instance"/> is the one every caller uses. It
-/// is a singleton rather than a static class so that <see cref="IFlate"/> stays substitutable — the
-/// seam is the point, and a test that wants to prove a caller routes through the seam needs
+/// Stateless and therefore safe to share; <see cref="Instance"/> is the one a caller without limits
+/// uses. It is an object rather than a static class so that <see cref="IFlate"/> stays substitutable
+/// — the seam is the point, and a test that wants to prove a caller routes through the seam needs
 /// something to substitute.
+/// </para>
+/// <para>
+/// A conversion takes one of its own from <see cref="Asking"/>: the content of one page can be
+/// hundreds of megabytes, and packing them takes longer than a run may be over its time
+/// (FS-12 §6). The bytes are the same from either.
 /// </para>
 /// <para>
 /// <b>Why this is first-party code and not a package.</b> Two candidates were available and neither
@@ -28,13 +33,30 @@ namespace Rendlio.Render.Pdf;
 /// </remarks>
 public sealed class PinnedFlate : IFlate
 {
-    private PinnedFlate()
+    private readonly Action? _checkpoint;
+
+    private PinnedFlate(Action? checkpoint)
     {
+        _checkpoint = checkpoint;
     }
 
-    /// <summary>The shared instance. The type holds no state, so there is never a reason for another.</summary>
-    public static PinnedFlate Instance { get; } = new PinnedFlate();
+    /// <summary>The shared instance, which asks nobody.</summary>
+    public static PinnedFlate Instance { get; } = new PinnedFlate(checkpoint: null);
+
+    /// <summary>One that looks at a run's limits while it compresses; its bytes are those of <see cref="Instance"/>.</summary>
+    /// <param name="checkpoint">
+    /// Called after every megabyte of what is compressed, so that a host can end it by throwing. What it throws leaves
+    /// <see cref="Compress"/>, and no stream comes of that call.
+    /// </param>
+    /// <returns>The compressor.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="checkpoint"/> is <see langword="null"/>.</exception>
+    public static PinnedFlate Asking(Action checkpoint)
+    {
+        ArgumentNullException.ThrowIfNull(checkpoint);
+
+        return new PinnedFlate(checkpoint);
+    }
 
     /// <inheritdoc />
-    public byte[] Compress(ReadOnlySpan<byte> data) => PinnedDeflate.CompressZlib(data);
+    public byte[] Compress(ReadOnlySpan<byte> data) => PinnedDeflate.CompressZlib(data, _checkpoint);
 }

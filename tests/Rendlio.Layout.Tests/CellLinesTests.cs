@@ -447,6 +447,29 @@ public sealed class CellLinesTests
         }
     }
 
+    /// <summary>
+    /// A shape's line may also end beside a Chinese character or behind two spaces, where Unicode's rules decide. As much
+    /// of the text is read for them as the lines that are asked for hold, and where no line can end for long the host is
+    /// asked.
+    /// </summary>
+    [Fact]
+    public void A_shapes_lines_are_looked_for_as_far_as_they_are_asked_for()
+    {
+        int asked = 0;
+        var fill = new LineFill(
+            20.0, static runs => runs.Sum(static run => run.Text.Length), Shape: true, Checkpoint: () => asked++);
+
+        string[] Lines(string text, int count) =>
+            [.. CellLines.OneByOne([Run(text)], fill, LineShare.None).Take(count).Select(static line => Drawn(line.Runs))];
+
+        Lines(string.Concat(Enumerable.Repeat("\u6F22\u5B57  ", 25_000)), 2)
+            .ShouldBe(Enumerable.Repeat(string.Concat(Enumerable.Repeat("\u6F22\u5B57  ", 5)), 2));
+        asked.ShouldBe(0);
+
+        Lines(new string('\u3002', 30_000), 1).ShouldBe([new string('\u3002', 20)]);
+        asked.ShouldBe(3);
+    }
+
     [Fact]
     public void The_fill_measures_the_prefix_whole_and_not_one_unit_at_a_time()
     {

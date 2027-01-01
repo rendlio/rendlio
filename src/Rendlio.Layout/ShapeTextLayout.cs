@@ -155,6 +155,12 @@ internal sealed class ShapeTextLayout
         _decorator = decorator;
     }
 
+    /// <summary>
+    /// <see cref="TextShaper.Count"/>, for what the shaper does not see: a paragraph, a line and a run without a letter take
+    /// their time as well (FS-12 §6).
+    /// </summary>
+    internal void Count(int letters) => _shaper.Count(letters);
+
     /// <summary>Lays one body out and puts it on the sheet.</summary>
     /// <param name="site">The body, its shape's box and transform, and where its entries go.</param>
     /// <returns>The body's ops, its clip, and what the report needs to know of the route it took.</returns>
@@ -387,7 +393,7 @@ internal sealed class ShapeTextLayout
         out bool insideKorean)
     {
         BodyProperties properties = body.Properties;
-        IReadOnlyList<ParagraphBullet?> bullets = ShapeTextRules.Bullets(body);
+        IReadOnlyList<ParagraphBullet?> bullets = ShapeTextRules.Bullets(body, Count);
         Func<IReadOnlyList<StyledRun>, double> measure = runs => _shaper.Measure(runs, location).AdvancePt;
 
         List<IReadOnlyList<StyledRun>> segments = [];
@@ -421,6 +427,7 @@ internal sealed class ShapeTextLayout
 
         for (int at = 0; at < body.Paragraphs.Count; at++)
         {
+            Count(letters: 0);
             TextParagraph paragraph = body.Paragraphs[at];
             ParagraphProperties? paragraphProperties = paragraph.Properties;
             double marginPt = (paragraphProperties?.MarginLeft ?? 0) / EmuPerPoint;
@@ -450,7 +457,9 @@ internal sealed class ShapeTextLayout
             // The line ends as a cell's does in Excel, which is measured for a shape too (§7.2): spaces at its
             // end weigh nothing, it is divided at a space or behind a hyphen, and a word longer than a whole
             // line is cut. Other than in a cell, it may also end between two Chinese or Japanese characters.
-            LineFill? fill = wraps ? new LineFill(box.W - marginPt - marginRightPt, measure, Shape: true) : null;
+            LineFill? fill = wraps
+                ? new LineFill(box.W - marginPt - marginRightPt, measure, Shape: true, Checkpoint: _shaper.Checkpoint)
+                : null;
             var share = new LineShare(firstStartPt - marginPt);
 
             // A line is worked out when it is asked for, and a box that leaves lines out asks for none behind the
@@ -575,6 +584,8 @@ internal sealed class ShapeTextLayout
         double[] widths = new double[lines.Count];
         for (int at = 0; at < lines.Count; at++)
         {
+            Count(letters: 0);
+
             // The spaces at the end of a line that was filled hang over: they move neither a centred line nor a
             // right one. A body that is not wrapped fills no line, and its spaces count (§7.2, measured).
             widths[at] = wraps && segments[at].Count > 0 && segments[at][^1].Text.EndsWith(' ')
@@ -612,6 +623,7 @@ internal sealed class ShapeTextLayout
         int nextBullet = 0;
         for (int at = 0; at < lines.Count; at++)
         {
+            Count(letters: 0);
             double baseline = blockTop + lines[at].BaselinePt;
 
             while (nextBullet < laidBullets.Count && laidBullets[nextBullet].Line == at)
@@ -656,6 +668,7 @@ internal sealed class ShapeTextLayout
                 CellLines.OneByOne(piece.Runs, fill, at == 0 ? share : LineShare.None));
             for (int line = 0; divided.Has(line); line++)
             {
+                Count(letters: 0);
                 (List<StyledRun> runs, List<int> sources) = divided[line];
                 yield return new PendingLine(
                     runs,
@@ -809,13 +822,14 @@ internal sealed class ShapeTextLayout
     /// Divided here and not by <see cref="CellLines"/>, which drops what divides: the one has an <c>a:rPr</c> of its own and
     /// the other is a character of its run, and both say how high a line is (FS-19 §7.6).
     /// </remarks>
-    private static List<HardSegment> Hard(TextParagraph paragraph, RunStyle style)
+    private List<HardSegment> Hard(TextParagraph paragraph, RunStyle style)
     {
         List<HardSegment> segments = [];
         var current = new HardSegment();
 
         foreach (TextRun run in paragraph.Runs)
         {
+            Count(letters: 0);
             LineFont look = style.FontOf(run.RunProperties);
             if (run is TextRun.Break)
             {
@@ -838,6 +852,7 @@ internal sealed class ShapeTextLayout
             {
                 if (at > 0)
                 {
+                    Count(letters: 0);
                     current.LineFeed = look;
                     segments.Add(current);
                     current = new HardSegment { Rest = look };

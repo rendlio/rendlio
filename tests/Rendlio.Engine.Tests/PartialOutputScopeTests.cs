@@ -879,6 +879,48 @@ public sealed class PartialOutputScopeTests
         directory.FileNames().ShouldBeEmpty();
     }
 
+    /// <summary>A busy disk takes half a minute for the largest documents, so their parts are stored one by one.</summary>
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(PartialOutputScope.CheckpointBytes, 1)]
+    [InlineData(PartialOutputScope.CheckpointBytes + 1, 2)]
+    [InlineData((3 * PartialOutputScope.CheckpointBytes) + 7, 4)]
+    public void A_governor_checkpoint_runs_between_the_parts_of_a_large_document(int length, int asked)
+    {
+        byte[] document = new byte[length];
+        new Random(1).NextBytes(document);
+        using var directory = new OutputDirectory();
+
+        int calls = 0;
+        bool refused = false;
+        using ResourceGovernor governor = OutputFixtures.Governor(
+            new FakeTimeProvider(),
+            ResourceLimits.Defaults with { MaxMemoryBytes = 1_000L },
+            () =>
+            {
+                calls++;
+                return refused ? 2_000L : 0L;
+            },
+            static () => { });
+
+        using (var scope = new PartialOutputScope(governor))
+        {
+            scope.WriteWhole(directory.PathTo("invoice.pdf"), document);
+            calls.ShouldBe(asked);
+            scope.CommitAll();
+        }
+
+        File.ReadAllBytes(directory.PathTo("invoice.pdf")).ShouldBe(document);
+
+        refused = true;
+        Should.Throw<ResourceLimitException>(() =>
+        {
+            using var scope = new PartialOutputScope(governor);
+            scope.WriteWhole(directory.PathTo("second.pdf"), document);
+        });
+        directory.FileNames().ShouldBe(["invoice.pdf"]);
+    }
+
     [Fact]
     public void A_governor_checkpoint_runs_after_each_buffered_document()
     {

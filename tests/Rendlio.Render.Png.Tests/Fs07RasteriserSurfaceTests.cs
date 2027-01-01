@@ -200,6 +200,22 @@ public sealed class Fs07RasteriserSurfaceTests
         Assert.Equal(asked, calls);
     }
 
+    [Theory]
+    [InlineData(99_899, 1)]
+    [InlineData(99_900, 2)]
+    public void A_page_of_few_ops_that_hold_much_asks_too(int segments, int asked)
+    {
+        // One line of a turned text is one path of a million segments.
+        int calls = 0;
+        var images = new PngImageTable([]) { Checkpoint = () => calls++ };
+        IrPathSeg[] path = [new('M', [0.0, 0.0]), .. Enumerable.Repeat(new IrPathSeg('L', [1.0, 1.0]), segments - 1)];
+        var line = new IrFillPathOp(path, Rgba(Blue), IrFillRule.Nonzero);
+
+        PngRasteriser.RasterisePage(Page(20.0, 10.0, line, line), 96, new CarlitoFaceSource(), images).Dispose();
+
+        Assert.Equal(asked, calls);
+    }
+
     [Fact]
     public void The_front_opens_no_file_and_leaves_the_single_write_site_to_FS12_10()
     {

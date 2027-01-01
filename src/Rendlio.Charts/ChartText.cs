@@ -280,12 +280,11 @@ internal sealed class ChartText
             return [];
         }
 
-        IReadOnlyList<LineBreakUnit> units = LineBreaker.Segment(text);
         List<string> lines = [];
         int lineStart = -1;
         int lineEnd = -1;
 
-        foreach (LineBreakUnit unit in units)
+        foreach (LineBreakUnit unit in LineBreaker.Units(text, _context.Shaper.Checkpoint))
         {
             if (lines.Count >= most)
             {
@@ -491,12 +490,11 @@ internal sealed class ChartText
             return [];
         }
 
-        IReadOnlyList<LineBreakUnit> units = LineBreaker.Segment(text);
         List<(int Start, int End)> lines = [];
         int lineStart = -1;
         int lineEnd = -1;
 
-        foreach (LineBreakUnit unit in units)
+        foreach (LineBreakUnit unit in LineBreaker.Units(text, _context.Shaper.Checkpoint))
         {
             if (lineStart < 0)
             {

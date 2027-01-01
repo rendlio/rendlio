@@ -1211,6 +1211,24 @@ public sealed class ShapeTextLayoutTests
         }
     }
 
+    /// <summary>
+    /// The places a line may end at are looked for before anything is measured, and a text of a hundred thousand letters
+    /// can have none: no line ends beside a no-break space.
+    /// </summary>
+    [Fact]
+    public void A_text_in_which_no_line_can_end_asks_while_it_is_searched()
+    {
+        const int letters = 300_000;
+        int calls = 0;
+        using var stage = ShapeTextStage.Create(new ReportBuilder(LayoutStageMessages.Messages), checkpoint: () => calls++);
+        TextRun.Text[] runs = [.. Enumerable.Repeat(Run(string.Concat(Enumerable.Repeat("a\u00A0", 15_000))), 10)];
+
+        stage.Layout.Lay(new ShapeTextSite(
+            Body(Clipped, Paragraph(null, runs)), TextRect, LayoutTransform.Identity, default, FontColour: null, Where));
+
+        calls.ShouldBeGreaterThan(letters / 10_000);
+    }
+
     /// <summary>A turned text is outlines, and making those takes longer than shaping: the host is asked there too.</summary>
     [Fact]
     public void A_turned_text_asks_while_its_letters_become_outlines()

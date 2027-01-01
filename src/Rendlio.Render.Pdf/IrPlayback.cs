@@ -34,9 +34,6 @@ namespace Rendlio.Render.Pdf;
 /// </remarks>
 public static class IrPlayback
 {
-    /// <summary>How many ops of a page are played between two looks at the run's limits.</summary>
-    private const int CheckpointInterval = 1_000;
-
     /// <summary>
     /// Plays one document into one emitter, exactly once, in FS-07 §1's order:
     /// <c>BeginDoc</c> · <c>EmbedFont</c>* · <c>RegisterImage</c>* ·
@@ -59,8 +56,9 @@ public static class IrPlayback
     /// carries its codec and bytes.
     /// </param>
     /// <param name="checkpoint">
-    /// Called before each page and every so many ops of one, so that a host can end a long document by
-    /// throwing (FS-12 §6), or <see langword="null"/>.
+    /// Called before each page, and within one as often as <see cref="PlaybackPace"/> says, so that a host can end a
+    /// long document by throwing (FS-12 §6), or <see langword="null"/>. What the emitter compresses is asked about by
+    /// its compressor (<see cref="PinnedFlate.Asking"/>).
     /// </param>
     /// <returns>The bytes <see cref="IPdfEmitter.EndDoc"/> returned.</returns>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
@@ -113,14 +111,11 @@ public static class IrPlayback
             checkpoint?.Invoke();
             emitter.BeginPage(page.WidthPt, page.HeightPt);
 
-            int played = 0;
+            var pace = new PlaybackPace(checkpoint);
             foreach (IrOp op in page.Ops)
             {
                 PlayOp(emitter, op);
-                if (++played % CheckpointInterval == 0)
-                {
-                    checkpoint?.Invoke();
-                }
+                pace.Drawn(op);
             }
 
             foreach (IrLink link in page.Links ?? [])

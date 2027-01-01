@@ -290,6 +290,30 @@ public sealed partial class ChartRendererTests
         static double End(IrTextOp name) => name.XPt + name.Glyphs.Sum(static glyph => glyph.AdvPt);
     }
 
+    /// <summary>
+    /// The places a line may end at are looked for before anything is measured, and a text of a hundred thousand letters
+    /// can have none: no line ends beside a no-break space. The host is asked meanwhile (FS-12 §6).
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_text_in_which_no_line_can_end_asks_while_it_is_searched(bool title)
+    {
+        int asked = 0;
+        var counting = new TextShaper(_fonts, _report) { Checkpoint = () => asked++ };
+        var text = new ChartText(
+            Context() with { Shaper = counting }, ReportLocation.ForObject("Sheet1", "Chart 1"), new Rgba(0xFFu));
+        string letters = string.Concat(Enumerable.Repeat("a\u00A0", 50_000));
+        var face = new FontKey("Calibri", Bold: false, Italic: false);
+
+        int lines = title
+            ? text.WrapSegments([new TextSegment(letters, face, 10.0, new Rgba(0xFFu), Kerned: null)], 100.0).Count
+            : text.Wrap(letters, face, 10.0, 100.0).Count;
+
+        lines.ShouldBe(1);
+        asked.ShouldBe(letters.Length / 10_000);
+    }
+
     /// <summary>The advance of the first letter in these charts' face at 14 pt; a title is bold.</summary>
     private double FirstOf(bool bold, bool kerned) => _shaper.Shape(
             [new StyledRun("AVx", new FontKey("Calibri", bold, Italic: false), 14.0, 0xFFu) { Kerned = kerned }],

@@ -82,6 +82,9 @@ public sealed class LineBreakerTests
         Should.Throw<ArgumentNullException>(static () => LineBreaker.Segment(null!))
             .ParamName.ShouldBe("text");
 
+        Should.Throw<ArgumentNullException>(static () => LineBreaker.Units(null!))
+            .ParamName.ShouldBe("text");
+
         Should.Throw<ArgumentNullException>(static () => LineBreaker.DictionaryScripts(null!))
             .ParamName.ShouldBe("text");
     }
@@ -90,6 +93,44 @@ public sealed class LineBreakerTests
     public void An_empty_string_has_no_units()
     {
         LineBreaker.Segment(string.Empty).ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// The lines that a box shows are often the first few of a long text, and the rest is not read for them. Whoever asks
+    /// for all of it is asked in turn whether to go on (FS-12 §6).
+    /// </summary>
+    [Fact]
+    public void A_text_is_read_as_far_as_its_units_are_asked_for()
+    {
+        string text = string.Concat(Enumerable.Repeat("one  two  ", 5_000));
+        int asked = 0;
+
+        LineBreaker.Units(text, () => asked++).Take(100).Last().ShouldBe(new LineBreakUnit(495, 5, Mandatory: false));
+        asked.ShouldBe(0);
+
+        LineBreaker.Units(text, () => asked++).Count().ShouldBe(10_000);
+        asked.ShouldBe(text.Length / TextShaper.CheckpointInterval);
+    }
+
+    /// <summary>A text of full stops, in which no line can end, and a letter with marks without an end: one unit each.</summary>
+    [Theory]
+    [InlineData("\u3002")]
+    [InlineData("\u0301")]
+    public void A_host_can_end_a_text_in_which_no_line_can_end(string character)
+    {
+        string text = "a" + string.Concat(Enumerable.Repeat(character, 3 * TextShaper.CheckpointInterval));
+        int asked = 0;
+
+        LineBreaker.Units(text, () => asked++).Count().ShouldBe(1);
+        asked.ShouldBe(3);
+
+        asked = 0;
+        Should.Throw<OperationCanceledException>(() => LineBreaker.Units(text, () =>
+        {
+            asked++;
+            throw new OperationCanceledException();
+        }).Count());
+        asked.ShouldBe(1);
     }
 
     [Theory]

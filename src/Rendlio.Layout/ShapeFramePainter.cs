@@ -676,7 +676,8 @@ internal sealed partial class ShapeFramePainter
     {
         _textReached = true;
 
-        foreach (ShapeTextRule rule in ShapeTextRules.Rules(body, ShapeTextRules.ClipsExactly(body.Properties, turn), fontColour))
+        foreach (ShapeTextRule rule in ShapeTextRules.Rules(
+            body, ShapeTextRules.ClipsExactly(body.Properties, turn), fontColour, _text is { } counting ? counting.Count : null))
         {
             NoteText(rule, where);
         }

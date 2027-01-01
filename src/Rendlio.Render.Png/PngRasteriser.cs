@@ -62,9 +62,6 @@ public static class PngRasteriser
     /// </remarks>
     public static readonly SKColor PageBackground = new(0xFF, 0xFF, 0xFF, 0xFF);
 
-    /// <summary>How many ops of a page are drawn between two looks at the run's limits.</summary>
-    private const int CheckpointInterval = 1_000;
-
     /// <summary>
     /// FS-07 §10.2's <c>sRGB SKColorSpace</c>, held once and never disposed.
     /// </summary>
@@ -354,6 +351,7 @@ public static class PngRasteriser
         // with it. A table nobody handed over still gets one, so the row has a single code path
         // and the fallback it records simply goes nowhere (see the public overloads).
         using PngImageDraw pictures = new(images ?? new PngImageTable([]), dpi);
+        var pace = new PlaybackPace(images?.Checkpoint);
 
         try
         {
@@ -370,10 +368,7 @@ public static class PngRasteriser
 
                 // Not before the first op: the page's own bitmap is there by now, and a run near its memory limit would
                 // end before it has written a page that it has the room for.
-                if ((at + 1) % CheckpointInterval == 0)
-                {
-                    images?.Checkpoint?.Invoke();
-                }
+                pace.Drawn(ops[at]);
             }
         }
         finally

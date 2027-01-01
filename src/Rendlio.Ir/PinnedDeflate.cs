@@ -13,6 +13,11 @@ public static class PinnedDeflate
 {
     /// <summary>Compresses bytes into a zlib stream.</summary>
     /// <param name="data">The bytes; may be empty.</param>
+    /// <param name="checkpoint">
+    /// Called after every megabyte of <paramref name="data"/>, about a tenth of a second of work, so that a host can end
+    /// a long compression by throwing (FS-12 §6), or <see langword="null"/>. It changes no byte.
+    /// </param>
     /// <returns>Two header bytes, the deflate data and a big-endian Adler-32.</returns>
-    public static byte[] CompressZlib(ReadOnlySpan<byte> data) => DeflateEncoder.CompressZlib(data);
+    public static byte[] CompressZlib(ReadOnlySpan<byte> data, Action? checkpoint = null) =>
+        DeflateEncoder.CompressZlib(data, checkpoint);
 }
