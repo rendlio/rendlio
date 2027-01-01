@@ -96,6 +96,42 @@ public sealed class CfPivotGroupsTests
         Matched(sheet, Average("C5:C7 B2:B7 C2:C3"), ByRows(1)).ShouldBe("B3 C3 B5 B7 C7");
     }
 
+    /// <summary>A rule may leave out a cell in the middle of a group, and another column of the same row is in it.</summary>
+    [Fact]
+    public void A_cell_between_the_ranges_of_a_rule_is_none_of_its_group()
+    {
+        var rows = new PivotAxis([Field, Field], [Item(0, 2), Item(1), Item(1), Item(0, 2), Item(1), Item(1)]);
+        Sheet sheet = Table(rows, Single, [1, null], [2, 1], [3, 9], [1, 50], [2, 1], [3, 9]);
+
+        // C2 is empty and C5 is the largest number of its group; neither is the rule's, and B2 and B5 beside them are.
+        Matched(sheet, Average("B2:B7 C3:C4 C6:C7"), ByRows(1)).ShouldBe("B4 C4 B7 C7");
+        Matched(sheet, Top("B2:B7 C3:C4 C6:C7"), ByRows(1)).ShouldBe("B4 C4 B7 C7");
+
+        // Of the whole column they are: no average in the one group, another one in the other.
+        Matched(sheet, Average("B2:C7"), ByRows(1)).ShouldBe("B4 C5 B7");
+    }
+
+    /// <summary>An error ends a rule with deviations in its own group (FS-04 §5.6); a top goes on over the numbers.</summary>
+    [Fact]
+    public void An_error_stops_a_rule_with_deviations_in_its_own_group_alone()
+    {
+        var rows = new PivotAxis([Field, Field], [Item(0, 2), Item(1), Item(1), Item(0, 2), Item(1), Item(1)]);
+        Sheet sheet = With(
+            Table(rows, Single, [1], [1], [9], [1], [1], [9]),
+            "B2",
+            new CellValue.Error(CellError.NA));
+        CfRule deviations = Average("B2:B7") with { StdDev = 1 };
+
+        Matched(sheet, deviations, ByRows(1)).ShouldBe("B7");
+        Matched(sheet, deviations with { AboveAverage = false, StdDev = 0 }, ByRows(1)).ShouldBe("B5 B6");
+        Matched(sheet, Average("B2:B7"), ByRows(1)).ShouldBe("B7");
+        Matched(sheet, Top("B2:B7"), ByRows(1)).ShouldBe("B4 B7");
+
+        // Over all of its cells the one error is in the way of every one.
+        Matched(sheet, deviations).ShouldBeEmpty();
+        Matched(Table(rows, Single, [1], [1], [9], [1], [1], [9]), deviations).ShouldBe("B4 B7");
+    }
+
     [Fact]
     public void Each_group_has_its_own_number_of_cells_for_a_rule_in_per_cent()
     {
@@ -244,19 +280,18 @@ public sealed class CfPivotGroupsTests
         };
     }
 
-    private static Sheet With(Sheet sheet, string at, string? text)
-    {
-        if (text is null)
-        {
-            return sheet;
-        }
+    private static Sheet With(Sheet sheet, string at, string? text) =>
+        text is null ? sheet : With(sheet, at, new CellValue.Text(RichText.Plain(text)));
 
+    /// <summary>A sheet with one cell more, or another in the place of one.</summary>
+    private static Sheet With(Sheet sheet, string at, CellValue value)
+    {
         CellRef place = A1.Parse(at);
-        var cell = new Cell(place, new CellValue.Text(RichText.Plain(text)), null, null);
+        var cell = new Cell(place, value, null, null);
         return sheet with
         {
             Rows = [.. sheet.Rows.Select(row => row.Index1 == place.Row1
-                ? row with { Cells = [.. row.Cells.Append(cell).OrderBy(static one => one.Ref.Col1)] }
+                ? row with { Cells = [.. row.Cells.Where(one => one.Ref != place).Append(cell).OrderBy(static one => one.Ref.Col1)] }
                 : row)],
         };
     }
