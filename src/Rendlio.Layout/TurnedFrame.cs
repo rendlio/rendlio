@@ -25,6 +25,9 @@ internal sealed class TurnedFrame
     /// <summary>What Excel counts above the baseline of a slanted line, in parts of the em.</summary>
     private const double AboveEm = 1.05;
 
+    /// <summary>What a divided slanted line leaves free in the height of its row, in pixels of the printer.</summary>
+    private const double DividedFreePx = 1.0;
+
     /// <summary>The lines of a slanted text that Excel prints, in 1,200 letters of which each had a line to itself.</summary>
     private const int SlantedLines = 255;
 
@@ -99,10 +102,12 @@ internal sealed class TurnedFrame
     /// </remarks>
     internal double DividedPt => _quarter
         ? StretchedPt
-        : Math.Max(0.0, (_height - (2.0 * _side) - ((_ascent + _descent + _leading) * _cos)) / _sin) * _pixelPt;
+        : Math.Max(0.0, ((_height - (_line * _cos) - DividedFreePx) / _sin) - (2.0 * (_side - 2))) * _pixelPt;
 
     /// <summary>How long a turned value is that a number format fills with a character, in points.</summary>
-    internal double FilledPt => DividedPt + (_quarter ? 0.0 : 5.0 * _pixelPt);
+    internal double FilledPt => _quarter
+        ? StretchedPt
+        : (Math.Max(0.0, (_height - (2.0 * _side) - ((_ascent + _descent + _leading) * _cos)) / _sin) + 5.0) * _pixelPt;
 
     /// <summary>
     /// The length an undivided line is set by, in points: of a longer one Excel counts only the letters that have room.

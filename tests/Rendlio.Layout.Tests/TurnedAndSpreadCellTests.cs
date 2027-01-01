@@ -221,6 +221,35 @@ public sealed class TurnedAndSpreadCellTests
         Lay([TestSheets.Text("A1", "Comments")], format, [60.0], heightPt: 100.0).Content.LineCount.ShouldBe(1);
     }
 
+    /// <summary>FS-03 §8.6: a row in which Excel prints a slanted heading on two lines, and the next higher one, in which it has one.</summary>
+    [Theory]
+    [InlineData(45, "Region", "Calibri", 11.0, 284, 288)]
+    [InlineData(45, "Total amount", "Calibri", 11.0, 459, 462)]
+    [InlineData(135, "Total amount", "Calibri", 11.0, 459, 462)]
+    [InlineData(45, "Region", "Calibri", 14.0, 359, 363)]
+    [InlineData(45, "Total amount", "Calibri", 14.0, 580, 583)]
+    [InlineData(30, "Region", "Calibri", 11.0, 245, 249)]
+    [InlineData(30, "Total amount", "Calibri", 11.0, 370, 373)]
+    [InlineData(60, "Region", "Calibri", 11.0, 302, 306)]
+    [InlineData(60, "Total amount", "Calibri", 14.0, 655, 658)]
+    [InlineData(45, "Region", "Arial", 10.0, 274, 277)]
+    [InlineData(135, "Region", "Arial", 10.0, 274, 277)]
+    [InlineData(30, "Total amount", "Times New Roman", 12.0, 391, 395)]
+    [InlineData(60, "Total amount", "Times New Roman", 12.0, 548, 551)]
+    public void A_slanted_heading_stands_on_one_line_from_the_row_on_in_which_Excel_prints_it_so(
+        int rotation, string heading, string font, double sizePt, int twoLinesPx, int oneLinePx)
+    {
+        // Rows one pixel of the display apart, as they are printed at 600 to the inch (2027-01-01, build 16.0.20625).
+        Lines(twoLinesPx).ShouldBeGreaterThan(1);
+        Lines(oneLinePx).ShouldBe(1);
+
+        int Lines(int heightPx) => Lay(
+            [TestSheets.Text("A1", heading)],
+            Turned(rotation, wrap: true),
+            heightPt: heightPx * PrintedGrid.PrinterPixelPt,
+            font: FontRecord.Default with { Name = font, SizePt = sizePt }).Content.LineCount;
+    }
+
     [Theory]
     [InlineData(HorizontalAlignment.Fill, 45, true)]
     [InlineData(HorizontalAlignment.Fill, 0, true)]
@@ -824,7 +853,8 @@ public sealed class TurnedAndSpreadCellTests
     [Fact]
     public void The_character_a_format_fills_a_value_with_goes_a_little_further_at_a_slant()
     {
-        Filled(45).ShouldBe(Room(45) + (5.0 * PrintedGrid.PrinterPixelPt), tolerance: 1e-9);
+        // Further than the height of its letters, five pixels of the printer.
+        Filled(45).ShouldBe(69.25, tolerance: 0.01);
         Filled(90).ShouldBe(Room(90), tolerance: 1e-9);
 
         static TurnedFrame Frame(int angle) =>
