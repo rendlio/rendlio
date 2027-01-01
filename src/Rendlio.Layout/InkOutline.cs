@@ -219,6 +219,12 @@ internal static class StrokeOutline
     /// <summary>The most dashes one stroke is cut into; a denser one is painted without gaps.</summary>
     private const int MostDashes = 10_000;
 
+    /// <summary>
+    /// How far a dash of no length runs, in points: it is its two caps alone (FS-19 §5.1), and this much says which way
+    /// they lie.
+    /// </summary>
+    private const double DotPt = 1e-6;
+
     /// <summary>A circle of radius one, in as many corners as leave it round to a two-hundredth of its radius.</summary>
     private static readonly ImmutableArray<(double X, double Y)> Circle =
         [.. Enumerable.Range(0, 32).Select(static at => (DegreeTrig.Cos(at * 675_000.0), DegreeTrig.Sin(at * 675_000.0)))];
@@ -316,7 +322,15 @@ internal static class StrokeOutline
                 }
                 else
                 {
-                    open.Add(cut);
+                    if (dash[at] > 0.0)
+                    {
+                        open.Add(cut);
+                    }
+                    else
+                    {
+                        open = [cut, (cut.X + ((endX - x) * DotPt / length), cut.Y + ((endY - y) * DotPt / length))];
+                    }
+
                     dashes.Add(open);
                     open = null;
                     if (dashes.Count > MostDashes)
@@ -375,7 +389,7 @@ internal static class StrokeOutline
                 Disc(outline, toGrid, first ? from : to, half);
                 if (first && last)
                 {
-                    Disc(outline, toGrid, from, half);
+                    Disc(outline, toGrid, to, half);
                 }
             }
 

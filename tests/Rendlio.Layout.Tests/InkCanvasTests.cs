@@ -63,6 +63,40 @@ public sealed class InkCanvasTests
         }
     }
 
+    /// <summary>
+    /// A dash of no length is its two caps: round ones make a dot, square ones a square, and flat ones nothing. A longer one
+    /// has a cap at either end of it, and they are as far apart as it is long.
+    /// </summary>
+    [Fact]
+    public void Dots_are_the_caps_of_dashes_without_a_length()
+    {
+        // At 0, 5, 10, where the line turns, and 15, two units wide.
+        const float Disc = (float)Math.PI;
+        Covered(IrLineCap.Round, [0.0, 5.0]).ShouldBe(4.0f * Disc, 0.1f);
+        Covered(IrLineCap.Square, [0.0, 5.0]).ShouldBe(4.0f * 4.0f, 1e-3f);
+        Covered(IrLineCap.Butt, [0.0, 5.0]).ShouldBe(0.0f, 1e-3f);
+
+        // From 0 to 5, and from the corner on to 15.
+        Covered(IrLineCap.Round, [5.0, 5.0]).ShouldBe(2.0f * (10.0f + Disc), 0.1f);
+        Covered(IrLineCap.Square, [5.0, 5.0]).ShouldBe(2.0f * (10.0f + 4.0f), 1e-3f);
+
+        // A dash from 4 down to 10 begins and ends with half a disc.
+        var lone = new InkOutline();
+        IrPathSeg[] upright = [new('M', [10.0, 4.0]), new('L', [10.0, 16.0])];
+        StrokeOutline.Add(lone, new IrStrokePathOp(upright, 0xFFu, 2.0, [6.0, 20.0], IrLineCap.Round, IrLineJoin.Miter), EngineTransform.Identity);
+        float[] mask = Mask(lone, Unit);
+        Row(mask, 3).Sum().ShouldBe(Disc / 2.0f, 0.05f);
+        Row(mask, 10).Sum().ShouldBe(Disc / 2.0f, 0.05f);
+
+        static float Covered(IrLineCap cap, double[] dash)
+        {
+            var outline = new InkOutline();
+            IrPathSeg[] path = [new('M', [4.0, 14.0]), new('L', [4.0, 4.0]), new('L', [14.0, 4.0])];
+            StrokeOutline.Add(outline, new IrStrokePathOp(path, 0xFFu, 2.0, dash, cap, IrLineJoin.Miter), EngineTransform.Identity);
+            return Mask(outline, Unit).Sum();
+        }
+    }
+
     /// <summary>A corner that is no number, and one far outside, take nothing else with them.</summary>
     [Fact]
     public void Corners_that_are_no_numbers_enclose_nothing()
