@@ -708,6 +708,23 @@ public sealed class BorderLayerTests
         leaning.RightShift(1, leaning.At(1, 2), RowPt).ShouldBe(RowPt * Math.Sqrt(3.0), tolerance: 1e-9);
     }
 
+    /// <summary>§5.5 for a cell that leans: its sides and the border above it, which are drawn apart from all others.</summary>
+    /// <param name="isBlack">Whether the sheet is printed in black and white.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_borders_of_a_cell_that_leans_are_black_on_a_sheet_in_black_and_white(bool isBlack)
+    {
+        StyleTable styles = LeaningAt(45, Four(BorderStyle.Thin, Red));
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x", 1))]);
+
+        IrLineOp[] lines = [.. PaintAll(sheet, styles, Slice(1, 1, 1, 4), Grid(1, 4), isBlack: isBlack).OfType<IrLineOp>()];
+
+        lines.Count(static line => line.X1 != line.X2 && line.Y1 != line.Y2).ShouldBe(2, "its two sides");
+        lines.Count(static line => line.Y1 == line.Y2).ShouldBe(2, "above it and below");
+        lines.Select(static line => line.Rgba).Distinct().ShouldHaveSingleItem().ShouldBe(isBlack ? Rgba.Black.Value : Colour(Red));
+    }
+
     [Fact]
     public void A_line_that_leans_goes_under_a_merged_range_and_comes_out_behind_it()
     {

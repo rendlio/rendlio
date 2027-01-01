@@ -79,6 +79,26 @@ public sealed class BorderStrokeTests
         drawn.Zip(dash).ShouldAllBe(static pair => Math.Abs(pair.First - pair.Second) < 1e-9);
     }
 
+    /// <summary>
+    /// A side that leans on a page that is printed small: where the scale leaves less than half of its weight, Excel draws it
+    /// with its thinnest pen, as a hair line.
+    /// </summary>
+    /// <remarks>Measured 2027-01-01, build 16.0.20625: all styles at 45 degrees and 29 scales from 10 to 200 %.</remarks>
+    [Theory]
+    [InlineData(BorderStyle.Thin, 50, 0.96)]
+    [InlineData(BorderStyle.Thin, 49, 0.12)]
+    [InlineData(BorderStyle.Thin, 10, 0.12)]
+    [InlineData(BorderStyle.Medium, 25, 0.96)]
+    [InlineData(BorderStyle.Medium, 24, 0.12)]
+    [InlineData(BorderStyle.Thick, 20, 0.96)]
+    [InlineData(BorderStyle.Thick, 15, 0.12)]
+    [InlineData(BorderStyle.Double, 50, 0.96)]
+    [InlineData(BorderStyle.Double, 49, 0.12)]
+    [InlineData(BorderStyle.Dotted, 49, 0.12)]
+    [InlineData(BorderStyle.Dashed, 49, 0.12)]
+    public void A_side_that_leans_is_as_thin_as_a_hair_on_a_page_that_is_printed_small(BorderStyle style, int percent, double width) =>
+        BorderStroke.Leaning(style, percent / 100.0, stretch: 2.0).LinePt.ShouldBe(width, tolerance: 1e-9);
+
     /// <summary>Dash, gap, dash, gap … in points, and where on the page the first dash begins.</summary>
     [Theory]
     [InlineData(BorderStyle.Dotted, 100, 0.0, new[] { 0.48, 0.48 })]

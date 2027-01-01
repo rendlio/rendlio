@@ -18,6 +18,7 @@ public sealed class TurnedTextPageWalkTests
     private const int Slanted = 1;
     private const int Leaning = 2;
     private const int Stretched = 3;
+    private const int Divided = 4;
 
     /// <summary>A text of column A at a slant, which is longer than the column is wide.</summary>
     /// <param name="angle">Its angle.</param>
@@ -58,6 +59,24 @@ public sealed class TurnedTextPageWalkTests
 
         pages.Count.ShouldBe(2);
         pages.ShouldAllBe(static page => Shows(page));
+    }
+
+    /// <summary>
+    /// A list as a program writes it, without a height for any row: its headings are turned, and the last of them wraps. Another
+    /// heading has made the row high enough for it, so it stands on one line or two, and Excel prints one page.
+    /// </summary>
+    [Fact]
+    public void The_last_heading_of_a_list_makes_no_page_on_which_nothing_stands()
+    {
+        string[] headings = ["Name of the person", "Monday morning shift"];
+        Cell[] cells =
+        [
+            .. Enumerable.Range(1, 8).Select(column =>
+                new Cell(new CellRef(1, column), new CellValue.Text(RichText.Plain(headings[column % 2])), Slanted, Formula: null)),
+            TestSheets.Text("I1", "Remarks of the foreman", Divided),
+        ];
+
+        Pages(Of([PlainRow(1, cells), PlainRow(2, TestSheets.Text("I2", "x"))]), 45).ShouldHaveSingleItem();
     }
 
     /// <summary>Between the foot of a leaning cell and the tops of its sides no gridline stands, whatever the cells hold.</summary>
@@ -150,7 +169,13 @@ public sealed class TurnedTextPageWalkTests
         CellAlignment turned = CellAlignment.Default with { TextRotation = angle };
         var thin = new BorderEdge(BorderStyle.Thin, Rgba.Black);
         StyleTable styles = Styles(
-            [Xf(), Xf() with { Alignment = turned }, Xf(borderId: 1) with { Alignment = turned }, Xf() with { Alignment = CellAlignment.Default with { Horizontal = horizontal, Vertical = VerticalAlignment.Top, WrapText = true } }],
+            [
+                Xf(),
+                Xf() with { Alignment = turned },
+                Xf(borderId: 1) with { Alignment = turned },
+                Xf() with { Alignment = CellAlignment.Default with { Horizontal = horizontal, Vertical = VerticalAlignment.Top, WrapText = true } },
+                Xf() with { Alignment = turned with { WrapText = true } },
+            ],
             borders: [BorderRecord.None, BorderRecord.None with { Left = thin, Right = thin }]);
         DefinedName[] names = first is null
             ? []
