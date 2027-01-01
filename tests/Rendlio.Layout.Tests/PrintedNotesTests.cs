@@ -154,6 +154,59 @@ public sealed class PrintedNotesTests
         Texts(page).Any(static text => text.Unicode == "i").ShouldBe(printed);
     }
 
+    /// <summary>
+    /// §16.2: a box stands on the pages of which it takes a cell, a hidden one too, and the row or the column at whose edge
+    /// it ends is none of them. One whose corners stand the wrong way round is not printed. Each case but
+    /// the last, which lies behind the end of a sheet, was printed by Excel, in rows and in columns. The page ends behind the
+    /// fourth.
+    /// </summary>
+    /// <param name="from">The row, or the column, in which the box begins.</param>
+    /// <param name="into">How many pixels into it.</param>
+    /// <param name="to">The one in which it ends.</param>
+    /// <param name="beyond">How many pixels into that.</param>
+    /// <param name="hidden">The first that is hidden; 0 for none.</param>
+    /// <param name="last">The last that is.</param>
+    /// <param name="first">Whether the box stands on the first page.</param>
+    /// <param name="second">Whether it stands on the second.</param>
+    [Theory]
+    [InlineData(2, 0, 5, 0, 0, 0, true, false)]
+    [InlineData(5, 0, 7, 0, 0, 0, false, true)]
+    [InlineData(4, 900, 7, 0, 0, 0, true, true)]
+    [InlineData(4, 5, 7, 0, 4, 4, true, true)]
+    [InlineData(4, 0, 7, 0, 4, 4, true, true)]
+    [InlineData(2, 0, 4, 5, 4, 4, true, false)]
+    [InlineData(2, 0, 5, 5, 5, 6, true, true)]
+    [InlineData(2, 0, 5, 0, 5, 6, true, false)]
+    [InlineData(2, 0, 6, 0, 5, 6, true, true)]
+    [InlineData(7, 0, 2, 0, 0, 0, false, false)]
+    [InlineData(2_000_000, 0, 2_000_000, 900, 0, 0, false, false)]
+    public void A_box_stands_on_the_pages_whose_cells_it_takes(int from, int into, int to, int beyond, int hidden, int last, bool first, bool second)
+    {
+        foreach (bool across in new[] { false, true })
+        {
+            const int Pixel = 9_525;
+            DrawingAnchorCell begin = across ? new(from, into * Pixel, 2, 0) : new(2, 0, from, into * Pixel);
+            DrawingAnchorCell end = across ? new(to, beyond * Pixel, 4, 0) : new(4, 0, to, beyond * Pixel);
+            PageBreak[] after = [new PageBreak(Id: 4, Min: 0, Max: 16383, Manual: true)];
+
+            (LayoutResult ours, _) = Lay(
+                NotePrinting.AsDisplayed,
+                sheet => sheet with
+                {
+                    Columns = across && hidden > 0 ? [new ColumnSpan(hidden, last, 9.0, Hidden: true, CustomWidth: true, StyleXf: null, OutlineLevel: 0)] : [],
+                    Rows = across || hidden == 0 ? sheet.Rows :
+                    [
+                        .. sheet.Rows.Where(row => row.Index1 < hidden || row.Index1 > last),
+                        .. Enumerable.Range(hidden, last - hidden + 1).Select(static row => new Row(row, null, Hidden: true, false, 0, false, 0, [])),
+                    ],
+                    Print = sheet.Print! with { RowBreaks = across ? [] : after, ColumnBreaks = across ? after : [] },
+                },
+                Note("A1", "i") with { Box = Plain with { Anchor = Anchor(1, 1, 1, 1) with { From = begin, To = end } } });
+
+            ours.Ir.Pages.Take(2).Select(static page => page.Ops.OfType<IrStrokePathOp>().Count()).ShouldBe([first ? 1 : 0, second ? 1 : 0], $"across: {across}");
+        }
+    }
+
     /// <summary>§16.1: a sheet with nothing but a threaded comment prints nothing here, and says that it has no page.</summary>
     [Fact]
     public void A_sheet_has_pages_for_the_notes_that_are_printed_and_for_no_other()

@@ -251,6 +251,32 @@ internal static class AnchorGeometry
                 && Math.Abs(metrics.RowOffsetPt(lastRow) - bottom) < Hairline);
     }
 
+    /// <summary>
+    /// The cells that a box takes, hidden ones too, but not the row or the column at whose edge it ends.
+    /// </summary>
+    /// <param name="anchor">The anchor of the box, as the file states it.</param>
+    /// <returns>
+    /// The cells; <see langword="null"/> where the second corner is not behind the first in both directions. Excel prints no
+    /// such note.
+    /// </returns>
+    internal static CellRange? CellsOf(DrawingAnchor anchor) =>
+        anchor is { From: { } from, To: { } to }
+        && Between((from.Row1, from.RowOffsetEmu), (to.Row1, to.RowOffsetEmu), CellRef.MaxRow) is var (top, bottom)
+        && Between((from.Col1, from.ColOffsetEmu), (to.Col1, to.ColOffsetEmu), CellRef.MaxColumn) is var (left, right)
+            ? new CellRange(new CellRef(top, left), new CellRef(bottom, right))
+            : null;
+
+    private static (int First, int Last)? Between((int Index, long Offset) from, (int Index, long Offset) to, int max)
+    {
+        if (to.CompareTo(from) <= 0)
+        {
+            return null;
+        }
+
+        int first = Math.Clamp(from.Index, 1, max);
+        return (first, Math.Clamp(to.Offset > 0 ? to.Index : to.Index - 1, first, max));
+    }
+
     private static bool ShowsALine(DrawingFrame frame) => frame.Content switch
     {
         ConnectorContent connector => connector.Line?.Fill is not (null or ShapeFill.NoFill),

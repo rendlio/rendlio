@@ -76,7 +76,8 @@ internal sealed class NoteBoxLayer
         foreach (ShownNote note in shown)
         {
             // A box over hidden rows or columns alone has no size and is not there.
-            if (AnchorGeometry.Rect(note.Anchor, metrics) is { W: > 0.0, H: > 0.0 } rect)
+            if (AnchorGeometry.Rect(note.Anchor, metrics) is { W: > 0.0, H: > 0.0 } rect
+                && AnchorGeometry.CellsOf(note.Anchor) is { } taken)
             {
                 // Of merged cells the arrow points at the corner they have together.
                 CellRef cell = note.Note.Cell;
@@ -85,6 +86,7 @@ internal sealed class NoteBoxLayer
                     note.Note,
                     note.Box,
                     rect,
+                    taken,
                     metrics.ColumnOffsetPt(cells.To.Col1 + 1),
                     metrics.RowOffsetPt(cells.From.Row1)));
             }
@@ -113,15 +115,23 @@ internal sealed class NoteBoxLayer
 
         List<IrOp> ops = [];
         var paper = new IrRect(0.0, 0.0, setup.PaperWPt, setup.PaperHPt);
-        foreach ((FrameTransform transform, IrRect shown) in DrawingLayer.Regions(_metrics, placement.ForDrawings, area, titleWidthPt, titleHeightPt))
+        foreach ((FrameTransform transform, IrRect shown, CellRange cells) in DrawingLayer.Regions(_metrics, placement.ForDrawings, area, titleWidthPt, titleHeightPt))
         {
+            // A page whose columns or rows are all hidden shows nothing.
+            if (shown is not { W: > 0.0, H: > 0.0 })
+            {
+                continue;
+            }
+
             foreach (PlacedNote note in _notes)
             {
-                // A box that the page only touches is drawn whole; of one beside it nothing is, its line neither.
-                IrRect box = transform.Map(note.Rect);
-                if (DrawingLayer.Intersect(box, shown) is not null)
+                // A box that takes a cell of the page, a hidden one too, is drawn whole; of one beside it nothing is, its
+                // line neither. Asked by distances, a box that ends where its page does was on the next one as well
+                // whenever the sums of the two edges differed in their last bit.
+                if (note.Cells.From.Row1 <= cells.To.Row1 && note.Cells.To.Row1 >= cells.From.Row1
+                    && note.Cells.From.Col1 <= cells.To.Col1 && note.Cells.To.Col1 >= cells.From.Col1)
                 {
-                    Paint(ops, note, box, transform, shown, paper);
+                    Paint(ops, note, transform.Map(note.Rect), transform, shown, paper);
                 }
             }
         }
@@ -425,7 +435,7 @@ internal sealed class NoteBoxLayer
     ];
 
     /// <summary>A note with the place of its box and of its cell on the sheet.</summary>
-    private sealed record PlacedNote(SheetNote Note, NoteBox Box, IrRect Rect, double CellRightPt, double CellTopPt)
+    private sealed record PlacedNote(SheetNote Note, NoteBox Box, IrRect Rect, CellRange Cells, double CellRightPt, double CellTopPt)
     {
         /// <summary>Its text, laid out when the first page shows it.</summary>
         internal NoteTextBlock? Text { get; set; }

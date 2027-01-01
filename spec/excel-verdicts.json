@@ -1091,7 +1091,7 @@
     },
     {
       "path": "spec/fixtures/LAY/notes-as-displayed/input.xlsx",
-      "sha256": "5e9aa723bc4d32a25046a125381dba41754ea40e44ca4ab5b85f9b8a7a068106",
+      "sha256": "652086a68bcc4383113d9466d51f11ce848ed6bf9d0fac6e305ed0a94810ac4d",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/notes-as-displayed/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-notes.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from, 2027-01-01.",

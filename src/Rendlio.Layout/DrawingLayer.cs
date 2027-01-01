@@ -689,9 +689,9 @@ public sealed class DrawingLayer
         IrRect body = PageGeometry.BodyRect(setup, placement);
 
         List<IrOp>? ops = null;
-        foreach ((FrameTransform Transform, IrRect Rect) region in Regions(_metrics, placement, area, titleWidthPt, titleHeightPt))
+        foreach ((FrameTransform transform, IrRect rect, _) in Regions(_metrics, placement, area, titleWidthPt, titleHeightPt))
         {
-            Paint(ref ops, region, body);
+            Paint(ref ops, (transform, rect), body);
         }
 
         return ops ?? [];
@@ -718,8 +718,8 @@ public sealed class DrawingLayer
     /// <param name="area">The print area it belongs to.</param>
     /// <param name="titleWidthPt">The width of the repeated columns; 0 where the page repeats none.</param>
     /// <param name="titleHeightPt">The height of the repeated rows, likewise.</param>
-    /// <returns>For each part how the sheet is mapped onto the page, and where the part is on it.</returns>
-    internal static List<(FrameTransform Transform, IrRect Rect)> Regions(
+    /// <returns>For each part how the sheet is mapped onto the page, where the part is on it, and its cells.</returns>
+    internal static List<(FrameTransform Transform, IrRect Rect, CellRange Cells)> Regions(
         SheetAxisMetrics metrics,
         PagePlacement placement,
         AreaPages area,
@@ -739,7 +739,7 @@ public sealed class DrawingLayer
         PageSlice slice = placement.Slice;
 
         // The body slice: the page's own part of the sheet, always drawn.
-        List<(FrameTransform Transform, IrRect Rect)> regions =
+        List<(FrameTransform Transform, IrRect Rect, CellRange Cells)> regions =
         [
             Region(metrics, slice.C1, slice.C2, slice.R1, slice.R2, bodyOriginXPt, bodyOriginYPt, scale),
         ];
@@ -827,7 +827,7 @@ public sealed class DrawingLayer
     /// prefix sums the transform is composed from, so "the frame's rect ∩ the region" is one
     /// comparison in one coordinate system.
     /// </remarks>
-    private static (FrameTransform Transform, IrRect Rect) Region(
+    private static (FrameTransform Transform, IrRect Rect, CellRange Cells) Region(
         SheetAxisMetrics metrics,
         int c1,
         int c2,
@@ -846,7 +846,8 @@ public sealed class DrawingLayer
                 originXPt,
                 originYPt,
                 scale * (metrics.ColumnOffsetPt(c2 + 1) - sheetXPt),
-                scale * (metrics.RowOffsetPt(r2 + 1) - sheetYPt)));
+                scale * (metrics.RowOffsetPt(r2 + 1) - sheetYPt)),
+            new CellRange(new CellRef(r1, c1), new CellRef(r2, c2)));
     }
 
     /// <summary>One repeated-title extent, checked the way <see cref="BorderLayer"/> checks it.</summary>

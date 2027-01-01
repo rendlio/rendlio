@@ -48,7 +48,7 @@ class Note:
 
 class Sheet:
     def __init__(self, name, cells, notes, mode="atEnd", setup="", setpr="", view="", cols="", rows=None,
-                 margins=(.7, .7, .75, .75, .3, .3), area=None, titles=None, merges=()):
+                 margins=(.7, .7, .75, .75, .3, .3), area=None, titles=None, merges=(), breaks=()):
         self.__dict__.update(locals())
 
 
@@ -109,14 +109,17 @@ def book(path, sheets, normal):
             for _, (cell, value) in sorted(rows[r].items()):
                 data += '<c r="%s"><v>%s</v></c>' % (cell, value) if isinstance(value, int) else '<c r="%s" t="inlineStr"><is>%s</is></c>' % (cell, text(value))
             data += "</row>"
+        # After a row, and after a column.
+        breaks = "".join('<%sBreaks count="1" manualBreakCount="1"><brk id="%d" max="%d" man="1"/></%sBreaks>' % (k, after, end, k)
+                         for k, after, end in zip(("row", "col"), s.breaks, (16383, 1048575)) if after)
         merged = '<mergeCells count="%d">%s</mergeCells>' % (len(s.merges), "".join('<mergeCell ref="%s"/>' % m for m in s.merges)) if s.merges else ""
         write("xl/worksheets/sheet%d.xml" % i,
               HEAD + '<worksheet %s>%s<sheetViews><sheetView workbookViewId="0"%s/></sheetViews><sheetFormatPr defaultRowHeight="15"/>%s<sheetData>%s</sheetData>%s'
               '<pageMargins left="%s" right="%s" top="%s" bottom="%s" header="%s" footer="%s"/><pageSetup paperSize="9"%s cellComments="%s"/>'
-              '<headerFooter%s><oddHeader>&amp;L&amp;A &amp;P/&amp;N</oddHeader></headerFooter>%s</worksheet>' % (
+              '<headerFooter%s><oddHeader>&amp;L&amp;A &amp;P/&amp;N</oddHeader></headerFooter>%s%s</worksheet>' % (
                   NS, s.setpr, s.view, "<cols>%s</cols>" % s.cols if s.cols else "", data, merged, *s.margins, s.setup, s.mode,
                   # Between such wide margins the header has no room.
-                  ' alignWithMargins="0"' if s.margins[0] > 3 else "", '<legacyDrawing r:id="rId1"/>' if s.notes else ""),
+                  ' alignWithMargins="0"' if s.margins[0] > 3 else "", breaks, '<legacyDrawing r:id="rId1"/>' if s.notes else ""),
               CONTENT + "spreadsheetml.worksheet+xml")
         if not s.notes:
             continue
@@ -275,6 +278,14 @@ def as_displayed():
             shown("A11", "blanks beside it", client="<x:TextHAlign> Right </x:TextHAlign><x:TextVAlign> Bottom </x:TextVAlign>", anchor=box(2, 11, 4)),
             shown("A16", "justified", client="<x:TextVAlign>Justify</x:TextVAlign>", anchor=box(2, 16, 4)),
             shown("A21", "distributed", client="<x:TextVAlign>Distributed</x:TextVAlign>", anchor=box(2, 21, 4))]),
+        sheet("page's edge", {"A1": "a", "F1": "b", "A30": "c", "F30": "d"}, [
+            shown("B5", "ends with the rows of its page", anchor=box(0, 12, 4)), shown("B4", "begins with them", anchor=box(0, 16, 4)),
+            shown("B3", "ends with the columns", anchor=box(1, 2, 4)), shown("B2", "begins with them", anchor=box(3, 7, 4)),
+            shown("F20", "on two pages", anchor=box(5, 15, 4), client="<x:TextVAlign>Bottom</x:TextVAlign>")], setup=' scale="80"', breaks=(16, 3)),
+        sheet("hidden edge", {"A1": "a", "C20": "b"}, [
+            shown("A3", "from a hidden column on", anchor=(3, 0, 4, 0, 7, 0, 8, 0)), shown("A14", "behind the area", anchor=box(5, 12, 4)),
+            shown("B5", "from a hidden row on", anchor=box(0, 9, 4))], area="$A$1:$E$20", rows={10: 'hidden="1"'},
+              cols='<col min="4" max="5" width="9" hidden="1" customWidth="1"/>', breaks=(10, 4)),
     ]
 
 
