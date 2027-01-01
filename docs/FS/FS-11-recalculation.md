@@ -264,6 +264,8 @@ Two runs over the same bytes and options give the same bits. A run that has to b
    | Anything that is not followed here: a number or a text, a calculation, whole columns, a function that is not read | the copy, and it is reported | the same | the same | the same |
 
    There are as many categories as the longest series has points; names beyond that are not drawn. The name of a series over several cells of which the first is empty is not followed either: Excel writes one that stands in none of them. The charts of a workbook read 4,194,304 cells together, a text of more than 32 signs counting as several, and one reference 1,048,576; the copy of what goes beyond stays. What is reported is `F-REC-profile-violation`, `unsupported`, at the chart's place, for a chart that is printed: its copy can be older than the results. A linked shape is reported in the same way.
+
+   **Not made again yet, and not reported** (2027-01-01): the text that a data label takes from cells (`c15:datalabelsRange`, FS-05 §4.8). The label shows its copy beside a bar that shows the new result.
 4. **Shapes that are linked to a cell**, the number tiles of a report, hold a copy as well. It is made again from the cell, by FS-19 §7.3.
 5. **A print area that is a formula** ends where the new results say (FS-01 §4.6): a loan plan prints the rows of the years that are typed into it, and not those of the last time.
 6. **The rows stay as they are.** Excel fits them when it reads the file, before it calculates (FS-03 §3.2), so a long text that is calculated stands in a row of one line.
