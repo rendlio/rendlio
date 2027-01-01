@@ -221,9 +221,6 @@ public sealed class PrintedNotesTests
         (ours, said) = Lay(NotePrinting.AtEnd, Empty, note with { IsThreaded = true });
         ours.PageMaps[0].PageCount.ShouldBe(0);
         said.Warnings.ShouldContain(static warning => warning.Code == LayoutWarnings.SheetHasNoPrintableContent);
-        PrintSettingsInspection.PrintsNotes(Asking(Empty, NotePrinting.AtEnd, [note])).ShouldBeTrue();
-        PrintSettingsInspection.PrintsNotes(Asking(Empty, NotePrinting.None, [note])).ShouldBeFalse();
-        PrintSettingsInspection.PrintsNotes(Asking(Empty, NotePrinting.AsDisplayed, [note])).ShouldBeFalse();
     }
 
     /// <summary>

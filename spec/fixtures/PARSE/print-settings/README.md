@@ -161,13 +161,3 @@ parse. Every deviation this fixture could produce would be a defect.
 
 `expected.ir.json` is deliberately absent: these settings produce no IR until FS-03 resolves them
 into a `ResolvedPageSetup` and paginates.
-
-## Both verbs
-
-`rendlio sheets diagnose` over these bytes answers **exit 1** and `F-LAY-bw-draft` `approximated`, count 2, with
-`W3018` beside each. The conversion says the same, and what the fonts of the computer decide besides. They are `pageSetup` attributes, so FS-09 §5's
-print-settings classification resolves them with no geometry and no page: it runs FS-03 §5's resolution and stops
-there, because everything past that is a statement about pages. `@cellComments="atEnd"` is no entry: the sheet has no
-note that it could print (FS-03 §16).
-
-`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` drives both verbs over it.

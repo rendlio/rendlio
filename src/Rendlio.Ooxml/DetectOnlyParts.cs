@@ -67,9 +67,8 @@ public static class DetectOnlyParts
         + "them; pivot cells render from the cached values the sheet already carries.";
 
     private const string CommentsDetail =
-        "Comment, threaded-comment or legacy VML note parts are present and not printed "
-        + "(FS-01 §2.2). Notes are printed where the sheet's page setup asks for them "
-        + "(pageSetup/@cellComments), as in Excel.";
+        "Comments, threaded comments or notes are present and not printed. Notes are printed where the page setup of "
+        + "their sheet asks for them (pageSetup/@cellComments), as in Excel.";
 
     private const string EmbeddedObjectsDetail =
         "An embedded package, OLE object or ActiveX control is present and not rendered. Its bytes are never "

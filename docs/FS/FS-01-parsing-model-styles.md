@@ -1566,7 +1566,7 @@ The table below is every code FS-01 **owns**, and `ParseWarnings.Messages` is ch
 | W1010 | info | VBA project present; macros are never executed. | vbaProject.bin |
 | W1011 | info | External links present; not refreshed; cached values rendered. | externalLink parts |
 | W1012 | warn | {kind} present; ignored. | **no longer emitted since 2026-11-27** (RE-1148) — §2.2 makes the detection an `F-PARSE-pivot-refresh` occurrence only. Allocated, not reused |
-| W1013 | info | Comments/notes present; not printed (cellComments=none). | comment parts of a sheet that prints no notes (§4.9; printing: FS-03 §16) |
+| W1013 | info | Comments/notes present; not printed. | comment parts of a sheet that prints no notes (§4.9; printing: FS-03 §16) |
 | W1015 | warn | {count} data-validation rules skipped. | **no longer emitted since 2026-11-27** (RE-1148) — §4.9 makes each rule an `F-PARSE-data-validation` occurrence only. Allocated, not reused |
 | W1016 | warn | Cell reference {ref} outside sheet limits; cell skipped. | §4.2 |
 | W1017 | warn | Shared-string index out of range; blank used. | §4.3 |

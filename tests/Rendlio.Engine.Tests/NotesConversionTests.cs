@@ -55,9 +55,10 @@ public sealed class NotesConversionTests
         run.Report.Warnings.Count(static warning => warning.Code == LayoutWarnings.CellCommentsNotSupported).ShouldBe(otherwise);
         Said(Diagnose(path)).ShouldBe(Said(run.Report));
 
+        // A diagnose lists the notes that are printed too, which a conversion leaves out (FS-09 §6).
         static string[] Said(CompatibilityReport report) =>
         [
-            .. report.Features.Where(static entry => entry.Id == Features.F_LAY_CommentsPrint)
+            .. report.Features.Where(static entry => entry.Id == Features.F_LAY_CommentsPrint && entry.Status != FeatureStatus.Rendered)
                 .Select(static entry => $"{entry.Status} {entry.Count} {entry.Detail}"),
             .. report.Warnings.Where(static warning => warning.Code is ParseWarnings.CommentsPresent or LayoutWarnings.CellCommentsNotSupported)
                 .Select(static warning => $"{warning.Code} {warning.Location?.Sheet} {warning.Message}"),

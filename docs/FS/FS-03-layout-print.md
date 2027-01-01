@@ -222,7 +222,7 @@ All from `xl/worksheets/sheetN.xml` `pageSetup`, `pageMargins`, `printOptions`, 
 
 **A chartsheet's setup (§4.3) is read from `xl/chartsheets/sheetN.xml`, and its schema gives it less to say.** `CT_Chartsheet` carries `pageMargins`, `pageSetup` and `headerFooter`, and no `printOptions`, no breaks and no `pageSetUpPr`. Its `pageSetup` (`CT_CsPageSetup`) has the paper, the orientation, the first page number, `@blackAndWhite` and `@draft`, and none of `@scale`, `@fitToWidth`, `@fitToHeight`, `@pageOrder`, `@errors` and `@cellComments` (ECMA-376 5th edition, Part 4's `sml.xsd`). So §5.1, §5.2, §5.4, §5.5's `@blackAndWhite`/`@draft` row and §11 apply as written, the scale is 100 % with no `F-LAY-scale` occurrence, and §6.5's centering and §7's gridlines and headings have no input. What the schema does not give a chartsheet is not read even when a producer writes it.
 
-**Both verbs resolve this section, and that is FS-09 §5's decision rather than this one's.** `rendlio sheets diagnose` runs §5's resolution and §11.1's tokenizer over every `headerFooter` string §11.3's two attributes make selectable — the odd pair always, the even pair under `@differentOddEven`, the first pair under `@differentFirst` — because each of their refusals — a note that is not printed as in Excel (§16), a `&Z`, a picture of a header that cannot be drawn (§11.5) — is a fact about the file and none of them needs a page. It stops there: **no print region, no pagination, no titles**, so §4.2's `W3021` and every §6 entry are a conversion's alone, each being a statement about pages, and a sheet §4.3 gives no page setup (a dialog or a macro sheet) is not resolved from either verb. A chartsheet's is resolved by both — the paragraph above says how little of it there is. Which selectable string a page then takes is §11.3's reading of the page, which a diagnose does not ask, so it reads a string a conversion of the same sheet may never tokenise — the odd pair of a one-page sheet under `@differentFirst`, say — and FS-09 §5 states that among the places the two verbs part. The practical consequence for anything written below: a refusal added here that reads only the markup is raised by both verbs from the day it lands, and one that reads a rectangle is not — `DiagnoseConvertRungTests` is what says which of the two it turned out to be.
+**A `diagnose` resolves this section as a conversion does,** because it is one that writes no document (FS-09 §5).
 
 ### 5.1 Paper size
 
@@ -1445,7 +1445,7 @@ All ids live in `spec/features.yaml` before implementation (CONTRIBUTING.md rule
 | W3014 | warn | `Fit-to-page target {fw}x{fh} unreachable at 10%; emitting {nx}x{ny} pages` | §5.3 step 7 |
 | W3015 | info | `Sheet background image not printed (matches Excel)` | §10 |
 | W3016 | warn | `cellComments='{value}': not every note is printed as in Excel` | §5.5, §16 |
-| W3017 | info | `{count} rotated text runs emitted as outlines; not text-extractable` | §8.6 step 5, once per sheet |
+| W3017 | info | `Rotated text emitted as outlines; not text-extractable; runs: {count}` | §8.6 step 5, once per sheet |
 | W3018 | info | `The print option {option} is not supported yet and is ignored` | §5.5 blackAndWhite/draft |
 | W3019 | warn | `Unparseable header/footer sequence '{seq}' rendered literally` | **no longer emitted since 2026-12-30** (RE-1939): §11.1 rule 6 has what Excel does with one. Allocated, not reused |
 | W3020 | warn | `The &Z field (the folder of the workbook) prints nothing` | §11.2 |

@@ -122,7 +122,7 @@ Pages, breaks, scaling, headers and footers.
 | W3013 | info | `Merged range {ref} crosses a page break; drawn clipped per page` |
 | W3014 | warn | `Fit-to-page target {fw}x{fh} unreachable at 10%; emitting {nx}x{ny} pages` |
 | W3015 | info | `Sheet background image not printed (matches Excel)` |
-| W3016 | warn | `cellComments='{value}' is not supported yet; the comments are not printed` |
+| W3016 | warn | `cellComments='{value}': not every note is printed as in Excel` |
 | W3017 | info | `Rotated text emitted as outlines; not text-extractable; runs: {count}` |
 | W3018 | info | `The print option {option} is not supported yet and is ignored` |
 | W3019 | warn | `Unparseable header/footer sequence '{seq}' rendered literally` |

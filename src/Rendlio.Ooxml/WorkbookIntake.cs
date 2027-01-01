@@ -33,8 +33,7 @@ public sealed record WorkbookIntake(
     WorkbookModel Workbook,
     StyleTable Styles,
     ResolvedTheme Theme,
-    string WorkbookPart,
-    IReadOnlyDictionary<int, string> Chartsheets)
+    string WorkbookPart)
 {
     /// <summary>
     /// The part names of the worksheets whose notes are printed (FS-01 §4.16):
@@ -197,8 +196,7 @@ public static class WorkbookIntakeReader
                 read.SheetParts),
             styles,
             theme,
-            workbookPart,
-            chartsheets)
+            workbookPart)
         {
             SheetsWithPrintedNotes =
             [

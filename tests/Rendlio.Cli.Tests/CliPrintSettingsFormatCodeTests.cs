@@ -8,9 +8,9 @@ using Rendlio.Report;
 namespace Rendlio.Cli.Tests;
 
 /// <summary>
-/// FS-09 §5's print-settings classification and format-code pass read back out of the reports real
-/// runs wrote: <c>sheets diagnose --report</c> beside <c>sheets convert --report</c>, over the
-/// committed workbooks whose refusals only those two passes reach (RE-1458).
+/// The refusals of a print setting, a header and a number format, read back out of the reports that
+/// <c>sheets diagnose</c> and <c>sheets convert</c> wrote: the same ids and counts from both, twice the same
+/// from one of them, and the format code quoted where the value of the cell is not (FS-09 §5).
 /// </summary>
 public sealed class CliPrintSettingsFormatCodeTests : IDisposable
 {
@@ -42,11 +42,7 @@ public sealed class CliPrintSettingsFormatCodeTests : IDisposable
 
     public void Dispose() => Directory.Delete(_scratch, recursive: true);
 
-    /// <summary>
-    /// Three committed workbooks that answered exit 0 from <c>diagnose</c> and exit 2 from
-    /// <c>convert</c> before RE-1458, with the <c>unsupported</c> ids and counts each README's
-    /// <c>## Both verbs</c> section states — the same from either verb.
-    /// </summary>
+    /// <summary>Three committed workbooks with the <c>unsupported</c> ids and counts that either command reports.</summary>
     public static TheoryData<string, string[]> Refusals => new()
     {
         { "LAY/hf-field-codes", [Row(Features.F_LAY_HfPath, 1)] },

@@ -110,14 +110,14 @@ internal static class PageSetupResolver
     /// <summary>The detail for a threaded comment at the end of the sheet (§16.1).</summary>
     internal const string ThreadedCommentDetail =
         "A threaded comment is not printed. At the end of the sheet Excel prints those of the cells it prints, with the names "
-        + "of their writers and the local time of every answer (FS-03 §16.1)";
+        + "of their writers and the local time of every answer.";
 
     /// <summary>The detail for a note whose box does not say where it stands (§16.2).</summary>
     internal const string NoteWithoutPlaceDetail =
         "A note is shown on the sheet and its box states no place (x:Anchor); it is not printed";
 
     /// <summary>The opening of the detail for a note whose box states something that is not drawn (§16.2).</summary>
-    internal const string NoteBoxDetail = "The box of a note is printed without what it states here (FS-03 §16.2): ";
+    internal const string NoteBoxDetail = "The box of a note is printed without what it states here: ";
 
     /// <summary>The detail an <c>F-LAY-background</c> occurrence carries (§10).</summary>
     internal const string BackgroundImageDetail =
