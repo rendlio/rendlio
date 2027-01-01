@@ -5,7 +5,7 @@ using Rendlio.Model;
 
 namespace Rendlio.Ooxml;
 
-/// <summary>Reads the <c>v:textbox</c> of a form control, whose text is written as HTML (FS-01 §4.14).</summary>
+/// <summary>Reads the <c>v:textbox</c> of a form control, whose text is written as HTML (FS-01 §4.15).</summary>
 /// <remarks>
 /// Excel prints this text only where the drawing part has no shape that stands for the control: in a workbook of
 /// Excel 2007, or of a program that writes the legacy drawing alone.

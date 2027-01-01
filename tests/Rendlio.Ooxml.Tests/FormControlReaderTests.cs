@@ -4,7 +4,7 @@ using Rendlio.Model;
 namespace Rendlio.Ooxml.Tests;
 
 /// <summary>
-/// FS-01 §4.14: what a sheet has of its form controls, and which of the four places that say it counts. What a page
+/// FS-01 §4.15: what a sheet has of its form controls, and which of the four places that say it counts. What a page
 /// shows of them is <c>FormControlConversionTests</c>' to say, over workbooks that Excel printed as well.
 /// </summary>
 public sealed class FormControlReaderTests

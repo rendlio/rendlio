@@ -44,7 +44,7 @@ public enum FormControlState
     Mixed,
 }
 
-/// <summary>A form control of a sheet, as its parts state it (FS-01 §4.14).</summary>
+/// <summary>A form control of a sheet, as its parts state it (FS-01 §4.15).</summary>
 /// <param name="Kind">What it is.</param>
 /// <remarks>
 /// The cells it is linked to are named here and not read. Excel shows what stands in them now, and the state here is

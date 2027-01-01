@@ -191,7 +191,7 @@ public sealed class OpcPartGraphTests
     [Fact]
     public void A_ctrlProp_relationship_is_recorded_under_its_own_role_rather_than_the_deferred_one()
     {
-        // §4.14 reads it, and tells it from a diagramData by its role: GraphPart records no relationship type.
+        // §4.15 reads it, and tells it from a diagramData by its role: GraphPart records no relationship type.
         GraphRunResult result = ReadFromWorkbook(
             RelationshipRegistry.OfficeDocumentPrefix + "ctrlProp",
             "xl/ctrlProps/ctrlProp1.xml");

@@ -14,7 +14,7 @@ namespace Rendlio.Ooxml;
 /// </param>
 internal sealed record LegacyDrawing(IReadOnlyList<LegacyShape> Pictures, IReadOnlyList<LegacyForm> Forms);
 
-/// <summary>One form control of a legacy drawing (FS-01 §4.14).</summary>
+/// <summary>One form control of a legacy drawing (FS-01 §4.15).</summary>
 /// <param name="Id">The id of its shape.</param>
 /// <param name="Anchor"><c>x:Anchor</c>, or <see langword="null"/> when it is absent or no eight numbers.</param>
 /// <param name="Box">

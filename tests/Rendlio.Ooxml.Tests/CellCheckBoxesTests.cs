@@ -1,6 +1,6 @@
 namespace Rendlio.Ooxml.Tests;
 
-/// <summary>FS-01 §6.10: which formats show TRUE and FALSE as a check box.</summary>
+/// <summary>FS-01 §6.11: which formats show TRUE and FALSE as a check box.</summary>
 public sealed class CellCheckBoxesTests
 {
     private const string Checkbox = """<bag type="Checkbox"/>""";

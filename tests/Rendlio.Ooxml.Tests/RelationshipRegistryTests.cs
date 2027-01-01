@@ -66,7 +66,7 @@ public sealed class RelationshipRegistryTests
         // whether to read a part's relationships from its read mode alone. §2.4's roles are in
         // this list for the same reason as §2.2's — being silent is not being followed, and a
         // housekeeping part whose rels were walked could still drag an unreachable part into the
-        // graph. The properties of a form control are read (§4.14) and are not among them.
+        // graph. The properties of a form control are read (§4.15) and are not among them.
         PartRole[] detectOnly =
         [
             PartRole.VbaProject, PartRole.ExternalLink, PartRole.Connections,

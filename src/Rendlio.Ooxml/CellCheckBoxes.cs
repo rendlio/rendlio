@@ -5,7 +5,7 @@ using Rendlio.Report;
 namespace Rendlio.Ooxml;
 
 /// <summary>
-/// Which formats show TRUE and FALSE as a check box (FS-01 §6.10). A format names an entry of the workbook's
+/// Which formats show TRUE and FALSE as a check box (FS-01 §6.11). A format names an entry of the workbook's
 /// <c>FeaturePropertyBags</c> part, and four bags further that part says <c>Checkbox</c>.
 /// </summary>
 internal static class CellCheckBoxes

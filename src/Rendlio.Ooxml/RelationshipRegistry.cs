@@ -124,7 +124,7 @@ public static class RelationshipRegistry
             PartReadMode.Detected,
             PartRequirement.Optional),
 
-        // §4.14 and §6.10: what a form control shows, and which cells show a check box.
+        // §4.15 and §6.11: what a form control shows, and which cells show a check box.
         Office("ctrlProp", PartRole.FormControl, PartReadMode.FullyParsed, PartRequirement.Optional),
         new(
             MicrosoftOfficePrefix + "2022/11/relationships/FeaturePropertyBag",

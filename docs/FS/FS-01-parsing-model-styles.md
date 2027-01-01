@@ -124,8 +124,8 @@ Parsing starts at `[Content_Types].xml` and `_rels/.rels`, follows the `officeDo
 | `xl/pivotTables/pivotTableN.xml` | `pivotTable` | streamed: range and name of the style, which is not painted yet (§4.11) |
 | `xl/slicers/slicerN.xml`, `xl/slicerCaches/slicerCacheN.xml` | `…microsoft.com/office/2007/relationships/slicer`, `…/slicerCache` | streamed (§4.14) |
 | `xl/timelines/timelineN.xml`, `xl/timelineCaches/timelineCacheN.xml` | `…microsoft.com/office/2011/relationships/timeline`, `…/timelineCache` | streamed (§4.14) |
-| `xl/ctrlProps/ctrlPropN.xml` | `ctrlProp` | fully parsed: what a form control is and shows (§4.14) |
-| `xl/featurePropertyBag/featurePropertyBag.xml` | **full URI** `http://schemas.microsoft.com/office/2022/11/relationships/FeaturePropertyBag` | streamed, for the cells that show a check box (§6.10) |
+| `xl/ctrlProps/ctrlPropN.xml` | `ctrlProp` | fully parsed: what a form control is and shows (§4.15) |
+| `xl/featurePropertyBag/featurePropertyBag.xml` | **full URI** `http://schemas.microsoft.com/office/2022/11/relationships/FeaturePropertyBag` | streamed, for the cells that show a check box (§6.11) |
 | `docProps/core.xml` | package `metadata/core-properties` | `dc:title`, `dc:creator` only, offered to the PDF emitter |
 
 **The `chartEx` row is a full URI, and it has to be.** Every other row in the table names a suffix
@@ -362,7 +362,7 @@ Three shapes a real part reaches, which this decides rather than leaving to a tr
 | `xl/pivotCache/*` | `pivotCacheDefinition` | none | skipped (pivot **cells** render from cached values; a slicer takes its items from the definition, §4.14) |
 | `customXml/*` | `customXml` | none | skipped |
 | `xl/comments*.xml`, `xl/threadedComments/*` | `comments`, `…/2017/10/relationships/threadedComment` | W1013 | skipped (printing is FS-03's `F-LAY-comments-print`, M6) |
-| `xl/drawings/vmlDrawingN.vml` | `vmlDrawing` | W1013 on a sheet that has a part with notes, else none | skipped (the shapes of notes). The part also holds the shapes of embedded objects and of form controls, which §4.13 and §4.14 read, or, where a sheet's `legacyDrawingHF` names it, the pictures of headers and footers: §4.12 |
+| `xl/drawings/vmlDrawingN.vml` | `vmlDrawing` | W1013 on a sheet that has a part with notes, else none | skipped (the shapes of notes). The part also holds the shapes of embedded objects and of form controls, which §4.13 and §4.15 read, or, where a sheet's `legacyDrawingHF` names it, the pictures of headers and footers: §4.12 |
 | `xl/tables/tableN.xml` | `table` | W1026 for one that cannot be read | rendered: the one part of this table that is read (§4.11) and painted (§6.9). One that cannot be read is unsupported |
 | `xl/embeddings/*`, OLE objects, ActiveX | `oleObject`, `control`, `package` | none | The object is never opened. `package` is an embedded workbook, document or presentation of Office 2007 and later. One on a worksheet is reported where it is drawn (§4.13, FS-03 §14.3); one that hangs on a chart is the data the chart was made of, stands on no sheet and is not reported; any other is W1021, `unsupported` |
 | `xl/calcChain.xml` | `calcChain` | none | ignored silently (no fidelity impact) |
@@ -393,7 +393,7 @@ ECMA-376 has two forms. The **common** one (its "transitional") is what every pr
 | The value of a date cell | a number | `t="d"` and a date, a time or a duration as text | §4.4 |
 | Notes and the pictures of a header (`legacyDrawing`, `legacyDrawingHF`) | written plainly | inside `<mc:Choice Requires="v">`. Beside the one of a header stands an `mc:Fallback` with `<drawingHF>`, which names a drawing part with the same pictures; beside the one of the notes stands none | the branch is taken |
 | The box of a note, for a program without VML | not written | in the drawing: an empty `<mc:Choice Requires="v"/>` and the box in the `mc:Fallback` | the empty branch is taken: no box, as in Excel |
-| The shape that stands in the drawing for a form control or an embedded object | in an `mc:Choice` that requires `a14`, and hidden | among the other shapes, and not said to be hidden; often without its `a14:compatExt` | a shape whose `cNvPr/@id` is the `@shapeId` of a `control` or an `oleObject` of the sheet is the stand-in of that object, in either form: Excel draws the object (§4.13, §4.14) |
+| The shape that stands in the drawing for a form control or an embedded object | in an `mc:Choice` that requires `a14`, and hidden | among the other shapes, and not said to be hidden; often without its `a14:compatExt` | a shape whose `cNvPr/@id` is the `@shapeId` of a `control` or an `oleObject` of the sheet is the stand-in of that object, in either form: Excel draws the object (§4.13, §4.15) |
 
 Measured with Excel 16.0.20625 on 30 and 31 December 2026: 384 workbooks saved by it in both forms and compared, and small ones that mix the two. `PARSE/strict-form` holds one it saved in both, and its page. A workbook whose `workbook.xml` has a strict root records `F-PARSE-strict-ooxml` `rendered` there; the report's other entries are the ones the common form gets, but for one: a strict sheet with a metafile in its header has an `F-IMG-metafile` (W4102) more, for the copy in the drawing part. **W1008**, which refused such a workbook until RE-1954, stays allocated and is no longer emitted.
 
@@ -953,7 +953,7 @@ Excel prints an embedded object, an ActiveX control and a picture of the old kin
 - **The order.** The drawing part holds a stand-in for the object, hidden in the common form and not said to be in the strict one (§2.3): the `xdr:sp` whose `cNvPr/@id` is the `@shapeId` of an object or a control of the sheet, else one whose `a14:compatExt/@spid` names the shape. The id comes first: many strict workbooks leave the other out, and on a copied sheet it names the shape of the first one. An object whose picture the worksheet names is painted where its stand-in is; any other lies above everything else, by `z-index`. Every other stand-in that is not hidden, and one that names nothing the sheet has, is a shape like any other.
 - **Groups.** Excel writes a group into the drawing part alone. An object that is painted where its stand-in is stands in the group too: between the same members, and in the place that the group gives the stand-in, whatever the `objectPr` says of it (FS-19 §9.3).
 - **The camera's picture of cells** (`a14:cameraTool`) is a picture of the drawing part, and the shape it names is not drawn a second time. Excel 2007 has the shape alone, with `x:Camera`. The cells are not painted anew: it is the picture that the workbook keeps, and the report says so.
-- **Form controls** stand in the same part: `Button`, `Checkbox`, `Drop` and the others (§4.14).
+- **Form controls** stand in the same part: `Button`, `Checkbox`, `Drop` and the others (§4.15).
 
 Excel writes the lines of a button's text with `<br>`, as HTML has it. Such a part is not well-formed XML and nothing is wrong with it, so every `<br>` in it is read as `<br/>`. A part that still cannot be read is **W1005**, and the objects of that sheet are reported as missing. The pictures of the legacy drawing count against the limit of pictures of a sheet, and so do, by themselves, those that the worksheet names (FS-12 §11).
 
@@ -1016,7 +1016,7 @@ Of the 360 public test workbooks none has a slicer or a timeline. The forms abov
 wrote on 2026-12-31. The fixtures are `LAY/slicers`, `LAY/timelines` and `LAY/slicer-flagged`.
 
 
-### 4.14 Form controls
+### 4.15 Form controls
 
 A form control of Excel is written in four places: a `control` of the worksheet's `controls`, a `ctrlProp` part, a hidden stand-in among the shapes of the drawing part, and a shape of the legacy drawing. A workbook of Excel 2007 has the last alone. `FormControlReader` and `LegacyDrawingReader` read them, `SheetObjects` joins them into a frame of the kind `FormControl` among `Sheet.Drawings`, in the place and the order of §4.13, and FS-03 §14.4 draws it. Measured on Excel 16.0.20625, 31 December 2026, by changing one of the places at a time; `FormControlReaderTests` holds the rules and `LAY/form-controls` a workbook of them.
 
@@ -1439,7 +1439,7 @@ which Excel writes them down when they are copied, and the same reader reads it.
 workbook's theme; the greys are not. A workbook's own style with the name of one of these needs no rule: Excel does
 not open such a workbook.
 
-### 6.10 Check boxes in cells
+### 6.11 Check boxes in cells
 
 Since 2024 Excel shows TRUE and FALSE as a check box where the format of the cell says so. The format is an `xf` with
 `extLst/ext/xfpb:xfComplement/@i`: a number that leads into the feature property bags, and there over a few steps to a

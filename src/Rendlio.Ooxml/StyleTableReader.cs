@@ -1273,7 +1273,7 @@ public static partial class StyleTableReader
                 statedAlignment);
         }
 
-        /// <summary>Whether an <c>xf/extLst</c> names a check box (§6.10), leaving the reader on its end tag.</summary>
+        /// <summary>Whether an <c>xf/extLst</c> names a check box (§6.11), leaving the reader on its end tag.</summary>
         private bool ShowsCheckBox(XmlReader reader)
         {
             bool shows = false;

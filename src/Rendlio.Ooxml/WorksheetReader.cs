@@ -249,7 +249,7 @@ public static class WorksheetReader
         // The frames land on the sheet because FS-03 §4.2(e) is stated over them and FS-03 §14
         // resolves them: a rectangle that extends the printed extent is a fact about the sheet, not
         // about the relationship. The embedded objects and the form controls come out of the legacy
-        // drawing and stand among them (§4.13, §4.14).
+        // drawing and stand among them (§4.13, §4.15).
         return content with
         {
             Sheet = content.Sheet with

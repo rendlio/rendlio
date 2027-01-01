@@ -210,7 +210,7 @@ public sealed record SheetDetections(
 /// that anchors no drawing and for one whose drawing part could not be read (W1005).
 /// <para>
 /// The embedded objects and the form controls that the sheet's <em>legacy</em> drawing shows stand among them, each
-/// where its stand-in is (FS-01 §4.13, §4.14). Its notes do not: they are a flag,
+/// where its stand-in is (FS-01 §4.13, §4.15). Its notes do not: they are a flag,
 /// <see cref="SheetDetections.Comments"/> (FS-01 §4.9).
 /// </para>
 /// </param>

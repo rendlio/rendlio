@@ -1,6 +1,6 @@
 # LAY/form-control-entries-legacy
 
-**Exercises:** FS-03 §14.4 and FS-01 §4.14, for a workbook whose controls stand in the legacy drawing alone, as
+**Exercises:** FS-03 §14.4 and FS-01 §4.15, for a workbook whose controls stand in the legacy drawing alone, as
 Excel 2007 wrote them.
 
 **Registered under:** `F-LAY-form-control` (FS-03).

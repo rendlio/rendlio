@@ -1,6 +1,6 @@
 # LAY/form-control-entries
 
-**Exercises:** FS-03 §14.4 and FS-01 §4.14: lists and drop-downs whose entries stand in the file and in no cell, and how
+**Exercises:** FS-03 §14.4 and FS-01 §4.15: lists and drop-downs whose entries stand in the file and in no cell, and how
 much of the cells is seen through the fill and the line of a check box.
 
 **Registered under:** `F-LAY-form-control` (FS-03).

@@ -1,6 +1,6 @@
 # LAY/cell-check-boxes
 
-**Exercises:** FS-03 §8.11, which draws the check box of a cell, and FS-01 §6.10, which reads that a cell has one.
+**Exercises:** FS-03 §8.11, which draws the check box of a cell, and FS-01 §6.11, which reads that a cell has one.
 
 **Registered under:** `F-LAY-cell-checkbox` (FS-03).
 

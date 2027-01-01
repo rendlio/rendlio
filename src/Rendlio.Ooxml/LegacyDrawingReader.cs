@@ -18,7 +18,7 @@ namespace Rendlio.Ooxml;
 /// </para>
 /// <para>
 /// <b>A form control prints without a type,</b> and has a fill and a line unless it states <c>f</c> for them,
-/// whatever its type says (31 December 2026, FS-01 §4.14). A note stands in the same part and is FS-03 §7.4's.
+/// whatever its type says (31 December 2026, FS-01 §4.15). A note stands in the same part and is FS-03 §7.4's.
 /// </para>
 /// </remarks>
 internal static class LegacyDrawingReader

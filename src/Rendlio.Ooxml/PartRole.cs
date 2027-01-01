@@ -121,7 +121,7 @@ public enum PartRole
 
     /// <summary>
     /// §2.4's <c>ctrlProp</c>: the properties of one native form control — a button, a check box,
-    /// a list box. Read for what the control is and shows (§4.14); one part is one control.
+    /// a list box. Read for what the control is and shows (§4.15); one part is one control.
     /// </summary>
     FormControl,
 
@@ -163,7 +163,7 @@ public enum PartRole
     /// <summary>The axis of one timeline and what is selected on it (§4.14).</summary>
     TimelineCache,
 
-    /// <summary>The feature property bags. Read for the formats that show TRUE and FALSE as a check box (§6.10).</summary>
+    /// <summary>The feature property bags. Read for the formats that show TRUE and FALSE as a check box (§6.11).</summary>
     FeatureProperties,
 }
 

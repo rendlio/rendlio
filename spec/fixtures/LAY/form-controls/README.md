@@ -1,6 +1,6 @@
 # LAY/form-controls
 
-**Exercises:** FS-03 §14.4, which draws form controls, and FS-01 §4.14, which reads them.
+**Exercises:** FS-03 §14.4, which draws form controls, and FS-01 §4.15, which reads them.
 
 **Registered under:** `F-LAY-form-control` (FS-03).
 

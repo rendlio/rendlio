@@ -5,7 +5,7 @@ using Rendlio.Report;
 
 namespace Rendlio.Ooxml;
 
-/// <summary>Reads the <c>ctrlProp</c> part of a form control: what it is, its state and its cells (FS-01 §4.14).</summary>
+/// <summary>Reads the <c>ctrlProp</c> part of a form control: what it is, its state and its cells (FS-01 §4.15).</summary>
 /// <remarks>
 /// Its place, its fill and its words stand in other parts, which <see cref="SheetObjects"/> joins to it. A workbook of
 /// Excel 2007 has no such part, and then the legacy drawing says the same

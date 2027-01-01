@@ -19,7 +19,7 @@ namespace Rendlio.Ooxml;
 /// </param>
 internal sealed record SheetObject(string ShapeId, string? Name, string? ImageId, DrawingAnchor? Anchor, bool? Print);
 
-/// <summary>One <c>control</c> of a sheet whose relationship leads to a <c>ctrlProp</c> part (FS-01 §4.14).</summary>
+/// <summary>One <c>control</c> of a sheet whose relationship leads to a <c>ctrlProp</c> part (FS-01 §4.15).</summary>
 /// <param name="ShapeId">The id of the legacy shape it is, as <see cref="SheetObject.ShapeId"/>.</param>
 /// <param name="Name"><c>control/@name</c>.</param>
 /// <param name="PropertiesId">The relationship id of its <c>ctrlProp</c> part.</param>
@@ -32,7 +32,7 @@ internal sealed record SheetControl(string ShapeId, string? Name, string Propert
 
 /// <summary>
 /// Joins what a worksheet, its drawing part and its legacy drawing each say about an embedded object, an
-/// ActiveX control, a picture of the old kind (FS-01 §4.13) or a form control (§4.14) to one frame.
+/// ActiveX control, a picture of the old kind (FS-01 §4.13) or a form control (§4.15) to one frame.
 /// </summary>
 /// <remarks>
 /// <b>Why three parts.</b> The worksheet names the object and since Excel 2010 its picture and its place;
@@ -339,7 +339,7 @@ internal static class SheetObjects
         }
 
         /// <summary>
-        /// A form control (§4.14). Its shape in the legacy drawing has to be there, whatever else says that it is; the
+        /// A form control (§4.15). Its shape in the legacy drawing has to be there, whatever else says that it is; the
         /// worksheet says where it stands and whether it prints, and its own part what it shows. How many rows a list has
         /// only that shape says.
         /// </summary>
