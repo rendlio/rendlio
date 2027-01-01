@@ -158,6 +158,12 @@ public sealed class TextShaper : IDisposable
         + "\uFF08\uFF09\uFF1D\uFF3B\uFF3D\uFF3F\uFF5B\uFF5C\uFF5D\uFF5E"
         + "\uFF62\uFF63\uFF70\uFFE3");
 
+    /// <summary>How many letters are shaped between two calls of <see cref="Checkpoint"/>, a few milliseconds of work.</summary>
+    internal const int CheckpointInterval = 10_000;
+
+    /// <summary>What a stretch of text costs besides its letters, in letters: most of a short one's time.</summary>
+    private const int StretchCost = 100;
+
     private readonly object _gate = new();
     private readonly FontResolver _fonts;
     private readonly ReportBuilder _report;
@@ -178,6 +184,7 @@ public sealed class TextShaper : IDisposable
     /// </summary>
     private readonly FontWarningLedger _ledger = new();
 
+    private int _sinceCheckpoint;
     private bool _disposed;
 
     /// <summary>
@@ -198,6 +205,34 @@ public sealed class TextShaper : IDisposable
         ArgumentNullException.ThrowIfNull(report);
         _fonts = fonts;
         _report = report;
+    }
+
+    /// <summary>
+    /// Called again and again while text is shaped, to draw it or only to measure it: where the host looks
+    /// whether the run is cancelled or over a limit (FS-12 §6). What it throws ends the call.
+    /// </summary>
+    /// <remarks>
+    /// Here and not with those who ask for text, because one cell or one shape can hold more letters than the
+    /// time of a run allows. When it is called depends on the letters alone, so two runs look at the same places.
+    /// </remarks>
+    public Action? Checkpoint { get; init; }
+
+    /// <summary>Counts a stretch of text that is about to be worked on, and calls <see cref="Checkpoint"/> when enough has gone by.</summary>
+    /// <param name="letters">
+    /// Its length. The shaper counts what it shapes itself; a caller counts what it measures another way, as a cell's
+    /// text in Excel's own widths.
+    /// </param>
+    public void Count(int letters)
+    {
+        lock (_gate)
+        {
+            _sinceCheckpoint += StretchCost + letters;
+            if (_sinceCheckpoint >= CheckpointInterval)
+            {
+                _sinceCheckpoint = 0;
+                Checkpoint?.Invoke();
+            }
+        }
     }
 
     /// <summary>
@@ -860,6 +895,7 @@ public sealed class TextShaper : IDisposable
         int missing = 0;
         CjkCoverage cjk = default;
         bool rightToLeft = false;
+        Count(letters: 0);
 
         for (int index = 0; index < runs.Count; index++)
         {
@@ -1046,7 +1082,7 @@ public sealed class TextShaper : IDisposable
     {
         string spanText = text.Substring(script.Start, script.Length);
         bool? kerned = run.Kerned ?? ShapingFeatures.KernedOf(script.Script);
-        ShapedGlyphs shaped = FontFor(primary).Shape(spanText, script.Script, kerned: kerned);
+        ShapedGlyphs shaped = GlyphsOf(spanText, primary, script.Script, kerned);
         List<ShapedCluster> clusters = ClustersOf(shaped, spanText);
 
         List<CoverageRange> ranges = CoverageRanges(shaped, clusters, spanText);
@@ -1091,7 +1127,7 @@ public sealed class TextShaper : IDisposable
             }
 
             string runText = spanText[start..end];
-            runs.Add(new FontRun(runText, font, FontFor(font).Shape(runText, script.Script, kerned: kerned)));
+            runs.Add(new FontRun(runText, font, GlyphsOf(runText, font, script.Script, kerned)));
             start = end;
         }
 
@@ -1174,7 +1210,7 @@ public sealed class TextShaper : IDisposable
     /// <param name="ends">Where the signs of that text end.</param>
     private ShapedGlyphs Kerned(FontRun run, Script script, int offset, HashSet<int> ends)
     {
-        ShapedGlyphs kerned = FontFor(run.Font).Shape(run.Text, script, kerned: true);
+        ShapedGlyphs kerned = GlyphsOf(run.Text, run.Font, script, kerned: true);
 
         // The two sets differ in the kerning alone, so glyph for glyph they are the same, unless a font hides
         // a substitution under that name.
@@ -1414,6 +1450,13 @@ public sealed class TextShaper : IDisposable
         }
 
         return advancePt;
+    }
+
+    /// <summary>One stretch in one face, as HarfBuzz shapes it; the only call of it, and counted.</summary>
+    private ShapedGlyphs GlyphsOf(string text, ResolvedFont font, Script script, bool? kerned)
+    {
+        Count(text.Length);
+        return FontFor(font).Shape(text, script, kerned: kerned);
     }
 
     /// <summary>The open HarfBuzz face behind one <c>IrFontId</c>, opening it on first use.</summary>

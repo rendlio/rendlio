@@ -15,7 +15,8 @@ namespace Rendlio.Layout;
 /// character the font does not have.
 /// </remarks>
 /// <param name="fonts">The cell fonts of the conversion.</param>
-internal sealed class ExcelTextWidths(CellFonts fonts)
+/// <param name="shaper">Counts the letters that are measured here with those it shapes, for the run's limits (FS-12 §6).</param>
+internal sealed class ExcelTextWidths(CellFonts fonts, TextShaper shaper)
 {
     /// <summary>
     /// How much wider than the drawn face the named font may be, and how much narrower: letters may stand apart, but not
@@ -105,6 +106,7 @@ internal sealed class ExcelTextWidths(CellFonts fonts)
 
     private int Width(StyledRun run, ReportLocation location, int dpi, Func<ExcelFont, int, double, int?> advance)
     {
+        shaper.Count(run.Text.Length);
         ResolvedFont face = fonts.Resolve(run.Font, location);
         ExcelFont named = ExcelFonts.Of(face);
         (WindowsTextWidths Text, double Digit) drawn = Drawn(face);

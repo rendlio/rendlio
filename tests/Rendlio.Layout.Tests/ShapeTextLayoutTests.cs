@@ -1170,6 +1170,71 @@ public sealed class ShapeTextLayoutTests
     }
 
     /// <summary>
+    /// §7.4: a box that cuts its text off works out the lines it shows and no more. Behind them the text can be as long
+    /// as it likes: the same lines come out as of a text that ends soon after them, and as little is shaped. A box whose
+    /// text runs over it needs all of it, and there the host is asked throughout (FS-12 §6).
+    /// </summary>
+    [Theory]
+    [InlineData("Calibri", null, false)]
+    [InlineData("Calibri", TextAnchor.Bottom, true)]
+    [InlineData("Aptos Narrow", TextAnchor.Center, false)] // whose stand-in is wider, so its lines are counted twice
+    [InlineData("Verdana", null, true)]
+    public void A_text_cut_off_by_its_box_costs_what_the_box_shows(string face, TextAnchor? anchor, bool spacesEdges)
+    {
+        BodyProperties clipped = Clipped with { Anchor = anchor, SpaceFirstLastParagraph = spacesEdges };
+        var box = new IrRect(0.0, 0.0, 100.0, 50.0);
+
+        (ShapeTextResult soon, _) = Asked(clipped, 100);
+        (ShapeTextResult late, int asked) = Asked(clipped, 6_000);
+        (ShapeTextResult whole, int throughout) = Asked(clipped with { VerticalOverflow = TextOverflow.Overflow }, 6_000);
+
+        Lines(late).Length.ShouldBeInRange(3, 5);
+        Lines(late).ShouldBe(Lines(soon));
+        late.Uncounted.ShouldBe(soon.Uncounted);
+        late.Clip.ShouldBe(soon.Clip);
+        asked.ShouldBeLessThanOrEqualTo(3);
+
+        Lines(whole).Length.ShouldBeGreaterThan(1_000);
+        throughout.ShouldBeGreaterThan(100);
+
+        static (string, double, double)[] Lines(ShapeTextResult laid) =>
+            [.. laid.Ops.OfType<IrTextOp>().Select(static text => (text.Unicode, text.XPt, text.YBaselinePt))];
+
+        (ShapeTextResult Laid, int Asked) Asked(BodyProperties properties, int words)
+        {
+            int calls = 0;
+            using var stage = ShapeTextStage.Create(new ReportBuilder(LayoutStageMessages.Messages), checkpoint: () => calls++);
+            TextRun.Text text = Run(string.Concat(Enumerable.Repeat("lorem ", words)), Properties(typeface: face));
+            ShapeTextResult laid = stage.Layout.Lay(new ShapeTextSite(
+                Body(properties, Paragraph(null, text), Paragraph(null, text)), box, LayoutTransform.Identity, default, FontColour: null, Where));
+            return (laid, calls);
+        }
+    }
+
+    /// <summary>A turned text is outlines, and making those takes longer than shaping: the host is asked there too.</summary>
+    [Fact]
+    public void A_turned_text_asks_while_its_letters_become_outlines()
+    {
+        const long thirtyDegrees = 1_800_000;
+        TextBody twelve = Body(
+            BodyProperties.Default with { Wrap = TextWrap.None },
+            [.. Enumerable.Repeat(Paragraph(null, Run(new string('i', 250))), 12)]);
+
+        int level = Asked(LayoutTransform.Identity, default);
+        int turned = Asked(LayoutTransform.Rotate(thirtyDegrees, TextRect), TextOrientation.Of(flipH: false, flipV: false, thirtyDegrees));
+
+        (turned - level).ShouldBe(3, "3,000 letters, and one question to each thousand");
+
+        int Asked(LayoutTransform place, TextOrientation chain)
+        {
+            int calls = 0;
+            using var stage = ShapeTextStage.Create(new ReportBuilder(LayoutStageMessages.Messages), checkpoint: () => calls++);
+            stage.Layout.Lay(new ShapeTextSite(twelve, TextRect, place, chain, FontColour: null, Where)).Ops.Count.ShouldBe(12);
+            return calls;
+        }
+    }
+
+    /// <summary>
     /// §7.4: Aptos Narrow's stand-in is wider, so a line can be one that Excel does not need. That one is drawn, and so
     /// is a line that would fit without it. Where the text is too wide for a tenth to help, the lines are left out.
     /// Upright letters in place of an italic are as uncertain; Arial's stand-in is as wide as Arial. Verdana has none of

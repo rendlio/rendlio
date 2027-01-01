@@ -85,7 +85,7 @@ internal sealed class TextReach : ITextReach
         _fonts = new CellFonts(inputs.Styles, inputs.Fonts, inputs.NormalFace, inputs.NormalSizePt);
         _display = new CellDisplayFormatter(
             inputs.Styles, culture, dateSystem, new ReportBuilder(report.Messages), inputs.Regional);
-        _widths = new ExcelTextWidths(_fonts);
+        _widths = new ExcelTextWidths(_fonts, inputs.Shaper);
         _printed = PrintedGrid.For(inputs.NormalFace, inputs.NormalSizePt);
         _spacePx = ExcelFonts.Of(inputs.NormalFace).PrintedAdvancePx(' ', inputs.NormalSizePt) ?? 0;
     }

@@ -97,7 +97,7 @@ internal readonly record struct ShapeTextFrame(ShapeTransform Transform) : IOutl
 /// FS-03 §8.6 step 5: an angled cell's ops with step 3's transform baked into their coordinates —
 /// glyph outlines as <c>fillPath</c>, because the IR carries no transform (FS-08 §3.2). FS-19 §7.5
 /// takes the same route for a turned shape's text body, through
-/// <see cref="Flatten{TFrame}(IReadOnlyList{IrOp}, TFrame, CellFonts)"/>.
+/// <see cref="Flatten{TFrame}(IReadOnlyList{IrOp}, TFrame, CellFonts, Action)"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -132,6 +132,9 @@ internal readonly record struct ShapeTextFrame(ShapeTransform Transform) : IOutl
 /// </remarks>
 internal static class RotatedRuns
 {
+    /// <summary>How many letters are outlined between two looks at the run's limits: several megabytes of paths.</summary>
+    private const int CheckpointInterval = 1_000;
+
     /// <summary>Flattens one angled cell's ops.</summary>
     /// <param name="ops">The cell's ops as §8.2 and FS-06 §8 produced them, cell-local.</param>
     /// <param name="placement">Step 3's transform, anchored where §8.2/§8.3 put the rotated box.</param>
@@ -160,12 +163,17 @@ internal static class RotatedRuns
     /// <param name="ops">The ops, as FS-06 §6 and §8 produced them, in the frame's own coordinates.</param>
     /// <param name="frame">Where their points go.</param>
     /// <param name="fonts">The pass's font seam, for FS-06 §13's outline service per font id.</param>
+    /// <param name="checkpoint">Called every so many letters (FS-12 §6), or <see langword="null"/>.</param>
     /// <returns>The flattened ops.</returns>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">
     /// An op is neither a <c>text</c> nor a <c>fillRect</c> — the two kinds FS-06 §6 and §8 produce.
     /// </exception>
-    internal static RotatedContent Flatten<TFrame>(IReadOnlyList<IrOp> ops, TFrame frame, CellFonts fonts)
+    internal static RotatedContent Flatten<TFrame>(
+        IReadOnlyList<IrOp> ops,
+        TFrame frame,
+        CellFonts fonts,
+        Action? checkpoint = null)
         where TFrame : struct, IOutlineFrame
     {
         ArgumentNullException.ThrowIfNull(ops);
@@ -173,12 +181,20 @@ internal static class RotatedRuns
 
         List<IrOp> flattened = new(ops.Count);
         int runs = 0;
+        int seen = 0;
 
         foreach (IrOp op in ops)
         {
             switch (op)
             {
                 case IrTextOp text:
+                    seen += text.Glyphs.Count;
+                    if (seen >= CheckpointInterval)
+                    {
+                        seen = 0;
+                        checkpoint?.Invoke();
+                    }
+
                     List<IrPathSeg> path = Run(text, fonts.OutlinesOf(text.FontId), frame);
                     if (path.Count > 0)
                     {

@@ -271,6 +271,43 @@ public sealed class CellLinesTests
         lines.Select(Drawn).ShouldBe(expected);
     }
 
+    /// <summary>
+    /// One by one the lines are the same as all at once, and a line that nobody asks for is not measured: a shape that
+    /// cuts its text off asks for no more than it shows.
+    /// </summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void Lines_asked_for_one_by_one_are_the_same_and_the_rest_is_not_measured(bool cell, bool shape)
+    {
+        string words = string.Concat(Enumerable.Repeat("ab cd-ef 漢字漢字漢字漢字 enormous ", 200));
+        IReadOnlyList<StyledRun> runs = [Run("one\ntwo " + words), Other(words + "\n\n" + words)];
+        var share = new LineShare(2.0);
+        int measured = 0;
+        LineFill plain = Fill(8.0) with { Cell = cell, Shape = shape };
+        LineFill counting = plain with
+        {
+            Measure = line =>
+            {
+                measured++;
+                return plain.Measure(line);
+            },
+        };
+
+        List<List<StyledRun>> all = CellLines.Lines(runs, plain, share, out _, out List<List<int>> sources);
+
+        (List<StyledRun> Runs, List<int> Sources)[] first = [.. CellLines.OneByOne(runs, counting, share).Take(4)];
+        int forFour = measured;
+        (List<StyledRun> Runs, List<int> Sources)[] each = [.. CellLines.OneByOne(runs, counting, share)];
+
+        Texts([.. each.Select(static line => line.Runs)]).ShouldBe(Texts(all));
+        each.Select(static line => line.Sources).ShouldBe(sources);
+        Texts([.. first.Select(static line => line.Runs)]).ShouldBe(Texts([.. all.Take(4)]));
+        forFour.ShouldBeLessThan(100);
+        (measured - forFour).ShouldBeGreaterThan(1_000);
+    }
+
     [Fact]
     public void A_word_of_a_cell_that_goes_over_two_runs_is_not_divided_between_them()
     {

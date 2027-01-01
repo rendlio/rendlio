@@ -93,6 +93,23 @@ public class IrPlaybackTests
         Assert.DoesNotContain(nameof(IPdfEmitter.EndDoc), recorder.Calls);
     }
 
+    [Theory]
+    [InlineData(999, 1)]
+    [InlineData(1_000, 2)]
+    [InlineData(2_500, 3)]
+    public void Play_asks_inside_a_page_too_once_for_every_thousand_ops(int ops, int asked)
+    {
+        // FS-12 §6 item 4: one page can hold the text of a thousand shapes.
+        DocumentIr one = SpecFixtures.ZOrderStandard();
+        DocumentIr document = one with { Pages = [one.Pages[0] with { Ops = [.. Enumerable.Repeat<IrOp>(new IrSaveOp(), ops)] }] };
+        using RecordingEmitter recorder = new();
+        int calls = 0;
+
+        IrPlayback.Play(document, recorder, Meta, PdfProfile.Pdf17, SpecFixtures.PayloadsFor(document), () => calls++);
+
+        Assert.Equal(asked, calls);
+    }
+
     [Fact]
     public void Play_replays_every_op_of_the_golden_in_the_order_the_file_carries()
     {

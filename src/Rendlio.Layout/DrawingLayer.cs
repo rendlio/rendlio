@@ -83,11 +83,13 @@ public sealed class DrawingLayer
 {
     private readonly IReadOnlyList<PlannedFrame> _frames;
     private readonly SheetAxisMetrics _metrics;
+    private readonly ResourceGovernor? _governor;
 
-    private DrawingLayer(IReadOnlyList<PlannedFrame> frames, SheetAxisMetrics metrics)
+    private DrawingLayer(IReadOnlyList<PlannedFrame> frames, SheetAxisMetrics metrics, ResourceGovernor? governor)
     {
         _frames = frames;
         _metrics = metrics;
+        _governor = governor;
     }
 
     /// <summary>The plans this layer holds, one per frame a painter undertook to draw, in document order.</summary>
@@ -122,7 +124,8 @@ public sealed class DrawingLayer
     /// </param>
     /// <param name="governor">
     /// The run's governor (<see cref="LayoutInputs.Governor"/>), or <see langword="null"/> for a host
-    /// that composed none: an SVG picture's part is read through <c>GuardedXml</c> under it (FS-12 §4).
+    /// that composed none: it is asked before each frame (FS-12 §6), and an SVG picture's part is read
+    /// through <c>GuardedXml</c> under it (FS-12 §4).
     /// </param>
     /// <param name="report">The run accumulator: FS-19 §11's occurrences and §10.1's codes.</param>
     /// <param name="slicers">
@@ -209,6 +212,7 @@ public sealed class DrawingLayer
 
         foreach (DrawingFrame frame in PrintedDrawings.Of(sheet.Sheet))
         {
+            governor?.Checkpoint(PipelineStage.Layout);
             if (!Drawn(frame, chartPainter, slicers))
             {
                 continue;
@@ -349,7 +353,7 @@ public sealed class DrawingLayer
         // Both are non-null together — a planned frame is one whose rect came off the metrics — and
         // the pair is tested rather than asserted, because a null-forgiving operator here would be
         // this file promising what the loop above happens to arrange.
-        return planned is not null && metrics is not null ? new DrawingLayer(planned, metrics) : null;
+        return planned is not null && metrics is not null ? new DrawingLayer(planned, metrics, governor) : null;
     }
 
     /// <summary>Whether a frame whose rectangle may have no width or no height is one to draw.</summary>
@@ -677,6 +681,8 @@ public sealed class DrawingLayer
                 continue;
             }
 
+            // A text that runs over its shape is painted whole on every page it reaches.
+            _governor?.Checkpoint(PipelineStage.Layout);
             IReadOnlyList<IrOp> painted = frame.Plan.Paint(region.Transform, clip);
             if (painted.Count == 0)
             {

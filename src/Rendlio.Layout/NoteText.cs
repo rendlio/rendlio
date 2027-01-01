@@ -31,7 +31,7 @@ internal sealed class NoteText
 
         Fonts = fonts;
         _shaper = inputs.Shaper;
-        _widths = new ExcelTextWidths(fonts);
+        _widths = new ExcelTextWidths(fonts, _shaper);
         _decorator = new TextDecorator(report);
         _governor = inputs.Governor;
     }

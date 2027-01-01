@@ -34,7 +34,7 @@ internal sealed class SlicerTexts(TextShaper shaper, CellFonts fonts, TextDecora
     /// </summary>
     internal const int MostCharacters = 2048;
 
-    private readonly ExcelTextWidths _widths = new(fonts);
+    private readonly ExcelTextWidths _widths = new(fonts, shaper);
 
     /// <summary>How high and how deep a font reaches, in points, as Excel counts it.</summary>
     /// <param name="font">The font.</param>

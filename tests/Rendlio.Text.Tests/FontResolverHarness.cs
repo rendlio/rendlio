@@ -101,10 +101,10 @@ internal sealed class ShaperRun : IDisposable
 {
     private readonly ResolverRun _run;
 
-    internal ShaperRun(FontResolverOptions options)
+    internal ShaperRun(FontResolverOptions options, Action? checkpoint = null)
     {
         _run = new ResolverRun(options);
-        Shaper = new TextShaper(_run.Resolver, _run.Builder);
+        Shaper = new TextShaper(_run.Resolver, _run.Builder) { Checkpoint = checkpoint };
         Decorator = new TextDecorator(_run.Builder);
     }
 

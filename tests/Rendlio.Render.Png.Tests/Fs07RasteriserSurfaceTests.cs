@@ -184,6 +184,22 @@ public sealed class Fs07RasteriserSurfaceTests
         Assert.Contains("refused", failure.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(1_000, 1)]
+    [InlineData(1_001, 2)]
+    [InlineData(2_500, 3)]
+    public void A_page_asks_for_the_limits_of_the_run_once_for_every_thousand_ops(int ops, int asked)
+    {
+        // FS-12 §6 item 4: one page can hold the text of a thousand shapes.
+        int calls = 0;
+        var images = new PngImageTable([]) { Checkpoint = () => calls++ };
+        IrOp[] same = [.. Enumerable.Repeat<IrOp>(new IrFillRectOp(new IrRect(0.0, 0.0, 1.0, 1.0), Rgba(Blue)), ops)];
+
+        PngRasteriser.RasterisePage(Page(20.0, 10.0, same), 96, new CarlitoFaceSource(), images).Dispose();
+
+        Assert.Equal(asked, calls);
+    }
+
     [Fact]
     public void The_front_opens_no_file_and_leaves_the_single_write_site_to_FS12_10()
     {

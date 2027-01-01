@@ -34,6 +34,9 @@ namespace Rendlio.Render.Pdf;
 /// </remarks>
 public static class IrPlayback
 {
+    /// <summary>How many ops of a page are played between two looks at the run's limits.</summary>
+    private const int CheckpointInterval = 1_000;
+
     /// <summary>
     /// Plays one document into one emitter, exactly once, in FS-07 §1's order:
     /// <c>BeginDoc</c> · <c>EmbedFont</c>* · <c>RegisterImage</c>* ·
@@ -55,9 +58,9 @@ public static class IrPlayback
     /// rather than read from <c>Rendlio.Text</c>. Images need no equivalent — <c>IrImage</c> already
     /// carries its codec and bytes.
     /// </param>
-    /// <param name="beforePage">
-    /// Called before each page, so that a host can end a long document by throwing (FS-12 §6), or
-    /// <see langword="null"/>.
+    /// <param name="checkpoint">
+    /// Called before each page and every so many ops of one, so that a host can end a long document by
+    /// throwing (FS-12 §6), or <see langword="null"/>.
     /// </param>
     /// <returns>The bytes <see cref="IPdfEmitter.EndDoc"/> returned.</returns>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
@@ -71,7 +74,7 @@ public static class IrPlayback
         PdfDocMeta meta,
         PdfProfile profile,
         IReadOnlyDictionary<int, PdfFontPayload> fonts,
-        Action? beforePage = null)
+        Action? checkpoint = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(emitter);
@@ -107,12 +110,17 @@ public static class IrPlayback
 
         foreach (IrPage page in document.Pages)
         {
-            beforePage?.Invoke();
+            checkpoint?.Invoke();
             emitter.BeginPage(page.WidthPt, page.HeightPt);
 
+            int played = 0;
             foreach (IrOp op in page.Ops)
             {
                 PlayOp(emitter, op);
+                if (++played % CheckpointInterval == 0)
+                {
+                    checkpoint?.Invoke();
+                }
             }
 
             foreach (IrLink link in page.Links ?? [])

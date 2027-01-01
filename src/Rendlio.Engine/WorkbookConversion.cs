@@ -405,7 +405,11 @@ public static class WorkbookConversion
             },
             report);
 
-        using var shaper = new TextShaper(fonts, report);
+        using var shaper = new TextShaper(fonts, report)
+        {
+            // FS-12 §6 item 2: a text can take longer than a sheet or a page, at which the layout looks at the clock itself.
+            Checkpoint = () => governor.Checkpoint(PipelineStage.Layout),
+        };
 
         // FS-03 §2.1's "receives the Normal style's resolved face". The request is NormalFont's, so
         // the family and size the columns are measured with are the ones every cell inherits.
@@ -581,6 +585,7 @@ public static class WorkbookConversion
             {
                 TrackNativeBytes = governor.AddTrackedNativeBytes,
                 MaxImagePixels = governor.Limits.MaxImagePixels,
+                Checkpoint = () => governor.Checkpoint(PipelineStage.Render),
             }
             : null;
 
@@ -1558,7 +1563,13 @@ public static class WorkbookConversion
                 MaxImagePixels = governor.Limits.MaxImagePixels,
             })
             {
-                pdf = IrPlayback.Play(split.Document, emitter, meta, profile, payloads);
+                pdf = IrPlayback.Play(
+                    split.Document,
+                    emitter,
+                    meta,
+                    profile,
+                    payloads,
+                    () => governor.Checkpoint(PipelineStage.Render));
 
                 PdfSizeBudget.Record(pdf, report);
                 PdfNotdefPlaceholders.Record(emitter.NotdefPlaceholders, report);

@@ -62,6 +62,9 @@ public static class PngRasteriser
     /// </remarks>
     public static readonly SKColor PageBackground = new(0xFF, 0xFF, 0xFF, 0xFF);
 
+    /// <summary>How many ops of a page are drawn between two looks at the run's limits.</summary>
+    private const int CheckpointInterval = 1_000;
+
     /// <summary>
     /// FS-07 §10.2's <c>sRGB SKColorSpace</c>, held once and never disposed.
     /// </summary>
@@ -356,6 +359,11 @@ public static class PngRasteriser
         {
             for (int at = 0; at < ops.Count; at++)
             {
+                if (at % CheckpointInterval == 0)
+                {
+                    images?.Checkpoint?.Invoke();
+                }
+
                 if (ops[at] is IrClipRectOp window && CutsOnlyAPicture(ops, at))
                 {
                     canvas.ClipRect(RectOf(window.Rect), SKClipOperation.Intersect, antialias: false);

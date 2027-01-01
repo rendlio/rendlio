@@ -97,11 +97,11 @@ internal sealed record LayoutEngineRunResult(
 /// </remarks>
 internal sealed class TextStage : IDisposable
 {
-    private TextStage(ReportBuilder report)
+    private TextStage(ReportBuilder report, Action? checkpoint)
     {
         Report = report;
         Fonts = new FontResolver(new FontResolverOptions(), report);
-        Shaper = new TextShaper(Fonts, report);
+        Shaper = new TextShaper(Fonts, report) { Checkpoint = checkpoint };
     }
 
     /// <summary>The FS-06 §1 resolver.</summary>
@@ -118,9 +118,10 @@ internal sealed class TextStage : IDisposable
 
     /// <summary>Builds the stage over a builder, or over a fresh one carrying every table a layout run can reach.</summary>
     /// <param name="report">The builder, or <see langword="null"/> for a fresh one over <see cref="LayoutEngineRun.Messages"/>.</param>
+    /// <param name="checkpoint">What the shaper calls while it shapes (FS-12 §6), or <see langword="null"/>.</param>
     /// <returns>The stage.</returns>
-    internal static TextStage Create(ReportBuilder? report = null) =>
-        new(report ?? new ReportBuilder(LayoutEngineRun.Messages));
+    internal static TextStage Create(ReportBuilder? report = null, Action? checkpoint = null) =>
+        new(report ?? new ReportBuilder(LayoutEngineRun.Messages), checkpoint);
 
     public void Dispose()
     {

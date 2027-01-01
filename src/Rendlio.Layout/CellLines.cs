@@ -186,19 +186,15 @@ internal static class CellLines
     /// hundreds of columns has it, is measured a few times and not once for every word.
     /// </para>
     /// </remarks>
-    private static void FillWords(
+    private static IEnumerable<Divided> FillWords(
         Divided line,
         string logical,
         LineFill fill,
-        double consumedPt,
-        List<Divided> into)
+        double consumedPt)
     {
         double available = fill.AvailablePt - consumedPt;
         int start = 0;
         List<(int Start, int End)> words = [.. fill.Shape ? ShapeWords(logical) : Words(logical)];
-        bool Fits(int to) =>
-            fill.Measure(Slice(line, start, Weighed(logical, start, to, fill.Cell)).Runs) <= available + LayoutConstants.Eps;
-
         for (int word = 0; word < words.Count; word++)
         {
             bool grows = true;
@@ -223,20 +219,23 @@ internal static class CellLines
             (int wordStart, int end) = words[word];
             if (wordStart > start)
             {
-                into.Add(Slice(line, start, wordStart));
+                yield return Slice(line, start, wordStart);
                 start = wordStart;
                 available = fill.AvailablePt;
             }
 
             foreach (int cut in Cuts(line, logical, start, Weighed(logical, start, end, fill.Cell), fill, available))
             {
-                into.Add(Slice(line, start, cut));
+                yield return Slice(line, start, cut);
                 start = cut;
                 available = fill.AvailablePt;
             }
         }
 
-        into.Add(start == 0 ? line : Slice(line, start, logical.Length));
+        yield return start == 0 ? line : Slice(line, start, logical.Length);
+
+        bool Fits(int to) =>
+            fill.Measure(Slice(line, start, Weighed(logical, start, to, fill.Cell)).Runs) <= available + LayoutConstants.Eps;
     }
 
     /// <summary>
@@ -351,11 +350,15 @@ internal static class CellLines
     /// </summary>
     private static IEnumerable<(int Start, int End)> ShapeWords(string logical)
     {
-        HashSet<int> opportunities = [.. LineBreaker.Segment(logical).Select(static unit => unit.Start)];
+        // Asked for once a text needs them: one of letters, spaces and hyphens does not, however long it is.
+        HashSet<int>? opportunities = null;
+        bool IsOpportunity(int at) =>
+            (opportunities ??= [.. LineBreaker.Segment(logical).Select(static unit => unit.Start)]).Contains(at);
+
         int start = 0;
         for (int at = 1; at < logical.Length; at++)
         {
-            if (EndsWord(logical, at) || (opportunities.Contains(at) && EndsShapeWord(logical, at)))
+            if (EndsWord(logical, at) || (EndsShapeWord(logical, at) && IsOpportunity(at)))
             {
                 yield return (start, at);
                 start = at;
@@ -496,6 +499,26 @@ internal static class CellLines
         return [.. divided.Select(static line => line.Runs)];
     }
 
+    /// <summary>
+    /// The lines <see cref="Lines(IReadOnlyList{StyledRun}, LineFill?, LineShare)"/> returns, each worked out when it
+    /// is asked for: a shape whose box cuts its text off asks for no more of them than it has room for (FS-19 §7.4).
+    /// </summary>
+    /// <param name="runs">The runs, in text order.</param>
+    /// <param name="fill">§8.5 step 2's fill, or <see langword="null"/> where no line is divided at a width.</param>
+    /// <param name="share">What the lines this stretch begins and ends on carry besides it.</param>
+    /// <returns>Each line's runs, and for each of them the position in <paramref name="runs"/> of the one it was cut from.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="runs"/> or one of its members is <see langword="null"/>.</exception>
+    internal static IEnumerable<(List<StyledRun> Runs, List<int> Sources)> OneByOne(
+        IReadOnlyList<StyledRun> runs,
+        LineFill? fill,
+        LineShare share)
+    {
+        List<Divided> hard = HardDivisions(runs);
+        return hard
+            .SelectMany((segment, at) => fill is { } step2 ? FillSegment(segment, step2, share, at) : [segment])
+            .Select(static line => (line.Runs, line.Sources));
+    }
+
     /// <summary>The division itself — <see cref="Lines(IReadOnlyList{StyledRun}, LineFill?, LineShare, out bool)"/>'s body, keeping the sources.</summary>
     private static List<Divided> Divisions(
         IReadOnlyList<StyledRun> runs,
@@ -514,11 +537,7 @@ internal static class CellLines
         for (int segment = 0; segment < hard.Count; segment++)
         {
             int before = filled.Count;
-            Fill(
-                hard[segment],
-                step2,
-                segment == 0 ? share.ConsumedPt : 0.0,
-                filled);
+            filled.AddRange(FillSegment(hard[segment], step2, share, segment));
 
             softBreakTaken |= filled.Count - before > 1;
             filled[^1] = filled[^1] with { Feed = hard[segment].Feed };
@@ -526,6 +545,10 @@ internal static class CellLines
 
         return filled;
     }
+
+    /// <summary>One segment of several: the first alone shares its line with what stands before the stretch.</summary>
+    private static IEnumerable<Divided> FillSegment(Divided segment, LineFill fill, LineShare share, int at) =>
+        Fill(segment, fill, at == 0 ? share.ConsumedPt : 0.0);
 
     /// <summary>
     /// FS-03 §8.5 step 2 for one hard-break segment. A cell's and a shape's go to <see cref="FillWords"/>. Any
@@ -536,7 +559,7 @@ internal static class CellLines
     /// <param name="line">One line of <see cref="HardLines"/> — its runs carry no LF.</param>
     /// <param name="fill">The width to fill to and the measure to fill by.</param>
     /// <param name="consumedPt">The width the line this segment begins on already carries, in points.</param>
-    /// <param name="into">The lines produced, appended in order; at least one per call.</param>
+    /// <returns>The lines in order, at least one, each worked out when it is asked for.</returns>
     /// <remarks>
     /// <para>
     /// <b>The prefix is measured whole, and that is the section's own arithmetic.</b> "The shaped
@@ -574,27 +597,29 @@ internal static class CellLines
     /// (<see cref="Weighed"/>, measured).
     /// </para>
     /// </remarks>
-    private static void Fill(
-        Divided line,
-        LineFill fill,
-        double consumedPt,
-        List<Divided> into)
+    private static IEnumerable<Divided> Fill(Divided line, LineFill fill, double consumedPt)
     {
         string logical = Logical(line.Runs);
-        if (fill.Cell || fill.Shape)
-        {
-            FillWords(line, logical, fill, consumedPt, into);
-            return;
-        }
+        return fill.Cell || fill.Shape
+            ? FillWords(line, logical, fill, consumedPt)
+            : FillUnits(line, logical, fill, consumedPt);
+    }
 
+    /// <summary>The division of a text that is neither a cell's nor a shape's (<see cref="Fill"/>).</summary>
+    private static IEnumerable<Divided> FillUnits(
+        Divided line,
+        string logical,
+        LineFill fill,
+        double consumedPt)
+    {
         IReadOnlyList<LineBreakUnit> units = LineBreaker.Segment(logical);
         if (units.Count <= 1)
         {
             // Nothing to choose among: a segment of no characters is the empty line §8.3 still pays
             // for, and one indivisible unit is placed alone whether or not it fits — which is what
             // the whole line already is. Neither case is measured, and neither is copied.
-            into.Add(line);
-            return;
+            yield return line;
+            yield break;
         }
 
         // What is left of the line this segment starts on, until the fill opens one of its own.
@@ -605,8 +630,8 @@ internal static class CellLines
             // The longest prefix of break-units is the segment itself, so there is nothing to choose
             // and nothing to copy. The walk below would reach the same division one measurement at a
             // time — and this way the cell that never breaks pays for one.
-            into.Add(line);
-            return;
+            yield return line;
+            yield break;
         }
 
         int start = 0;
@@ -631,7 +656,7 @@ internal static class CellLines
 
             // The longest prefix that fits is the one before this unit; this unit opens the next
             // line, where it is the unit placed unmeasured by the clause above, and that line carries nothing else.
-            into.Add(Slice(line, start, unit.Start));
+            yield return Slice(line, start, unit.Start);
             start = unit.Start;
             available = fill.AvailablePt;
         }
@@ -641,7 +666,7 @@ internal static class CellLines
         // found too wide, so a segment that reaches here breaks at least once. The segment the fill
         // never broke — the case every wrapped cell narrower than its column takes — left uncopied
         // by that clause and never got here.
-        into.Add(Slice(line, start, logical.Length));
+        yield return Slice(line, start, logical.Length);
     }
 
     /// <summary>One line's runs as the single string UAX #14 is asked about.</summary>

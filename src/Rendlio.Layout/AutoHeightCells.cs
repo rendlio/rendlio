@@ -69,7 +69,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         ArgumentNullException.ThrowIfNull(report);
 
         var measured = new ReportBuilder(report.Messages);
-        _shaper = new TextShaper(inputs.Fonts, measured);
+        _shaper = new TextShaper(inputs.Fonts, measured) { Checkpoint = inputs.Shaper.Checkpoint };
         _fonts = new CellFonts(inputs.Styles, inputs.Fonts, inputs.NormalFace, inputs.NormalSizePt);
         _display = new CellDisplayFormatter(inputs.Styles, culture, dateSystem, measured, inputs.Regional);
         _cells = new CellContentLayout(_shaper, _fonts, _display, inputs.Styles, measured, draws: false);
@@ -77,7 +77,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
             ? CheckpointCounter.PerRow(governor, PipelineStage.Layout)
             : null;
         _printed = PrintedGrid.For(inputs.NormalFace, inputs.NormalSizePt);
-        _widths = new ExcelTextWidths(_fonts);
+        _widths = new ExcelTextWidths(_fonts, _shaper);
     }
 
     /// <inheritdoc/>

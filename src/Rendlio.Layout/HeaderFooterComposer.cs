@@ -185,7 +185,7 @@ internal sealed class HeaderFooterComposer
             new PictureSources(images, new SvgPictureTranslations(inputs.Theme, inputs.Governor, SvgLimits.Defaults), inputs.Governor),
             inputs.Theme,
             report);
-        _widths = new ExcelTextWidths(new CellFonts(inputs.Styles, inputs.Fonts, inputs.NormalFace, inputs.NormalSizePt));
+        _widths = new ExcelTextWidths(new CellFonts(inputs.Styles, inputs.Fonts, inputs.NormalFace, inputs.NormalSizePt), inputs.Shaper);
         _grid = PrintedGrid.For(inputs.NormalFace, inputs.NormalSizePt);
         _checkpoint = () => inputs.Governor?.Checkpoint(PipelineStage.Layout);
         _report = report;

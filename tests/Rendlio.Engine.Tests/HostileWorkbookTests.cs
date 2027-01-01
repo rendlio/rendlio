@@ -22,6 +22,8 @@ public sealed class HostileWorkbookTests
 {
     private const string OneCell = """<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>""";
 
+    private const string Drawn = OneCell + """<drawing r:id="rId1"/>""";
+
     private const string Fonts = "<fonts><font/></fonts>";
 
     private const string OneFormat = "<cellXfs><xf/></cellXfs>";
@@ -245,6 +247,82 @@ public sealed class HostileWorkbookTests
         Page(run).IsValid.ShouldBeTrue();
     }
 
+    /// <summary>
+    /// FS-12 §6 item 2: the time limit and the cancellation are asked for inside a text, wherever it stands. Before,
+    /// a thousand small shapes full of text kept a run for two minutes that was allowed five seconds. Most rows work
+    /// on a letter many times.
+    /// </summary>
+    [Theory]
+    [InlineData("shape", 5_000, "", "", 100)]
+    [InlineData("shape", 5_000, "wrap=\"none\"", "", 1)] // one line, shaped in one go
+    [InlineData("shape", 1_000, "vert=\"wordArtVert\"", "", 50)]
+    [InlineData("shape", 1_000, "", " rot=\"600000\"", 20)]
+    [InlineData("wrapped", 1_000, "", "", 200)] // for the height of its row, and once more to draw it
+    [InlineData("turned", 5_000, "", "", 3)]
+    [InlineData("reaching", 5_000, "", "", 5)] // laid out once to see whether it reaches the print area, and once more
+    public void A_long_text_asks_for_the_limits_of_the_run_while_it_is_laid_out(
+        string where, int words, string body, string turn, int least)
+    {
+        int more = Asked(Repeat("lorem ", words)) - Asked("lorem ");
+
+        more.ShouldBeGreaterThanOrEqualTo(least);
+
+        int Asked(string text) => where switch
+        {
+            "wrapped" => Checkpoints(Cell(text), Format("wrapText=\"1\"")),
+            "turned" => Checkpoints(Cell(text), Format("textRotation=\"45\"")),
+            "reaching" => Checkpoints(Cell(text), names: """<definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">S!$C$1:$D$2</definedName></definedNames>"""),
+            _ => Checkpoints(Drawn, drawing: Box(text, body, turn)),
+        };
+
+        static string Cell(string text) =>
+            $"""<sheetData><row r="1"><c r="A1" s="1" t="inlineStr"><is><t xml:space="preserve">{text}</t></is></c></row></sheetData>""";
+
+        static string Format(string alignment) =>
+            $"""{Fonts}<cellXfs><xf/><xf applyAlignment="1"><alignment {alignment}/></xf></cellXfs>""";
+    }
+
+    /// <summary>
+    /// FS-19 §7.4: a box that cuts its text off works out the lines it shows, so a long text there is counted like a
+    /// short one.
+    /// </summary>
+    [Theory]
+    [InlineData("vertOverflow=\"clip\"")]
+    [InlineData("vertOverflow=\"ellipsis\" horzOverflow=\"clip\"")]
+    public void A_box_that_cuts_its_text_off_costs_what_it_shows(string body)
+    {
+        int more = Checkpoints(Drawn, drawing: Box(Repeat("lorem ", 5_000), body, "")) - Checkpoints(Drawn, drawing: Box("lorem ", body, ""));
+
+        more.ShouldBeLessThanOrEqualTo(1);
+    }
+
+    [Fact]
+    public void Many_shapes_without_a_text_ask_for_the_limits_too()
+    {
+        // Once when a shape is planned and once when it is painted.
+        int more = Checkpoints(Drawn, drawing: Repeat(Box("", "", ""), 101)) - Checkpoints(Drawn, drawing: Box("", "", ""));
+
+        more.ShouldBe(200);
+    }
+
+    /// <summary>
+    /// FS-12 §6 item 4: a page of ten thousand cells is written in more than one go, into a document of its own sheet
+    /// and as a picture as well as into one document.
+    /// </summary>
+    [Fact]
+    public void A_full_page_asks_for_the_limits_while_it_is_written()
+    {
+        string sheet = """<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetData>""" + string.Concat(Enumerable.Range(1, 100).Select(static row =>
+            $"""<row r="{row}">{string.Concat(Enumerable.Range(1, 100).Select(column => $"""<c r="{Column(column)}{row}"><v>1</v></c>"""))}</row>""")) + "</sheetData>";
+
+        int document = Checkpoints(sheet);
+        int documents = Checkpoints(sheet, options: ConversionRun.Options() with { SplitSheets = true });
+        int picture = Checkpoints(sheet, options: ConversionRun.Options(format: OutputFormat.Png));
+
+        documents.ShouldBeGreaterThanOrEqualTo(document);
+        picture.ShouldBeGreaterThanOrEqualTo(document);
+    }
+
     [Theory]
     [InlineData("""<conditionalFormatting sqref="A1:A2"><cfRule type="dataBar" priority="1"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar></cfRule></conditionalFormatting>""")]
     [InlineData("""<conditionalFormatting sqref="A1:A2"><cfRule type="colorScale" priority="1"><colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FFF8696B"/><color rgb="FF63BE7B"/></colorScale></cfRule></conditionalFormatting>""")]
@@ -332,6 +410,49 @@ public sealed class HostileWorkbookTests
         run.Report.Result.ExitCode.ShouldBe(4);
         run.Report.Warnings.ShouldContain(warning => warning.Code == code);
         Directory.EnumerateFileSystemEntries(run.Output.FullPath).ShouldBeEmpty("FS-12 §10: no document, whole or partial.");
+    }
+
+    /// <summary>A small shape with a text of one run.</summary>
+    private static string Box(string text, string body, string turn) =>
+        $"""<xdr:twoCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="Box"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm{turn}><a:off x="0" y="0"/><a:ext cx="1219200" cy="571500"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:ln><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></xdr:spPr><xdr:txBody><a:bodyPr {body}/><a:p><a:r><a:t>{text}</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>""";
+
+    /// <summary>How often a whole conversion asks for the limits of its run, counted where it samples the memory.</summary>
+    private static int Checkpoints(
+        string sheet, string styles = Fonts + OneFormat, string names = "", string? drawing = null, ConvertOptions? options = null)
+    {
+        using var folder = new OutputDirectory();
+        string path = folder.PathTo("input.xlsx");
+        File.WriteAllBytes(path, Package(sheet, styles, names, drawing, picture: null, strings: null));
+
+        int asked = 0;
+        ResourceLimits limits = ResourceLimits.Defaults with { MaxMemoryBytes = 4L << 30 };
+        using ResourceGovernor governor = OutputFixtures.Governor(
+            new FakeTimeProvider(),
+            limits,
+            () =>
+            {
+                asked++;
+                return 0L;
+            },
+            static () => { });
+
+        ConversionRequest request = ConversionRun.Request(path, options ?? ConversionRun.Options()) with { Limits = limits };
+        var report = new ReportBuilder(EngineWarnings.Messages);
+        ReportEnvelope envelope = OutputFixtures.Envelope();
+        var context = new ConversionContext(request, envelope, report, governor);
+        ConversionDestination destination = request.Options.Format == OutputFormat.Png || request.Options.SplitSheets
+            ? ConversionDestination.ToDirectory(folder.FullPath)
+            : ConversionDestination.ToFile(folder.PathTo(ConversionRun.DocumentName), irPath: null);
+
+        ConversionOutcome outcome = OutputProtocol.Run(
+            report,
+            envelope,
+            outputs => WorkbookConversion.ForFile(path, destination, RecalcEngineSources.None)(context, outputs),
+            static _ => { },
+            governor);
+
+        outcome.Failure.ShouldBeNull();
+        return asked;
     }
 
     /// <summary>Converts a workbook of one sheet that is written here, under a minute and four gigabytes.</summary>

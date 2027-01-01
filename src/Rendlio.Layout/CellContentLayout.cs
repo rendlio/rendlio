@@ -583,7 +583,7 @@ internal sealed class CellContentLayout
         ArgumentNullException.ThrowIfNull(report);
 
         _shaper = shaper;
-        _widths = new ExcelTextWidths(fonts);
+        _widths = new ExcelTextWidths(fonts, shaper);
         _decorator = new TextDecorator(report);
         _fonts = fonts;
         _display = display;

@@ -39,9 +39,10 @@ internal sealed class ShapeTextStage : IDisposable
     /// <summary>Builds the stage over a builder.</summary>
     /// <param name="report">The builder the resolver, the shaper and the decorator write to.</param>
     /// <param name="styles">The workbook's styles, or <see cref="StyleTable.Synthetic"/>.</param>
+    /// <param name="checkpoint">What the shaper calls while it shapes (FS-12 §6), or <see langword="null"/>.</param>
     /// <returns>The stage.</returns>
-    internal static ShapeTextStage Create(ReportBuilder report, StyleTable? styles = null) =>
-        new(TextStage.Create(report), styles ?? StyleTable.Synthetic);
+    internal static ShapeTextStage Create(ReportBuilder report, StyleTable? styles = null, Action? checkpoint = null) =>
+        new(TextStage.Create(report, checkpoint), styles ?? StyleTable.Synthetic);
 
     public void Dispose() => _text.Dispose();
 }

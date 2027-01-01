@@ -1383,11 +1383,13 @@ of its own outline.
   §13, one `fillPath` per run and a decoration's rules as `fillPath`s, counted per frame and raised as
   **W4208** once per sheet carrying the sheet's count — decided from the frames, so a turned body a
   page break cuts is counted once.
-- **Clip.** The lines are counted while they are placed, before `@anchor`; a line that is left out is not shaped, and
-  its bullet neither. In a face that may be wider than the file's, the paragraph is divided a second time at a width a
-  tenth larger, a quarter larger for a fallback, which says how many lines Excel has at least. §7.4's `clipRect` is the
-  text rectangle as it stands on the page, given at every quarter turn,
-  and it binds only the axes the body names, the page region's clip keeping the others.
+- **Clip.** The lines are counted while they are placed, before `@anchor`; a line that is left out is not
+  shaped, and its bullet neither. Nor is a paragraph divided further than the first line that does not fit, so a
+  text costs what its box shows of it however long it is, and the report says nothing of the lines behind that
+  one. In a face that may be wider than the file's, the paragraph is divided a second time at a width a tenth
+  larger, a quarter larger for a fallback, which says how many lines Excel has at least. §7.4's `clipRect` is
+  the text rectangle as it stands on the page, given at every quarter turn, and it binds only the axes the body
+  names, the page region's clip keeping the others.
 - **`wordArtVert`** is FS-06 §9's stack, shaped once for the body in the style of its first run that
   carries characters and placed by `@anchor`, the `@algn` of the first paragraph that carries
   characters and `@anchorCtr`; always `approximated`, because Excel begins another stack where the body ends
@@ -1795,7 +1797,8 @@ and size caps) and FS-12 §5's registry; `DrawingReader` takes a checkpoint per 
 cadence FS-12 §6 leaves to the reader. RE-1162 phase 2 adds a per-**shape** checkpoint inside a
 group's subtree, for the reason the per-anchor one exists: a part whose anchors are all one deeply
 nested group would otherwise run to the deadline without observing cancellation. That is a cadence
-inside an existing budget, not a budget — see FS-12 §5.
+inside an existing budget, not a budget — see FS-12 §5. The layout takes one before each frame it
+plans and each it paints, and the shaper one every so many letters of its text (FS-12 §6 item 2).
 
 **Determinism.** Two runs over identical bytes and options produce byte-identical canonical IR
 (FS-00 §3 R4). Two rules carry it in this module: **`DegreeTrig`** for every angle (§2.3 rule 8), and

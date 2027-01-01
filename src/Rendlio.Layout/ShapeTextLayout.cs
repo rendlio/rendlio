@@ -229,7 +229,7 @@ internal sealed class ShapeTextLayout
                 new ShapeTransform(1.0, 0.0, 0.0, 1.0, dx, dy),
                 ShapeTransform.Rotate(net, new IrRect(centreX, centreY, 0.0, 0.0)));
 
-            RotatedContent turned = RotatedRuns.Flatten(laid, new ShapeTextFrame(turn), _fonts);
+            RotatedContent turned = RotatedRuns.Flatten(laid, new ShapeTextFrame(turn), _fonts, _shaper.Checkpoint);
             ops = turned.Ops;
             outlined = turned.Runs;
         }
@@ -453,51 +453,33 @@ internal sealed class ShapeTextLayout
             LineFill? fill = wraps ? new LineFill(box.W - marginPt - marginRightPt, measure, Shape: true) : null;
             var share = new LineShare(firstStartPt - marginPt);
 
-            bool divides = false;
-            List<PendingLine> pending = [];
+            // A line is worked out when it is asked for, and a box that leaves lines out asks for none behind the
+            // first that does not fit (§7.4): however long the text is, it costs what the box shows of it.
             List<HardSegment> hard = Hard(paragraph, style);
-            for (int segment = 0; segment < hard.Count; segment++)
-            {
-                List<List<StyledRun>> divided = CellLines.Lines(
-                    hard[segment].Runs,
-                    fill,
-                    segment == 0 ? share : LineShare.None,
-                    out _,
-                    out List<List<int>> sources);
+            AsAsked<PendingLine> Divided(LineFill? width) =>
+                new(Pending(paragraph, hard, width, share, style, location));
 
-                divides |= wraps && divided.Count > 1;
-                insideKorean |= wraps && EndsInsideKorean(divided);
-                for (int line = 0; line < divided.Count; line++)
-                {
-                    LineHeight natural = divided[line].Count == 0
-                        ? Undrawn(Empty(paragraph, hard[segment], style), location)
-                        : Height(divided[line], line == divided.Count - 1 ? End(paragraph, hard[segment], divided[line][^1].SizePt, style) : null, location);
+            AsAsked<PendingLine> pending = Divided(fill);
 
-                    pending.Add(new PendingLine(
-                        divided[line],
-                        [.. sources[line].Select(source => hard[segment].Decorations[source])],
-                        natural,
-                        segment == 0 && line == 0));
-                }
-            }
+            // The lines that Excel has at least, whose face may be narrower than the one drawn here.
+            AsAsked<PendingLine>? least = null;
+            AsAsked<PendingLine> Least() => least ??= fill is { } width && MayBeWider(hard, location) is > 1.0 and var wider
+                ? Divided(width with { AvailablePt = width.AvailablePt * wider })
+                : pending;
 
             // §7.2: "a:spcBef and a:spcAft add before and after the paragraph" — in points as
             // stated, or as a percentage of the line height of the line they sit beside —
             // except at the body's edges, which @spcFirstLastPara governs.
             if (at > 0 || spacesEdges)
             {
-                y += Spacing(paragraphProperties?.SpaceBefore, pending[0].Height.NaturalPt);
+                y += Spacing(paragraphProperties?.SpaceBefore, pending.First.Height.NaturalPt);
             }
 
-            double spaceAfter = Spacing(paragraphProperties?.SpaceAfter, pending[^1].Height.NaturalPt);
-            double wider = leavesOut && divides
-                ? hard.SelectMany(static part => part.Runs).Max(run => MayBeWider(_fonts.Resolve(run.Font, location)))
-                : 1.0;
-            int least = wider > 1.0 ? LeastLines(hard, fill!.Value, share, wider) : pending.Count;
             double highest = 0.0;
-            for (int number = 0; number < pending.Count; number++)
+            for (int number = 0; pending.Has(number); number++)
             {
                 PendingLine line = pending[number];
+                insideKorean |= line.InsideKorean;
                 (double pitch, double ascent, double descent) = Band(line.Height, paragraphProperties?.LineSpacing, reduction);
                 double below = Math.Max(0.0, pitch - ascent - descent);
 
@@ -507,10 +489,12 @@ internal sealed class ShapeTextLayout
                 countable = countable && line.Height.Known;
 
                 // Under @spcFirstLastPara the whole band has to fit, and behind a paragraph its space after.
-                double needed = !spacesEdges ? pitch - below : number == pending.Count - 1 ? pitch + spaceAfter : pitch;
+                double needed = !spacesEdges ? pitch - below
+                    : pending.Has(number + 1) ? pitch
+                    : pitch + Spacing(paragraphProperties?.SpaceAfter, line.Height.NaturalPt);
                 if (leavesOut && lines.Count > 0 && y + needed > box.H + FitTolerancePt)
                 {
-                    full = countable && number < least && y - spare + needed > box.H + FitTolerancePt;
+                    full = countable && y - spare + needed > box.H + FitTolerancePt && Least().Has(number);
                     if (full)
                     {
                         break;
@@ -547,10 +531,15 @@ internal sealed class ShapeTextLayout
                 break;
             }
 
-            spare += (pending.Count - least) * highest;
+            // Without a line that was divided there is as many in Excel, whatever its face.
+            if (leavesOut && pending.Count > hard.Count)
+            {
+                spare += (pending.Count - Least().Count) * highest;
+            }
+
             if (at < body.Paragraphs.Count - 1 || spacesEdges)
             {
-                y += spaceAfter;
+                y += Spacing(paragraphProperties?.SpaceAfter, pending[pending.Count - 1].Height.NaturalPt);
                 end = y;
             }
         }
@@ -643,6 +632,41 @@ internal sealed class ShapeTextLayout
         }
 
         return ops;
+    }
+
+    /// <summary>A paragraph's lines before the block is placed, each worked out when it is asked for.</summary>
+    /// <param name="paragraph">The paragraph.</param>
+    /// <param name="hard">Its pieces between two places where a line ends in any case.</param>
+    /// <param name="fill">The width a line is filled to, or <see langword="null"/> where none is divided.</param>
+    /// <param name="share">What is already on the first line.</param>
+    /// <param name="style">What a run that states nothing takes.</param>
+    /// <param name="location">Where the shaping's entries go.</param>
+    private IEnumerable<PendingLine> Pending(
+        TextParagraph paragraph,
+        List<HardSegment> hard,
+        LineFill? fill,
+        LineShare share,
+        RunStyle style,
+        ReportLocation location)
+    {
+        for (int at = 0; at < hard.Count; at++)
+        {
+            HardSegment piece = hard[at];
+            var divided = new AsAsked<(List<StyledRun> Runs, List<int> Sources)>(
+                CellLines.OneByOne(piece.Runs, fill, at == 0 ? share : LineShare.None));
+            for (int line = 0; divided.Has(line); line++)
+            {
+                (List<StyledRun> runs, List<int> sources) = divided[line];
+                yield return new PendingLine(
+                    runs,
+                    [.. sources.Select(source => piece.Decorations[source])],
+                    runs.Count == 0
+                        ? Undrawn(Empty(paragraph, piece, style), location)
+                        : Height(runs, divided.Has(line + 1) ? null : End(paragraph, piece, runs[^1].SizePt, style), location),
+                    First: at == 0 && line == 0,
+                    InsideKorean: line > 0 && EndsInsideKorean(divided[line - 1].Runs, runs));
+            }
+        }
     }
 
     /// <summary>A line without the spaces it ends with; empty where it holds nothing else.</summary>
@@ -950,29 +974,21 @@ internal sealed class ShapeTextLayout
         _ => 0.0,
     };
 
-    /// <summary>Whether one of these lines ends, and the next one begins, with a syllable of Korean (U+AC00 to U+D7A3).</summary>
-    private static bool EndsInsideKorean(List<List<StyledRun>> lines)
+    /// <summary>Whether a line ends, and the next one begins, with a syllable of Korean (U+AC00 to U+D7A3).</summary>
+    private static bool EndsInsideKorean(List<StyledRun> line, List<StyledRun> next)
     {
         static bool Syllable(char character) => character is >= (char)0xAC00 and <= (char)0xD7A3;
 
-        for (int next = 1; next < lines.Count; next++)
-        {
-            if (lines[next - 1] is [.., { Text: [.., var last] }] && lines[next] is [{ Text: [var first, ..] }, ..]
-                && Syllable(last) && Syllable(first))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return line is [.., { Text: [.., var last] }] && next is [{ Text: [var first, ..] }, ..]
+            && Syllable(last) && Syllable(first);
     }
 
-    /// <summary>In how many lines at least Excel divides a paragraph whose face may be narrower than the one drawn here (§7.4).</summary>
-    private static int LeastLines(List<HardSegment> hard, LineFill fill, LineShare share, double wider)
-    {
-        LineFill wide = fill with { AvailablePt = fill.AvailablePt * wider };
-        return hard.Select((segment, at) => CellLines.Lines(segment.Runs, wide, at == 0 ? share : LineShare.None).Count).Sum();
-    }
+    /// <summary>The same for a paragraph: as many times as the widest of its faces.</summary>
+    private double MayBeWider(List<HardSegment> hard, ReportLocation location) => hard
+        .SelectMany(static piece => piece.Runs)
+        .Select(run => MayBeWider(_fonts.Resolve(run.Font, location)))
+        .DefaultIfEmpty(1.0)
+        .Max();
 
     /// <summary>
     /// How many times as wide as in Excel a text may be here at most, and so divided into more lines: 1 in the file's own
@@ -1020,12 +1036,53 @@ internal sealed class ShapeTextLayout
             new(Math.Max(AbovePt, other.AbovePt), Math.Max(BelowPt, other.BelowPt), Known && other.Known);
     }
 
-    /// <summary>One line before the block is placed: its runs, their rules, its height, and whether it opens its paragraph.</summary>
+    /// <summary>
+    /// One line before the block is placed: its runs, their rules, its height, whether it opens its paragraph, and whether
+    /// the one before it ends between two syllables of Korean.
+    /// </summary>
     private sealed record PendingLine(
         List<StyledRun> Runs,
         IReadOnlyList<RunDecoration> Decorations,
         LineHeight Height,
-        bool First);
+        bool First,
+        bool InsideKorean);
+
+    /// <summary>A sequence that is worked out as far as it is asked for, and no part of it twice.</summary>
+    private sealed class AsAsked<T>(IEnumerable<T> source)
+    {
+        private readonly List<T> _known = [];
+        private readonly IEnumerator<T> _rest = source.GetEnumerator();
+
+        /// <summary>How many there are; all of them are worked out.</summary>
+        internal int Count
+        {
+            get
+            {
+                while (Has(_known.Count))
+                {
+                }
+
+                return _known.Count;
+            }
+        }
+
+        /// <summary>The first one; there is one.</summary>
+        internal T First => Has(0) ? _known[0] : throw new InvalidOperationException("The sequence is empty.");
+
+        /// <summary>One that <see cref="Has"/> has said yes to.</summary>
+        internal T this[int at] => _known[at];
+
+        /// <summary>Whether there are more than so many.</summary>
+        internal bool Has(int at)
+        {
+            while (_known.Count <= at && _rest.MoveNext())
+            {
+                _known.Add(_rest.Current);
+            }
+
+            return at < _known.Count;
+        }
+    }
 
     /// <summary>One line placed in the block: its own left and right edges, its baseline below the block top, its alignment.</summary>
     private sealed record LaidLine(double LeftPt, double RightPt, double BaselinePt, TextAlignment Alignment);

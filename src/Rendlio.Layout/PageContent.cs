@@ -347,7 +347,7 @@ internal sealed class PageContent : IDisposable
             report);
 
         var dropped = new ReportBuilder(report.Messages);
-        _unrecordedShaper = new TextShaper(inputs.Fonts, dropped);
+        _unrecordedShaper = new TextShaper(inputs.Fonts, dropped) { Checkpoint = shaper.Checkpoint };
         _unrecorded = new CellContentLayout(
             _unrecordedShaper,
             _fonts,

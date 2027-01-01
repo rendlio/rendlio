@@ -140,6 +140,12 @@ public sealed class PngImageTable
     public Action<long>? TrackNativeBytes { get; init; }
 
     /// <summary>
+    /// Called every so many ops of a page, so that a host can end a long one by throwing (FS-12 §6), or
+    /// <see langword="null"/>. It stands here because this table is what a host hands to the rasteriser.
+    /// </summary>
+    public Action? Checkpoint { get; init; }
+
+    /// <summary>
     /// The most pixels any one grid this front holds for an image may cover — FS-12 §11.2's
     /// <c>RENDLIO_MAX_IMAGE_PIXELS</c> as this front sees it.
     /// </summary>
