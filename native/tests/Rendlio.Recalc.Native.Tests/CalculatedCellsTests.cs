@@ -138,6 +138,43 @@ public sealed partial class CalculatedCellsTests
             new CellRef(1, column), CellValue.Blank.Instance, null, new CellFormula(FormulaKind.Normal, false, text));
     }
 
+    /// <summary>
+    /// Two things a file can hold beside a formula and that are easily handed over wrong: a table without a header, whose first
+    /// row is data, and what an array formula filled the last time, which is no cell of its own.
+    /// </summary>
+    [Fact]
+    public void A_table_without_a_header_and_old_results_of_an_array_are_read_for_what_they_are()
+    {
+        WorkbookModel book = Calculated(new DateOnly(2026, 12, 30)).Workbook;
+        CellRange three = new(new CellRef(1, 1), new CellRef(3, 1));
+        Cell[] cells = [Holds(1, 1, 1), Holds(2, 1, 20), Holds(3, 1, 300), Holds(2, 3, 9_000), Holds(3, 3, 9_000)];
+        Sheet sheet = book.Sheets[0] with
+        {
+            Rows = [.. cells.GroupBy(static cell => cell.Ref.Row1).Select(static row => new Row(row.Key, null, false, false, 0, false, 0, [.. row]))],
+            Tables = [new SheetTable("Parts", three, HeaderRow: false, TotalRow: false, Style: null) { Columns = ["Price"] }],
+        };
+        (int Row, int Column, string Text, CellRange? Fills)[] formulas =
+        [
+            (1, 2, "SUM(Parts[Price])", null),
+            (1, 3, "A1:A3*2", new CellRange(new CellRef(1, 3), new CellRef(3, 3))),
+            (1, 4, "SUM(C1:C3)", null),
+        ];
+        using NativeRecalcEngine engine = NativeShim.Engine();
+        using IFormulaCalculation calculation = engine.LoadFormulas(
+            book with { Sheets = [sheet], DefinedNames = [] },
+            [.. formulas.Select(static one => new FormulaCell(new SheetCell(0, new CellRef(one.Row, one.Column)), one.Text, null, one.Fills))],
+            static () => { });
+
+        calculation.Facts.Refusals.ShouldBeEmpty();
+        calculation.Calculate(100, static (_, _) => null)
+            .ToDictionary(static one => one.At.Cell.ToA1(), static one => one.Value.Number)
+            .ShouldBe(
+                new Dictionary<string, double> { ["B1"] = 321, ["C1"] = 2, ["C2"] = 40, ["C3"] = 600, ["D1"] = 642 },
+                ignoreOrder: true);
+
+        static Cell Holds(int row, int column, double value) => new(new CellRef(row, column), new CellValue.Number(value), null, null);
+    }
+
     /// <summary>What a person gets of a workbook a program wrote: a document with the numbers in it, and nothing to report.</summary>
     [Fact]
     public void The_report_says_that_it_was_calculated()

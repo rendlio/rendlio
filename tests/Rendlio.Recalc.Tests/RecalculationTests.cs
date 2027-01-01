@@ -49,6 +49,51 @@ public sealed class RecalculationTests
             .ShouldAllBe(static cell => cell.SavedValue == CellValue.Blank.Instance);
     }
 
+    /// <summary>What is drawn beside a cell hangs on the next one in its row, so the filled ones stand where their columns do.</summary>
+    [Fact]
+    public void Cells_that_an_array_formula_fills_stand_between_the_others_of_their_row()
+    {
+        WorkbookModel book = Book([Formula(1, 2), new Cell(new CellRef(1, 4), new CellValue.Number(7), null, null)]);
+        Sheet text = Texts([(B1, "A3:B3", new CellRange(new CellRef(1, 2), new CellRef(1, 3)))]);
+
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        RecalculationResult result = Recalculation.Run(
+            book, [text], Engine(static _ => EngineValue.OfNumber(1)), Profile(), NoText, governor);
+
+        result.Workbook!.Sheets[0].Rows.ShouldHaveSingleItem().Cells.Select(static cell => cell.Ref.ToA1()).ShouldBe(["B1", "C1", "D1"]);
+    }
+
+    /// <summary>A file can state any range for an array formula. One that begins beside its cell is not guessed at.</summary>
+    [Fact]
+    public void An_array_formula_that_begins_beside_its_cell_is_refused()
+    {
+        Sheet text = Texts([(B1, "1", new CellRange(new CellRef(1, 1), new CellRef(1, 2)))]);
+
+        using ResourceGovernor governor = RecalcFixtures.Governor();
+        RecalculationResult result = Recalculation.Run(Book([Formula(1, 2)]), [text], Engine(Never), Profile(), NoText, governor);
+
+        result.Workbook.ShouldBeNull();
+        RecalculationRefusal refusal = result.Refusals.ShouldHaveSingleItem();
+        refusal.Code.ShouldBe(RecalcWarnings.ArrayNotCalculated);
+        refusal.Location!.Ref.ShouldBe("B1");
+    }
+
+    /// <summary>A report goes to others than the workbook does, and a parser says what it stumbled over (FS-09 §5).</summary>
+    [Theory]
+    [InlineData(FormulaRefusalKind.ParserRejected, RecalcWarnings.FormulaNotRead)]
+    [InlineData(FormulaRefusalKind.StructuralLimit, RecalcWarnings.FormulaTooLarge)]
+    [InlineData(FormulaRefusalKind.ExternalReference, RecalcWarnings.AnotherWorkbookRead)]
+    [InlineData(FormulaRefusalKind.CircularReference, RecalcWarnings.CircularFormulas)]
+    public void A_refusal_quotes_nothing_of_the_formula(FormulaRefusalKind kind, string code)
+    {
+        FormulaFacts facts = new(1, [], [new FormulaRefusal(kind, "Salary of Ms Miller", "unexpected 'Salary of Ms Miller'", 1, B1)]);
+
+        RecalculationRefusal refusal = Run(Book([Formula(1, 2)]), [(B1, "1")], Never, facts).Refusals.ShouldHaveSingleItem();
+
+        refusal.Code.ShouldBe(code);
+        string.Join('|', refusal.Arguments).ShouldNotContain("Miller");
+    }
+
     [Fact]
     public void A_function_or_a_form_outside_the_profile_refuses_the_workbook_with_all_reasons()
     {

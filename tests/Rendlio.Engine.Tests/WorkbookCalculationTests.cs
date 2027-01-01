@@ -69,7 +69,8 @@ public sealed class WorkbookCalculationTests
         loaded.Formulas.RecalcMode.ShouldBe(isCalculated ? RecalcMode.StrictV1 : RecalcMode.Off);
         loaded.Formulas.ClosureSize.ShouldBe(isCalculated ? 1 : null);
         report.Warnings.Any(static one => one.Code == RecalcWarnings.FormulasCalculated).ShouldBe(isCalculated);
-        report.Warnings.ShouldNotContain(one => isCalculated && one.Code == RecalcWarnings.MissingCachedResult);
+        report.Warnings.ShouldNotContain(one =>
+            isCalculated && (one.Code == RecalcWarnings.MissingCachedResult || one.Code == RecalcWarnings.ValuesMayBeStale));
     }
 
     [Fact]
@@ -625,6 +626,44 @@ public sealed class WorkbookCalculationTests
         }
     }
 
+    /// <summary>A scatter has two lists of numbers, and the title of an axis can be a cell as the one of the chart can.</summary>
+    [Fact]
+    public void A_scatter_and_the_title_of_its_axis_are_drawn_from_the_calculated_cells()
+    {
+        string rows = $"""<row r="1"><c r="A1"><v>42</v></c><c r="B1"><f>1</f></c></row><row r="2"><c r="A2"><v>43</v></c>{Missing}</row>""";
+        const string old = """<c:numCache><c:ptCount val="1"/><c:pt idx="0"><c:v>99</c:v></c:pt></c:numCache>""";
+        const string chart = $"""
+            <c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea><c:scatterChart>
+            <c:scatterStyle val="lineMarker"/><c:ser><c:idx val="0"/><c:order val="0"/>
+            <c:xVal><c:numRef><c:f>S!$B$1:$B$2</c:f>{old}</c:numRef></c:xVal><c:yVal><c:numRef><c:f>S!$A$1:$A$2</c:f>{old}</c:numRef></c:yVal></c:ser>
+            <c:axId val="1"/><c:axId val="2"/></c:scatterChart>
+            <c:valAx><c:axId val="1"/><c:axPos val="b"/><c:title><c:tx><c:strRef><c:f>S!$B$2</c:f></c:strRef></c:tx></c:title><c:crossAx val="2"/></c:valAx>
+            <c:valAx><c:axId val="2"/><c:axPos val="l"/><c:crossAx val="1"/></c:valAx></c:plotArea></c:chart></c:chartSpace>
+            """;
+
+        (LoadedWorkbook loaded, _) = Load(Package(rows, chart: chart), RecalcMode.Auto);
+
+        PlotArea drawn = loaded.Charts.Values.ShouldHaveSingleItem().PlotArea;
+        ChartSeries series = drawn.Plots[0].Series.ShouldHaveSingleItem();
+        series.XValues!.Points.Select(static point => point.Number).ShouldBe([11, 84]);
+        series.YValues!.Points.Select(static point => point.Number).ShouldBe([42, 43]);
+        drawn.Axes[0].Title!.Runs.ShouldHaveSingleItem().Text.ShouldBe("84");
+    }
+
+    /// <summary>A day has another number in a workbook that counts from 1904, in a name as in <c>TEXT</c>.</summary>
+    [Fact]
+    public void Days_count_from_1904_where_the_workbook_says_so()
+    {
+        string rows = $"""<row r="1"><c r="A1" s="1"><v>45000</v></c></row><row r="2">{Missing}</row>""";
+        foreach ((string properties, string day) in new[] { ("", "2023-03-15"), ("""<workbookPr date1904="1"/>""", "2027-03-16") })
+        {
+            (LoadedWorkbook loaded, _) = Load(Package(rows, chart: ChartOverB, format: "yyyy-mm-dd", version: properties), RecalcMode.Auto);
+
+            loaded.Charts.Values.Single().PlotArea.Plots[0].Series[0].Name.ShouldBe(day);
+            new TextInFormat(loaded.Workbook).Write(EngineValue.OfNumber(45000), "yyyy-mm-dd")!.Text.ShouldBe(day);
+        }
+    }
+
     /// <summary>The cells a pivot chart names hold its grand totals too, which it does not plot.</summary>
     [Fact]
     public void A_chart_of_a_pivot_table_keeps_its_points()
@@ -650,6 +689,9 @@ public sealed class WorkbookCalculationTests
     [InlineData(-5, "d mmm yyyy", "#VALUE!")]
     [InlineData(2958466, "yyyy", "#VALUE!")]
     [InlineData(1, "00:00", null)]
+    [InlineData(1, "\"day\"00:00", null)]
+    [InlineData(1.5, "# ?/?", "1 1/2")]
+    [InlineData(1.5, "#\" and \"?/?", null)]
     [InlineData(1, "standard", null)]
     public void Text_writes_as_the_cells_do(double value, string format, string? expected)
     {
