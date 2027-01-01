@@ -30,9 +30,11 @@ namespace Rendlio.Layout;
 /// </remarks>
 /// <param name="sheet">The sheet.</param>
 /// <param name="styles">The workbook's styles.</param>
+/// <param name="records">The font records of the workbook.</param>
 /// <param name="facets">What the sheet's rules decided per cell.</param>
 /// <param name="isShrunk">Whether the text of a cell, in one print area's columns, is made smaller to fit it.</param>
-internal sealed class LastCellFont(Sheet sheet, StyleTable styles, ICellFacets facets, Func<Row, Cell, SheetGrid, bool> isShrunk)
+internal sealed class LastCellFont(
+    Sheet sheet, StyleTable styles, FontIndex records, ICellFacets facets, Func<Row, Cell, SheetGrid, bool> isShrunk)
 {
     private readonly Dictionary<CellRef, int> _records = [];
     private readonly Dictionary<CellRef, bool> _shrunk = [];
@@ -109,12 +111,10 @@ internal sealed class LastCellFont(Sheet sheet, StyleTable styles, ICellFacets f
 
         return beside ? null : false;
 
-        // The page's own rows or columns, and the repeated ones where they stand right before them.
         static int[] Body(PageAxis axis)
         {
-            IReadOnlyList<PageBand> bands = axis.Bands;
-            bool all = bands.Count == 1 || bands[0].Last + 1 == bands[^1].First;
-            return [.. axis.Shown.Where(entry => all || entry.Band == bands.Count - 1).Select(static entry => entry.Index)];
+            PageBand own = axis.Own;
+            return [.. axis.Shown.Where(entry => own.Contains(entry.Index)).Select(static entry => entry.Index)];
         }
 
         // Whether Excel has the font of a cell beside the page in hand, looking for a text that may run in.
@@ -205,7 +205,7 @@ internal sealed class LastCellFont(Sheet sheet, StyleTable styles, ICellFacets f
                 Color = look.FontColor,
                 ColorKind = look.FontColor == own.Color ? own.ColorKind : FontColorKind.Stated,
             };
-            font = HeaderFooterComposer.FirstLike(styles.Fonts, printed, printed.Family is not null);
+            font = records.FirstLike(printed);
         }
 
         _records.Add(cell.Ref, font);

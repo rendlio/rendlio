@@ -128,8 +128,7 @@ internal sealed class NoteBoxLayer
                 // A box that takes a cell of the page, a hidden one too, is drawn whole; of one beside it nothing is, its
                 // line neither. Asked by distances, a box that ends where its page does was on the next one as well
                 // whenever the sums of the two edges differed in their last bit.
-                if (note.Cells.From.Row1 <= cells.To.Row1 && note.Cells.To.Row1 >= cells.From.Row1
-                    && note.Cells.From.Col1 <= cells.To.Col1 && note.Cells.To.Col1 >= cells.From.Col1)
+                if (note.Takes(cells))
                 {
                     Paint(ops, note, transform.Map(note.Rect), transform, shown, paper);
                 }
@@ -138,6 +137,20 @@ internal sealed class NoteBoxLayer
 
         _drawn |= ops.Count > 0;
         return ops;
+    }
+
+    /// <summary>Whether a page writes the text of a note on its own part of the sheet, and not only on what it repeats (§11.4).</summary>
+    /// <param name="frame">The page's rows and columns.</param>
+    /// <param name="scale">The scale it is printed at.</param>
+    /// <returns>The answer; a box without room for a text has none.</returns>
+    internal bool HasText(PageFrame frame, double scale)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+
+        PageBand rows = frame.Rows.Own;
+        PageBand columns = frame.Columns.Own;
+        var cells = new CellRange(new CellRef(rows.First, columns.First), new CellRef(rows.Last, columns.Last));
+        return _notes.Exists(note => note.Takes(cells) && (note.Text ??= Text(note, scale)).Lines.Count > 0);
     }
 
     /// <summary>Records that notes were printed.</summary>
@@ -439,6 +452,11 @@ internal sealed class NoteBoxLayer
     {
         /// <summary>Its text, laid out when the first page shows it.</summary>
         internal NoteTextBlock? Text { get; set; }
+
+        /// <summary>Whether its box stands on one of these cells.</summary>
+        internal bool Takes(CellRange cells) =>
+            Cells.From.Row1 <= cells.To.Row1 && Cells.To.Row1 >= cells.From.Row1
+            && Cells.From.Col1 <= cells.To.Col1 && Cells.To.Col1 >= cells.From.Col1;
     }
 
     /// <summary>The text of a note relative to its box, and the room it is cut to.</summary>

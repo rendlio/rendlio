@@ -79,6 +79,9 @@ internal sealed class PageAxis
     /// <summary>The bands of the axis, in draw order: the title band when repeated, then the body.</summary>
     internal IReadOnlyList<PageBand> Bands => _bands;
 
+    /// <summary>What of the sheet is the page's own: the body, and the repeated columns or rows where they stand right before it.</summary>
+    internal PageBand Own => _bands[0].Last + 1 == _bands[^1].First ? new PageBand(_bands[0].First, _bands[^1].Last) : _bands[^1];
+
     /// <summary>The columns or rows the page shows, the repeated ones first and the hidden ones not at all.</summary>
     internal IReadOnlyList<PageEntry> Shown => _shown ??= Visible();
 

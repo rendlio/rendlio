@@ -103,7 +103,7 @@ internal sealed class HeaderFooterSheetState
 /// </para>
 /// <para>
 /// <b>The first text of a footer can be black under a first font of another colour</b> (§11.4): it is, when the last
-/// cell of the page is written in the footer's own font. <see cref="LastCellFont"/> knows that cell.
+/// cell of the page is written in the footer's own font and no note after it. <see cref="LastCellFont"/> knows that cell.
 /// </para>
 /// <para>
 /// <b>Report.</b> Per sheet that selected a non-empty string: <c>F-LAY-hf</c> <c>rendered</c>, and
@@ -152,7 +152,7 @@ internal sealed class HeaderFooterComposer
     private readonly FontRecord _defaultFont;
     private readonly string _defaultFamily;
     private readonly double _defaultSizePt;
-    private readonly IReadOnlyList<FontRecord> _records;
+    private readonly FontIndex _records;
     private readonly Dictionary<(HeaderFooterRunStyle Style, bool Named), int> _recordOf = [];
 
     /// <summary>Creates the composer for one conversion.</summary>
@@ -160,6 +160,7 @@ internal sealed class HeaderFooterComposer
     /// <param name="options">The run's options, for §11.2's fields.</param>
     /// <param name="dateSystem">The workbook's date system, for §11.2's date and time.</param>
     /// <param name="images">The document's images, for §11.5's pictures.</param>
+    /// <param name="records">The font records of the workbook.</param>
     /// <param name="report">The run accumulator, shared with the shaper and the resolver.</param>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
     internal HeaderFooterComposer(
@@ -167,11 +168,13 @@ internal sealed class HeaderFooterComposer
         RenderOptions options,
         DateSystem dateSystem,
         ImageTable images,
+        FontIndex records,
         ReportBuilder report)
     {
         ArgumentNullException.ThrowIfNull(inputs);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(images);
+        ArgumentNullException.ThrowIfNull(records);
         ArgumentNullException.ThrowIfNull(report);
 
         _shaper = inputs.Shaper;
@@ -189,7 +192,7 @@ internal sealed class HeaderFooterComposer
         _defaultFont = inputs.Styles.ResolveFont(StyleTable.DefaultFontId);
         _defaultFamily = inputs.NormalFace.Requested.Family;
         _defaultSizePt = inputs.NormalSizePt;
-        _records = inputs.Styles.Fonts;
+        _records = records;
     }
 
     /// <summary>Starts one sheet.</summary>
@@ -397,7 +400,7 @@ internal sealed class HeaderFooterComposer
     /// <remarks>
     /// Measured: it is the first record of that typeface, size, colour and marks. Which slot of the theme a record names
     /// does not count, and no <c>charset</c> is the same as 0. A record that states no <c>family</c> is another font than
-    /// one that does, and a typeface named in the string has one. A typeface of the theme finds no record.
+    /// the first one, if that does. A typeface of the theme finds no record.
     /// </remarks>
     private int? RecordOf(HeaderFooterRunStyle style, HeaderFooterFontToken? code)
     {
@@ -421,29 +424,16 @@ internal sealed class HeaderFooterComposer
                 Underline = style.Underline,
             };
 
-            // A first font that states no family, named in the string: no cell is in the record Excel takes then (measured).
-            bool withFamily = named || _defaultFont.Family is not null;
-            at = withFamily && _defaultFont.Family is null && IsSame(_defaultFont, asked)
-                ? _records.Count
-                : FirstLike(_records, asked, withFamily);
+            // Under a first font that states no family, a record with one is found as well, but the first font itself not
+            // by its name: no cell is in the record Excel takes then.
+            at = _defaultFont.Family is not null ? _records.FirstLike(asked)
+                : named && FontIndex.Look.Comparer.Equals(_defaultFont, asked) ? _records.Count
+                : Math.Min(_records.FirstLike(asked), _records.FirstLike(asked with { Family = 0 }));
             _recordOf.Add((style, named), at);
         }
 
         return at < _records.Count ? at : null;
     }
-
-    /// <summary>§11.4: the first font record that looks like a font.</summary>
-    /// <param name="records">The records of the file.</param>
-    /// <param name="asked">The font.</param>
-    /// <param name="withFamily">Whether it states a <c>family</c>.</param>
-    /// <returns>Where the record stands; the number of records when none looks like it.</returns>
-    internal static int FirstLike(IReadOnlyList<FontRecord> records, FontRecord asked, bool withFamily) =>
-        records.TakeWhile(record => record.Family is not null != withFamily || !IsSame(record, asked)).Count();
-
-    private static bool IsSame(FontRecord record, FontRecord asked) =>
-        string.Equals(record.Name, asked.Name, StringComparison.OrdinalIgnoreCase)
-        && (record.Charset ?? 0) == (asked.Charset ?? 0)
-        && record with { Name = asked.Name, Charset = asked.Charset, Family = asked.Family, Scheme = asked.Scheme } == asked;
 
     /// <summary>The line under a text: §11.4, an accounting one of the first font is not drawn.</summary>
     private static UnderlineKind Drawn(UnderlineKind underline) =>

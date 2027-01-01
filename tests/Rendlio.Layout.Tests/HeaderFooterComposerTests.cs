@@ -1057,6 +1057,71 @@ public sealed class HeaderFooterComposerTests
     }
 
     [Theory]
+    [InlineData(3, 2, 3, "note", "red black", "on the first page")]
+    [InlineData(3, 5, 6, "note", "black red", "on the second one")]
+    [InlineData(3, 3, 4, "note", "red red", "on both")]
+    [InlineData(3, 1, 1, "note", "red black", "on what the second page repeats, which is no part of it")]
+    [InlineData(1, 1, 1, "note", "red red", "but it is of a page that begins right behind it")]
+    [InlineData(3, 2, 3, " ", "red black", "a blank is a text")]
+    [InlineData(3, 2, 3, "", "black black", "a note without a text")]
+    [InlineData(3, 2, 3, "no room", "black black", "a box without room for its text")]
+    [InlineData(3, 2, 3, "not printed", "black black", "a note that is not printed")]
+    [InlineData(3, 2, 3, "no notes", "black black", "a sheet that prints none")]
+    public void A_page_that_writes_a_note_keeps_the_color_of_its_footer(int breakAfter, int first, int last, string note, string expected, string why)
+    {
+        // §11.4, measured: all cells are in the footer's font, and the first row or column is repeated on the second page.
+        var red = Rgba.FromRgb(0xC0_0000u);
+        foreach (bool across in new[] { false, true })
+        {
+            DrawingAnchorCell from = across ? new(first, 0, 3, 0) : new(3, 0, first, 0);
+            DrawingAnchorCell to = across ? new(last + 1, 0, 5, 0) : new(5, 0, last + 1, 0);
+            if (note == "no room")
+            {
+                to = across ? new(first, 20_000, 5, 0) : new(3, 20_000, last + 1, 0);
+            }
+
+            var box = new NoteBox(
+                new DrawingAnchor(DrawingAnchorKind.TwoCell, from, to, Position: null, Extent: null),
+                Printed: note != "not printed",
+                Order: 1,
+                Rgba.White,
+                new NoteBoxLine(Rgba.Black, 0.75, null),
+                Rgba.Black,
+                Shadow: null,
+                HorizontalAlignment.Left,
+                VerticalAlignment.Top,
+                Margins: null,
+                Constructs: []);
+            Row[] rows = across
+                ? [PlainRow(1, [.. "ABCDEF".Select(static column => TestSheets.Text($"{column}1", "x"))])]
+                : [.. Enumerable.Range(1, 6).Select(static row => PlainRow(row, TestSheets.Text($"A{row}", "x")))];
+            PageBreak[] breaks = [new PageBreak(Id: breakAfter, Min: 0, Max: (across ? CellRef.MaxRow : CellRef.MaxColumn) - 1, Manual: true)];
+            Sheet sheet = Of(rows, name: "S") with
+            {
+                Notes = [new SheetNote(new CellRef(1, 1), RichText.Plain(note), IsThreaded: false, box)],
+                Print = Print(string.Empty, "&Lfoot") with
+                {
+                    PageSetup = PageSetupRun.EmptyPageSetup with { CellComments = note == "no notes" ? null : "asDisplayed" },
+                    RowBreaks = across ? [] : breaks,
+                    ColumnBreaks = across ? breaks : [],
+                },
+            };
+            NameArea repeated = across
+                ? new NameArea("S", NameAreaKind.ColumnRange, new CellRange(new CellRef(1, 1), new CellRef(CellRef.MaxRow, 1)))
+                : new NameArea("S", NameAreaKind.RowRange, new CellRange(new CellRef(1, 1), new CellRef(1, CellRef.MaxColumn)));
+
+            LayoutResult result = Layout(
+                [sheet],
+                LayoutEngineRun.Options,
+                Styles([Xf()], fonts: [FontRecord.Default with { Color = red }]),
+                [new DefinedName(DefinedName.PrintTitles, 0, across ? "S!$A:$A" : "S!$1:$1", [repeated])]).Result;
+
+            uint[] feet = [.. result.Ir.Pages.Select(static page => page.Ops.OfType<IrTextOp>().Single(static op => op.Unicode == "foot").Rgba)];
+            string.Join(' ', feet.Select(color => color == Rgba.Black.Value ? "black" : color == red.Value ? "red" : "another")).ShouldBe(expected, why);
+        }
+    }
+
+    [Theory]
     [InlineData("&14", 14.0, "same", true, "the first font in another size")]
     [InlineData("&14", 14.0, "other slot", true, "a record of the other typeface of the theme")]
     [InlineData("&14", 14.0, "charset 0", true, "no charset is the same as 0")]
@@ -1097,6 +1162,27 @@ public sealed class HeaderFooterComposerTests
 
         op.Unicode.Trim().ShouldBe("text");
         op.Rgba.ShouldBe(black ? Rgba.Black.Value : red.Value, why);
+    }
+
+    [Theory]
+    [InlineData("&14", "Calibri", null, 1, true, "a record without one")]
+    [InlineData("&14", "Calibri", 2, 1, true, "and with one")]
+    [InlineData("&\"Arial,Regular\"", "Arial", null, 1, true, "the same for a typeface by its name")]
+    [InlineData("&\"Arial,Regular\"", "Arial", 2, 1, true, "and with one")]
+    [InlineData("&\"Arial,Regular\"", "Arial", 2, 2, false, "the first of the two is the one")]
+    [InlineData("&\"Arial,Regular\"", "Arial", null, 2, false, "whichever that is")]
+    public void Under_a_first_font_without_a_family_it_does_not_count(string codes, string typeface, int? family, int cell, bool black, string why)
+    {
+        // §11.4, measured.
+        var red = Rgba.FromRgb(0xC0_0000u);
+        FontRecord first = FontRecord.Default with { Name = "Calibri", SizePt = NormalSize, Color = red };
+        FontRecord second = first with { Name = typeface, SizePt = codes == "&14" ? 14.0 : NormalSize, Family = family };
+
+        Text(Layout(
+            [Of([PlainRow(1, TestSheets.Text("A1", "x", style: cell))], name: "S") with { Print = Print(string.Empty, $"&L{codes} text") }],
+            LayoutEngineRun.Options,
+            Styles([Xf(), Xf(fontId: 1), Xf(fontId: 2)], fonts: [first, second, second with { Family = family is null ? 2 : null }])))
+            .ShouldHaveSingleItem().Rgba.ShouldBe(black ? Rgba.Black.Value : red.Value, why);
     }
 
     [Theory]

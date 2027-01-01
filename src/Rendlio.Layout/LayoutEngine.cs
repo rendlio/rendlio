@@ -333,7 +333,8 @@ public sealed class LayoutEngine : ILayoutEngine
         // names an entry the first time a page draws it, so ids follow page order and an image two
         // sheets draw is one entry (ImageTable's remarks).
         var images = new ImageTable(model.Media);
-        var composer = new HeaderFooterComposer(_inputs, options, model.DateSystem, images, report);
+        var fontRecords = new FontIndex(_inputs.Styles.Fonts);
+        var composer = new HeaderFooterComposer(_inputs, options, model.DateSystem, images, fontRecords, report);
 
         // §12's layer 7 text — FS-19 §7's bodies — over the same shaper and resolver for the same
         // reason: a body's glyphs belong in FS-06 §11.1's union and its font ids in the one
@@ -470,6 +471,7 @@ public sealed class LayoutEngine : ILayoutEngine
             var lastCell = new LastCellFont(
                 sheet.Sheet,
                 _inputs.Styles,
+                fontRecords,
                 facets,
                 (row, cell, columns) => content.IsShrunk(sheet.Sheet, row, cell, columns, merges.Index, setup, facets));
             int pageInSheet = 0;
@@ -503,10 +505,14 @@ public sealed class LayoutEngine : ILayoutEngine
                     GridlinePage grid = gridlines.Page(frame);
                     IReadOnlyList<IrOp> strokes = borders.Page(placement, frame, grid, over);
                     IReadOnlyList<IrOp> drawn = drawings?.Page(placement.ForDrawings, area, titleWidthPt, titleHeightPt, setup) ?? [];
+
+                    // §11.4: where a note is written after the cells, it is not black whatever they are in.
                     (IReadOnlyList<IrOp> header, IReadOnlyList<IrOp> footer) = composer.Compose(
                         state,
                         page,
-                        font => lastCell.IsRecord(font, sheet.Areas[placement.Slice.AreaIndex].Grid, frame));
+                        font => notes?.HasText(frame, placement.ScaleFactor) is true
+                            ? false
+                            : lastCell.IsRecord(font, sheet.Areas[placement.Slice.AreaIndex].Grid, frame));
 
                     pages.Add(PageAssembly.Page(
                         setup,
