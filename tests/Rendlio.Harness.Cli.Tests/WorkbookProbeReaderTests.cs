@@ -1199,6 +1199,8 @@ public sealed class WorkbookProbeReaderTests
         // mc:Choice Requires="a14" beside an empty mc:Fallback (common.xlsx), and the box of a note, in the
         // mc:Fallback beside an empty mc:Choice Requires="v" (input.xlsx).
         //
+        // LAY/form-controls is a save as well, and each of its controls is wrapped in the first of these two ways.
+        //
         // The other saves hold ordinary chart frames and pictures, and Excel left those bare.
         //
         // A substring and not the filter: a wrapper the filter resolves leaves no trace in a drop
@@ -1212,6 +1214,8 @@ public sealed class WorkbookProbeReaderTests
                 "spec/fixtures/CHT/chartex/input.xlsx :: xl/drawings/drawing1.xml",
                 "spec/fixtures/IMG/embedded-objects/input.xlsx :: xl/drawings/drawing1.xml",
                 "spec/fixtures/IMG/embedded-objects/input.xlsx :: xl/drawings/drawing2.xml",
+                "spec/fixtures/LAY/form-controls/input.xlsx :: xl/drawings/drawing1.xml",
+                "spec/fixtures/LAY/form-controls/input.xlsx :: xl/drawings/drawing2.xml",
                 "spec/fixtures/LAY/shapes-basic/input.xlsx :: xl/drawings/drawing1.xml",
                 "spec/fixtures/LAY/slicer-flagged/input.xlsx :: xl/drawings/drawing1.xml",
                 "spec/fixtures/LAY/slicers/input.xlsx :: xl/drawings/drawing2.xml",
@@ -1339,6 +1343,8 @@ public sealed class WorkbookProbeReaderTests
     {
         ["spec/fixtures/IMG/grouped-pictures/input.xlsx"] = "30625",
         ["spec/fixtures/IMG/picture-crop/input.xlsx"] = "30430",
+        ["spec/fixtures/LAY/cell-check-boxes/input.xlsx"] = "30625",
+        ["spec/fixtures/LAY/form-controls/input.xlsx"] = "30625",
         ["spec/fixtures/PARSE/strict-form/common.xlsx"] = "30625",
         ["spec/fixtures/PARSE/strict-form/input.xlsx"] = "30625",
         ["spec/fixtures/REC/format-eval-certify-date/input-1904.xlsx"] = "30625",
@@ -1352,11 +1358,14 @@ public sealed class WorkbookProbeReaderTests
     /// <summary>The saves whose wrapper was taken out after Excel wrote them, by name.</summary>
     /// <remarks>
     /// The wrapper holds the folder a workbook was saved in, and
-    /// <c>tools/oracle-probe/fs11-format-eval-certify.ps1</c> and <c>fs01-strict-form.ps1</c> take it out whole.
+    /// <c>tools/oracle-probe/fs11-format-eval-certify.ps1</c>, <c>fs01-strict-form.ps1</c> and
+    /// <c>fs03-form-controls.ps1</c> take it out whole.
     /// So nothing drops in these, and they say nothing about FS-13 <c>OPEN-26</c>.
     /// </remarks>
     private static readonly HashSet<string> WrapperTakenOut = new(StringComparer.Ordinal)
     {
+        "spec/fixtures/LAY/cell-check-boxes/input.xlsx",
+        "spec/fixtures/LAY/form-controls/input.xlsx",
         "spec/fixtures/PARSE/strict-form/common.xlsx",
         "spec/fixtures/PARSE/strict-form/input.xlsx",
         "spec/fixtures/REC/format-eval-certify-date/input-1904.xlsx",

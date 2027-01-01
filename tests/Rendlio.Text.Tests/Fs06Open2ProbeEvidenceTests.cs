@@ -467,6 +467,12 @@ public sealed class Fs06Open2ProbeEvidenceTests
     /// </summary>
     private static readonly string[] Fs01RichValues = ["PARSE/rich-value-errors/input.xlsx"];
 
+    /// <summary>
+    /// The workbooks of FS-03 §8.11 and §14.4 (RE-1926): check boxes in cells and form controls, which only Excel
+    /// makes as Excel does. They have nothing to say on a row height.
+    /// </summary>
+    private static readonly string[] Fs03FormControls = ["LAY/cell-check-boxes/input.xlsx", "LAY/form-controls/input.xlsx"];
+
     [Fact]
     public void Every_Excel_authored_workbook_under_spec_fixtures_is_declared_and_eight_are_this_sweeps_FS06_OPEN2()
     {
@@ -518,12 +524,13 @@ public sealed class Fs06Open2ProbeEvidenceTests
                     .Concat(Fs01Tables)
                     .Concat(Fs01StrictForm)
                     .Concat(Fs01RichValues)
+                    .Concat(Fs03FormControls)
                     .Order(StringComparer.Ordinal),
                 "the set of Excel-authored workbooks under spec/fixtures/ has moved. An Excel save is "
                 + "a measurement, so a new one here is a new claim about what Excel does and belongs "
                 + "in Fs03Open1MdwProbes, ExcelAuthoredElsewhere, Fs05M4ChartProbes, "
                 + "Fs05Open13ChartEx, Fs05M6FamilyProbes, Fs03Open57AutoFitColumn, "
-                + "Fs11CertificationFixtures, Fs03PictureCrop, Fs03GroupedPictures, Fs01Tables, Fs01StrictForm or Fs01RichValues with the reason "
+                + "Fs11CertificationFixtures, Fs03PictureCrop, Fs03GroupedPictures, Fs01Tables, Fs01StrictForm, Fs01RichValues or Fs03FormControls with the reason "
                 + "it had to be one — the point of the equality is that nobody can add one silently, "
                 + "not that the set is frozen. This sweep's EIGHT are still the only Excel readings "
                 + "of a default ROW HEIGHT in this repository, and all eight were authored at "

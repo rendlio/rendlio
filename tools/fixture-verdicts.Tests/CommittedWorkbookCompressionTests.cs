@@ -36,14 +36,14 @@ public sealed class CommittedWorkbookCompressionTests
     private const ushort Stored = 0;
 
     /// <summary>
-    /// The forty-two workbooks under <c>spec/</c> that <b>desktop Excel wrote</b>, deflate and all.
+    /// The workbooks under <c>spec/</c> that <b>desktop Excel wrote</b>, deflate and all.
     /// </summary>
     /// <remarks>
-    /// <para>Nine groups and one copy of a file in one of them, and in all nine each file is a
+    /// <para>Each file is a
     /// reading whose evidence is the bytes Excel produced. <c>Fs06Open2ProbeEvidenceTests</c> hashes
     /// the row-height eight against
     /// The unpublished oracle-probe record FS-06-open-2-row-padding, and that class also holds the
-    /// whole of this list against the tree — these forty-two are the only Excel-authored workbooks
+    /// whole of this list against the tree — these are the only Excel-authored workbooks
     /// in it as Excel saved them; <c>PARSE/tables</c> was made in Excel too and is stored again here. Re-packing one would destroy the thing it is for.</para>
     /// <para>FS-06 OPEN-2's row-height sweep is the eight under
     /// <c>spec/fixtures/TXT/default-row-height-excel-sweep/</c>; FS-03 OPEN-1's MDW sweep
@@ -96,7 +96,11 @@ public sealed class CommittedWorkbookCompressionTests
     /// 16.0.20625 saved in both forms of the format: what it writes in the strict one is the evidence.
     /// <c>tools/oracle-probe/fs01-strict-form.ps1</c> is the driver that wrote both, without the names and the
     /// folder.</para>
-    /// <para>All forty-four are outside the defect this class exists for: no generator in this
+    /// <para><c>LAY/cell-check-boxes</c> and <c>LAY/form-controls</c> are FS-03 §8.11's and §14.4's workbooks
+    /// (2026-12-31, RE-1926), saved by Excel 16.0.20625: what it writes for a check box in a cell and for a form
+    /// control is the evidence. <c>tools/oracle-probe/fs03-form-controls.ps1</c> is the driver that wrote both, without
+    /// the names and the folder.</para>
+    /// <para>All of them are outside the defect this class exists for: no generator in this
     /// repository re-packs them, so their bytes cannot become a function of a .NET runtime.</para>
     /// </remarks>
     private static readonly string[] ExcelAuthored =
@@ -119,6 +123,8 @@ public sealed class CommittedWorkbookCompressionTests
         "spec/fixtures/CHT/view3d/input.xlsx",
         "spec/fixtures/IMG/grouped-pictures/input.xlsx",
         "spec/fixtures/IMG/picture-crop/input.xlsx",
+        "spec/fixtures/LAY/cell-check-boxes/input.xlsx",
+        "spec/fixtures/LAY/form-controls/input.xlsx",
         "spec/fixtures/LAY/hash-hinting-budget/input.xlsx",
         "spec/fixtures/LAY/mdw-probes/input-aptos-11-bold.xlsx",
         "spec/fixtures/LAY/mdw-probes/input-aptos-11.xlsx",
