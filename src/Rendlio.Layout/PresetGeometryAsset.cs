@@ -125,7 +125,7 @@ internal sealed record GeometryPathCommand(GeometryCommand Command, ImmutableArr
 /// </summary>
 /// <param name="Width">
 /// <c>@w</c>, the maximum x of the path coordinate system, or <c>0</c> when the attribute is
-/// absent — which is <c>CT_Path2D</c>'s own schema default and, per FS-19 OPEN-29, the value that
+/// absent — which is <c>CT_Path2D</c>'s own schema default and, per FS-19 §2.3 rule 3, the value that
 /// makes the path's points the shape coordinate system's.
 /// </param>
 /// <param name="Height"><c>@h</c>, the maximum y, or <c>0</c> when absent.</param>
@@ -171,7 +171,15 @@ internal sealed record PresetGeometryDefinition(
     ImmutableArray<GeometryGuide> AdjustValues,
     ImmutableArray<GeometryGuide> Guides,
     GeometryTextRect? TextRect,
-    ImmutableArray<GeometryPath> Paths);
+    ImmutableArray<GeometryPath> Paths)
+{
+    /// <summary>
+    /// How many units of the shape coordinate space make a point: 1 for a preset, whose formulas state no
+    /// length, and <see cref="CustomGeometry.UnitsPerPoint"/> for a <c>custGeom</c>, whose formulas and points
+    /// may (FS-19 §2.3 rule 3).
+    /// </summary>
+    internal double UnitsPerPoint { get; init; } = 1.0;
+}
 
 /// <summary>
 /// The parsed form of <c>spec/drawing/preset-geometries.json</c> — FS-19 §2.1's preset table, and

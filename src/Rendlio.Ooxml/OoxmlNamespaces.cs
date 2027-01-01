@@ -84,6 +84,13 @@ public static class OoxmlNamespaces
     public const string DiagramDrawing = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
 
     /// <summary>
+    /// The <c>dsp:</c> namespace of <c>xl/diagrams/drawingN.xml</c>, a SmartArt diagram's finished
+    /// drawing, and the <c>@uri</c> of the extension by which the diagram's data names that part
+    /// (FS-19 §9.4).
+    /// </summary>
+    public const string DiagramShapes = "http://schemas.microsoft.com/office/drawing/2008/diagram";
+
+    /// <summary>
     /// Office 2016's SVG drawing namespace — the <c>asvg:</c> of the <c>asvg:svgBlip</c> an
     /// Office-written SVG picture carries inside its <c>a:blip</c>'s extension list, beside the PNG
     /// fallback the blip itself embeds (FS-01 §2.1.1's file shape).

@@ -137,7 +137,7 @@ features:
   - { id: F-LAY-shape-geometry-other, area: LAY, title: "DrawingML preset geometry outside the tier-1 table, reported and not drawn", milestone: M1S, fs: FS-19, fixtures: [LAY/shapes-basic] }
   - { id: F-LAY-shrink,          area: LAY, title: "shrink-to-fit",                                     milestone: M1,  fs: FS-03, fixtures: [LAY/shrink-to-fit] }
   - { id: F-LAY-slicer,          area: LAY, title: "Slicers and timelines, drawn as Excel prints them",  milestone: M1,  fs: FS-03, fixtures: [LAY/slicer-flagged, LAY/slicers, LAY/timelines] }
-  - { id: F-LAY-smartart,        area: LAY, title: "SmartArt diagram frame (xdr:graphicFrame over diagram graphicData)", milestone: M1S, fs: FS-03, fixtures: [LAY/smartart-flagged] }
+  - { id: F-LAY-smartart,        area: LAY, title: "SmartArt diagram (xdr:graphicFrame over diagram graphicData) drawn from the finished drawing the file brings", milestone: M1, fs: FS-03, fixtures: [LAY/smartart, LAY/smartart-flagged] }
   - { id: F-LAY-spill,           area: LAY, title: "text overflow into neighbours",                     milestone: M1,  fs: FS-03, fixtures: [LAY/spill] }
   - { id: F-LAY-stacked,         area: LAY, title: "vertical stacked text (255)",                       milestone: M1,  fs: FS-03, fixtures: [LAY/rotation-stacked] }
   - { id: F-LAY-textbox,         area: LAY, title: "DrawingML text box (xdr:sp with txBox) and its text body", milestone: M1,  fs: FS-19, fixtures: [IMG/embedded-objects, LAY/shapes-flagged, LAY/textbox-rich, LAY/group-shapes, LAY/shape-rotation, LAY/shapes-basic, LAY/shape-rules] }

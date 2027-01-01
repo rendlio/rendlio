@@ -84,8 +84,8 @@ is a shape the file could plausibly acquire.
   `ST_AdjCoordinate` and `ST_AdjAngle` are each a union of a number and a guide name and only the
   evaluator can tell which one a token is.
 - **An omitted attribute means the standard's default**, applied by the reader and not written here:
-  `@fill` `norm`, `@stroke` `true`, `@extrusionOk` `false`, `@w`/`@h` absent (FS-19 OPEN-29's
-  identity map). This is what keeps the file a function of the source alone, and therefore what makes
+  `@fill` `norm`, `@stroke` `true`, `@extrusionOk` `false`, `@w`/`@h` absent (the shape
+  space, FS-19 §2.3 rule 3). This is what keeps the file a function of the source alone, and therefore what makes
   the digest worth pinning.
 - **`ahLst` and `cxnLst` are the only two children dropped** (FS-19 §2.1): an adjust handle is an
   editing affordance and a connection site is FS-19 §8's, read off the shape rather than off the
@@ -98,10 +98,10 @@ is different from a path coordinate system as it is per shape instead of per pat
 shape."*
 
 - **The shape space** is what the guides live in. Its `w` and `h` are the frame box's width and
-  height, which this engine evaluates **in points** (FS-00 §6) so a coordinate comes out of the
-  evaluator already in points. `l`/`t` are 0, `r` is `w`, `b` is `h`, +y is downward.
+  height. Excel counts it in EMU (FS-19 §2.3 rule 3); a preset states no length, so this engine evaluates
+  one **in points** (FS-00 §6) and a coordinate comes out of the evaluator already in points. `l`/`t` are 0, `r` is `w`, `b` is `h`, +y is downward.
 - **The path space** is a path's own `@w` × `@h`, mapped linearly onto the same box. A path that
-  declares neither is read in the shape space — the identity map, FS-19 **OPEN-29**.
+  declares neither is read in the shape space (FS-19 §2.3 rule 3).
 
 Angles are 60000ths of a degree everywhere, positive clockwise (§20.1.10.3), and every one of them
 goes through `Rendlio.Layout.DegreeTrig` rather than `Math.Sin` (FS-19 §2.3 rule 8): `libm` differs

@@ -505,7 +505,7 @@ public sealed class ShapeFrameTextPlanTests
         FlipHorizontal: null,
         FlipVertical: null);
 
-    /// <summary>The box's own outline in the shape coordinate space (no <c>@w</c>/<c>@h</c>, FS-19 OPEN-29).</summary>
+    /// <summary>The box's own outline in the shape coordinate space (no <c>@w</c>/<c>@h</c>, FS-19 §2.3 rule 3).</summary>
     private static ModelGeometryPath BoxPath() => new(
         Width: null,
         Height: null,

@@ -54,18 +54,18 @@ internal sealed record ShapeSubpath(
 /// <b>Two coordinate systems, which is the standard's own distinction.</b> §20.1.9.9's note says it
 /// outright: "the transform coordinate system is different from a path coordinate system as it is
 /// per shape instead of per path within the shape". The guides live in the shape system, whose
-/// <c>w</c>/<c>h</c> this module makes the box in points; a path's own <c>@w</c>/<c>@h</c> declare
+/// <c>w</c>/<c>h</c> are the box, for a preset in points and for a <c>custGeom</c> in the EMU its
+/// numbers are written in (<see cref="PresetGeometryDefinition.UnitsPerPoint"/>); a path's own <c>@w</c>/<c>@h</c> declare
 /// a second system that maps linearly onto the same box (FS-19 §2.3 rule 3).
 /// </para>
 /// <para>
-/// <b>A path that states neither <c>@w</c> nor <c>@h</c> is read in the shape system</b> — the
-/// identity map. This is a documented fallback, <b>FS-19 OPEN-29</b>: §20.1.9.15's prose states no
+/// <b>A path that states neither <c>@w</c> nor <c>@h</c> is read in the shape system</b>
+/// (FS-19 §2.3 rule 3, measured). §20.1.9.15's prose states no
 /// default for the two attributes, and <c>CT_Path2D</c> declares <c>default="0"</c>, which taken
-/// literally would divide by zero. The attachment settles which reading it was written for, and the
-/// count is one-sided: on its 50 paths that state <c>@w</c>/<c>@h</c>, 808 of the 838 command
+/// literally would divide by zero. The presets are written so too: on the attachment's 50 paths that
+/// state <c>@w</c>/<c>@h</c>, 808 of the 838 command
 /// arguments are numeric literals in that grid; on the 457 that state neither, 5156 of 5322 are
-/// guide names, and every one of the remaining 166 is an angle rather than a coordinate. A path
-/// with no declared grid is written in guides, and guides are the shape system's.
+/// guide names, and every one of the remaining 166 is an angle rather than a coordinate.
 /// </para>
 /// <para>
 /// <b><c>close</c> ends a subpath, not the path.</b> §20.1.9.6 says "any further lines or curves
@@ -177,8 +177,8 @@ internal static class ShapeOutline
         (double w, double h) = Square(width, height);
         if (!GeometryGuideEvaluator.TryEvaluate(
             definition,
-            w,
-            h,
+            w * definition.UnitsPerPoint,
+            h * definition.UnitsPerPoint,
             adjustOverrides,
             out GeometryGuideEvaluator? guides,
             out refusal,
@@ -190,7 +190,7 @@ internal static class ShapeOutline
         ImmutableArray<ShapeSubpath>.Builder built = ImmutableArray.CreateBuilder<ShapeSubpath>();
         foreach (GeometryPath path in definition.Paths)
         {
-            if (!TryPath(definition.Name, path, guides, w, h, out ShapeSubpath? one, out refusal))
+            if (!TryPath(definition, path, guides, w, h, out ShapeSubpath? one, out refusal))
             {
                 subpaths = [];
                 return false;
@@ -230,7 +230,7 @@ internal static class ShapeOutline
     /// <see langword="null"/> when it draws nothing.
     /// </returns>
     private static bool TryPath(
-        string preset,
+        PresetGeometryDefinition definition,
         GeometryPath path,
         GeometryGuideEvaluator guides,
         double boxWidth,
@@ -250,10 +250,10 @@ internal static class ShapeOutline
             return true;
         }
 
-        // OPEN-29: a declared grid scales onto the box; no declared grid is the shape system, which
-        // the guides are already in, so the factor is 1.
-        double sx = path.Width > 0 ? boxWidth / path.Width : 1.0;
-        double sy = path.Height > 0 ? boxHeight / path.Height : 1.0;
+        // A declared grid scales onto the box; no declared grid is the shape system, which the guides
+        // are already in.
+        double sx = path.Width > 0 ? boxWidth / path.Width : 1.0 / definition.UnitsPerPoint;
+        double sy = path.Height > 0 ? boxHeight / path.Height : 1.0 / definition.UnitsPerPoint;
 
         ImmutableArray<IrPathSeg>.Builder segments = ImmutableArray.CreateBuilder<IrPathSeg>();
         double x = 0.0;
@@ -263,7 +263,7 @@ internal static class ShapeOutline
         for (int i = 0; i < path.Commands.Length; i++)
         {
             GeometryPathCommand command = path.Commands[i];
-            string where = FormattableString.Invariant($"{preset} path command {i} ({command.Command})");
+            string where = FormattableString.Invariant($"{definition.Name} path command {i} ({command.Command})");
 
             // FS-19 §2.3 rule 7's malformed-path cases, screened here rather than at the seam that
             // built the definition: a custGeom's pathLst is the file's own content, so they are
@@ -658,8 +658,8 @@ internal static class ShapeOutline
 
         if (!GeometryGuideEvaluator.TryEvaluate(
             definition,
-            width,
-            height,
+            width * definition.UnitsPerPoint,
+            height * definition.UnitsPerPoint,
             adjustOverrides,
             out GeometryGuideEvaluator? guides,
             out refusal,
@@ -676,6 +676,11 @@ internal static class ShapeOutline
         {
             return false;
         }
+
+        l /= definition.UnitsPerPoint;
+        t /= definition.UnitsPerPoint;
+        r /= definition.UnitsPerPoint;
+        b /= definition.UnitsPerPoint;
 
         // The four sides are coordinates like the points of the outline, and held to the same reach.
         if (!PageReach.Holds(l) || !PageReach.Holds(t) || !PageReach.Holds(r) || !PageReach.Holds(b))

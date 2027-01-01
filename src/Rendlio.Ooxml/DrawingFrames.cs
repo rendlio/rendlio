@@ -11,7 +11,8 @@ namespace Rendlio.Ooxml;
 /// <para><b>Why this exists, and why it is a pass of its own.</b> Layer 7 of FS-03 §12 draws the
 /// four kinds RE-1162 phases 4a and 5 landed — an autoshape, a text box and its body, a connector
 /// and a group — and the picture RE-1248 landed, and no others, so every frame of a kind it does
-/// not claim — SmartArt, a slicer — is anchored by the file and missing from the output.
+/// not claim — a SmartArt diagram without a finished drawing, a slicer — is anchored by the file
+/// and missing from the output.
 /// Those are the kinds this pass still reports, and only those: a kind layer 7 draws reports itself
 /// at the moment of drawing (FS-19 §11) and falls through the switch below.
 /// Until RE-784 there was not even an id to say so with — the registry named a raster needing
@@ -69,10 +70,10 @@ namespace Rendlio.Ooxml;
 public static class DrawingFrames
 {
     private const string SmartArtDetail =
-        "A SmartArt diagram frame is present and nothing is drawn in its anchor rectangle (FS-03 "
-        + "§14). The diagram's own parts are recorded and never opened (FS-01 §2.4), and layer 7 of "
-        + "FS-03 §12 paints no SmartArt diagram at this milestone, so the area it occupies is left "
-        + "as the sheet beneath it renders.";
+        "A SmartArt diagram is present and the file brings no finished drawing of it (FS-19 §9.4): its data "
+        + "names none, or names one the package does not hold or that has no shape. Excel lays such a "
+        + "diagram out from its data and its layout, which this release does not, so nothing is drawn in "
+        + "its anchor rectangle.";
 
     private const string OtherDetail =
         "A frame is present whose content is neither a picture, a shape, a chart, a diagram nor a "
@@ -146,6 +147,10 @@ public static class DrawingFrames
                 // the hidden and the byteless included. Reporting any of them here too would double
                 // it, and a diagnose, which runs no layer 7, takes the same rows from the painters'
                 // own grades (FS-09 §5).
+                break;
+
+            case DrawingFrameKind.GraphicFrame when frame.Content is DiagramContent:
+                // Layer 7 draws it from its finished drawing (FS-19 §9.4) and reports it there.
                 break;
 
             case DrawingFrameKind.GraphicFrame when frame.Graphic == GraphicFrameContent.SmartArt:

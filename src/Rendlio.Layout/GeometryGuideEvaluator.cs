@@ -11,12 +11,15 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The shape coordinate space is the box, in points.</b> The standard's <c>w</c> and <c>h</c>
+/// <b>The shape coordinate space is the box, in the unit the caller hands it in.</b> The standard's
+/// <c>w</c> and <c>h</c>
 /// are "the variable width and height of the shape ... received from the shape transform"
-/// (§20.1.10.76), which in a file are EMU; here they are the frame box's width and height in points
-/// (FS-00 §6). Every built-in length is linear in them and every adjust value is a dimensionless
-/// hundred-thousandth, so evaluating in points yields coordinates already in points and removes a
-/// second scale — and a second scale is a second place for a rounding to differ (FS-00 §3 R4).
+/// (§20.1.10.76), which in a file are EMU. For a preset they are here the frame box's width and
+/// height in points (FS-00 §6): every built-in length is linear in them and every adjust value is a
+/// dimensionless hundred-thousandth, so evaluating in points yields coordinates already in points and
+/// removes a
+/// second scale — and a second scale is a second place for a rounding to differ (FS-00 §3 R4). A
+/// <c>custGeom</c> may state a length outright, <c>+- r 0 9525</c>, and is evaluated in EMU.
 /// Angles are absolute and are unaffected: <c>cd4</c> is 90° whatever the box is.
 /// </para>
 /// <para>
@@ -125,8 +128,11 @@ internal sealed class GeometryGuideEvaluator
     /// first.
     /// </summary>
     /// <param name="definition">The preset or custom geometry whose guides are to be evaluated.</param>
-    /// <param name="width">The shape box's width, in points.</param>
-    /// <param name="height">The shape box's height, in points.</param>
+    /// <param name="width">
+    /// The shape box's width: in points for a preset, and in EMU for a geometry of the file's own, whose
+    /// literals are EMU (<see cref="PresetGeometryDefinition.UnitsPerPoint"/>).
+    /// </param>
+    /// <param name="height">The shape box's height, in the same unit.</param>
     /// <param name="adjustOverrides">
     /// The shape's own <c>a:avLst</c>, by guide name: the raw <c>val</c> numbers, already parsed. A
     /// name the definition does not declare is ignored (rule 2). <see langword="null"/> for none.

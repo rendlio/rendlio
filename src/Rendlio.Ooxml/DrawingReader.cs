@@ -19,7 +19,9 @@ namespace Rendlio.Ooxml;
 /// <c>xdr:spPr</c>, <c>xdr:style</c>, <c>xdr:txBody</c>, <c>xdr:grpSpPr</c> and a connector's
 /// <c>a:stCxn</c>/<c>a:endCxn</c> — through <see cref="DrawingMlReader"/>, which owns the
 /// <c>a:</c> half of the walk. A graphic frame's and a content part's subtrees are still consumed
-/// whole: FS-19's scope table gives each of those to another module. A picture's is consumed whole
+/// whole: FS-19's scope table gives each of those to another module. A diagram is the exception: its
+/// finished drawing is a part of shapes in markup of the same kind, which <see cref="DiagramParts"/>
+/// finds and <see cref="ParseDiagram"/> reads (FS-19 §9.4). A picture's is consumed whole
 /// too except for what FS-03 §14.1 states over its own content element — the turn and mirrors of
 /// its <c>xdr:spPr/a:xfrm</c>, its <c>xdr:blipFill/a:srcRect</c>, whether that fill tiles, and the
 /// names of every other construct it carries (<see cref="PictureConstructs"/>) — which since
@@ -83,6 +85,9 @@ public static class DrawingReader
     private const string GroupShapePropertiesElement = "grpSpPr";
     private const string StyleElement = "style";
     private const string TextBodyElement = "txBody";
+    private const string TextTransformElement = "txXfrm";
+    private const string DiagramRootElement = "drawing";
+    private const string ShapeTreeElement = "spTree";
     private const string ClientDataElement = "clientData";
     private const string PrintsWithSheetAttribute = "fPrintsWithSheet";
     private const string StartConnectionElement = "stCxn";
@@ -214,7 +219,8 @@ public static class DrawingReader
                 governor,
                 id => graph.Related(source, id)?.Part?.Name,
                 theme,
-                listed))
+                listed,
+                id => DiagramParts.Read(package, graph, governor, report, sheetName, source, id, theme)))
             ?? [];
     }
 
@@ -243,8 +249,15 @@ public static class DrawingReader
     /// returning <see langword="null"/> for a dangling or external one.
     /// </param>
     /// <param name="theme">The workbook's theme, or null; see <see cref="Read"/>.</param>
+    /// <param name="diagram">
+    /// Reads the diagram whose data part an <c>r:id</c> of <em>this part</em> names, returning
+    /// <see langword="null"/> where the file brings no finished drawing of it; or
+    /// <see langword="null"/>, and then no diagram is read.
+    /// </param>
     /// <returns>The frames, in document order; none when the part's root is not <c>xdr:wsDr</c>.</returns>
-    /// <exception cref="ArgumentNullException">Any argument other than <paramref name="theme"/> is null.</exception>
+    /// <exception cref="ArgumentNullException">
+    /// Any argument other than <paramref name="theme"/> and <paramref name="diagram"/> is null.
+    /// </exception>
     /// <exception cref="ArgumentException"><paramref name="sheetName"/> is empty.</exception>
     /// <exception cref="System.Xml.XmlException">The part is not well-formed.</exception>
     /// <exception cref="ResourceLimitException">
@@ -259,8 +272,9 @@ public static class DrawingReader
         string sheetName,
         ResourceGovernor governor,
         Func<string, string?> resolve,
-        ResolvedTheme? theme = null) =>
-        Frames(ParseDrawing(reader, report, where, sheetName, governor, resolve, theme, listed: null) ?? []);
+        ResolvedTheme? theme = null,
+        Func<string, DiagramContent?>? diagram = null) =>
+        Frames(ParseDrawing(reader, report, where, sheetName, governor, resolve, theme, listed: null, diagram) ?? []);
 
     private static List<DrawingFrame> Frames(IReadOnlyList<AnchoredFrame> anchored) =>
         [.. anchored.Select(static one => one.Frame)];
@@ -277,7 +291,8 @@ public static class DrawingReader
         ResourceGovernor governor,
         Func<string, string?> resolve,
         ResolvedTheme? theme,
-        IReadOnlySet<string>? listed)
+        IReadOnlySet<string>? listed,
+        Func<string, DiagramContent?>? diagram)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(report);
@@ -353,11 +368,68 @@ public static class DrawingReader
 
             checkpoints.Advance();
             var legacy = new LegacyLink(listed);
-            DrawingFrame frame = ReadAnchor(reader, kind, report, where, resolve, drawingMl, theme, tally, legacy);
+            DrawingFrame frame = ReadAnchor(reader, kind, report, where, resolve, drawingMl, theme, tally, diagram, legacy);
             frames.Add(new AnchoredFrame(frame, legacy.StandsFor, legacy.Twin, legacy.Members));
         }
 
         return frames;
+    }
+
+    /// <summary>
+    /// One forward pass over a diagram's finished drawing (<c>xl/diagrams/drawingN.xml</c>): the shapes its
+    /// <c>dsp:spTree</c> holds, which are markup of the kind an <c>xdr:grpSp</c> holds (FS-19 §9.4).
+    /// </summary>
+    /// <param name="reader">A reader positioned before the part's content, as <see cref="Parse"/> takes one.</param>
+    /// <param name="report">The run accumulator.</param>
+    /// <param name="where">The diagram's part.</param>
+    /// <param name="sheetName">The sheet the diagram stands on.</param>
+    /// <param name="governor">The run's governor; a checkpoint is taken per shape.</param>
+    /// <param name="resolve">Resolves an <c>r:id</c> declared by this part.</param>
+    /// <param name="theme">The workbook's theme, or null.</param>
+    /// <returns>The shapes in document order; empty for a part with another root or without a tree.</returns>
+    internal static IReadOnlyList<GroupMember> ParseDiagram(
+        XmlReader reader,
+        ReportBuilder report,
+        ReportLocation where,
+        string sheetName,
+        ResourceGovernor governor,
+        Func<string, string?> resolve,
+        ResolvedTheme? theme)
+    {
+        var tally = new Tally(governor, sheetName);
+        var drawingMl = new DrawingMlReader(report, where, theme, resolve);
+        IReadOnlyList<GroupMember>? members = null;
+
+        while (reader.Read())
+        {
+            if (reader.NodeType != XmlNodeType.Element)
+            {
+                continue;
+            }
+
+            if (!IsDrawing(reader) || !string.Equals(reader.LocalName, DiagramRootElement, StringComparison.Ordinal))
+            {
+                XmlSubtree.Skip(reader);
+                continue;
+            }
+
+            XmlSubtree.Children(reader, () =>
+            {
+                if (members is not null
+                    || !IsDrawing(reader)
+                    || !string.Equals(reader.LocalName, ShapeTreeElement, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                // A tree and a group are one type in the schema.
+                GroupMember tree = ReadGroup(reader, report, where, resolve, drawingMl, theme, tally, diagram: null, new LegacyLink(listed: null));
+                members = tree.Content is GroupContent group ? group.Members : [];
+                return true;
+            });
+        }
+
+        return members ?? [];
     }
 
     /// <summary>
@@ -380,6 +452,7 @@ public static class DrawingReader
         DrawingMlReader drawingMl,
         ResolvedTheme? theme,
         Tally tally,
+        Func<string, DiagramContent?>? diagram,
         LegacyLink legacy)
     {
         DrawingAnchorCell? from = null;
@@ -477,7 +550,8 @@ public static class DrawingReader
                                     theme,
                                     tally,
                                     legacy,
-                                    anchored: true);
+                                    anchored: true,
+                                    diagram);
 
                                 // FS-03 §14's table splits `xdr:sp` on `cNvSpPr/@txBox` and on
                                 // nothing else, and FS-19 §1 restates it. The split is settled
@@ -560,7 +634,8 @@ public static class DrawingReader
         ResolvedTheme? theme,
         Tally tally,
         LegacyLink legacy,
-        bool anchored)
+        bool anchored,
+        Func<string, DiagramContent?>? diagram)
     {
         // FS-19 §12: one checkpoint per SHAPE, taken as the shape is entered, so a part that is one
         // deeply nested group still observes cancellation on the way down.
@@ -584,8 +659,8 @@ public static class DrawingReader
             DrawingFrameKind.Shape => new FrameContent(ReadShape(reader, report, where, drawingMl, theme, legacy)),
             DrawingFrameKind.Connector => new FrameContent(ReadConnector(reader, report, where, drawingMl, theme)),
             DrawingFrameKind.GroupShape =>
-                new FrameContent(ReadGroup(reader, report, where, resolve, drawingMl, theme, tally, legacy)),
-            _ => ReadOpaqueContent(reader, frame, report, where, resolve, drawingMl, legacy, anchored),
+                new FrameContent(ReadGroup(reader, report, where, resolve, drawingMl, theme, tally, diagram, legacy)),
+            _ => ReadOpaqueContent(reader, frame, report, where, resolve, drawingMl, legacy, anchored, diagram),
         };
     }
 
@@ -610,6 +685,7 @@ public static class DrawingReader
         StyleMatrixReferences? style = null;
         TextBody? text = null;
         string? textLink = reader.GetAttribute("textlink");
+        ShapeTransform? textTransform = null;
 
         XmlSubtree.Children(reader, () =>
         {
@@ -637,6 +713,10 @@ public static class DrawingReader
                     text ??= drawingMl.ReadTextBody(reader);
                     return true;
 
+                case TextTransformElement:
+                    textTransform ??= drawingMl.ReadTransform(reader);
+                    return true;
+
                 default:
                     return false;
             }
@@ -652,6 +732,7 @@ public static class DrawingReader
             new ShapeContent(geometry, transform, fill, line, effects, style, drawingMl.WithFace(text, style?.Font))
             {
                 TextLink = string.IsNullOrWhiteSpace(textLink) ? null : textLink,
+                TextTransform = textTransform,
             },
             null,
             null,
@@ -739,6 +820,7 @@ public static class DrawingReader
         DrawingMlReader drawingMl,
         ResolvedTheme? theme,
         Tally tally,
+        Func<string, DiagramContent?>? diagram,
         LegacyLink group)
     {
         string? name = null;
@@ -783,7 +865,8 @@ public static class DrawingReader
                         theme,
                         tally,
                         legacy,
-                        anchored: false).Member;
+                        anchored: false,
+                        diagram).Member;
 
                     if ((legacy.StandsFor ?? legacy.Twin) is not null)
                     {
@@ -1060,8 +1143,10 @@ public static class DrawingReader
         Func<string, string?> resolve,
         DrawingMlReader drawingMl,
         LegacyLink legacy,
-        bool anchored)
+        bool anchored,
+        Func<string, DiagramContent?>? diagram)
     {
+        DiagramContent? drawn = null;
         GraphicFrameContent graphic = frame == DrawingFrameKind.GraphicFrame
             ? GraphicFrameContent.Other
             : GraphicFrameContent.None;
@@ -1146,9 +1231,21 @@ public static class DrawingReader
                 && string.Equals(reader.LocalName, GraphicDataElement, StringComparison.Ordinal))
             {
                 graphic = Graphic(reader.GetAttribute(UriAttribute));
-                chart = graphic == GraphicFrameContent.Chart
-                    ? ChartRelationship(reader, resolve)
-                    : chart;
+                switch (graphic)
+                {
+                    case GraphicFrameContent.Chart:
+                        chart = Relationship(reader, "id") is { } part ? resolve(part) : null;
+                        break;
+
+                    case GraphicFrameContent.SmartArt when diagram is not null:
+                        // dgm:relIds/@r:dm names the diagram's data, which names its finished drawing.
+                        drawn = Relationship(reader, "dm") is { } data ? diagram(data) : null;
+                        break;
+
+                    default:
+                        break;
+                }
+
                 continue;
             }
 
@@ -1202,7 +1299,7 @@ public static class DrawingReader
                     svg?.PartName);
 
             return new FrameContent(
-                new GroupMember(frame, graphic, name, hidden, grouped, chart, image, source)
+                new GroupMember(frame, graphic, name, hidden, grouped ?? (DrawingContent?)drawn, chart, image, source)
                 {
                     Transform = box,
                     Linked = linked,
@@ -1772,8 +1869,8 @@ public static class DrawingReader
     }
 
     /// <summary>
-    /// The part name of the chart a <c>a:graphicData</c> holds: the first descendant carrying an
-    /// <c>r:id</c>, which for a chart frame is <c>c:chart</c>.
+    /// The relationship by which an <c>a:graphicData</c> names its part: the first descendant's that carries
+    /// the attribute, <c>c:chart/@r:id</c> for a chart and <c>dgm:relIds/@r:dm</c> for a diagram.
     /// </summary>
     /// <remarks>
     /// Read by attribute rather than by element name so that <c>Rendlio.Ooxml</c> does not have to
@@ -1781,7 +1878,7 @@ public static class DrawingReader
     /// said the frame is a chart; what remains is which part, and exactly one element under a chart
     /// frame's <c>a:graphicData</c> states an <c>r:id</c>.
     /// </remarks>
-    private static string? ChartRelationship(XmlReader reader, Func<string, string?> resolve)
+    private static string? Relationship(XmlReader reader, string attribute)
     {
         if (reader.IsEmptyElement)
         {
@@ -1801,12 +1898,11 @@ public static class DrawingReader
                 continue;
             }
 
-            if (reader.GetAttribute("id", OoxmlNamespaces.OfficeDocumentRelationships)
+            if (reader.GetAttribute(attribute, OoxmlNamespaces.OfficeDocumentRelationships)
                 is { } relationship)
             {
-                string? part = resolve(relationship);
                 XmlSubtree.Skip(reader);
-                return part;
+                return relationship;
             }
         }
 
@@ -1972,10 +2068,12 @@ public static class DrawingReader
         _ => GraphicFrameContent.Other,
     };
 
-    private static bool IsDrawing(XmlReader reader) => string.Equals(
-        reader.NamespaceURI,
-        OoxmlNamespaces.SpreadsheetDrawing,
-        StringComparison.Ordinal);
+    /// <summary>
+    /// Whether the element is a drawing's own. The shapes of a diagram's finished drawing are written with the
+    /// names of <c>xdr:</c> in a namespace of their own.
+    /// </summary>
+    private static bool IsDrawing(XmlReader reader) => reader.NamespaceURI
+        is OoxmlNamespaces.SpreadsheetDrawing or OoxmlNamespaces.DiagramShapes;
 
     private static bool IsDrawingMl(XmlReader reader) => string.Equals(
         reader.NamespaceURI,

@@ -60,14 +60,15 @@ public readonly record struct ShapeConnection(int ShapeId, int SiteIndex);
 
 /// <summary>
 /// What a drawing frame's content element states, as one of the three kinds FS-19 reads
-/// (<c>xdr:sp</c>, <c>xdr:cxnSp</c>, <c>xdr:grpSp</c>), or a picture standing inside a group.
+/// (<c>xdr:sp</c>, <c>xdr:cxnSp</c>, <c>xdr:grpSp</c>), a picture standing inside a group, or the
+/// finished drawing of a diagram.
 /// </summary>
 /// <remarks>
 /// <para>The hierarchy is closed — the constructor is inaccessible outside this assembly — the
 /// same shape <see cref="ShapeFill"/> and <see cref="ShapeGeometry"/> take.</para>
 /// <para><b><see langword="null"/> is an answer and is not a kind.</b> An anchored picture, a
-/// <c>xdr:graphicFrame</c> and a <c>xdr:contentPart</c> carry no content record: FS-19's scope
-/// table gives each of the three to another module. What those frames need is already on
+/// <c>xdr:contentPart</c> and every <c>xdr:graphicFrame</c> but a diagram with a finished drawing
+/// carry no content record: FS-19's scope table gives each of the three to another module. What those frames need is already on
 /// <see cref="DrawingFrame"/> — the kind, the name, the part names, and for a picture FS-03 §14.1's
 /// facts. A picture inside a group has no <see cref="DrawingFrame"/> of its own, so its facts are a
 /// <see cref="PictureContent"/>.</para>
@@ -119,6 +120,13 @@ public sealed record ShapeContent(
 {
     /// <summary><c>xdr:sp/@textlink</c>: the cell whose text the fields of type <c>TxLink</c> show, or <see langword="null"/>.</summary>
     public string? TextLink { get; init; }
+
+    /// <summary>
+    /// <c>dsp:txXfrm</c>, which the shapes of a diagram's finished drawing state: the box of the text in the
+    /// space the shape itself is written in, and what the text is turned by beside the shape's own turn
+    /// (FS-19 §9.4). <see langword="null"/> for every other shape, whose text box its geometry gives.
+    /// </summary>
+    public ShapeTransform? TextTransform { get; init; }
 }
 
 /// <summary><c>xdr:cxnSp</c> — a connector (FS-19 §8).</summary>
@@ -188,8 +196,9 @@ public sealed record PictureContent(
 /// which extends FS-03 <b>OPEN-50</b>'s reading from a top-level frame to a nested one.
 /// </param>
 /// <param name="Content">
-/// What the member states — a <see cref="PictureContent"/> for a picture — or <see langword="null"/>
-/// for a graphic frame or a content part, which FS-19's scope table gives to other modules.
+/// What the member states — a <see cref="PictureContent"/> for a picture, a <see cref="DiagramContent"/>
+/// for a diagram whose finished drawing the file brings — or <see langword="null"/> for any other
+/// graphic frame and for a content part, which FS-19's scope table gives to other modules.
 /// </param>
 /// <param name="ChartPartName">The OPC part name of a chart member's chart, or null.</param>
 /// <param name="ImagePartName">The OPC part name of a picture member's bytes, or null.</param>
@@ -211,7 +220,7 @@ public sealed record GroupMember(
     public bool Linked { get; init; }
 
     /// <summary>
-    /// For a chart member, the <c>xdr:xfrm</c> its frame states: the box it has in the group's child
+    /// For a chart or a diagram, the <c>xdr:xfrm</c> its frame states: the box it has in the group's child
     /// space (FS-19 §9.3), or <see langword="null"/> when it states none. A shape's, a picture's and a
     /// group's are in <see cref="Content"/>.
     /// </summary>
@@ -294,6 +303,35 @@ public sealed record GroupMember(
                 picture.SvgSource,
                 picture.SvgPartName);
     }
+}
+
+/// <summary>
+/// The finished drawing a SmartArt diagram's part brings (<c>dsp:drawing</c>), and the background of the
+/// diagram (FS-19 §9.4).
+/// </summary>
+/// <param name="Fill"><c>dgm:bg</c>'s fill: what lies behind the diagram in the whole of its frame, or null.</param>
+/// <param name="Line"><c>dgm:whole/a:ln</c>: the outline round the frame, or null.</param>
+/// <param name="Effects">The effect blocks of the two.</param>
+/// <param name="Members">
+/// The shapes, in document order. Their boxes are in EMU from the frame's corner, whatever the size of
+/// the frame is.
+/// </param>
+public sealed record DiagramContent(
+    ShapeFill? Fill,
+    ShapeLine? Line,
+    ShapeEffects Effects,
+    IReadOnlyList<GroupMember> Members) : DrawingContent
+{
+    /// <inheritdoc/>
+    public bool Equals(DiagramContent? other) =>
+        other is not null
+        && Fill == other.Fill
+        && Line == other.Line
+        && Effects == other.Effects
+        && ModelSequence.Equal(Members, other.Members);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(Fill, Line, Effects, ModelSequence.Hash(Members));
 }
 
 /// <summary><c>xdr:grpSp</c> — a group of shapes, anchored and sized as one frame (FS-19 §9).</summary>

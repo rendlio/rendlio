@@ -147,7 +147,12 @@ public sealed class ShapeGeometryCultureInvarianceTests
                     new GeometryPathCommand(GeometryCommand.LnTo, ["c", "2.5"]),
                     new GeometryPathCommand(GeometryCommand.Close, []),
                 ]),
-            ]);
+            ])
+            with
+        {
+            // In points, so that the literals come out as they are written.
+            UnitsPerPoint = 1.0,
+        };
 
         ImmutableArray<ShapeSubpath> outline = InCulture(culture, () =>
         {

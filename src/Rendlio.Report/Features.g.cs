@@ -290,7 +290,7 @@ public static class Features
     /// <summary>Slicers and timelines, drawn as Excel prints them (FS-03, milestone M1).</summary>
     public const string F_LAY_Slicer = "F-LAY-slicer";
 
-    /// <summary>SmartArt diagram frame (xdr:graphicFrame over diagram graphicData) (FS-03, milestone M1S).</summary>
+    /// <summary>SmartArt diagram (xdr:graphicFrame over diagram graphicData) drawn from the finished drawing the file brings (FS-03, milestone M1).</summary>
     public const string F_LAY_Smartart = "F-LAY-smartart";
 
     /// <summary>text overflow into neighbours (FS-03, milestone M1).</summary>
@@ -1023,7 +1023,7 @@ public static class Features
         new(F_LAY_ShapeGeometryOther, "M1S"),
         new(F_LAY_Shrink, "M1"),
         new(F_LAY_Slicer, "M1"),
-        new(F_LAY_Smartart, "M1S"),
+        new(F_LAY_Smartart, "M1"),
         new(F_LAY_Spill, "M1"),
         new(F_LAY_Stacked, "M1"),
         new(F_LAY_Textbox, "M1"),

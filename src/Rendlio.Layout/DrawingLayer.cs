@@ -166,7 +166,7 @@ public sealed class DrawingLayer
     /// <para>
     /// <b>The painter guard is what keeps a workbook of frames nothing draws free.</b> Resolving
     /// anchors needs <see cref="SheetAxisMetrics"/>, which walks the sheet's columns and rows; a run
-    /// whose only frames are SmartArt diagrams would build it for a frame nothing can draw.
+    /// whose only frames are slicers would build it for a frame nothing can draw.
     /// <see cref="Drawn"/> is the list of composed painters; RE-1248 grew it by the picture arm,
     /// which claims every picture, its byteless ones included, because every picture's occurrence is
     /// now this layer's to write (FS-19 §11).
@@ -267,11 +267,11 @@ public sealed class DrawingLayer
                 { Kind: DrawingFrameKind.GraphicFrame, Graphic: GraphicFrameContent.Chart } =>
                     chartPainter?.Plan(new ChartFramePlanRequest(sheet.Sheet, frame, stated, where)),
 
-                // FS-19 §2–§7 and §11: the autoshape, the text box, the connector and the group, all
-                // four through one painter because §8 says a connector's geometry, fill, line and
-                // transform are §2–§5's unchanged, §9 says a group's members are shapes, and §7's
-                // body is the same body whichever of the two `xdr:sp` kinds holds it.
-                { Kind: DrawingFrameKind.Shape or DrawingFrameKind.TextBox or DrawingFrameKind.Connector or DrawingFrameKind.GroupShape } =>
+                // FS-19 §2–§7 and §11: the autoshape, the text box, the connector, the group and the
+                // diagram with a finished drawing, all through one painter because §8 says a connector's
+                // geometry, fill, line and transform are §2–§5's unchanged, §9 says a group's members
+                // are shapes, §9.4 says a diagram's are, and §7's body is the same body whatever holds it.
+                _ when ShapeFramePainter.Draws(frame) =>
                     ShapeFramePainter.Plan(frame, stated, where, report, text, pictures, charts, controls),
 
                 // FS-03 §14.1 and FS-01 §2.1: an xdr:pic is one image op over this rectangle, or over
@@ -484,7 +484,7 @@ public sealed class DrawingLayer
     /// <remarks>
     /// FS-19 §10.1, measured: a shape, a connector or a group with one side of nought by its own anchor has
     /// an outline, and Excel prints it. A point has none, nothing prints over hidden rows or columns alone,
-    /// and a picture or a chart needs both sides.
+    /// and a picture, a chart or a diagram needs both sides.
     /// </remarks>
     private static bool Covers(DrawingFrame frame, bool hasWidth, bool hasHeight)
     {
@@ -494,7 +494,7 @@ public sealed class DrawingLayer
         }
 
         (bool flatWidth, bool flatHeight) = AnchorGeometry.FlatSides(frame.Anchor);
-        return ShapeFramePainter.Draws(frame.Kind)
+        return ShapeFramePainter.IsShape(frame.Kind)
             && hasWidth != hasHeight
             && (hasWidth ? flatHeight : flatWidth);
     }
@@ -509,7 +509,7 @@ public sealed class DrawingLayer
     {
         { Kind: DrawingFrameKind.GraphicFrame, Graphic: GraphicFrameContent.Chart } => chartPainter is not null,
         _ when SlicerFrames.Draws(frame) => slicers is not null,
-        _ => ShapeFramePainter.Draws(frame.Kind)
+        _ => ShapeFramePainter.Draws(frame)
             || PictureFramePainter.Draws(frame.Kind)
             || EmbeddedObjectPainter.Draws(frame.Kind)
             || FormControlPainter.Draws(frame.Kind),
@@ -521,7 +521,7 @@ public sealed class DrawingLayer
     /// </summary>
     private static void Skip(Sheet sheet, DrawingFrame frame, ReportBuilder report, ShapeFrameSkip reason)
     {
-        if (ShapeFramePainter.Draws(frame.Kind))
+        if (ShapeFramePainter.Draws(frame))
         {
             ShapeFramePainter.Skip(frame, DrawingFrames.Locate(sheet, frame), report, reason);
         }

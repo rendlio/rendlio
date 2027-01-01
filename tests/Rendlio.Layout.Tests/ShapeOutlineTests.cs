@@ -681,7 +681,9 @@ public sealed class ShapeOutlineTests
             [
                 Move("0", "0"),
                 new GeometryPathCommand(GeometryCommand.QuadBezTo, ["6", "9", "12", "0"]),
-            ]);
+            ],
+            width: 100,
+            height: 100);
 
         ShapeOutline.TryBuild(definition, 100.0, 100.0, null, out ImmutableArray<ShapeSubpath> outline, out _)
             .ShouldBeTrue();
@@ -691,28 +693,45 @@ public sealed class ShapeOutlineTests
         raised.Args.ShouldBe((double[])[4.0, 6.0, 8.0, 6.0, 12.0, 0.0]);
     }
 
-    [Fact]
-    public void A_declared_path_grid_scales_onto_the_box_and_an_absent_one_does_not()
+    /// <summary>
+    /// FS-19 §2.3 rule 3's two spaces, over a box of 100 × 50 points, which is 1270000 × 635000 EMU. Each row is
+    /// a freeform that Excel printed so (2026-12-31).
+    /// </summary>
+    /// <param name="width">The path's <c>@w</c>, 0 for none.</param>
+    /// <param name="height">The path's <c>@h</c>, 0 for none.</param>
+    /// <param name="x">The x of the far corner, a literal or a guide.</param>
+    /// <param name="y">Its y.</param>
+    /// <param name="right">Where the corner stands, in points.</param>
+    /// <param name="bottom">Where it stands, in points.</param>
+    [Theory]
+    [InlineData(21_600, 21_600, "21600", "21600", 100.0, 50.0)]
+    [InlineData(0, 0, "635000", "317500", 50.0, 25.0)]
+    [InlineData(0, 0, "r", "b", 100.0, 50.0)]
+    [InlineData(0, 0, "half", "literal", 50.0, 10.0)]
+    [InlineData(21_600, 0, "21600", "317500", 100.0, 25.0)]
+    [InlineData(635_000, 317_500, "r", "b", 200.0, 100.0)]
+    public void A_path_is_read_in_its_own_grid_or_in_the_emu_of_its_shape(
+        int width, int height, string x, string y, double right, double bottom)
     {
-        // OPEN-29's two arms, side by side. The same four corner literals under a 21600 grid land
-        // on the box; with no grid they are read as points and stay where they are.
-        PresetGeometryDefinition gridded = Custom(
-            guides: [],
-            commands: [Move("0", "0"), Line("21600", "0"), Line("21600", "21600"), Close()],
-            width: 21_600,
-            height: 21_600);
+        PresetGeometryDefinition definition = Custom(
+            guides: [new GeometryGuide("half", "*/ w 1 2"), new GeometryGuide("literal", "val 127000")],
+            commands: [Move("0", "0"), Line(x, "0"), Line(x, y), Close()],
+            width,
+            height);
 
-        ShapeOutline.TryBuild(gridded, 100.0, 50.0, null, out ImmutableArray<ShapeSubpath> scaled, out _)
-            .ShouldBeTrue();
-        Corners(scaled[0].Segments).ShouldBe((double[])[0.0, 0.0, 100.0, 0.0, 100.0, 50.0]);
+        ShapeOutline.TryBuild(definition, 100.0, 50.0, null, out ImmutableArray<ShapeSubpath> outline, out _).ShouldBeTrue();
+        Corners(outline[0].Segments).ShouldBe((double[])[0.0, 0.0, right, 0.0, right, bottom], 1e-9);
+    }
 
-        PresetGeometryDefinition ungridded = Custom(
-            guides: [],
-            commands: [Move("0", "0"), Line("21600", "0"), Line("21600", "21600"), Close()]);
+    /// <summary>The text rectangle of a freeform counts in the same EMU, guides and literals side by side.</summary>
+    [Fact]
+    public void A_freeform_states_its_text_rectangle_in_emu()
+    {
+        PresetGeometryDefinition definition = CustomGeometry.ToDefinition(
+            [], [], new GeometryTextRect("127000", "63500", "r", "317500"), [new GeometryPath(0, 0, GeometryPathFill.Norm, Stroke: true, ExtrusionOk: false, [])]);
 
-        ShapeOutline.TryBuild(ungridded, 100.0, 50.0, null, out ImmutableArray<ShapeSubpath> asPoints, out _)
-            .ShouldBeTrue();
-        Corners(asPoints[0].Segments).ShouldBe((double[])[0.0, 0.0, 21600.0, 0.0, 21600.0, 21600.0]);
+        ShapeOutline.TryTextRect(definition, 100.0, 50.0, null, out IrRect rect, out _).ShouldBeTrue();
+        rect.ShouldBe(new IrRect(10.0, 5.0, 90.0, 20.0));
     }
 
     [Fact]

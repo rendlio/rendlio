@@ -231,8 +231,10 @@ public static class RelationshipRegistry
         // the module that will render it owns the report entry. W1009 would say "FS-01 has never
         // seen this" about a construct FS-01 has a milestone for.
         //
-        // The five diagram* rows share one role: a SmartArt frame is reported from the drawing model's
-        // own graphicFrame, so nothing has to tell those five parts apart.
+        // Four of the five diagram* rows share one role: a SmartArt frame is reported from the drawing
+        // model's own graphicFrame, so nothing has to tell those parts apart. The fifth is the diagram's
+        // finished drawing. It is a drawing like any other, and followed as one, because its relationships
+        // name the pictures its shapes are filled with (FS-19 §9.4).
         Office("themeOverride", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),
         Office("diagramData", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),
         Office("diagramLayout", PartRole.DeferredToModule, PartReadMode.Detected, PartRequirement.Optional),
@@ -244,8 +246,8 @@ public static class RelationshipRegistry
             PartRequirement.Optional),
         new(
             MicrosoftOfficePrefix + "2007/relationships/diagramDrawing",
-            PartRole.DeferredToModule,
-            PartReadMode.Detected,
+            PartRole.Drawing,
+            PartReadMode.Streamed,
             PartRequirement.Optional),
         new(
             MicrosoftOfficePrefix + "2011/relationships/chartStyle",

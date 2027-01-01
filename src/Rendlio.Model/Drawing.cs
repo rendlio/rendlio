@@ -430,8 +430,9 @@ public sealed record LegacyBox(Rgba? Fill, Rgba? Line, double LineWidthPt);
 /// </param>
 /// <param name="Content">
 /// What the frame's content element states — its geometry, transform, fill, line, effects, style
-/// references and text body (FS-19 §1) — or <see langword="null"/> for a picture, a graphic frame,
-/// a content part and an anchor with no content child at all. FS-19's scope table gives each of
+/// references and text body (FS-19 §1), or a diagram's finished drawing (§9.4) — or
+/// <see langword="null"/> for a picture, any other graphic frame, a content part and an anchor with
+/// no content child at all. FS-19's scope table gives each of
 /// those to another module, so a record here would be model shape landed ahead of the section that
 /// states it (FS-00 §15 rule 2).
 /// </param>

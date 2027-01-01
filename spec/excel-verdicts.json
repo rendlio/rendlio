@@ -1370,6 +1370,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/smartart/input.xlsx",
+      "sha256": "4543d731db21256080fc3bb83e71ced6e8062da06d518ed6b5d3c59ca28bc38d",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/smartart/README.md §Excel verdict — five SmartArt diagrams over layouts written by tools/oracle-probe/fs19-diagrams.py, laid out and saved by Excel. Probed with the probe verb and Excel opened it; its own PDF export is what the README compares with ours.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/LAY/spill/input.xlsx",
       "sha256": "6881198dd98699dad5dbc2015ca1e266b648e945d43335d79d59c15d004c793c",
       "verdict": "opens",

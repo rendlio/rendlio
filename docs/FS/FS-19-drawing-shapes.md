@@ -64,7 +64,8 @@ declares it *informative*.
 | fills, lines, effects, text bodies of any of the above | — | §4–§7 | **this module** — no row of their own; a deviation is counted against the frame's id |
 | `xdr:pic` — a picture, anchored or standing in a group (§9.3) | M1S | FS-01 §2.1's; the frame's rectangle is FS-03 §14's, a member's box §9.1's | **RE-1161**, `F-IMG-picture` (FS-01) |
 | a form control's shape | M1 | FS-03 §14.4 draws the control; its `xdr:sp` is no shape of its own (**FS-03 OPEN-53**) | `F-LAY-form-control` (FS-03) |
-| SmartArt (`xdr:graphicFrame` over diagram `graphicData`) | M1S | FS-03 §14's frame pass | **RE-784**, `F-LAY-smartart` (FS-03) |
+| SmartArt (`xdr:graphicFrame` over diagram `graphicData`) that brings its finished drawing | M1 | drawn (§9.4) | **this module** draws it; the row `F-LAY-smartart` is FS-03's |
+| SmartArt without one | — | FS-03 §14's frame pass, `unsupported` | FS-03 |
 | a chart (`xdr:graphicFrame` over ChartML), anchored or standing in a group (§9.3) | M1S | FS-05's; a member's box is §9.1's | FS-05 |
 | a slicer or a timeline (an `mc:Choice` over slicer `graphicData`) | M1 | FS-03 §14.2 draws it; the text box beside it in the file is not drawn. In a group it is not drawn (§9.3) | `F-LAY-slicer` (FS-03) |
 | WordArt text effects (`a:prstTxWarp` other than `textNoShape`, a run's `a:effectLst` or `a:effectDag`, a text body's own `a:scene3d` or `a:sp3d`) | OUT of this module | §7's `approximated` covers the frame (§7.6); no warp, effect or 3-D is applied | not registered here |
@@ -348,13 +349,15 @@ Rules:
    from a path coordinate system as it is per shape instead of per path within the shape"*. The
    guides live in the first; `@w`/`@h` declare the second.
 
-   **A path that states neither `@w` nor `@h` is read in the shape coordinate space** — the identity
-   map. §20.1.9.15 states no default for the two attributes and `CT_Path2D` declares `default="0"`,
-   which taken literally is a division by zero, so this is a documented fallback: **OPEN-29**. The
-   attachment settles which reading it was written for, one-sidedly: on its 50 paths that state the
-   attributes, 808 of 838 command arguments are numeric literals in that grid, and on the 457 that
-   state neither, 5156 of 5322 are guide names — every one of the remaining 166 an angle rather than
-   a coordinate. A path with no declared grid is written in guides, and guides are the shape space's.
+   **The shape coordinate space is the shape in EMU** (measured, 2026-12-31, Excel 16.0 build 20625, twelve
+   freeforms, ~~OPEN-29~~). A guide `w` of a shape 100 points wide is 1270000, and a literal in a guide's formula, in
+   `a:rect` or in the path is a number of EMU beside it. A path that states neither `@w` nor `@h` is read in that
+   space, one to one, and one that states only one of the two is scaled along that side alone. A path that states
+   its own grid and names a guide in it takes the guide's EMU as a number *of that grid*: `r` on a grid of half
+   the shape's EMU stands at twice the shape's width. A group that scales its members, and an `a:ext` that is no
+   longer the size of the frame, scale none of these numbers: they count from the box the shape is drawn in.
+   A preset of the attachment is written in fractions of `w` and `h` and in grids of its own, so it comes out the
+   same in every unit; it is SmartArt's connectors and other programs' freeforms that state EMU.
 4. **`arcTo` sweeps an ellipse.** From the current point, on the ellipse of radii `wR`/`hR`, starting
    at `stAng` and sweeping `swAng`, flattened to cubic Béziers of **≤ 90° each** with
    `k = 4/3 · tan(θ/4)` — FS-05 §3.3's rule, used here rather than restated, so one arc flattening
@@ -1450,9 +1453,10 @@ picture and its line in the box that §9.1 gives its stand-in, between the membe
 written between, and the occurrence is the object's own. Excel lets no group with an object in it be
 turned.
 
-**A diagram, a slicer and ink inside a group are not drawn.** Each belongs to
-another module, and none of them reaches inside a group: the member records `unsupported` under the
-group's id with its own `objectId`, beside a W4211 that says so.
+**A diagram standing in a group is a diagram** (§9.4), and like a chart it is neither turned nor mirrored
+by the group. **A diagram without a finished drawing, a slicer and ink inside a group are
+not drawn**: the member records `unsupported` under the group's id with its own `objectId`, beside a W4211 that
+says so.
 
 **A member that is a shape, a connector or a group earns no registry row of its own** (§11): a group is one `F-LAY-group-shape` occurrence
 however many members it holds, and a deviation inside a member is counted against it (the scope
@@ -1474,6 +1478,41 @@ whichever code the Warning-codes section marks *per frame*. The alternative — 
 authored object for the extra rows to be about: a member is not anchored, and §11's `ref` is the
 anchor's from-cell, so two rows for one frame differ in their `objectId` and in nothing else a reader
 could act on.
+
+### 9.4 A SmartArt diagram
+
+A SmartArt frame names four parts, the data, the layout, the colours and the style, and none of them says where
+a shape stands. Excel lays the diagram out from them and writes the result beside them as a fifth part, a
+`dsp:drawing` of ordinary shapes. **That finished drawing is what this module draws.** The data part names it:
+`dgm:extLst/a:ext/dsp:dataModelExt/@relId` is a relationship of the *drawing* part that holds the frame. Its
+shapes are §2–§7's in every respect. What Excel makes of it was measured on 2026-12-31, Excel 16.0 build 20625,
+`tools/oracle-probe/fs19-diagrams.py`:
+
+| | |
+|---|---|
+| **the size** | Excel lays the diagram out anew for the size its frame prints at. The drawing in the file is the layout for the size the frame has on the screen, 1 to 5 % smaller or larger |
+| **the scale** | both sides by one factor, frame by shapes, taken from the side the shapes fill: a row of boxes as wide as its frame follows the width, and what stands free above and below stays free. The shapes stay in the middle |
+| **`dsp:txXfrm`** | the box of a shape's text, in the drawing's coordinates and with a turn of its own that is added to the shape's. This is how a text stays upright in a turned shape |
+| **a line between two shapes** | a freeform whose path is written in EMU (§2.3 rule 3); it is scaled with the shapes |
+| **`dgm:bg`, `dgm:whole`** | the background fills the frame, under the shapes. The outline of the whole is drawn round the frame *last*, over them |
+| **a turn or a mirror** | of the frame's own `xdr:xfrm`: ignored. Of a group round it: the frame's middle moves with the group, and the diagram stays upright and as it reads |
+
+**The drawing does not state the size it was made for.** 162 of the 176 layouts that Excel offers put the shapes
+in the middle of the frame, so what is free before them is free behind them: left edge plus right edge is the
+width, top edge plus bottom edge the height. Where both sides of the printed frame are 0.94 to 1.08 times those,
+the drawing was made for this frame and is scaled to it. Otherwise it was made for another size, by a program
+that did not lay it out again, or it is one of the fourteen whose shapes stand to one side. Then it is drawn as
+it stands, one to one from the corner of the frame.
+
+**Every diagram is `approximated`**, because Excel's own layout for the printed size is not computed: a text can be
+a point or two larger or smaller there and break elsewhere, and where the two sides of a frame print at different
+scales Excel follows both and this module one. A drawing that is not scaled and reaches out of its frame by more
+than 15 % says that instead. What a member's own markup adds, an outline that is not drawn, an effect, is counted
+against the diagram's one occurrence, as in a group (§9.3).
+
+**Without a finished drawing nothing is drawn** and FS-03 §14 reports the frame `unsupported`: the data name none,
+the package does not hold it, or it has no shape. A drawing part that is no well-formed XML costs that diagram alone
+(W1005).
 
 ## 10. Page assembly
 
@@ -1856,6 +1895,7 @@ same ops it emitted before §7 drew any.
 | connectors | §5's whole table and §8 | forty-two frames: the eleven `ST_PresetLineDashVal` presets and one `a:custDash`; `@cap` flat/rnd/sq; `@w` 6350/12700/28575 and one `a:ln` with no `@w`; six `ST_LineEndType` values × three `@w`/`@len` sizes on `straightConnector1`; a `bentConnector3` with an adjust; a `curvedConnector3`; one `xdr:cxnSp` carrying `a:stCxn`/`a:endCxn`; one `@cmpd="dbl"`; one `@algn="in"` |
 | group-shapes | §9 | five top-level groups: one whose `chOff`/`chExt` are half its own box, holding a rect, an ellipse and a text box; one holding a nested group; one at `@rot="1800000"`; one with `@flipH`; and one that states a fill whose members are an `a:grpFill` rect, a hidden member and a connector with two arrowheads. Each group is **one** frame |
 | shape-rules | §4's colours and gradients, §5's lines, §7's text, §9.1 and §10.1, each as measured | four sheets, one shape for each rule read out of Excel's PDF: scheme names over a theme whose twelve colours differ, transforms in document order, the other colour forms; an `a:ln` over two line styles, a line of no width, dashes under each cap, a level and an upright line, a flat rectangle, a point, a group whose child space has no height; four presets without a height and without a width, a level freeform; list styles, numbers per level, 80 %, 150 % and 18 pt spacing, kerning, an automatic fit, an upright body in a shape lying across, a body turned by itself, four lines in a box for two under each anchor, a text cut across, a box lower than its insets, a deep face at two spacings, spaces at the end of a line, a start of 1, a bullet in its level's font, a run of one space; `@scaled` and a path without a focus |
+| smartart *(assertions)* | §9.4, §2.3 rule 3 | five diagrams that Excel laid out, saved and printed: a row with a background and an outline of the whole, a tree whose lines are freeforms in EMU, shapes a quarter turn round with upright texts, a diagram in a group that is narrower than its child space, ellipses filled with a picture. Boxes, lines and first letters stand where Excel's page has them; with the frame made 3 to 5 % larger, too |
 | grouped-chart *(assertions)* | §9.3 | a chart in a group that is stretched, turned by a quarter or mirrored, and one with a turn of its own: four boxes, each where Excel has it, and columns that rise from left to right in all four |
 | shape-rotation | §3 and §7.5 | nine frames: `rect` at `@rot="2700000"`, `ellipse` with `@flipV`, `rightArrow` with `@flipH`, `rightArrow` with **both** (OPEN-2's only occurrence), text boxes at 90° and 270°, one with `a:bodyPr/@rot="5400000"`, one with `@upright="1"` in a turned shape, and a rotated shape spanning the column-strip page break that thirteen stated columns on US Letter portrait produce |
 
@@ -1957,7 +1997,7 @@ build.
 | ~~OPEN-26~~ | §4: `a:scrgbClr`, `a:hslClr` and `a:prstClr` had no rule. | **CLOSED 2026-12-30 (Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, sheet "Names").** Shares of light go through the sRGB curve, hue, saturation and luminance through FS-01 §6.7.2's conversion, and the 187 names of `ST_PresetColorVal` are the web's colours, with `dk`, `lt` and `med` short for `dark`, `light` and `medium`: all 187 were printed. `LAY/shape-rules` | Done. |
 | OPEN-27 | §2.2: `upArrow` is a member of `ST_ShapeType` (§20.1.10.56) and the 5th edition's electronic attachment states **no `presetShapeDefinition` for it at all**, declaring `upDownArrow` twice instead — the two blocks byte-identical. Is the duplicate a mis-tagged `upArrow`, or a defect in an informative annex? | **Neither is assumed. Nothing is invented for `upArrow`:** it is absent from `spec/drawing/preset-geometries.json` and takes §2.1's already-specified second arm — `F-LAY-shape-geometry-other`, `unsupported`, W4201, the text body still drawing. The duplicate's geometry is a double-headed vertical arrow, which is what `upDownArrow` is, so reading it as `upArrow` would draw the wrong shape. No fixture: `LAY/shapes-basic`'s tier-2 occurrence is `cube`, and a second one would pin nothing new | Two parts. (a) Check a later edition or the ISO/IEC 29500 text for an `upArrow` definition and transcribe it if one exists. (b) Until then, author one `prst="upArrow"` shape, export from Excel, and read whether the ink is an up arrow or a double-headed one — which settles whether Excel reads the duplicate as we do. |
 | OPEN-28 | §2.3: the built-in guides `wd12`, `wd32`, `hd10` and `hd12` are referenced by the standard's own definitions (`wd32` 51 times, `hd10` twice, `wd12` once) and are **not in §20.1.10.76's table**, which stops at `wd10` and `hd8`. What are their values? | **`wdN = w/N` and `hdN = h/N`, extending the naming scheme the table states for its own members.** An extrapolation, not a quotation. One tier-1 preset is affected — `rtTriangle`, through `wd12` — and it is pinned by `ShapeOutlineTests`' defaults sweep; the other three are reachable only from a `custGeom`, which no committed fixture carries | Author a `rtTriangle` at a width whose twelfth is a whole number of points, export, and measure where the right-angle vertex lands: `wd12 = w/12` and any other divisor put it at different x. The same probe for `wd32` needs a `custGeom`. |
-| OPEN-29 | §2.3 rule 3: an `a:path` that states neither `@w` nor `@h`. §20.1.9.15 states no default and `CT_Path2D` declares `default="0"`, which taken literally is a division by zero. | **The shape coordinate space — the identity map.** The attachment settles which reading it was written for: on its 50 paths that state the attributes, 808 of 838 command arguments are numeric literals in that grid; on the 457 that state neither, 5156 of 5322 are guide names and every one of the remaining 166 is an angle. No fixture separates the arms yet — `LAY/shapes-basic`'s presets include both kinds, and layer 7 painted nothing when this row was written; since RE-1162 phase 4a it does, so a fixture separating them is authorable now | Author one `custGeom` whose path states `w="2" h="2"` with literal points and one whose path states neither with the same points as guides, in the same box, and compare the two exports. |
+| ~~OPEN-29~~ | §2.3 rule 3: an `a:path` that states neither `@w` nor `@h`. | **CLOSED 2026-12-31 (Excel 16.0 build 20625, twelve freeforms on one sheet): the shape coordinate space, and it counts in EMU**, for guides, literals and `a:rect` alike. Until then a literal was read as points. §2.3 rule 3 states the rule. `LAY/smartart`, whose connectors are such paths | Done. |
 | OPEN-30 | §2.3 rule 4: `arcTo`'s `stAng` on a non-circular ellipse — the parametric angle, or the polar one? The element's prose calls the figure a "supposed circle" while giving it two radii, and for `wR ≠ hR` the two are different points. | **The parametric angle**, `(wR·cos θ, hR·sin θ)`, because it is the reading under which §20.1.9.4's "locked to the last known pen position" is satisfiable for every `stAng`: it inverts to exactly one centre and the polar reading does not. The two agree wherever `wR = hR`. `LAY/shapes-basic`'s `ellipse` is on a 100×50 box and so is a non-circular case, but its goldens carry no ink yet | Author one `arc` in a box twice as wide as it is tall with `adj1` at 45°, export, and read whether the arc's start sits at the parametric point or on the ray. One shape settles it. |
 | OPEN-31 | §2.3 rule 7: `at2` with both arguments zero. §20.1.9.11 spells the operator `arctan(y / x)`, and `0 / 0` is not a number. | **A refusal**, under rule 7's non-finite arm — the two-argument convention of returning zero there is a value no text in front of this engine states. This is reached: `cloudCallout` and `wedgeEllipseCallout` hit it at an adjust value of zero, which their own `pin` guides admit, so a real file can land on it. No fixture: `LAY/shapes-basic` carries neither preset at a zero adjust | Author a `cloudCallout` with `adj1="0" adj2="0"`, export, and read whether Excel draws an outline at all. If it does, the value it used for `at2 0 0` is what the probe reports. |
 | OPEN-32 | §2.4: which fill rule the subpaths of one `a:path` are read under. FS-08 §3.1 offers nonzero and even-odd and §2.4 says only that a path "contributes to the fill". | **Nonzero**, argued from the attachment. Both rules honour an opposite-wound hole, so `donut`, `frame` and `noSmoking` cannot separate them; `cloudCallout`'s fifth path can — eleven same-wound `moveTo` runs with no `close`, which nonzero unions into one cloud and even-odd cancels into a lattice. `LAY/shapes-basic` carries no `cloudCallout` and its goldens carry no ink yet | Author a `cloudCallout` and a `donut` side by side, export, and read whether the cloud's puffs are solid. One shape settles it, and the `donut` beside it is the control. |

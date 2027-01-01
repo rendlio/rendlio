@@ -41,6 +41,12 @@ internal static class CustomGeometry
     internal const string Name = "custGeom";
 
     /// <summary>
+    /// The shape coordinate space of a custom geometry is EMU, 12,700 to the point (FS-19 §2.3 rule 3): a path
+    /// without a grid of its own states its points in them, and a formula its lengths.
+    /// </summary>
+    internal const double UnitsPerPoint = 12_700.0;
+
+    /// <summary>
     /// Builds a definition from an <c>a:custGeom</c>'s own parts.
     /// </summary>
     /// <param name="adjustValues">
@@ -83,6 +89,9 @@ internal static class CustomGeometry
             adjustValues.IsDefault ? [] : adjustValues,
             guides.IsDefault ? [] : guides,
             textRect,
-            paths.IsDefault ? [] : paths);
+            paths.IsDefault ? [] : paths)
+        {
+            UnitsPerPoint = UnitsPerPoint,
+        };
     }
 }

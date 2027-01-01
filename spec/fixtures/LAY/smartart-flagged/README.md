@@ -1,8 +1,8 @@
 # LAY/smartart-flagged
 
 **Exercises:** FS-03 §14's `F-LAY-smartart` — an `xdr:graphicFrame` whose `a:graphicData/@uri` is
-the diagram one, reported `unsupported` because nothing paints a SmartArt diagram at this
-milestone.
+the diagram one, reported `unsupported` because the package brings no finished drawing of its diagram
+(FS-19 §9.4). A diagram that does is drawn: [`LAY/smartart`](../smartart/README.md).
 
 **Registered under:** `F-LAY-smartart` (FS-03 §14).
 
@@ -10,8 +10,7 @@ milestone.
 
 A SmartArt diagram reaches a workbook through six parts: the drawing's `graphicFrame`, and the
 `diagramData` / `diagramLayout` / `diagramColors` / `diagramQuickStyle` the frame's `dgm:relIds`
-names. FS-01 §2.4 assigns every one of those to the drawing layer, records them and forbids opening
-them — so before RE-1157 the diagram parts were silent by design and the *frame* was silent by
+names. FS-01 §2.4 assigns every one of those to the drawing layer — so before RE-1157 the diagram parts were silent by design and the *frame* was silent by
 omission. A page that lost a whole org chart reported nothing.
 
 This fixture is the smallest package that puts the frame back in the report. Its subject is the
@@ -42,8 +41,8 @@ and four diagram parts behind those relationships:
 | `xl/diagrams/quickStyle1.xml` | `diagramQuickStyle` | a bare `dgm:styleDef` |
 | `xl/diagrams/colors1.xml` | `diagramColors` | a bare `dgm:colorsDef` |
 
-**The four parts decide nothing in this engine and are here anyway.** §2.4 never opens them, so
-their content could be anything; a `dgm:relIds` naming four relationships the package does not hold
+**Three of the four parts decide nothing in this engine and are here anyway.** Of the data part one thing
+is read, the `dsp:dataModelExt/@relId` that names the finished drawing, and it holds none; a `dgm:relIds` naming four relationships the package does not hold
 is a package desktop Excel repairs, and this directory's Excel verdict is part of what it claims. So
 they are minimal but present and reachable. The one `modelId` GUID is a fixed literal, not a
 generated one, because FS-00 §3 R4 makes the committed bytes a pure function of the generator.
@@ -79,5 +78,6 @@ directory and fail there.
 
 ## Expectation at this milestone
 
-`F-LAY-smartart` is **M1S**. When RE-1228's shape front lands with FS-19, a diagram either renders
-or is retagged onto the milestone that front commits to, and this occurrence moves with it.
+`F-LAY-smartart` is **M1** for the diagrams that bring their finished drawing, which is every one Excel
+saved. This one brings none, so Excel would lay it out from its data and this release does not: the
+occurrence stays `unsupported`.

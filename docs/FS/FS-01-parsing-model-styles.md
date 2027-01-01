@@ -438,11 +438,11 @@ ignored" says FS-01 has never seen this construct, about constructs FS-01 has a 
 
 | part (conventional name) | relationship type | declared by | owning front |
 |---|---|---|---|
-| `xl/diagrams/data*.xml` | `diagramData` | drawing | drawing layer (SmartArt) |
+| `xl/diagrams/data*.xml` | `diagramData` | drawing | drawing layer (SmartArt): read for the background, the outline of the whole and the name of the finished drawing (FS-19 §9.4) |
 | `xl/diagrams/layout*.xml` | `diagramLayout` | drawing | drawing layer |
 | `xl/diagrams/colors*.xml` | `diagramColors` | drawing | drawing layer |
 | `xl/diagrams/quickStyle*.xml` | `diagramQuickStyle` | drawing | drawing layer |
-| `xl/diagrams/drawing*.xml` | `…microsoft.com/office/2007/relationships/diagramDrawing` | drawing | drawing layer |
+| `xl/diagrams/drawing*.xml` | `…microsoft.com/office/2007/relationships/diagramDrawing` | drawing | drawing layer: the diagram's finished drawing, read like any drawing, with its own relationships (FS-19 §9.4) |
 | `xl/charts/style*.xml` | `…microsoft.com/office/2011/relationships/chartStyle` | chart | FS-05 |
 | `xl/charts/colors*.xml` | `…microsoft.com/office/2011/relationships/chartColorStyle` | chart | FS-05 |
 | `xl/theme/themeOverride*.xml` | `themeOverride` | chart | FS-05 |

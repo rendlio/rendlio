@@ -9,9 +9,9 @@ using ModelShapeTransform = Rendlio.Model.ShapeTransform;
 namespace Rendlio.Layout;
 
 /// <summary>
-/// FS-19 §2–§7 and §11 for one anchored frame: an <c>xdr:sp</c>, an <c>xdr:cxnSp</c> or an
-/// <c>xdr:grpSp</c> turned into the ops FS-03 §12's layer 7 paints, and the report entries that
-/// decision owes.
+/// FS-19 §2–§7 and §11 for one anchored frame: an <c>xdr:sp</c>, an <c>xdr:cxnSp</c>, an
+/// <c>xdr:grpSp</c> or a diagram with a finished drawing turned into the ops FS-03 §12's layer 7
+/// paints, and the report entries that decision owes.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -70,6 +70,21 @@ internal sealed class ShapeFramePainter
     /// <summary>Sixty-thousandths of a degree in a quarter turn — §3's OPEN-2 test.</summary>
     private const int QuarterTurn = 5400000;
 
+    /// <summary>
+    /// How far a diagram's shapes may reach out of its frame, as a share of the frame's side, before the
+    /// drawing counts as one made for another size (§9.4). Of Excel's 176 layouts none reaches a tenth.
+    /// </summary>
+    private const double DiagramSlack = 0.15;
+
+    /// <summary>
+    /// Between these two a diagram's drawing was made for this very frame: what a frame prints larger or
+    /// smaller than it stands on the screen, at any width of the columns under it (§9.4).
+    /// </summary>
+    private const double LeastDiagramScale = 0.94;
+
+    /// <inheritdoc cref="LeastDiagramScale"/>
+    private const double MostDiagramScale = 1.08;
+
     private readonly ReportBuilder _report;
     private readonly DrawingFrame _frame;
     private readonly ReportLocation _where;
@@ -120,6 +135,9 @@ internal sealed class ShapeFramePainter
     /// <summary>What the form controls standing in a group ask the workbook, or <see langword="null"/> where nobody has it.</summary>
     private readonly FormControlSheet? _controls;
 
+    /// <summary>What the drawing of the diagram being walked is scaled by, 1 outside of one (§9.4).</summary>
+    private double _diagramScale = 1.0;
+
     /// <summary>
     /// Whether the box the walk was given has the frame's own proportions: always for a conversion, and
     /// for a diagnose wherever the markup states an extent (FS-09 §5).
@@ -164,6 +182,7 @@ internal sealed class ShapeFramePainter
         GeometryRefused,
         DegenerateGroup,
         NoChildSpace,
+        DiagramSize,
         PictureFill,
         GradientStops,
         GradientContour,
@@ -181,6 +200,7 @@ internal sealed class ShapeFramePainter
         Placeholder,
         ColorTransform,
         Adjust,
+        Diagram,
         None,
     }
 
@@ -447,15 +467,21 @@ internal sealed class ShapeFramePainter
         }
     }
 
-    /// <summary>Whether this module draws frames of one kind at all.</summary>
-    /// <param name="kind">The frame's kind.</param>
-    /// <returns><see langword="true"/> for the three kinds FS-19 §9.2 gives this front.</returns>
+    /// <summary>Whether this module draws a frame at all.</summary>
+    /// <param name="frame">The frame.</param>
+    /// <returns>
+    /// <see langword="true"/> for the three kinds FS-19 §9.2 gives this front, and for a diagram whose
+    /// finished drawing the file brings (§9.4).
+    /// </returns>
     /// <remarks>
     /// <c>TextBox</c> is one of them: it is an <c>xdr:sp</c> whose <c>cNvSpPr/@txBox</c> is set
     /// (FS-19 §1), and its geometry, fill and line are §2–§5's exactly as an autoshape's, and its body
     /// §7's exactly as an autoshape's body is.
     /// </remarks>
-    internal static bool Draws(DrawingFrameKind kind) => kind is DrawingFrameKind.Shape
+    internal static bool Draws(DrawingFrame frame) => IsShape(frame.Kind) || frame.Content is DiagramContent;
+
+    /// <summary>Whether a frame is a shape, a connector or a group, which prints as a line where it has one side.</summary>
+    internal static bool IsShape(DrawingFrameKind kind) => kind is DrawingFrameKind.Shape
         or DrawingFrameKind.TextBox
         or DrawingFrameKind.Connector
         or DrawingFrameKind.GroupShape;
@@ -477,7 +503,7 @@ internal sealed class ShapeFramePainter
         "§10.2: the frame carries xdr:clientData/@fPrintsWithSheet=\"0\", so the standard says it "
         + "does not print and not printing it is faithful.";
 
-    /// <summary>Plans the frame's content, whichever of the three kinds it is.</summary>
+    /// <summary>Plans the frame's content, whichever kind it is.</summary>
     private ShapeFramePlan? Run(IrRect rect)
     {
         // §10.2's first row. Faithful rather than a deviation, so the grade stays `rendered` and
@@ -509,6 +535,7 @@ internal sealed class ShapeFramePainter
                     TextOrientation.Level,
                     inheritedFill: null,
                     shape.Text,
+                    textBox: null,
                     shape.StyleReferences?.Font?.Color,
                     _where);
                 break;
@@ -529,12 +556,17 @@ internal sealed class ShapeFramePainter
                     TextOrientation.Level,
                     inheritedFill: null,
                     text: null,
+                    textBox: null,
                     fontColour: null,
                     _where);
                 break;
 
             case GroupContent group:
                 Group(group, rect, ShapeTransform.Identity, TextOrientation.Level, inheritedFill: null, _where);
+                break;
+
+            case DiagramContent diagram:
+                Diagram(diagram, rect, _where);
                 break;
 
             default:
@@ -544,7 +576,10 @@ internal sealed class ShapeFramePainter
                 break;
         }
 
-        Emit(_status, _where, _rule == Rule.None ? RenderedDetail() : Sentence(_rule));
+        Emit(
+            _status,
+            _where,
+            _rule != Rule.None ? Sentence(_rule) : RenderedDetail());
 
         if (_geometryOther is string refused)
         {
@@ -589,6 +624,10 @@ internal sealed class ShapeFramePainter
     /// <param name="outerTurn">What the group chain turns a text body by (§7.5).</param>
     /// <param name="inheritedFill">The nearest enclosing group's fill, for §4's <c>a:grpFill</c>.</param>
     /// <param name="text">The shape's <c>xdr:txBody</c>, or null — always null for a connector.</param>
+    /// <param name="textBox">
+    /// The text's own box in the space of <paramref name="box"/>, and its turn beside the shape's, for a shape
+    /// of a diagram (§9.4); or null, and the geometry gives the box.
+    /// </param>
     /// <param name="fontColour">The frame's <c>a:fontRef</c> colour, §7.3's second rung.</param>
     /// <param name="where">The location this shape's own entries are written at.</param>
     private void Shape(
@@ -602,6 +641,7 @@ internal sealed class ShapeFramePainter
         TextOrientation outerTurn,
         ShapeFill? inheritedFill,
         TextBody? text,
+        (IrRect Box, int Rotation)? textBox,
         ShapeColor? fontColour,
         ReportLocation where)
     {
@@ -642,7 +682,26 @@ internal sealed class ShapeFramePainter
 
         // §7, on top of the shape — and drawn whether or not the outline was: §2.1's tier-2 preset
         // and §2.3 rule 7's refusal both leave "the frame's text body still drawing".
-        if (ShapeTextRules.Draws(text))
+        if (!ShapeTextRules.Draws(text))
+        {
+            return;
+        }
+
+        if (textBox is (IrRect own, int turn))
+        {
+            // §9.4: the box stands where the file puts it, whatever the shape is turned by, and is turned
+            // about its own middle by the two turns together. A mirror of the shape does not reach it.
+            long turned = TextOrientation.Normalised((long)(xfrm?.Rotation ?? 0) + turn);
+            Text(
+                text!,
+                new IrRect(0.0, 0.0, own.W, own.H),
+                own.W,
+                ShapeTransform.Compose(outer, ShapeTransform.ForFrame(own, flipH: false, flipV: false, turned)),
+                outerTurn.Then(TextOrientation.Of(flipH: false, flipV: false, turned)),
+                fontColour,
+                where);
+        }
+        else
         {
             IrRect textRect = TextRect(geometry, box, adjusts, out bool refused);
             if (refused && outlined)
@@ -785,7 +844,7 @@ internal sealed class ShapeFramePainter
     /// page, gives way to; <c>refused</c> tells that one from the others, because it owes the report a
     /// sentence.
     /// </remarks>
-    private static IrRect TextRect(
+    private IrRect TextRect(
         ShapeGeometry? geometry,
         IrRect box,
         Dictionary<string, double>? adjusts,
@@ -881,6 +940,101 @@ internal sealed class ShapeFramePainter
         }
     }
 
+    /// <summary>
+    /// §9.4's diagram: its background, the shapes of its finished drawing, and over them its own outline.
+    /// </summary>
+    /// <param name="diagram">The diagram.</param>
+    /// <param name="box">Its frame.</param>
+    /// <param name="where">Where its entries are written.</param>
+    /// <remarks>
+    /// Excel lays a diagram out anew for the size its frame prints at. The drawing in the file is that layout
+    /// for the size the frame has on the screen, some hundredths smaller or larger, so it is scaled to the
+    /// frame here. One that was made for another size altogether is not stretched: its shapes stand in EMU
+    /// from the frame's corner, and the entry says so where they reach out of the frame.
+    /// </remarks>
+    private void Diagram(DiagramContent diagram, IrRect box, ReportLocation where)
+    {
+        Note(Rule.Diagram, FeatureStatus.Approximated);
+        Frame(diagram.Fill, line: null, diagram.Effects);
+
+        (double left, double top, double right, double bottom) = Reach(diagram);
+        double scale = 1.0;
+        double x = box.X;
+        double y = box.Y;
+        double across = box.W / (left + right);
+        double down = box.H / (top + bottom);
+        bool covers = right > left || bottom > top;
+        if (covers && across is >= LeastDiagramScale and <= MostDiagramScale && down is >= LeastDiagramScale and <= MostDiagramScale)
+        {
+            // A layout fills one side of its frame, and what is free on the other plays no part.
+            double fill = Math.Max((right - left) / (left + right), (bottom - top) / (top + bottom));
+            scale = fill * Math.Min(box.W / (right - left), box.H / (bottom - top));
+            x += (box.W - (scale * (left + right))) / 2.0;
+            y += (box.H - (scale * (top + bottom))) / 2.0;
+        }
+        else if (_extentKnown && (right > box.W * (1.0 + DiagramSlack) || bottom > box.H * (1.0 + DiagramSlack)))
+        {
+            Note(Rule.DiagramSize, FeatureStatus.Approximated);
+        }
+
+        double units = scale / EmuPerPoint;
+        var toFrame = new ShapeTransform(units, 0.0, 0.0, units, x, y);
+        double around = _diagramScale;
+        _diagramScale = scale;
+        foreach (GroupMember member in diagram.Members)
+        {
+            Member(member, ShapeTransform.Identity, TextOrientation.Level, toFrame, groupFill: null, where);
+        }
+
+        _diagramScale = around;
+        Frame(fill: null, diagram.Line, ShapeEffects.None);
+
+        void Frame(ShapeFill? fill, ShapeLine? line, ShapeEffects effects) => Shape(
+            WholeFrame,
+            xfrm: null,
+            fill,
+            line,
+            effects,
+            box,
+            ShapeTransform.Identity,
+            TextOrientation.Level,
+            inheritedFill: null,
+            text: null,
+            textBox: null,
+            fontColour: null,
+            where);
+    }
+
+    private static readonly ShapeGeometry WholeFrame = new ShapeGeometry.Preset("rect", []);
+
+    /// <summary>
+    /// The smallest box around the turned boxes of a drawing's shapes, in points from the frame's corner. Excel
+    /// centres nearly every layout in its frame, so what is free before the shapes is free behind them, and the
+    /// two sides of each axis add up to the frame the drawing was made for.
+    /// </summary>
+    private static (double Left, double Top, double Right, double Bottom) Reach(DiagramContent diagram)
+    {
+        double left = double.PositiveInfinity;
+        double top = double.PositiveInfinity;
+        double right = double.NegativeInfinity;
+        double bottom = double.NegativeInfinity;
+        foreach (GroupMember member in diagram.Members)
+        {
+            if (member.Content is ShapeContent { Transform: { Offset: { } offset, Extent: { } extent } transform })
+            {
+                var unturned = new IrRect(
+                    offset.XEmu / EmuPerPoint, offset.YEmu / EmuPerPoint, extent.XEmu / EmuPerPoint, extent.YEmu / EmuPerPoint);
+                IrRect covered = Bounds(unturned, ShapeTransform.Rotate(transform.Rotation ?? 0, unturned));
+                left = Math.Min(left, covered.X);
+                top = Math.Min(top, covered.Y);
+                right = Math.Max(right, covered.X + covered.W);
+                bottom = Math.Max(bottom, covered.Y + covered.H);
+            }
+        }
+
+        return (left, top, right, bottom);
+    }
+
     /// <summary>One member of a group, in the group's own child space.</summary>
     private void Member(
         GroupMember member,
@@ -890,7 +1044,7 @@ internal sealed class ShapeFramePainter
         ShapeFill? groupFill,
         ReportLocation groupWhere)
     {
-        ReportLocation where = member.Name is null
+        ReportLocation where = string.IsNullOrEmpty(member.Name)
             ? groupWhere
             : new ReportLocation(groupWhere.Sheet, groupWhere.Ref, member.Name);
 
@@ -930,13 +1084,19 @@ internal sealed class ShapeFramePainter
             return;
         }
 
+        if (member.Content is DiagramContent diagram)
+        {
+            GroupedDiagram(diagram, member.Transform, turned, toGroup, where);
+            return;
+        }
+
         if (member.Content is null)
         {
-            // A diagram, a slicer or ink: FS-19's scope table gives each to another module, and none of them
-            // reaches inside a group.
+            // A diagram without a finished drawing, a slicer or ink: FS-19's scope table gives each to another module,
+            // and none of them reaches inside a group.
             Warn(
                 ShapeWarnings.FrameSkipped,
-                [where.ObjectId ?? string.Empty, "it is a member of a group and neither a shape, a connector, a picture, a chart nor a group, and no other kind is drawn there"],
+                [where.ObjectId ?? string.Empty, "it is a member of a group and neither a shape, a connector, a picture, a chart, a group nor a diagram with a finished drawing, and no other kind is drawn there"],
                 where);
             Emit(FeatureStatus.Unsupported, where, UndrawnMemberDetail);
             return;
@@ -976,6 +1136,7 @@ internal sealed class ShapeFramePainter
                     turnedText,
                     groupFill,
                     shape.Text,
+                    Box(shape.TextTransform, toGroup) is { } textBox ? (textBox, shape.TextTransform?.Rotation ?? 0) : null,
                     shape.StyleReferences?.Font?.Color,
                     where);
                 break;
@@ -992,6 +1153,7 @@ internal sealed class ShapeFramePainter
                     turnedText,
                     groupFill,
                     text: null,
+                    textBox: null,
                     fontColour: null,
                     where);
                 break;
@@ -1091,10 +1253,7 @@ internal sealed class ShapeFramePainter
             return;
         }
 
-        IrRect box = Bounds(new IrRect(offset.XEmu, offset.YEmu, extent.XEmu, extent.YEmu), toGroup);
-        (double x, double y) = turned.Apply(box.X + (box.W / 2.0), box.Y + (box.H / 2.0));
-        IrRect placed = box with { X = x - (box.W / 2.0), Y = y - (box.H / 2.0) };
-
+        IrRect placed = Upright(offset, extent, turned, toGroup);
         if (placed.W > 0.0
             && placed.H > 0.0
             && _charts?.Painter.Plan(new ChartFramePlanRequest(_charts.Sheet, chart, placed, where)) is { } plan)
@@ -1119,13 +1278,59 @@ internal sealed class ShapeFramePainter
         }
     }
 
+    /// <summary>
+    /// The box of a member Excel never turns nor mirrors, with its middle where the group around it puts it.
+    /// </summary>
+    private static IrRect Upright(EmuVector offset, EmuVector extent, ShapeTransform turned, ShapeTransform toGroup)
+    {
+        IrRect box = Bounds(new IrRect(offset.XEmu, offset.YEmu, extent.XEmu, extent.YEmu), toGroup);
+        (double x, double y) = turned.Apply(box.X + (box.W / 2.0), box.Y + (box.H / 2.0));
+        return box with { X = x - (box.W / 2.0), Y = y - (box.H / 2.0) };
+    }
+
+    /// <summary>
+    /// One diagram standing in the group (§9.4), in the box §9.1 maps it to, under its own name and its own id.
+    /// </summary>
+    private void GroupedDiagram(
+        DiagramContent diagram,
+        ModelShapeTransform? transform,
+        ShapeTransform turned,
+        ShapeTransform toGroup,
+        ReportLocation where)
+    {
+        if (transform is not { Offset: { } offset, Extent: { } extent })
+        {
+            Warn(
+                ShapeWarnings.FrameSkipped,
+                [where.ObjectId ?? string.Empty, "it states no xdr:xfrm/a:off and a:ext, so §9.1 gives it no box in the group's child space"],
+                where);
+            EmitDiagram(FeatureStatus.Skipped, where, NoMemberBoxDetail);
+            return;
+        }
+
+        IrRect box = Upright(offset, extent, turned, toGroup);
+        if (box.W <= 0.0 || box.H <= 0.0)
+        {
+            EmitDiagram(FeatureStatus.Skipped, where, NoAreaDetail);
+            return;
+        }
+
+        (FeatureStatus outerStatus, Rule outerRule) = (_status, _rule);
+        (_status, _rule) = (FeatureStatus.Rendered, Rule.None);
+
+        Diagram(diagram, box, where);
+        EmitDiagram(_status, where, Sentence(_rule));
+
+        (_status, _rule) = (outerStatus, outerRule);
+    }
+
     private const string HiddenMemberDetail =
         "§3: a member of a group carrying xdr:cNvPr/@hidden is not drawn, which extends FS-03 "
         + "OPEN-50's reading from a top-level frame to a nested one.";
 
     private const string UndrawnMemberDetail =
-        "§9: a member of the group is a diagram, a slicer or ink, and layer 7 draws none of these inside a "
-        + "group, so nothing is drawn for it.";
+        "§9: a member of the group is a diagram without a finished drawing in the file, a slicer or ink, and "
+        + "layer 7 draws none of these inside a group, so nothing is drawn for it.";
 
     private const string NoMemberBoxDetail =
         "§9.1: the member states no a:xfrm/a:off and a:ext, so the group's child-space mapping "
@@ -2162,15 +2367,22 @@ internal sealed class ShapeFramePainter
                 : null;
     }
 
-    /// <summary>§2.3 rule 6's <c>custGeom</c>, adapted onto the geometry engine's own definition.</summary>
-    private static PresetGeometryDefinition Definition(ShapeGeometry.Custom custom) =>
+    /// <summary>
+    /// §2.3 rule 6's <c>custGeom</c>, adapted onto the geometry engine's own definition. In a diagram that is
+    /// scaled its lengths are scaled with it.
+    /// </summary>
+    private PresetGeometryDefinition Definition(ShapeGeometry.Custom custom) =>
         CustomGeometry.ToDefinition(
             [.. custom.Adjustments],
             [.. custom.Guides],
             custom.TextRectangle is GeometryRectangle rect
                 ? new GeometryTextRect(rect.Left, rect.Top, rect.Right, rect.Bottom)
                 : null,
-            [.. custom.Paths.Select(Path)]);
+            [.. custom.Paths.Select(Path)])
+        with
+        {
+            UnitsPerPoint = CustomGeometry.UnitsPerPoint / _diagramScale,
+        };
 
     private static GeometryPath Path(ModelGeometryPath path) => new(
         Extent(path.Width),
@@ -2193,7 +2405,7 @@ internal sealed class ShapeFramePainter
     /// <see cref="int"/>.
     /// </summary>
     /// <remarks>
-    /// Zero is the engine's "no declared grid" (FS-19 <b>OPEN-29</b> — the path is read in the shape
+    /// Zero is the engine's "no declared grid" (FS-19 §2.3 rule 3 — the path is read in the shape
     /// coordinate space), and it is also what a grid too large to be an <c>ST_PositiveCoordinate</c>
     /// in this seam becomes: `@w` is an EMU coordinate and the identity is the reading a path with
     /// no usable grid already has, so nothing new is invented for the overflow.
@@ -2264,6 +2476,9 @@ internal sealed class ShapeFramePainter
             "§9.1: the group does not state both a:chOff and a:chExt, and §9.1 states its members' "
             + "mapping over those two together, so no member of it is placed and none is drawn "
             + "(OPEN-37).",
+        Rule.DiagramSize =>
+            "§9.4: the finished drawing of the diagram reaches far out of its frame, so it was made for a frame "
+            + "of another size. It is drawn as it stands, where Excel lays the diagram out anew for the frame.",
         Rule.PictureFill =>
             "§4: a:blipFill is not rendered at M1, so the shape is drawn without its picture fill; "
             + "an anchored picture's image op exists (RE-1248), and a shape's fill reaching it is "
@@ -2318,6 +2533,10 @@ internal sealed class ShapeFramePainter
         Rule.Adjust =>
             "§2.3 rule 2: an a:avLst entry states a formula rather than a literal, so the preset's "
             + "own default adjust value is drawn.",
+        Rule.Diagram =>
+            "§9.4: the diagram is drawn from the finished drawing the file brings, scaled to its frame. Excel "
+            + "lays a diagram out anew for the size it prints at, so a text of it can be a point or two larger "
+            + "or smaller there and break elsewhere, and a shape stand a little apart.",
         _ => string.Empty,
     };
 
@@ -2391,12 +2610,20 @@ internal sealed class ShapeFramePainter
                 Add(Features.F_LAY_Shape);
                 break;
 
+            case DrawingFrameKind.GraphicFrame:
+                EmitDiagram(status, where, detail);
+                break;
+
             default:
                 break;
         }
 
         void Add([FeatureId] string featureId) => _report.Add(featureId, status, where, detail);
     }
+
+    /// <summary>§9.4's occurrence of one diagram, anchored or standing in a group.</summary>
+    private void EmitDiagram(FeatureStatus status, ReportLocation where, string detail) =>
+        _report.Add(Features.F_LAY_Smartart, status, where, detail);
 
     /// <summary>
     /// Records one §7 rule firing in one shape's body: the frame's text grade takes the worst status
@@ -2451,6 +2678,7 @@ internal sealed class ShapeFramePainter
     {
         ShapeContent shape => ShapeTextRules.Draws(shape.Text),
         GroupContent group => group.Members.Any(static member => !member.Hidden && HasText(member.Content)),
+        DiagramContent diagram => diagram.Members.Any(static member => !member.Hidden && HasText(member.Content)),
         _ => false,
     };
 }

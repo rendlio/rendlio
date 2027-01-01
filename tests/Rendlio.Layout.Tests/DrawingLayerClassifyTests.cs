@@ -544,7 +544,7 @@ public sealed class DrawingLayerClassifyTests
     /// <remarks>
     /// The one rule of §2–§6 that reads a box's size, built to tell two boxes apart and nothing else:
     /// the path is the box's own outline in the shape coordinate space (no <c>@w</c>/<c>@h</c>,
-    /// FS-19 OPEN-29), so in every box it does evaluate in it draws the same faithful rectangle.
+    /// FS-19 §2.3 rule 3), so in every box it does evaluate in it draws the same faithful rectangle.
     /// </remarks>
     private static ShapeGeometry.Custom SquareRefusing() => new(
         Adjustments: [],
