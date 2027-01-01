@@ -194,13 +194,16 @@ internal static class CellLines
     {
         double available = fill.AvailablePt - consumedPt;
         int start = 0;
-        List<(int Start, int End)> words = [.. fill.Shape ? ShapeWords(logical) : Words(logical)];
-        for (int word = 0; word < words.Count; word++)
+
+        // Looked for as far as they are asked for: who wants the first lines alone does not pay for the whole text.
+        using IEnumerator<(int Start, int End)> rest = (fill.Shape ? ShapeWords(logical) : Words(logical)).GetEnumerator();
+        List<(int Start, int End)> words = [];
+        for (int word = 0; Has(word); word++)
         {
             bool grows = true;
-            for (int step = 1; step > 0 && word < words.Count; step = grows ? step * 2 : step / 2)
+            for (int step = 1; step > 0 && Has(word); step = grows ? step * 2 : step / 2)
             {
-                int next = Math.Min(words.Count, word + step);
+                int next = Has(word + step - 1) ? word + step : words.Count;
                 if (Fits(words[next - 1].End))
                 {
                     word = next;
@@ -211,7 +214,7 @@ internal static class CellLines
                 }
             }
 
-            if (word == words.Count)
+            if (!Has(word))
             {
                 break;
             }
@@ -233,6 +236,16 @@ internal static class CellLines
         }
 
         yield return start == 0 ? line : Slice(line, start, logical.Length);
+
+        bool Has(int word)
+        {
+            while (words.Count <= word && rest.MoveNext())
+            {
+                words.Add(rest.Current);
+            }
+
+            return word < words.Count;
+        }
 
         bool Fits(int to) =>
             fill.Measure(Slice(line, start, Weighed(logical, start, to, fill.Cell)).Runs) <= available + LayoutConstants.Eps;
