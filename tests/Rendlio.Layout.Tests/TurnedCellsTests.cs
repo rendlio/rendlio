@@ -77,8 +77,13 @@ public sealed class TurnedCellsTests
     [Fact]
     public void Nothing_is_reported_of_what_stands_where_Excel_prints_it()
     {
-        LayoutEngineRun.Layout(Fixture).Report.Features
-            .ShouldNotContain(static feature => feature.Status == FeatureStatus.Approximated);
+        // But for the two columns of slanted lines, which Excel sets side by side along the row.
+        FeatureEntry lines = LayoutEngineRun.Layout(Fixture).Report.Features
+            .Where(static feature => feature.Status == FeatureStatus.Approximated).ShouldHaveSingleItem();
+
+        lines.Id.ShouldBe(Features.F_LAY_Wrap);
+        lines.Count.ShouldBe(16);
+        lines.Locations.ShouldAllBe(static at => at.Sheet == "Lines");
     }
 
     private static (int[] Angles, JsonElement[][] Rows) Excel(string sheet)

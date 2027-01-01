@@ -310,7 +310,7 @@ public sealed class RotationCellPassTests
         Laid angled = Lay(TestSheets.Text("A1", LongLine), Rotated(HorizontalAlignment.General, wrapText: true));
 
         Entries(angled, Features.F_LAY_Wrap).ShouldHaveSingleItem().Detail.ShouldBe(CellContentLayout.TurnedWrapDetail);
-        Entries(angled, Features.F_LAY_Rotation).ShouldHaveSingleItem().Detail.ShouldBe(CellContentLayout.TurnedCutDetail);
+        Entries(angled, Features.F_LAY_Rotation).ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Rendered);
         angled.Content.RotatedHeightPt.ShouldNotBeNull();
     }
 
@@ -354,7 +354,7 @@ public sealed class RotationCellPassTests
 
         // And what the cell IS owed, so the emptiness is not this pass falling silent about it: the
         // clipping a reader might mistake for an unreported break is §8.6's, and it is recorded.
-        angled.Report.Feature(Features.F_LAY_Rotation, FeatureStatus.Approximated).ShouldNotBeNull();
+        angled.Report.Feature(Features.F_LAY_Wrap, FeatureStatus.Approximated).ShouldNotBeNull();
 
         // The control, and it carries the verdict. Same text, same `wrapText`, same box, angle
         // taken off — and the entry appears. Without this arm the assertion above would hold just

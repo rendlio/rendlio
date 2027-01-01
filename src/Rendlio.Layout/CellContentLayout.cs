@@ -435,9 +435,9 @@ internal sealed class CellContentLayout
 
     /// <summary>The detail every <c>F-NUM-hash-fill</c> <c>approximated</c> occurrence carries.</summary>
     internal const string SlantedHashDetail =
-        "This number is written at a slant and is wider than its cell. Excel prints it in full, over the cells "
-        + "beside it; this release draws a turned cell inside its own cell only and would cut digits off, so it "
-        + "prints '#' repeats instead.";
+        "This number is written at a slant and is wider than its cell. Excel prints it on over the cells beside it, and in a "
+        + "merged range cuts it at the edge. This release draws a turned cell inside its own cell only and cuts no digits "
+        + "off, so it prints '#' repeats instead.";
 
     /// <summary>The detail an <c>F-NUM-fill-skip</c> <c>approximated</c> occurrence carries.</summary>
     internal const string IndentedFillDetail =
@@ -452,9 +452,10 @@ internal sealed class CellContentLayout
 
     /// <summary>The detail of <c>F-LAY-wrap</c> <c>approximated</c> for a turned cell.</summary>
     internal const string TurnedWrapDetail =
-        "This cell is turned and its text wraps. Excel divides such a text into lines as long as the row is high, and at a "
-        + "right angle prints only the first ones where the column is too narrow for all. This release divides it at its "
-        + "line breaks alone and cuts what does not fit its cell.";
+        "This cell is turned and Excel prints its text in several lines: one that wraps in lines as long as the row is high, "
+        + "slanted lines side by side along the row, and at a right angle only the first ones where the column is too narrow "
+        + "for all. This release divides the text at its line breaks alone, turns the lines as one block and cuts what does "
+        + "not fit the cell.";
 
     /// <summary>The detail every <c>F-LAY-indent</c> <c>approximated</c> occurrence carries.</summary>
     internal const string LeftIndentDetail =
@@ -526,6 +527,9 @@ internal sealed class CellContentLayout
     /// nothing and this, in three fonts at six scales.
     /// </summary>
     private const double LacksPx = 2.5;
+
+    /// <summary>How far before the edge of its row a turned text has no more room for a letter, in points (measured).</summary>
+    private const double TurnedLineEndPt = 2.75;
 
     /// <summary>How far an accounting underline runs past the text's own margin on the right, in printer pixels.</summary>
     private const int UnderlinePastPx = 6;
@@ -668,11 +672,10 @@ internal sealed class CellContentLayout
     /// this front already takes for OPEN-7's provisional — and took for OPEN-2's indent unit until
     /// the rig measured that row on 2026-11-28, which moved the number and not the status: what
     /// the row leaves open is which of two behaviours Excel has, not whether this one is faithfully
-    /// drawn. It is visible in the report as an absence — a rotated cell whose line overflows earns
-    /// no <c>F-LAY-wrap</c> entry <em>at all</em>, because no soft break was owed it, while the same
-    /// text under the same <c>wrapText</c> without the angle is divided by step 2 and recorded
-    /// <c>rendered</c> — and <c>LAY/rotation-wrap</c> is the fixture that pins that difference and
-    /// the probe that settles the row. <b>Which is a claim only since §8.5 step 2 landed</b>: while
+    /// drawn. It is visible in the report — a rotated cell whose text Excel divides earns
+    /// <c>F-LAY-wrap</c> <c>approximated</c>, while the same text under the same <c>wrapText</c> without
+    /// the angle is divided by step 2 and recorded <c>rendered</c> — and <c>LAY/rotation-wrap</c> is the
+    /// fixture that pins that difference and the probe that settles the row. <b>Which is a claim only since §8.5 step 2 landed</b>: while
     /// the fill was absent, an angled cell and an upright one were both drawn whole, and the
     /// exclusion could not be told from the vacuum by any observation of a page.
     /// </para>
@@ -879,7 +882,9 @@ internal sealed class CellContentLayout
         // smaller too (measured at 100, 80 and 60 %, upright).
         bool indented = (horizontal.TakesIndent || alignment.IsStacked) && alignment.Indent > 0;
         double indentPt = indented ? ContentGeometry.Indent(alignment.Indent, SpaceAdvancePt(location)) / (upright ? site.Scale : 1.0) : 0.0;
-        bool leavesIndent = !horizontal.TakesIndent && upright && ContentGeometry.Indent(alignment.Indent, 1.0) > 0.0;
+        bool leavesIndent = !horizontal.TakesIndent
+            && (upright || (horizontal.Kind == HorizontalKind.Fill && !alignment.IsStacked))
+            && ContentGeometry.Indent(alignment.Indent, 1.0) > 0.0;
 
         // §8.1: a number that does not fit prints shorter or as hashes, and then the fill of whatever is left is expanded
         // (FS-02 §17). An upright one has to fit its column, a turned one the height of its row; a stacked one is
@@ -918,7 +923,7 @@ internal sealed class CellContentLayout
 
         int? angle = AngledRotation(alignment);
         double Advance(Rune character) => printed.WidthPt([CellFonts.Run(character.ToString(), font, display.ColorOverride, props: null)]);
-        if (hashes && (alignment.TextRotation == 0 || (angle is not null && !alignment.WrapText)))
+        if (hashes && !alignment.IsStacked)
         {
             NumberRoom room = angle is int turned
                 ? NumberRoom.OfTurned(excel, font.Key.Italic, font.SizePt, site.HeightPt, turned, site.Scale)
@@ -975,7 +980,7 @@ internal sealed class CellContentLayout
                 // Without the first # for a leading skip, but not where the display is in one piece; in a cell that wraps an
                 // indent divides them (measured).
                 segments = stays ? segments
-                    : inOnePiece ? room.Hashes([], typed && display.ShowsAtLeastOne, Advance, alignment.WrapText ? stepsPt : 0.0)
+                    : inOnePiece || alignment.WrapText ? room.Hashes([], typed && display.ShowsAtLeastOne, Advance, alignment.WrapText ? stepsPt : 0.0)
                     : room.Hashes(segments, typed && display.ShowsAtLeastOne, Advance);
                 centred = true;
             }
@@ -1229,6 +1234,11 @@ internal sealed class CellContentLayout
         double widestLinePt = 0.0;
         double lineTop = blockTop;
 
+        // A turned line that is too long for its row stands as though it ended with the last letter that has room in it:
+        // Excel prints its beginning, whatever the alignments are (measured).
+        double alongTheRow = angle is int tilt ? (site.HeightPt / Math.Abs(DegreeTrig.Sin(tilt))) - TurnedLineEndPt : double.PositiveInfinity;
+        double standsForPt = 0.0;
+
         for (int line = 0; line < drawnLines; line++)
         {
             // The spaces a line of a cell that wraps ends in hang over the edge the line is set against, those of its last
@@ -1252,13 +1262,16 @@ internal sealed class CellContentLayout
             loneUnitSpill |= wraps
                 && lineWidth > fillPt + LayoutConstants.Eps
                 && AsDivided(line, lineWidth) > fillPt + LayoutConstants.Eps;
+
+            double standsFor = lineWidth > alongTheRow ? pieces.StartWidth(shaped, line, sizePt, alongTheRow) : lineWidth;
+            standsForPt = Math.Max(standsForPt, standsFor);
             double left;
             double right;
 
             switch (across.Kind)
             {
                 case HorizontalKind.Edge:
-                    left = ContentGeometry.HorizontalStart(across.Edge, innerLeft, innerWidth, lineWidth - behindFillPt, indentPt)
+                    left = ContentGeometry.HorizontalStart(across.Edge, innerLeft, innerWidth, standsFor - behindFillPt, indentPt)
                         + (across.Edge == ContentEdge.Center ? centerShiftPt : 0.0)
                         + fillShiftPt;
                     right = left + lineWidth;
@@ -1305,7 +1318,7 @@ internal sealed class CellContentLayout
                     break;
 
                 case HorizontalKind.CenterContinuous:
-                    left = ContentGeometry.HorizontalStart(ContentEdge.Center, innerLeft, allowedWidth, lineWidth - behindFillPt, indentPt: 0.0) + centerShiftPt + fillShiftPt;
+                    left = ContentGeometry.HorizontalStart(ContentEdge.Center, innerLeft, allowedWidth, standsFor - behindFillPt, indentPt: 0.0) + centerShiftPt + fillShiftPt;
                     right = left + lineWidth;
                     pieces.Place(shaped, line, left, baseline, sizePt, placements);
                     break;
@@ -1343,11 +1356,10 @@ internal sealed class CellContentLayout
         RotatedPlacement? turn = null;
         if (AngledRotation(alignment) is int theta)
         {
-            var block = RotatedBlock.Of(widestLinePt, blockHeight, theta);
+            rotatedHeightPt = RotatedBlock.Of(widestLinePt, blockHeight, theta).HeightPt;
+            var block = RotatedBlock.Of(standsForPt, blockHeight, theta);
             double boxLeft = RotatedBoxLeft(horizontal, innerLeft, innerWidth, allowedWidth, block.WidthPt, indentPt);
             double boxTop = ContentGeometry.BlockTop(vertical, innerTop, innerHeight, block.HeightPt);
-
-            rotatedHeightPt = block.HeightPt;
 
             // The transform alone. Where the turned ink LANDS cannot be settled here: it depends on
             // the ops, and FS-06 §8's rules are not emitted until below.
@@ -1495,7 +1507,8 @@ internal sealed class CellContentLayout
         IrRect? clip = fits ? null : allowed;
         if (angle is int leaning)
         {
-            ReportTurned(fits ? [] : content, allowed, leaning, drawnLines, alignment.WrapText, record);
+            bool divisible = alignment.WrapText && segments.OfType<OutText>().Sum(static text => text.Text.Length) > 1;
+            ReportTurned(fits ? [] : content, innerLeft, allowedWidth, site, leaning, drawnLines, divisible ? rotatedHeightPt!.Value : 0.0, record);
         }
 
         // §4.2, and it is asked here rather than beside the `rendered` occurrence above because
@@ -1533,30 +1546,30 @@ internal sealed class CellContentLayout
         }
     }
 
-    /// <summary>§8.6's entries for one angled cell: drawn as Excel does, or cut where Excel goes on.</summary>
-    /// <param name="cut">The cell's ops where some of them leave the rect, else none.</param>
-    /// <param name="allowed">The rect the cell is clipped to.</param>
+    /// <summary>§8.6's entries for one angled cell: drawn as Excel does, or otherwise.</summary>
+    /// <param name="cut">The cell's ops where some of them leave what the page shows, else none.</param>
+    /// <param name="leftPt">Where the cell, or its whole merged range, begins to draw.</param>
+    /// <param name="widthPt">How wide it draws.</param>
+    /// <param name="site">The cell.</param>
     /// <param name="angle">The angle.</param>
     /// <param name="lines">How many lines it has.</param>
-    /// <param name="wraps">Whether the cell states <c>wrapText</c>.</param>
+    /// <param name="wrappedPt">The height of the turned block where the cell states <c>wrapText</c> and has more than one letter, else 0.</param>
     /// <param name="record">The cell's record.</param>
-    private static void ReportTurned(IReadOnlyList<IrOp> cut, IrRect allowed, int angle, int lines, bool wraps, CellRecord record)
+    private static void ReportTurned(
+        IReadOnlyList<IrOp> cut, double leftPt, double widthPt, CellSite site, int angle, int lines, double wrappedPt, CellRecord record)
     {
-        bool beside = false;
-        bool along = false;
-        foreach (IrFillPathOp run in cut.OfType<IrFillPathOp>())
+        bool leaves = LeavesItsColumn(cut, leftPt, leftPt + widthPt, site.HeightPt);
+
+        // Excel divides a text that wraps from a little before it is as high as its row on. It sets lines at a slant side by
+        // side along the row, and of lines at a right angle it prints the first ones, as many as have room (measured).
+        bool otherLines = wrappedPt > site.HeightPt - TurnedLineEndPt || (lines > 1 && (leaves || Math.Abs(angle) != 90));
+        if (otherLines)
         {
-            if (PathBounds.TryMeasure([.. run.Path], out IrRect ink))
-            {
-                beside |= ink.X < allowed.X - LayoutConstants.Eps || ink.X + ink.W > allowed.X + allowed.W + LayoutConstants.Eps;
-                along |= ink.Y < allowed.Y - LayoutConstants.Eps || ink.Y + ink.H > allowed.Y + allowed.H + LayoutConstants.Eps;
-            }
+            record.Arm(CellRecordArm.TurnedWrap).Add(Features.F_LAY_Wrap, FeatureStatus.Approximated, TurnedWrapDetail);
         }
 
-        // Of several lines at a right angle Excel prints those that have room in the column, the first ones; one line it
-        // prints whole, like everything at a slant (measured).
-        bool leavesLinesOut = lines > 1 && Math.Abs(angle) == 90;
-        if (beside && !leavesLinesOut)
+        // One line it prints on over the cells beside it, unless the cell is a merged range: that cuts it too (measured).
+        if (leaves && !otherLines && site.Merge is null)
         {
             record.Arm(CellRecordArm.TurnedCut).Add(Features.F_LAY_Rotation, FeatureStatus.Approximated, TurnedCutDetail);
         }
@@ -1564,12 +1577,19 @@ internal sealed class CellContentLayout
         {
             record.Add(Features.F_LAY_Rotation, FeatureStatus.Rendered);
         }
-
-        if (wraps && (along || (beside && leavesLinesOut)))
-        {
-            record.Arm(CellRecordArm.TurnedWrap).Add(Features.F_LAY_Wrap, FeatureStatus.Approximated, TurnedWrapDetail);
-        }
     }
+
+    /// <summary>Whether turned ink stands beside its column, in its own row: above and below the row cuts it, as in Excel.</summary>
+    /// <param name="ops">The cell's ops.</param>
+    /// <param name="leftPt">The left edge.</param>
+    /// <param name="rightPt">The right edge.</param>
+    /// <param name="heightPt">The height of the row.</param>
+    /// <returns>Whether some of it does.</returns>
+    private static bool LeavesItsColumn(IReadOnlyList<IrOp> ops, double leftPt, double rightPt, double heightPt) =>
+        ops.OfType<IrFillPathOp>()
+            .SelectMany(static run => BezierFlattening.Flatten([.. run.Path], BezierFlattening.TolerancePt))
+            .SelectMany(static line => line)
+            .Any(at => at.Y >= 0.0 && at.Y <= heightPt && (at.X < leftPt - LayoutConstants.Eps || at.X > rightPt + LayoutConstants.Eps));
 
     /// <summary>
     /// The block-local box one angled cell's ops actually cover — its <em>drawn</em> extent, before
@@ -3398,6 +3418,34 @@ internal sealed class CellContentLayout
             }
 
             return 0.0;
+        }
+
+        /// <summary>The advance of the first letters of one line, as many as have room.</summary>
+        /// <param name="shaped">The cell as FS-06 shaped it, one entry per <see cref="Segments"/> member.</param>
+        /// <param name="line">The line's index, below <see cref="LineCount"/>.</param>
+        /// <param name="sizePt">The size the cell is drawn at.</param>
+        /// <param name="roomPt">The room there is.</param>
+        /// <returns>The advance, in points.</returns>
+        internal double StartWidth(ShapedCell shaped, int line, double sizePt, double roomPt)
+        {
+            double width = 0.0;
+            foreach (Piece piece in _lines[line])
+            {
+                IEnumerable<double> advances = piece.Segment < 0
+                    ? [SkipWidth(piece, sizePt)]
+                    : shaped.Lines[piece.Segment].Ops.SelectMany(static op => op.Glyphs).Select(static glyph => glyph.AdvPt);
+                foreach (double advance in advances)
+                {
+                    if (width + advance > roomPt)
+                    {
+                        return width;
+                    }
+
+                    width += advance;
+                }
+            }
+
+            return width;
         }
 
         /// <summary>

@@ -277,10 +277,9 @@ public sealed class RotationFixtureTests
         undivided.Detail.ShouldBe(CellContentLayout.TurnedWrapDetail);
         undivided.Locations.Select(static location => location.Ref).ShouldBe(["A1"]);
 
-        // And the rotated cell is cut at its own edges where Excel prints on, which its own id says.
-        Statuses(run, Features.F_LAY_Rotation).ShouldBe([FeatureStatus.Approximated]);
-        FeatureEntry rotation = run.Feature(Features.F_LAY_Rotation, FeatureStatus.Approximated);
-        rotation.Detail.ShouldBe(CellContentLayout.TurnedCutDetail);
+        // One entry says it: of a text that Excel divides nothing is said about the cells beside it.
+        Statuses(run, Features.F_LAY_Rotation).ShouldBe([FeatureStatus.Rendered]);
+        FeatureEntry rotation = run.Feature(Features.F_LAY_Rotation, FeatureStatus.Rendered);
         rotation.Count.ShouldBe(1);
         rotation.Locations.Select(static location => location.Ref).ShouldBe(["A1"]);
 
@@ -325,11 +324,9 @@ public sealed class RotationFixtureTests
         // at the inner box's top-left (§8.2 `general` over text is left, §8.3 states `top`), step 4
         // clips to the cell rect, and here that box overruns the cell on BOTH axes — a 45° turn of a
         // line several columns long is 185 pt square where the cell is 60 pt tall and 105.75 pt
-        // wide inside its insets. So the wrapper is owed, and what survives it is NOTHING — the clip
-        // rect and the turned run are disjoint, because the run travels along the box's anti-diagonal
-        // from a corner some 125 pt below the row and so never enters the cell.
-        // `What_survives_this_cells_clip_is_measured_and_it_is_none_of_it` is where that is measured
-        // rather than described; this method's own claim is only that the cell was emitted whole.
+        // wide inside its insets. So the wrapper is owed, and what survives it is the beginning of the
+        // text: `What_this_cells_clip_leaves_is_the_beginning_of_its_text`. This method's own claim is
+        // only that the cell was emitted whole.
         //
         // That is the section read as written and not a defect of this pass: `h′` is what §3.2 grows
         // a row by, and this workbook states `customHeight="1"` on every row precisely so that it
@@ -361,116 +358,21 @@ public sealed class RotationFixtureTests
     }
 
     [Fact]
-    public void What_survives_this_cells_clip_is_measured_and_it_is_none_of_it()
+    public void What_this_cells_clip_leaves_is_the_beginning_of_its_text()
     {
-        // How much of `A1` the wrapper actually leaves, asserted rather than described. Every other
-        // claim about this cell is about the clip's RECT — its width, its height, where it closes —
-        // and none of them says what is inside it, so "the extreme of step 4" has never been a
-        // number here. It is one now, and the number is zero: the whole of the turned run is outside
-        // the rect that clips it, and the nearest it comes is some seven points.
-        //
-        // Why it lands that way, which is not the picture "leaves the cell almost at once" gives:
-        // step 3 anchors a 185 pt box at the inner box's top-left, and a +45° run occupies that
-        // box's anti-diagonal from the BOTTOM-left corner to the top-right one. The bottom-left
-        // corner is ~125 pt below a 60 pt row, so the run starts well outside the cell and PASSES it
-        // rather than travelling away: `x + y` is constant along a +45° run, so it runs parallel
-        // to the cell's anti-diagonal frontier — nearest at about seven points, reached mid-run,
-        // and crossing at no point. `The_turned_run_passes_this_cell_rather_than_receding_from_it`
-        // reads that axis. It never enters. A cell whose row could grow (§3.2 step 3) carries the same
-        // block whole; this workbook states `customHeight="1"` on every row precisely so it cannot.
+        // The text is three times as long as its row is high, and Excel shows its beginning in such a row, not the part
+        // that a box of its full length would bring there: the first letter stands at the foot of the row, and the text
+        // leaves the cell at its top.
         CellContent rotated = LayoutCells(RotationFixtures.RotationWrap, "Wrap", "A1")[0];
         IrRect clip = rotated.Clip.ShouldNotBeNull();
-        IReadOnlyList<IrPathSeg> path = CellOps.Paths(rotated).ShouldHaveSingleItem().Path;
+        IReadOnlyList<(double X, double Y)> points = Points(CellOps.Paths(rotated).ShouldHaveSingleItem().Path);
 
-        // Preconditions, so a pass cannot mean "there was nothing to clip". The cell really did emit
-        // a large path, and the clip really is the cell's own box rather than something degenerate.
-        path.Count.ShouldBeGreaterThan(1_000);
-        clip.W.ShouldBe(WrapInnerWidthPt, LayoutConstants.Eps);
-        clip.H.ShouldBe(RotationFixtures.FixedRowHeightPt, LayoutConstants.Eps);
+        (double X, double Y) first = points.MinBy(static point => point.X - point.Y);
+        first.X.ShouldBeInRange(clip.X, clip.X + 12.0);
+        first.Y.ShouldBeInRange(clip.Y + clip.H - 12.0, clip.Y + clip.H + 12.0);
 
-        // The claim, as a separating line rather than as a scan of the ink.
-        //
-        // A +45° turn leaves `x + y` CONSTANT along the direction the run travels and growing across
-        // it — the opposite way round from "the quantity grows as the run advances", and the reason
-        // ONE line `x + y = k` can hold the whole block on its far side. That is asserted here and
-        // not assumed: the path's spread in `x + y` is a fraction of its spread in `x − y`, which is
-        // where a +45° advance puts the run's length (13.5 pt against 351 pt on this golden). The two
-        // are then separated whenever every point of the path is beyond the clip's far corner — exact
-        // for a path of cubics where a scan of sampled curve points would not be, because a
-        // half-plane is CONVEX and a Bézier lies inside the hull of its control points: the control
-        // points satisfying the inequality is the whole curve satisfying it, and the rect, being
-        // inside the complementary half-plane, cannot hold any of it.
-        double reach = clip.X + clip.W + clip.Y + clip.H;
-        IReadOnlyList<double> across = Diagonal(path, 1.0);
-        IReadOnlyList<double> along = Diagonal(path, -1.0);
-
-        (across.Max() - across.Min()).ShouldBeLessThan(0.1 * (along.Max() - along.Min()));
-        across.Min().ShouldBeGreaterThan(reach + 5.0);
-    }
-
-    [Fact]
-    public void The_turned_run_passes_this_cell_rather_than_receding_from_it()
-    {
-        // The other diagonal, which is the axis every assertion about this cell is blind to.
-        //
-        // `What_survives_this_cells_clip_is_measured_and_it_is_none_of_it` separates the run from its
-        // clip along `x + y`, and that separation is exact. It is also **invariant** under sliding
-        // the whole block along its own anti-diagonal: a shift by `t·(1, −1)` leaves every `x + y`
-        // unchanged. So the block could be moved two hundred points up-and-right, out of any
-        // relation to the cell step 3 anchored it in, and every `across` assertion there would still
-        // pass — as would the box arithmetic, which never looks at position. What fixes the block's
-        // place along that axis is `x − y`, and nothing in the tree reads it. This does.
-        //
-        // Read on that axis the run does not recede from the cell, it **passes** it. The corner of
-        // the clip rect the run comes nearest to is its far one — largest `x + y` — and the foot of
-        // the perpendicular from that corner onto the run lands strictly INSIDE the run's own span.
-        // So the run closes on the cell over roughly its first two thirds, coming within 12.4 pt
-        // of that corner — which itself sits 10.6 pt from the separating line, measured
-        // perpendicular — and only then draws away. "Begins outside the cell" is the right half
-        // of §8.6 step 4's intuition pump; "and travels away from it" is the wrong half of the
-        // same sentence.
-        CellContent rotated = LayoutCells(RotationFixtures.RotationWrap, "Wrap", "A1")[0];
-        IrRect clip = rotated.Clip.ShouldNotBeNull();
-        IReadOnlyList<IrPathSeg> path = CellOps.Paths(rotated).ShouldHaveSingleItem().Path;
-
-        // Preconditions, so no arm below can pass on a degenerate path: the cell emitted a large one
-        // and the run really is long on the axis a ±45° turn puts its length on.
-        path.Count.ShouldBeGreaterThan(1_000);
-        IReadOnlyList<double> along = Diagonal(path, -1.0);
-        double lowest = along.Min();
-        double highest = along.Max();
-        (highest - lowest).ShouldBeGreaterThan(4.0 * RotationFixtures.FixedRowHeightPt);
-
-        // 1. The corner the run comes nearest is one it reaches past on BOTH sides — its `x − y`
-        //    lies in the middle half of the run's own span (measured: 63 %). A slide along the
-        //    anti-diagonal in either direction eventually reds this, and only this.
-        double cornerAlong = clip.X + clip.W - (clip.Y + clip.H);
-        double reachedAlong = (cornerAlong - lowest) / (highest - lowest);
-        reachedAlong.ShouldBeGreaterThan(0.25);
-        reachedAlong.ShouldBeLessThan(0.75);
-
-        // 2. And the distance itself, so "passes" is measured rather than read off one coordinate.
-        //    Over the path's own points the nearest approach to the clip rect is a small fraction of
-        //    the gap at EITHER end of the run: it closes on the cell and then opens away again. A
-        //    run that genuinely receded would attain its minimum at an end, not between them.
-        IReadOnlyList<(double Along, double Gap)> walk =
-        [
-            .. Points(path).Select(point => (point.X - point.Y, GapToRect(point, clip))),
-        ];
-
-        double nearest = walk.Min(static step => step.Gap);
-        double atLowEnd = walk.MinBy(static step => step.Along).Gap;
-        double atHighEnd = walk.MaxBy(static step => step.Along).Gap;
-
-        nearest.ShouldBeGreaterThan(0.0);
-        nearest.ShouldBeLessThan(0.25 * Math.Min(atLowEnd, atHighEnd));
-
-        // 3. The half of that sentence which IS right, pinned beside the half that is not: the end
-        //    the run opens at sits far below the row it belongs to — more than a row and a half of
-        //    clear space under the row's bottom edge, which is where "some 125 pt below a 60 pt row"
-        //    comes from.
-        double lowestInk = Points(path).Max(static point => point.Y);
-        (lowestInk - (clip.Y + clip.H)).ShouldBeGreaterThan(1.5 * RotationFixtures.FixedRowHeightPt);
+        (double X, double Y) last = points.MaxBy(static point => point.X - point.Y);
+        last.Y.ShouldBeLessThan(clip.Y - RotationFixtures.FixedRowHeightPt);
     }
 
     [Fact]
@@ -650,23 +552,8 @@ public sealed class RotationFixtureTests
     ];
 
     /// <summary>
-    /// Every point of a path as <c>x + sign·y</c> — one of the two diagonals a ±45° turn is read
-    /// along. Control points and on-curve points alike, which is what makes a conclusion drawn from
-    /// them exact for the curve: a Bézier lies inside the hull of the points listed for it.
-    /// </summary>
-    /// <param name="path">The segments, as emitted.</param>
-    /// <param name="sign"><c>1</c> for <c>x + y</c>, <c>-1</c> for <c>x − y</c>.</param>
-    /// <returns>One value per point, in emission order.</returns>
-    private static IReadOnlyList<double> Diagonal(IReadOnlyList<IrPathSeg> path, double sign) =>
-    [
-        .. path.SelectMany(segment => Enumerable
-            .Range(0, segment.Args.Length / 2)
-            .Select(at => segment.Args[2 * at] + (sign * segment.Args[(2 * at) + 1]))),
-    ];
-
-    /// <summary>
     /// Every point a path lists, as a pair — control points and on-curve points alike, in emission
-    /// order. The companion of <see cref="Diagonal"/> for claims that need both coordinates.
+    /// order.
     /// </summary>
     /// <param name="path">The segments, as emitted.</param>
     /// <returns>One pair per point, in emission order.</returns>
@@ -676,18 +563,6 @@ public sealed class RotationFixtureTests
             .Range(0, segment.Args.Length / 2)
             .Select(at => (segment.Args[2 * at], segment.Args[(2 * at) + 1]))),
     ];
-
-    /// <summary>
-    /// How far a point lies from a rectangle: zero inside it, and otherwise the length of the
-    /// shortest segment joining the two. Read per axis and combined, which is exact for a rect —
-    /// each axis contributes its own overhang, or nothing where the point is between the edges.
-    /// </summary>
-    /// <param name="point">The point, in the same space as <paramref name="rect"/>.</param>
-    /// <param name="rect">The rectangle.</param>
-    /// <returns>The distance in points.</returns>
-    private static double GapToRect((double X, double Y) point, IrRect rect) => double.Hypot(
-        Math.Max(Math.Max(rect.X - point.X, point.X - (rect.X + rect.W)), 0.0),
-        Math.Max(Math.Max(rect.Y - point.Y, point.Y - (rect.Y + rect.H)), 0.0));
 
     /// <summary>An op's advance width — what the cell font made of its text at the size it drew.</summary>
     private static double Advance(IrTextOp op) => op.Glyphs.Sum(static glyph => glyph.AdvPt);

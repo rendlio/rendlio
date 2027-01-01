@@ -15,7 +15,7 @@ child lands.
 
 | cell | states | text | what it pins |
 |---|---|---|---|
-| `A1` | `vertical="top"`, `wrapText="1"`, `textRotation="45"` | one long line | **OPEN-11's probe.** The soft fill is suppressed, and the report says so, because Excel divides the text: `F-LAY-wrap` `approximated`, and `F-LAY-rotation` `approximated` for what is cut off beside the cell. Drawn whole, one op wider than `wIn` |
+| `A1` | `vertical="top"`, `wrapText="1"`, `textRotation="45"` | one long line | **OPEN-11's probe.** The soft fill is suppressed, and the report says so, because Excel divides the text: `F-LAY-wrap` `approximated`. Drawn whole, one op wider than `wIn` |
 | `B1` | `vertical="top"`, `wrapText="1"` | the same text | the control: same wrap, same line, no rotation — so §8.5 step 2's fill **divides** it into three ops that each fit `wIn`, and it earns `F-LAY-wrap` `rendered` |
 
 The two cells differ in the rotation and in nothing else, which is what makes the difference between
@@ -103,8 +103,8 @@ cell; nothing in the package is out of contract.
 
 1. `F-LAY-wrap` is `rendered` once, at **`B1`**, and `approximated` once, at **`A1`** — so the rotated
    cell was taken out of §8.5 and the unrotated one was not.
-2. `F-LAY-rotation` carries exactly one row, `approximated`, count 1, and its one location is **`A1`**:
-   Excel prints slanted text on over the cells beside it, and here the cell's edge cuts it.
+2. `F-LAY-rotation` carries exactly one row, `rendered`, count 1, and its one location is **`A1`**: that
+   its edges cut the text is said by the `F-LAY-wrap` entry already.
 3. **`W3017` once, count 1**, and it is the only `W3xxx` the workbook raises. One is the smallest
    count the row can carry, and it is the arm that separates "count the runs" from "count the cells"
    nowhere but on `LAY/rotation-45`. A faithfully wrapped cell owes no code, so `B1` adds none.
@@ -117,28 +117,10 @@ cell; nothing in the package is out of contract.
    or below or the column beside. `B1` carries no clip: the fill left it nothing to cut. **What that
    clip now cuts is the turned box** — 185 pt square (`w′ = h′` at 45°) inside a 60 pt row
    `customHeight="1"` forbids growing — where before step 5 it cut an upright line merely wider than
-   its column. **The clip leaves none of the cell's ink** — not almost none: the clip rect and the
-   turned run are disjoint. The picture to discard is a run that starts inside the cell and exits.
-   Step 3 anchors the box at the inner box's top-left (every row here states `vertical="top"`), a
-   +45° run occupies that box's anti-diagonal from the **bottom**-left corner to the top-right one,
-   and the bottom-left corner is some 125 pt *below* a 60 pt row — so the run begins outside the cell
-   and **passes** it rather than travelling away from it, never entering: it runs parallel to the
-   cell's anti-diagonal frontier, opening 123 pt clear of the row, closing on the cell
-   over roughly its first two thirds, nearest the clip rect's far corner at about 12 pt, and
-   drawing away only after that — `The_turned_run_passes_this_cell_rather_than_receding_from_it`
-   reads the `x − y` axis and pins that nearest approach strictly between the run's two ends.
-   `RotationFixtureTests.What_survives_this_cells_clip_is_measured_and_it_is_none_of_it` pins the
-   disjointness by separating the two along `x + y`: a +45° turn leaves that quantity constant
-   *along* the run and growing *across* it — and over this golden's own path it spans 13.5 pt
-   where `x − y` spans 351 pt, and the test asserts that ratio rather than assuming it, so one
-   line of that family holds the whole block on its far side. The path clears the clip's far
-   corner by 15.0 in `x + y`, of which the assertion insists on 10 — a separation in that
-   coordinate and not a distance: the nearest ink sits 12.4 pt from the corner, 10.6 pt off the
-   separating line. Exact rather than sampled, because a half-plane is convex and
-   a Bézier lies inside the hull of its control points. That is §8.6 step 4 read as written and
-   not a defect of the pass — `h′` is what §3.2 would grow the row by, and this workbook forbids
-   growing it on purpose — but it is also the sharpest thing this fixture has to say to **OPEN-11**,
-   because what the engine prints for `A1` today is an empty cell.
+   its column. **What it leaves is the beginning of
+   the text**, from the foot of the row to its top, as in Excel for a text that is too long for its row:
+   the box is placed as though the text ended with the last letter that has room in the row (§8.6 step 3).
+   `RotationFixtureTests.What_this_cells_clip_leaves_is_the_beginning_of_its_text` pins it.
 
 ## Expectation at this milestone
 

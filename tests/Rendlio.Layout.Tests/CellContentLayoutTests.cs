@@ -800,13 +800,18 @@ public sealed class CellContentLayoutTests
     [InlineData(90, false, 1, "Tally", null, FeatureStatus.Approximated)]
     [InlineData(180, true, 1, "Tally", null, FeatureStatus.Approximated)]
     [InlineData(90, true, 2, "one\ntwo\nthree", FeatureStatus.Approximated, FeatureStatus.Rendered)]
-    [InlineData(45, true, 2, "one\ntwo\nthree", FeatureStatus.Rendered, FeatureStatus.Approximated)]
+    [InlineData(90, true, 8, "one\ntwo\nthree", FeatureStatus.Rendered, FeatureStatus.Rendered)]
+    [InlineData(45, true, 8, "one\ntwo\nthree", FeatureStatus.Approximated, FeatureStatus.Rendered)]
+    [InlineData(105, true, 20, "one\ntwo", FeatureStatus.Approximated, FeatureStatus.Rendered)]
+    [InlineData(45, true, 8, LongHeading, FeatureStatus.Approximated, FeatureStatus.Rendered)]
+    [InlineData(45, false, 20, LongHeading, null, FeatureStatus.Rendered)]
     public void What_a_turned_text_loses_at_the_edge_of_its_cell_is_reported_where_Excel_prints_it(
         int rotation, bool wraps, int width, string text, FeatureStatus? wrap, FeatureStatus? turned)
     {
         // A row of 60 points cuts a long text at 90 degrees in Excel too, unless the cell wraps; a slanted one Excel
         // prints on over the next column, and at 90 degrees one line in a column that is too narrow for it. Of several
-        // lines it prints there the first ones only. Upright the text is divided.
+        // lines it prints there the first ones only, and slanted lines it sets side by side along the row. Upright the
+        // text is divided. Where the row ends a slanted text before its column does, Excel prints no more of it either.
         CellFormat format = Xf() with { Alignment = CellAlignment.Default with { TextRotation = rotation, WrapText = wraps } };
         Sheet sheet = Of(
             [RowOfHeight(1, 60.0, TestSheets.Text("A1", text))],
@@ -820,6 +825,149 @@ public sealed class CellContentLayoutTests
         // A text with line breaks of its own has an entry for them besides.
         FeatureStatus? Said(string id) =>
             report.Feature(id, FeatureStatus.Approximated)?.Status ?? report.Feature(id, FeatureStatus.Rendered)?.Status;
+    }
+
+    [Theory]
+    [InlineData("A1", "B1", 20, false)]
+    [InlineData("A1", "A2", 45, false)]
+    [InlineData("A1", "A2", 135, false)]
+    [InlineData("A1", "A24", 90, false)]
+    [InlineData("A1", "A24", 90, true)]
+    [InlineData("A1", "P1", 45, false)]
+    [InlineData("A1", "T1", 90, true, "one\ntwo\nthree")]
+    public void A_turned_text_in_a_merged_range_is_cut_where_Excel_cuts_it(string from, string to, int rotation, bool wraps, string text = LongHeading)
+    {
+        // At the edges of the whole range, and nowhere where it fits the range and only a page ends (measured).
+        CellAlignment alignment = CellAlignment.Default with
+        {
+            TextRotation = rotation,
+            WrapText = wraps,
+            Horizontal = HorizontalAlignment.Center,
+            Vertical = VerticalAlignment.Center,
+        };
+        Sheet sheet = Of(
+            [RowOfHeight(1, 60.0, TestSheets.Text("A1", text)), .. Enumerable.Range(2, 23).Select(static row => RowOfHeight(row, 60.0))],
+            columns: [TestSheets.ColumnsOfWidth(1, 20, 8)]) with { Merges = [Range(from, to)] };
+
+        CompatibilityReport report = Report(sheet, Table(Xf() with { Alignment = alignment }, numberFormats: null));
+
+        report.Feature(Features.F_LAY_Rotation, FeatureStatus.Rendered).ShouldNotBeNull();
+        report.Feature(Features.F_LAY_Rotation, FeatureStatus.Approximated).ShouldBeNull();
+        report.Feature(Features.F_LAY_Wrap, FeatureStatus.Approximated).ShouldBeNull();
+    }
+
+    [Fact]
+    public void Of_several_lines_a_narrow_merged_range_shows_the_first_ones_in_Excel_too()
+    {
+        CellFormat format = Xf() with { Alignment = CellAlignment.Default with { TextRotation = 90, WrapText = true } };
+        Sheet sheet = Of(
+            [RowOfHeight(1, 60.0, TestSheets.Text("A1", "one\ntwo\nthree")), RowOfHeight(2, 60.0)],
+            columns: [TestSheets.ColumnsOfWidth(1, 1, 2)]) with { Merges = [Range("A1", "A2")] };
+
+        Report(sheet, Table(format, numberFormats: null)).Feature(Features.F_LAY_Wrap, FeatureStatus.Approximated).ShouldNotBeNull();
+    }
+
+    [Theory]
+    [InlineData(90, 70, "Old town steps", true)]
+    [InlineData(90, 80, "Old town steps", false)]
+    [InlineData(180, 90, "Sunday and holidays", true)]
+    [InlineData(180, 100, "Sunday and holidays", false)]
+    [InlineData(45, 60, "Old town steps", true)]
+    [InlineData(45, 70, "Old town steps", false)]
+    [InlineData(20, 40, "Sunday and holidays", true)]
+    [InlineData(20, 50, "Sunday and holidays", false)]
+    [InlineData(110, 40, "Old town steps", false)]
+    [InlineData(45, 14, "A", false)]
+    public void A_turned_text_that_Excel_divides_is_reported_also_where_it_fits_its_cell(int rotation, double heightPt, string text, bool divided)
+    {
+        // Excel's answers; the column has room for all of it.
+        CellFormat format = Xf() with { Alignment = CellAlignment.Default with { TextRotation = rotation, WrapText = true } };
+        Sheet sheet = Of([RowOfHeight(1, heightPt, TestSheets.Text("A1", text))], columns: [TestSheets.ColumnsOfWidth(1, 1, 22)]);
+
+        CompatibilityReport report = Report(sheet, Table(format, numberFormats: null));
+
+        (report.Feature(Features.F_LAY_Wrap, FeatureStatus.Approximated) is not null).ShouldBe(divided);
+        report.Feature(Features.F_LAY_Rotation, FeatureStatus.Approximated).ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(90, 50, VerticalAlignment.Bottom, 48.8)]
+    [InlineData(90, 50, VerticalAlignment.Center, 46.8)]
+    [InlineData(90, 50, VerticalAlignment.Top, 44.6)]
+    [InlineData(90, 38, VerticalAlignment.Top, 32.6)]
+    [InlineData(90, 66, VerticalAlignment.Top, 63.4)]
+    [InlineData(45, 50, VerticalAlignment.Bottom, 47.8)]
+    [InlineData(45, 50, VerticalAlignment.Center, 52.4)]
+    [InlineData(45, 50, VerticalAlignment.Top, 57.1)]
+    [InlineData(180, 50, VerticalAlignment.Bottom, 6.4)]
+    [InlineData(180, 50, VerticalAlignment.Center, 4.3)]
+    [InlineData(180, 50, VerticalAlignment.Top, 2.1)]
+    public void A_turned_text_that_is_too_long_for_its_row_begins_where_Excel_begins_it(
+        int rotation, double heightPt, VerticalAlignment vertical, double startsAtPt)
+    {
+        // Its first letter in Excel's print, from the top of the row. As many letters as have room stand where the
+        // alignment says, and the others follow them over the edge.
+        CellFormat format = Xf() with { Alignment = CellAlignment.Default with { TextRotation = rotation, Vertical = vertical } };
+        Sheet sheet = Of(
+            [RowOfHeight(1, heightPt, TestSheets.Text("A1", "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmno"))],
+            columns: [TestSheets.ColumnsOfWidth(1, 1, 24)]);
+
+        IReadOnlyList<IrOp> ops = Ops(sheet, Table(format, numberFormats: null));
+        IrRect drawn = CellOps.Bounds([.. ops.OfType<IrFillPathOp>()]);
+        double rowTopPt = ops.OfType<IrClipRectOp>().First().Rect.Y;
+
+        ((rotation > 90 ? drawn.Y : drawn.Y + drawn.H) - rowTopPt).ShouldBe(startsAtPt, 2.5);
+    }
+
+    [Theory]
+    [InlineData(45, 29.7)]
+    [InlineData(52, 22.4)]
+    [InlineData(66, 5.4)]
+    public void A_text_that_is_slanted_downwards_and_too_long_for_its_row_begins_where_Excel_begins_it(double heightPt, double startsAtPt)
+    {
+        // Its first letter in Excel's print, from the left edge of the column: the letters that have room end at the right.
+        CellFormat format = Xf() with { Alignment = CellAlignment.Default with { TextRotation = 135, Vertical = VerticalAlignment.Top } };
+        Sheet sheet = Of(
+            [RowOfHeight(1, heightPt, TestSheets.Text("A1", "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmno"))],
+            columns: [TestSheets.ColumnsOfWidth(1, 1, 14)]);
+
+        IReadOnlyList<IrOp> ops = Ops(sheet, Table(format, numberFormats: null));
+
+        (CellOps.Bounds([.. ops.OfType<IrFillPathOp>()]).X - ops.OfType<IrClipRectOp>().First().Rect.X).ShouldBe(startsAtPt, 2.5);
+    }
+
+    [Theory]
+    [InlineData(VerticalAlignment.Bottom, 1.0)]
+    [InlineData(VerticalAlignment.Center, 0.5)]
+    [InlineData(VerticalAlignment.Top, 0.0)]
+    public void A_short_line_beside_one_that_is_too_long_for_its_row_stays_where_the_alignment_puts_it(VerticalAlignment vertical, double share)
+    {
+        // The first line of two; that the second one is too long moves it by nothing.
+        CellFormat format = Xf() with { Alignment = CellAlignment.Default with { TextRotation = 90, WrapText = true, Vertical = vertical } };
+        Sheet sheet = Of(
+            [RowOfHeight(1, 60.0, TestSheets.Text("A1", "HHH\nABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmno"))],
+            columns: [TestSheets.ColumnsOfWidth(1, 1, 24)]);
+
+        IReadOnlyList<IrOp> ops = Ops(sheet, Table(format, numberFormats: null));
+
+        IrRect first = CellOps.Bounds([ops.OfType<IrFillPathOp>().First()]);
+        IrRect cell = ops.OfType<IrClipRectOp>().First().Rect;
+        (first.Y + (first.H * share)).ShouldBe(cell.Y + (60.0 * share), 3.0);
+    }
+
+    [Fact]
+    public void A_slanted_text_of_two_lines_centred_over_no_other_column_stands_as_a_centred_one()
+    {
+        Sheet sheet = Of(
+            [RowOfHeight(1, 60.0, TestSheets.Text("A1", "HHH\nABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmno"))],
+            columns: [TestSheets.ColumnsOfWidth(1, 1, 24)]);
+
+        IrRect First(HorizontalAlignment horizontal) => CellOps.Bounds([Ops(
+            sheet,
+            Table(Xf() with { Alignment = CellAlignment.Default with { TextRotation = 45, WrapText = true, Horizontal = horizontal } }, numberFormats: null))
+            .OfType<IrFillPathOp>().First()]);
+
+        First(HorizontalAlignment.CenterContinuous).X.ShouldBe(First(HorizontalAlignment.Center).X, 0.01);
     }
 
     [Fact]
@@ -897,6 +1045,13 @@ public sealed class CellContentLayoutTests
         Status(TestSheets.Text("A1", IndentProbe), Indented(HorizontalAlignment.Center, 0), Features.F_LAY_Indent).ShouldBeNull();
         Status(TestSheets.Text("A1", IndentProbe), Indented(HorizontalAlignment.Center, 256), Features.F_LAY_Indent).ShouldBeNull();
         Status(TestSheets.Text("A1", IndentProbe), turned, Features.F_LAY_Indent).ShouldBeNull();
+        Status(TestSheets.Text("A1", IndentProbe), turned with { Alignment = turned.Alignment with { Horizontal = HorizontalAlignment.Fill } }, Features.F_LAY_Indent)
+            .ShouldBe(FeatureStatus.Approximated, "Excel moves this one");
+        Status(
+            TestSheets.Text("A1", IndentProbe),
+            centred with { Alignment = centred.Alignment with { Horizontal = HorizontalAlignment.Fill, TextRotation = CellAlignment.StackedRotation } },
+            Features.F_LAY_Indent)
+            .ShouldBe(FeatureStatus.Rendered, "along its letters, as here");
         Status(new Cell(Ref("A1"), new ModelValue.Boolean(true), XfIndex: 0, Formula: null), centred, Features.F_LAY_Indent).ShouldBeNull();
     }
 
@@ -911,6 +1066,25 @@ public sealed class CellContentLayoutTests
 
         Status(Report(sheet, Table(format, numberFormats: null)), Features.F_NUM_HashFill)
             .ShouldBe(hashed ? FeatureStatus.Approximated : null);
+    }
+
+    [Theory]
+    [InlineData(90)]
+    [InlineData(75)]
+    [InlineData(180)]
+    public void A_turned_number_without_room_in_its_row_is_hashed_also_in_a_cell_that_wraps(int rotation)
+    {
+        // Excel divides text only: of 1234567890 in a row of 30 points it prints four hashes, and never a part of the digits.
+        IrRect Drawn(bool wraps)
+        {
+            CellFormat format = Xf() with { Alignment = CellAlignment.Default with { TextRotation = rotation, WrapText = wraps } };
+            Sheet sheet = Of([RowOfHeight(1, 30.0, Number("A1", 1234567890))], columns: [TestSheets.ColumnsOfWidth(1, 1, 14)]);
+            Status(Report(sheet, Table(format, numberFormats: null)), Features.F_LAY_Wrap).ShouldBeNull();
+            return CellOps.Bounds([.. Ops(sheet, Table(format, numberFormats: null)).OfType<IrFillPathOp>()]);
+        }
+
+        Drawn(wraps: true).ShouldBe(Drawn(wraps: false));
+        Drawn(wraps: true).H.ShouldBeLessThan(30.0);
     }
 
     [Fact]
