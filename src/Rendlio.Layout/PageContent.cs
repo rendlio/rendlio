@@ -814,7 +814,7 @@ internal sealed class PageContent : IDisposable
         (int, bool, int) place = (row.Index1, window != columns.Bands[^1], step);
         double longestPt = _measured.TryGetValue(place, out (Cell Cell, double OverPt) known) && ReferenceEquals(known.Cell, cell)
             ? known.OverPt
-            : LongestPt(text, format);
+            : LongestPt(sheet, cell, text, format, facets);
         double betweenPt = 0.0;
         for (int column = CellContentLayout.NextShown(grid, cell.Ref.Col1 - step, -step);
             (edge - column) * step < 0;
@@ -1292,8 +1292,14 @@ internal sealed class PageContent : IDisposable
         };
 
     /// <summary>More than the text can be long, without measuring it.</summary>
-    private double LongestPt(CellValue.Text text, CellFormat format)
+    private double LongestPt(Sheet sheet, Cell cell, CellValue.Text text, CellFormat format, ICellFacets facets)
     {
+        // A format may add characters of its own, the one a rule gives the cell too.
+        if (format.NumberFormatId != 0 || facets.For(sheet, cell.Ref).Claim(CfFacet.NumberFormat) is not null)
+        {
+            return double.MaxValue;
+        }
+
         double sizePt = _fonts.Of(format.FontId).SizePt;
         double longest = 0.0;
         foreach (RichRun run in OneLineText.Of(text.Value).Runs)
@@ -1301,8 +1307,7 @@ internal sealed class PageContent : IDisposable
             longest += run.Text.Length * WidestEm * Math.Max(sizePt, run.Props?.SizePt ?? 0.0);
         }
 
-        // A format may add characters of its own.
-        return format.NumberFormatId == 0 ? longest : double.MaxValue;
+        return longest;
     }
 
     /// <summary>How far a text runs over the right edge of its cell, or for a <paramref name="step"/> of 1 over the left one.</summary>

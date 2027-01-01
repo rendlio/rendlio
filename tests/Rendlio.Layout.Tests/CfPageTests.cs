@@ -93,6 +93,37 @@ public sealed class CfPageTests
         (red.X + red.W).ShouldBeInRange(number.XPt, number.XPt + 20.0, "column C is not");
     }
 
+    /// <summary>
+    /// The characters that the number format of a rule adds to a text go on on the next page like its own. Read off Excel's
+    /// pages, for a text that runs to the right and for one that runs to the left.
+    /// </summary>
+    /// <param name="alignment">The alignment of the text.</param>
+    /// <param name="column">Its column: F is on the first page, L on the second.</param>
+    /// <param name="next">The page it runs over to.</param>
+    [Theory]
+    [InlineData(HorizontalAlignment.General, "F", 1)]
+    [InlineData(HorizontalAlignment.Right, "L", 0)]
+    public void What_the_number_format_of_a_rule_adds_to_a_text_goes_on_on_the_next_page(HorizontalAlignment alignment, string column, int next)
+    {
+        const string Added = " and what the rule adds behind it goes over the page and on to the next one";
+        CfRule twice = Rule(CfRuleType.DuplicateValues, column + "1", column + "2", dxfId: 0);
+        StyleTable styles = Second(
+            CellFormat.Default with { Alignment = CellAlignment.Default with { Horizontal = alignment } },
+            DxfRecord.None with { NumberFormat = new DxfNumberFormat(171, "@\"" + Added + "\"") });
+        Sheet sheet = Of(
+        [
+            PlainRow(1, TestSheets.Text(column + "1", "x", style: 1)),
+            PlainRow(2, TestSheets.Text(column + "2", "x", style: 1)),
+            PlainRow(3, TestSheets.Text("A3", "first"), TestSheets.Text("T3", "last")),
+        ]);
+
+        On(With(sheet, twice)).ShouldBe(["x" + Added, "x" + Added]);
+        On(sheet).ShouldBeEmpty();
+
+        string[] On(Sheet printed) =>
+            [.. Pages(printed, styles).Pages[next].Ops.OfType<IrTextOp>().Select(static text => text.Unicode).Where(static text => text[0] == 'x')];
+    }
+
     [Fact]
     public void A_rules_font_border_and_number_format_reach_the_page()
     {
