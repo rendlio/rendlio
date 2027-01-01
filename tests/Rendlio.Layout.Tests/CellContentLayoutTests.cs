@@ -2724,6 +2724,86 @@ public sealed class CellContentLayoutTests
         TextOnPages([TestSheets.Text("H1", "short"), Number("T1", 1.0)], HorizontalAlignment.General)[1].ShouldBeNull();
     }
 
+    /// <summary>
+    /// A text is measured by the first page beside it, and the pages behind take its length from there. Each shows what it
+    /// shows printed alone, where nothing is known from a page before.
+    /// </summary>
+    [Theory]
+    [InlineData("General")]
+    [InlineData("@")]
+    [InlineData("\"before \"@\" and behind\"")]
+    public void A_text_goes_on_over_the_pages_as_over_each_of_them_alone(string code)
+    {
+        // Eleven pages of nine default columns. The two texts in the middle of a row are of another length in each, so that
+        // they end in every part of a page.
+        string numbers = string.Join(' ', Enumerable.Range(100, 60));
+        Sheet sheet = Of([.. Enumerable.Range(1, 40).Select(row => PlainRow(
+            row,
+            TestSheets.Text(FormattableString.Invariant($"A{row}"), "one"),
+            TestSheets.Text(FormattableString.Invariant($"AD{row}"), numbers[..(70 + (4 * row))]),
+            TestSheets.Text(FormattableString.Invariant($"BK{row}"), numbers[..(231 - (4 * row))]),
+            TestSheets.Text(FormattableString.Invariant($"CQ{row}"), "two")))]);
+        foreach (HorizontalAlignment alignment in new[] { HorizontalAlignment.General, HorizontalAlignment.Right, HorizontalAlignment.Center })
+        {
+            StyleTable styles = Table(
+                Xf(numberFormatId: 164) with { Alignment = CellAlignment.Default with { Horizontal = alignment } },
+                new Dictionary<int, string> { [164] = code });
+
+            string[][] together = [.. Pages(sheet, styles).Select(Texts)];
+
+            together.Length.ShouldBe(11);
+            together.Count(static page => page.Length > 30).ShouldBeGreaterThan(5, "the texts are on many pages");
+            for (int page = 0; page < together.Length; page++)
+            {
+                DefinedName area = PrintArea(new CellRef(1, (9 * page) + 1).ToA1(), new CellRef(40, (9 * page) + 9).ToA1());
+                together[page].ShouldBe(Texts(Pages(sheet, styles, area).ShouldHaveSingleItem()), $"page {page + 1}, {alignment}");
+            }
+        }
+
+        static string[] Texts(IrPage page) =>
+            [.. page.Ops.OfType<IrTextOp>().Select(static text => FormattableString.Invariant($"{text.XPt:F3} {text.YBaselinePt:F3} {text.Unicode}"))];
+    }
+
+    /// <summary>
+    /// A short text and one value far to the right of it: the pages between show nothing of the text, whatever its format,
+    /// and cost no more than under General. Laid out for each of them, twice the columns took four times as long.
+    /// </summary>
+    /// <param name="titles">Whether the page repeats columns, which ask about a text beside them as well.</param>
+    /// <param name="alignment">Its alignment; a right-aligned one runs to the left, and the value is there.</param>
+    /// <param name="first">The first column of every row that holds a text.</param>
+    /// <param name="second">The second one.</param>
+    [Theory]
+    [InlineData(false, HorizontalAlignment.General, "A", "B")]
+    [InlineData(false, HorizontalAlignment.Right, "ZY", "ZZ")]
+    [InlineData(false, HorizontalAlignment.Center, "A", "ZZ")]
+    [InlineData(true, HorizontalAlignment.Right, "K", "ZZ")]
+    public void A_page_that_a_text_does_not_reach_costs_nothing_under_any_format(
+        bool titles, HorizontalAlignment alignment, string first, string second)
+    {
+        DefinedName[] names = titles ? [TitleColumns("A", "B")] : [];
+        Sheet sheet = Of(
+        [
+            PlainRow(1, Number("A1", 1.0), Number("ZZ1", 1.0)),
+            .. Enumerable.Range(2, 20).Select(row => PlainRow(
+                row,
+                TestSheets.Text(FormattableString.Invariant($"{first}{row}"), "wider than its column"),
+                TestSheets.Text(FormattableString.Invariant($"{second}{row}"), "wider than its column"))),
+        ]);
+
+        Bytes(numberFormatId: 0);
+        long general = Bytes(numberFormatId: 0);
+
+        Bytes(numberFormatId: 49).ShouldBeLessThan(general + (general / 4));
+
+        long Bytes(int numberFormatId)
+        {
+            CellFormat format = Xf(numberFormatId: numberFormatId) with { Alignment = CellAlignment.Default with { Horizontal = alignment } };
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Pages(sheet, format, names).Count.ShouldBeGreaterThan(70);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
     /// <summary>A range is laid out over the columns and rows outside the print area too. Read off Excel's pages.</summary>
     [Theory]
     [InlineData(HorizontalAlignment.Left)]
@@ -2877,11 +2957,14 @@ public sealed class CellContentLayoutTests
     private static IReadOnlyList<IrPage> Pages(Cell[] cells, CellFormat format, params DefinedName[] names) =>
         Pages(Of([PlainRow(1, cells)]), format, names);
 
-    private static IReadOnlyList<IrPage> Pages(Sheet sheet, CellFormat format, params DefinedName[] names)
+    private static IReadOnlyList<IrPage> Pages(Sheet sheet, CellFormat format, params DefinedName[] names) =>
+        Pages(sheet, Table(format, numberFormats: null), names);
+
+    private static IReadOnlyList<IrPage> Pages(Sheet sheet, StyleTable styles, params DefinedName[] names)
     {
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create(report);
-        return new LayoutEngine(Inputs(Table(format, numberFormats: null), text)).Layout(
+        return new LayoutEngine(Inputs(styles, text)).Layout(
             Workbook(sheet, names),
             LayoutEngineRun.Options,
             report).Ir.Pages;
@@ -2925,6 +3008,13 @@ public sealed class CellContentLayoutTests
         LocalSheetId: 0,
         "Sheet1!$" + from + ":$" + to,
         [new NameArea("Sheet1", NameAreaKind.Rectangle, TestSheets.Range(from, to))]);
+
+    /// <summary>The columns every page of the sheet repeats (FS-03 §6.1).</summary>
+    private static DefinedName TitleColumns(string from, string to) => new(
+        DefinedName.PrintTitles,
+        LocalSheetId: 0,
+        "Sheet1!$" + from + ":$" + to,
+        [new NameArea("Sheet1", NameAreaKind.ColumnRange, TestSheets.Range(from + "1", to + CellRef.MaxRow.ToString(CultureInfo.InvariantCulture)))]);
 
     /// <summary>A cell whose text is several runs, each with its own overrides (FS-01 §5).</summary>
     /// <param name="runs">The runs' characters and what each overrides on the cell font.</param>

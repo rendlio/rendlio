@@ -329,6 +329,16 @@ internal sealed class PageContent : IDisposable
     private readonly PivotTitles _titles;
     private readonly RegionalComposition? _regional;
 
+    /// <summary>
+    /// The text measured last beside each row of a page, on either side, apart for the repeated title columns: how far it
+    /// runs over its cell, below zero where it ends in it (§8.8).
+    /// </summary>
+    /// <remarks>
+    /// Not every text of the sheet: a band asks about the nearest value alone, and in a table full of texts that is another
+    /// one for each page.
+    /// </remarks>
+    private readonly Dictionary<(int Row, bool Titles, int Step), (Cell Cell, double OverPt)> _measured = [];
+
     /// <summary>Binds the layer to one conversion's inputs, shaper, culture, date system and report.</summary>
     /// <param name="inputs">The engine's inputs — styles, the Normal face and size, the font resolver.</param>
     /// <param name="shaper">FS-06 §6's shaper for the conversion, over <see cref="LayoutInputs.Fonts"/> and <paramref name="report"/>.</param>
@@ -754,6 +764,11 @@ internal sealed class PageContent : IDisposable
     /// Excel prints a page as a window on the sheet, so a text goes on where the page before it ended, and one that
     /// begins outside the print area runs into it (measured). One that is repeated or centred across columns has a rule of its
     /// own (<see cref="PaintAcross"/>). The nearest value alone can reach the band, because it stops every text behind it.
+    /// <para>
+    /// A text is as long on every page as on the first that lays it out. Laid out anew for each, its neighbours are walked up
+    /// to that page every time (<see cref="CellSpill.Extend"/>): with one value in the last column, forty short texts in the
+    /// text format held the computer for minutes.
+    /// </para>
     /// </remarks>
     private void PaintBeside(
         Sheet sheet,
@@ -796,7 +811,10 @@ internal sealed class PageContent : IDisposable
         }
 
         // From the cell to the band, given up as soon as the text cannot be as long as that.
-        double longestPt = LongestPt(text, format);
+        (int, bool, int) place = (row.Index1, window != columns.Bands[^1], step);
+        double longestPt = _measured.TryGetValue(place, out (Cell Cell, double OverPt) known) && ReferenceEquals(known.Cell, cell)
+            ? known.OverPt
+            : LongestPt(text, format);
         double betweenPt = 0.0;
         for (int column = CellContentLayout.NextShown(grid, cell.Ref.Col1 - step, -step);
             (edge - column) * step < 0;
@@ -830,7 +848,9 @@ internal sealed class PageContent : IDisposable
             Look: Look(facets.For(sheet, cell.Ref), style, format));
 
         // Laid out once without a record first: a text that ends before the band is not printed here.
-        if (_unrecorded.Layout(site) is { } probe && Shows(probe) && _cells.Layout(site) is { } content)
+        CellContent? probe = _unrecorded.Layout(site);
+        _measured[place] = (cell, OverPt(probe, step, width));
+        if (probe is not null && Shows(probe) && _cells.Layout(site) is { } content)
         {
             if (step < 0 && !ReachesTheEnd(probe, row, cell, area, grid, merges.Index))
             {
@@ -1283,6 +1303,18 @@ internal sealed class PageContent : IDisposable
 
         // A format may add characters of its own.
         return format.NumberFormatId == 0 ? longest : double.MaxValue;
+    }
+
+    /// <summary>How far a text runs over the right edge of its cell, or for a <paramref name="step"/> of 1 over the left one.</summary>
+    private static double OverPt(CellContent? content, int step, double widthPt)
+    {
+        double over = double.NegativeInfinity;
+        foreach (IrTextOp text in (content?.Ops ?? []).OfType<IrTextOp>())
+        {
+            over = Math.Max(over, step < 0 ? text.XPt + text.Glyphs.Sum(static glyph => glyph.AdvPt) - widthPt : -text.XPt);
+        }
+
+        return over;
     }
 
     /// <summary>Whether a text runs on, unstopped, into the last column that is printed.</summary>
