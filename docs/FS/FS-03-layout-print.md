@@ -1159,7 +1159,10 @@ A table's slicer lists none, and they follow from the cells of its column, betwe
 
 - **White**, over it the fill of the whole, then its lines, then the header with its fill and lines, then the buttons.
   A part of a style takes what it does not state from the whole, and the whole from the font of the Normal style. A fill
-  that states its first colour alone, or is of the kind `none`, does not show on a button.
+  that states its first colour alone, or is of the kind `none`, does not show on a button. **A gradient is straight
+  lines from stop to stop**, as in a cell (FS-01 §6.5), in the whole, in the header and in a button, also one of two
+  stops and one there and back (1 January 2027, Excel 16.0.20625). Behind a timeline and in its blocks it is mixed
+  like that of a shape (FS-19 §4).
 - **The header** is as high as its font asks: `SlicerGrid` holds the readings of 23 fonts at up to 13 sizes, 17.28 at
   least, 18.48 for Arial 10 and 19.8 for Aptos Narrow 10, both bold. The caption begins at 6.72, ends at *W* − 46.5 and
   stands in the middle of the height. The line under the header runs from 7.2 to *W* − 7.2 when the header states

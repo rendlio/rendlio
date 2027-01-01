@@ -18,6 +18,7 @@ depends on it.
 
 import importlib.util
 import os
+import re
 import sys
 import zipfile
 
@@ -535,6 +536,34 @@ SMALL = [("tile at %d %% from %s" % (size, algn), blip(TILE % (0, 0, size * 1000
 WIDE = '<a:ln w="38100">%s</a:ln>'
 
 
+def units(count):
+    return options("stackScale", '<c:pictureStackUnit val="%g"/>' % count if count else "")
+
+
+def whole(markup, low=0.0, high=1.0):
+    """A chart of 100 %, whose axis goes from `low` to `high`."""
+    for old, new in (('<c:grouping val="clustered"/>', '<c:grouping val="percentStacked"/>'), ('<c:gapWidth val="50"/>', '<c:gapWidth val="50"/><c:overlap val="100"/>')):
+        assert old in markup
+        markup = markup.replace(old, new)
+    return re.sub('<c:max val="5"/><c:min val="-?[05]"/>', '<c:max val="%g"/><c:min val="%g"/>' % (high, low), markup)
+
+
+def other_way(markup):
+    """The value axis from the other end."""
+    old = '<c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/>'
+    assert old in markup
+    return markup.replace(old, old.replace("minMax", "maxMin"))
+
+
+def crossed(markup, at):
+    """The categories cross the value axis there."""
+    return markup.replace('<c:crossAx val="2"/>', '<c:crossAx val="2"/>%s' % at, 1)
+
+
+SHARES = (1.0, 1.4, .5), (1.5, .8, 2.2), (1.2, 1.6, 1.1)
+ROUND_NOUGHT = (3.1, -3.1, 1.7, -1.7)
+
+
 def test_charts():
     """The pages as `chart_pages` has them, and (page, what, x, y) of every place."""
     places = []
@@ -636,8 +665,28 @@ def test_charts():
     third.append(((255, 580, 245, 130), bare(chart("col", [(blip(), [4] * 16, [], options("stack"))], plot=GREY))))
     bars(3, 36, 1, third[-1][0], [("pile in a narrow bar", "")] + [("", "")] * 14 + [("pile in the last narrow bar", "")], 4,
          ((.2, .1), (.8, .32), (.35, .5), (.9, .93)))
+
+    # Piled pictures in charts of 100 %, and on a value axis from the other end: columns on the left, bars on the right.
+    fourth = []
+    for at, count in enumerate((25, 20)):
+        box = (255 * at, 0, 245, 150)
+        fourth.append((box, whole(bare(chart(("col", "bar")[at], [(blip(), row, [], units(count)) for row in SHARES], plot=GREY)))))
+        for i in range(3):
+            for u, v in ((.06, .25), (.2, .75), (.34, .3), (.48, .7), (.62, .25), (.76, .75), (.9, .3)):  # along the bar from its foot, across it
+                places.append((4, "pile of %d per cent, %s %d, %g along, %g across" % (count, ("column", "bar")[at], i + 1, u, v),
+                               *((36 + 12.25 + 73.5 * (i + 1 / 6 + v / 1.5), 36 + 15 + 120 * (1 - u)) if not at else
+                                 (36 + 255 + 12.25 + 220.5 * u, 36 + 15 + 40 * (2 - i + 1 / 6 + v / 1.5)))))
+    for at, family in enumerate(("col", "bar")):
+        for to, (what, more) in enumerate((("pile", options("stack")), ("pile of 1.3 units", units(1.3)))):
+            x, y = 255 * at, 160 * (to + 1)
+            fourth.append(((x, y, 245, 150), other_way(bare(chart(family, [(blip(), ROUND_NOUGHT, [], more)], plot=GREY)))))
+            for i, value in enumerate(ROUND_NOUGHT):
+                for u, v in ((.1, .25), (.35, .7), (.6, .3), (.9, .75)):
+                    places.append((4, "%s on an axis from the other end, %s of %g, %g along, %g across" % (what, ("column", "bar")[at], value, u, v),
+                                   *((36 + x + 12.25 + 55.125 * (i + 1 / 6 + v / 1.5), 36 + y + 75 + 60 * u * value / 5) if not at else
+                                     (36 + x + 122.5 - 110.25 * u * value / 5, 36 + y + 15 + 30 * (3 - i + 1 / 6 + v / 1.5)))))
     places[:] = [place for place in places if not place[1].startswith(",")]
-    return [("Fills", 100, 0.5, 0, one), ("Half", 50, 0.83, 0, half), ("Turned", 100, 0.5, 0, third)], places
+    return [("Fills", 100, 0.5, 0, one), ("Half", 50, 0.83, 0, half), ("Turned", 100, 0.5, 0, third), ("Axes", 100, 0.5, 0, fourth)], places
 
 
 # ------------------------------------------------------------------------------------------------- what the first charts left open
@@ -732,6 +781,25 @@ def repeated():
         ("repeated-piles", 256, [("Piles", 100, .5, 0, [piles(160 * at, count) for at, count in enumerate((8, 7, 9, 8))])])]
 
 
+def axes():
+    """Piled pictures on the axes beside the ones of the fixture: charts of 100 % whose axis is cut, goes below nought or begins at the other end;
+    and axes from the other end that the categories cross at 2, at the far end, and that do not begin at nought."""
+    mixed = tuple(tuple(value if (i + at) % 3 else -value for i, value in enumerate(row)) for at, row in enumerate(SHARES))
+    shares = lambda family, count, rows=SHARES: bare(chart(family, [(blip(), row, [], units(count)) for row in rows]))
+    ends = lambda family, more, values=(4, 2.5, 1, 3.2): bare(chart(family, [(blip(), values, [], more)]))
+    from_one = lambda markup: markup.replace('<c:max val="5"/><c:min val="0"/>', '<c:max val="5"/><c:min val="1"/>')
+    two, far = '<c:crossesAt val="2"/>', '<c:crosses val="max"/>'
+    percent, other = [], []
+    for family in ("col", "bar"):
+        percent += [whole(shares(family, 10), 0, .5), whole(shares(family, 10), .2, .9), whole(shares(family, 20, mixed), -1, 1), other_way(whole(shares(family, 15))),
+                    other_way(whole(shares(family, 20, mixed), -1, 1)), whole(shares(family, 0)), whole(shares(family, 200)), whole(shares(family, 7.5), 0, 2)]
+        for more in (options("stack"), units(1.3)):
+            other += [other_way(crossed(ends(family, more), two)), other_way(crossed(ends(family, more), far)), crossed(ends(family, more), far),
+                      other_way(from_one(ends(family, more)))]
+    laid = lambda charts: [((265 * (at % 2), 92 * (at // 2), 255, 88), markup) for at, markup in enumerate(charts)]
+    return [("Shares", 100, .5, 0, laid(percent)), ("Ends", 100, .5, 0, laid(other))]
+
+
 def author_charts(name, sheets, more={}, titles="", dots=None):
     pages, parts, number = [], [], 0
     image = HEAD + '<Relationships xmlns="%s">%s</Relationships>' % (shapes.PACKAGE, "".join(
@@ -789,6 +857,7 @@ def author(directory):
     charts, pages = there_and_back()
     author_charts(os.path.join(directory, "in", "back-charts.xlsx"), charts)
     shapes.write(os.path.join(directory, "in", "back-shapes.xlsx"), pages)
+    author_charts(os.path.join(directory, "in", "axes.xlsx"), axes())
     for name, dots, pages in repeated():
         author_charts(os.path.join(directory, "in", name + ".xlsx"), pages, dots=dots)
     styles = Styles()

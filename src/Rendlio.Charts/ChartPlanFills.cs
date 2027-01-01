@@ -198,11 +198,11 @@ internal sealed partial class ChartPlanBuilder
         PictureLayout? layout = (bar, picture) switch
         {
             ({ } stand, { Format: "stack" }) =>
-                new StackedLayout(stand.Up, stand.FootFirst, image.Height / image.Width, LengthPt: null),
+                new StackedLayout(stand.Up, stand.NearFirst, image.Height / image.Width, LengthPt: null),
             // One unit of the axis where the file states none, and nothing at all for a picture that stands for
             // nothing (measured).
             ({ } stand, { Format: "stackScale" }) when (picture.StackUnit ?? 1.0) * stand.PointsPerUnit is >= 0.0 and var length =>
-                new StackedLayout(stand.Up, stand.FootFirst, image.Height / image.Width, Math.Min(length, PictureLayout.LongestPt)),
+                new StackedLayout(stand.Up, stand.NearFirst, image.Height / image.Width, Math.Min(length, PictureLayout.LongestPt)),
             ({ }, { Format: "stackScale" }) => null,
             (_, { Tile: { } tile }) => Side(image.Width * tile.ScaleX) && Side(image.Height * tile.ScaleY)
                 ? new TiledLayout(tile, image.Width * tile.ScaleX, image.Height * tile.ScaleY)
@@ -301,9 +301,9 @@ internal sealed partial class ChartPlanBuilder
 
 /// <summary>How a bar stands, which is what pictures piled up in it go by.</summary>
 /// <param name="Up">Whether it is a column and not a bar on its side.</param>
-/// <param name="FootFirst">Whether it stands on its upper or its left edge.</param>
-/// <param name="PointsPerUnit">How long one unit of the value axis is, in points.</param>
-internal readonly record struct BarStand(bool Up, bool FootFirst, double PointsPerUnit);
+/// <param name="NearFirst">Whether they begin at its upper or its left edge.</param>
+/// <param name="PointsPerUnit">How long one unit of a picture is, in points.</param>
+internal readonly record struct BarStand(bool Up, bool NearFirst, double PointsPerUnit);
 
 /// <summary>A picture that fills an element of a chart (§7.1).</summary>
 /// <param name="Width">How wide it is at its own size, in points.</param>

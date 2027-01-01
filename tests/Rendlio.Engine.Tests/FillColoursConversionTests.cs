@@ -26,7 +26,7 @@ public sealed class FillColoursConversionTests
 
     [Theory]
     [InlineData("STY/gradient-fills", 121)]
-    [InlineData("CHT/rich-fills", 260)]
+    [InlineData("CHT/rich-fills", 352)]
     public void Every_place_has_the_colour_Excel_printed(string fixture, int count)
     {
         using ConversionRunResult run = ConversionRun.Run(
@@ -39,7 +39,10 @@ public sealed class FillColoursConversionTests
         double sum = 0.0;
         foreach (IGrouping<int, Place> page in places.GroupBy(static place => place.Page))
         {
-            using var pixels = SKBitmap.Decode(run.Output.PathTo($"page-{page.Key.ToString(CultureInfo.InvariantCulture)}.png"));
+            // From bytes: by its path the file is opened in native code, and a program that another test starts in that moment
+            // keeps it open, so that the folder cannot be removed.
+            string picture = run.Output.PathTo($"page-{page.Key.ToString(CultureInfo.InvariantCulture)}.png");
+            using var pixels = SKBitmap.Decode(File.ReadAllBytes(picture));
             foreach (Place place in page)
             {
                 SKColor ours = Mean(pixels, place);

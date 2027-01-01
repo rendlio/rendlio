@@ -249,7 +249,8 @@ internal sealed partial class ChartPlanBuilder
             return;
         }
 
-        double unit = (slots.Transposed ? plotRect.W : plotRect.H) / Math.Abs(group.Scale.Max - group.Scale.Min);
+        // What a picture that stands for units counts: the values, and in a chart of 100 % one per cent (measured).
+        double unit = (slots.Transposed ? plotRect.W : plotRect.H) / Math.Abs(group.Scale.Max - group.Scale.Min) / (plot.Plot.Percent ? 100.0 : 1.0);
 
         for (int j = 0; j < plot.Series.Count; j++)
         {
@@ -273,7 +274,7 @@ internal sealed partial class ChartPlanBuilder
                 PointLook? own = one.PointLooks?.GetValueOrDefault(i);
                 LegendItem? varied = one.Varied?.Invoke(i);
                 FillStyle? rich = own is { Color: not null } ? own.RichFill : varied is { } listed ? listed.RichFill : one.RichFill;
-                var stand = new BarStand(!slots.Transposed, StandsOnItsNearEdge(plotRect, group, from, to), unit);
+                var stand = new BarStand(!slots.Transposed, PilesFromItsNearEdge(slots.Transposed, from, to), unit);
 
                 // A fill of a:noFill paints nothing, and an explicit outline still draws the bar's
                 // edge (FS-05 OPEN-37(i)).
@@ -382,10 +383,12 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>An outline of which the file says nothing.</summary>
     private static readonly LineStyle UnstatedLine = new(null, null, false, false, false) { FillUnstated = true };
 
-    /// <summary>Whether a bar stands on its upper or its left edge, which is the nearer one to the page's corner.</summary>
-    private static bool StandsOnItsNearEdge(IrRect plotRect, AxisGroup group, double from, double to) =>
-        ValuePosition(plotRect, group.Slots.Transposed, group.Scale, Clamp(from, group.Scale))
-        < ValuePosition(plotRect, group.Slots.Transposed, group.Scale, Clamp(to, group.Scale));
+    /// <summary>
+    /// Whether pictures pile up in a bar from its upper or its left edge, which is the nearer one to the page's corner. That
+    /// is where it stands while the axis runs as usual. Measured: it goes by the values alone, so on an axis that runs the
+    /// other way round a pile begins at the bar's end.
+    /// </summary>
+    private static bool PilesFromItsNearEdge(bool transposed, double from, double to) => transposed ? to > from : to < from;
 
     /// <summary>A closed rectangular path — the one shape §3.1 and §4 step 1 both stroke.</summary>
     internal static IReadOnlyList<IrPathSeg> Rectangle(IrRect rect) =>

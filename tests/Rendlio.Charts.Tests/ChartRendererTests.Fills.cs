@@ -326,6 +326,87 @@ public sealed partial class ChartRendererTests
         Placed(ops).Max(static one => one.X + one.W).ShouldBe(bar.X + bar.W, 1e-6);
     }
 
+    /// <summary>
+    /// On a value axis from the other end a bar hangs from where it stood, and a pile in it begins at its end: at the lower
+    /// edge of a column over nought and the left one of a bar on its side, as ever (measured).
+    /// </summary>
+    [Theory]
+    [InlineData("stack", null)]
+    [InlineData("stackScale", 3.0)]
+    public void A_pile_begins_at_the_same_edge_on_an_axis_from_the_other_end(string format, double? unit)
+    {
+        FillStyle pictures = Pictured(picture => picture with { Format = format, StackUnit = unit });
+        foreach (bool turned in (bool[])[false, true])
+        {
+            Edges(BarDirection.Column, 10.0, turned).ShouldBe((false, true), "over nought from below");
+            Edges(BarDirection.Column, -10.0, turned).ShouldBe((true, false), "under nought from above");
+            Edges(BarDirection.Bar, 10.0, turned).ShouldBe((true, false), "over nought from the left");
+            Edges(BarDirection.Bar, -10.0, turned).ShouldBe((false, true), "under nought from the right");
+        }
+
+        // Whether the pile ends with the bar at its upper or left edge, and at the other one: the last picture goes beyond it.
+        (bool Near, bool Far) Edges(BarDirection direction, double value, bool turned)
+        {
+            using var one = new ChartRendererTests();
+            (IReadOnlyList<IrOp> ops, IrRect bar) = one.Bar(pictures, value, direction: direction, turned: turned);
+            List<IrRect> pile = Placed(ops);
+            pile.Count.ShouldBeGreaterThan(1);
+            return direction is BarDirection.Column
+                ? (Same(pile.Min(static one => one.Y), bar.Y), Same(pile.Max(static one => one.Y + one.H), bar.Y + bar.H))
+                : (Same(pile.Min(static one => one.X), bar.X), Same(pile.Max(static one => one.X + one.W), bar.X + bar.W));
+        }
+
+        static bool Same(double one, double other) => Math.Abs(one - other) < 1e-6;
+    }
+
+    /// <summary>In a chart of 100 % a unit is one per cent, whatever part of the whole the axis shows (measured).</summary>
+    /// <param name="direction">Which way the bars lie.</param>
+    /// <param name="unit">What the file states.</param>
+    /// <param name="end">Where the axis ends.</param>
+    /// <param name="count">How many pictures a bar of 50 % takes, or what of it is on the axis.</param>
+    [Theory]
+    [InlineData(BarDirection.Column, 25.0, 1.0, 2)]
+    [InlineData(BarDirection.Column, 20.0, 0.5, 3)]
+    [InlineData(BarDirection.Bar, 20.0, 1.0, 3)]
+    [InlineData(BarDirection.Bar, null, 0.25, 25)]
+    public void A_unit_of_a_chart_of_100_per_cent_is_one_per_cent(BarDirection direction, double? unit, double end, int count)
+    {
+        var colour = Rgba.FromRgb(1, 2, 3);
+        IrRect bar;
+        using (var other = new ChartRendererTests())
+        {
+            bar = other.PaintWithPictures(Shares(Solid(colour))).OfType<IrFillRectOp>().Single(op => op.Rgba == colour.Value).Rect;
+        }
+
+        List<IrRect> placed = Placed(PaintWithPictures(Shares(Pictured(picture => picture with { Format = "stackScale", StackUnit = unit }))));
+
+        placed.Count.ShouldBe(count);
+        double share = (unit ?? 1.0) / (100.0 * Math.Min(end, 0.5));
+        placed.ShouldAllBe(picture => direction == BarDirection.Bar
+            ? Math.Abs(picture.W - (bar.W * share)) < 1e-6
+            : Math.Abs(picture.H - (bar.H * share)) < 1e-6);
+
+        // Two series that share their category evenly; the first one has the fill.
+        ChartSpace Shares(FillStyle fill) => Chart(
+            ColumnPlot() with
+            {
+                BarDir = direction,
+                Grouping = Grouping.PercentStacked,
+                Overlap = 100,
+                Series = [Series(0, "one", [3.0]) with { Fill = fill }, Series(1, "other", [3.0]) with { Fill = Solid(Rgba.FromRgb(9, 9, 9)) }],
+            },
+            [
+                Axes()[0] with { Position = direction is BarDirection.Bar ? AxisPosition.Left : AxisPosition.Bottom },
+                Axes()[1] with
+                {
+                    Position = direction is BarDirection.Bar ? AxisPosition.Bottom : AxisPosition.Left,
+                    Scaling = new AxisScaling(0.0, end, null, false),
+                    MajorGridlines = false,
+                },
+            ]) with
+        { AreaFill = Solid(Rgba.White) };
+    }
+
     /// <summary>The legend's key is no bar: it holds one picture, over all of it.</summary>
     [Theory]
     [InlineData("stack")]
@@ -670,21 +751,22 @@ public sealed partial class ChartRendererTests
         double value = 10.0,
         bool invert = false,
         BarDirection direction = BarDirection.Column,
-        double scale = 1.0)
+        double scale = 1.0,
+        bool turned = false)
     {
         // The same chart in one colour says where the bar lies.
         using var other = new ChartRendererTests();
         var one = Rgba.FromRgb(1, 2, 3);
-        IrRect bar = other.PaintWithPictures(OneBar(Solid(one), value, invert: false, direction), scale)
+        IrRect bar = other.PaintWithPictures(OneBar(Solid(one), value, invert: false, direction, turned), scale)
             .OfType<IrFillRectOp>()
             .Single(op => op.Rgba == one.Value)
             .Rect;
 
-        return (PaintWithPictures(OneBar(fill, value, invert, direction), scale), bar);
+        return (PaintWithPictures(OneBar(fill, value, invert, direction, turned), scale), bar);
     }
 
     /// <summary>A chart of one bar over white, on an axis from 0 to its value.</summary>
-    private static ChartSpace OneBar(FillStyle fill, double value, bool invert, BarDirection direction = BarDirection.Column) =>
+    private static ChartSpace OneBar(FillStyle fill, double value, bool invert, BarDirection direction = BarDirection.Column, bool turned = false) =>
         Chart(
             ColumnPlot() with { BarDir = direction, Series = [Series(0, "only", [value]) with { Fill = fill, InvertIfNegative = invert }] },
             [
@@ -692,7 +774,7 @@ public sealed partial class ChartRendererTests
                 Axes()[1] with
                 {
                     Position = direction is BarDirection.Bar ? AxisPosition.Bottom : AxisPosition.Left,
-                    Scaling = new AxisScaling(Math.Min(0.0, value), Math.Max(0.0, value), null, false),
+                    Scaling = new AxisScaling(Math.Min(0.0, value), Math.Max(0.0, value), null, turned),
                     MajorGridlines = false,
                 },
             ]) with

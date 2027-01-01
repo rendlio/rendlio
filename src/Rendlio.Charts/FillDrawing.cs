@@ -252,12 +252,12 @@ internal sealed record StretchedLayout(GradientInsets Insets) : PictureLayout
         (Insets == default ? box : Insets.Of(box) ?? box, 1, 1);
 }
 
-/// <summary>Pictures piled up from the foot of a bar, each as wide as the bar.</summary>
+/// <summary>Pictures piled up in a bar, each as wide as the bar.</summary>
 /// <param name="Up">Whether the bar stands upright and not on its side.</param>
-/// <param name="FootFirst">Whether the foot is the rectangle's upper or left edge: a negative column, a positive bar on its side.</param>
+/// <param name="NearFirst">Whether the pile begins at the rectangle's upper or left edge: a negative column, a positive bar on its side.</param>
 /// <param name="Aspect">The picture's height by its width.</param>
 /// <param name="LengthPt">How long one picture is along the bar, in sheet points; <see langword="null"/> where it keeps its shape.</param>
-internal sealed record StackedLayout(bool Up, bool FootFirst, double Aspect, double? LengthPt) : PictureLayout
+internal sealed record StackedLayout(bool Up, bool NearFirst, double Aspect, double? LengthPt) : PictureLayout
 {
     /// <inheritdoc/>
     internal override (IrRect First, int Columns, int Rows) In(
@@ -273,8 +273,8 @@ internal sealed record StackedLayout(bool Up, bool FootFirst, double Aspect, dou
         return Repeated(
             box,
             new IrRect(
-                Up || FootFirst ? box.X : box.X + box.W - width,
-                !Up || FootFirst ? box.Y : box.Y + box.H - height,
+                Up || NearFirst ? box.X : box.X + box.W - width,
+                !Up || NearFirst ? box.Y : box.Y + box.H - height,
                 width,
                 height),
             drawn);

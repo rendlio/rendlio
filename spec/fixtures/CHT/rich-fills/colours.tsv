@@ -259,3 +259,95 @@ page	x	y	colour	what
 3	308.762	691.400	1E3CDC	pile in a narrow bar, 0.35 across, 0.5 down
 3	519.616	676.424	1E3CDC	pile in the last narrow bar, 0.8 across, 0.32 down
 3	515.481	691.400	1E3CDC	pile in the last narrow bar, 0.35 across, 0.5 down
+4	72.750	163.800	1E3CDC	pile of 25 per cent, column 1, 0.06 along, 0.25 across
+4	97.250	147.000	1EA01E	pile of 25 per cent, column 1, 0.2 along, 0.75 across
+4	75.200	130.200	1E3CDC	pile of 25 per cent, column 1, 0.34 along, 0.3 across
+4	94.800	113.400	1EA01E	pile of 25 per cent, column 1, 0.48 along, 0.7 across
+4	72.750	96.600	1E3CDC	pile of 25 per cent, column 1, 0.62 along, 0.25 across
+4	97.250	79.800	E6C828	pile of 25 per cent, column 1, 0.76 along, 0.75 across
+4	75.200	63.000	C81E1E	pile of 25 per cent, column 1, 0.9 along, 0.3 across
+4	146.250	163.800	1E3CDC	pile of 25 per cent, column 2, 0.06 along, 0.25 across
+4	170.750	147.000	1EA01E	pile of 25 per cent, column 2, 0.2 along, 0.75 across
+4	148.700	130.200	1E3CDC	pile of 25 per cent, column 2, 0.34 along, 0.3 across
+4	168.300	113.400	E6C828	pile of 25 per cent, column 2, 0.48 along, 0.7 across
+4	146.250	96.600	1E3CDC	pile of 25 per cent, column 2, 0.62 along, 0.25 across
+4	170.750	79.800	1EA01E	pile of 25 per cent, column 2, 0.76 along, 0.75 across
+4	148.700	63.000	1E3CDC	pile of 25 per cent, column 2, 0.9 along, 0.3 across
+4	219.750	163.800	1E3CDC	pile of 25 per cent, column 3, 0.06 along, 0.25 across
+4	244.250	147.000	E6C828	pile of 25 per cent, column 3, 0.2 along, 0.75 across
+4	222.200	130.200	C81E1E	pile of 25 per cent, column 3, 0.34 along, 0.3 across
+4	241.800	113.400	E6C828	pile of 25 per cent, column 3, 0.48 along, 0.7 across
+4	219.750	96.600	C81E1E	pile of 25 per cent, column 3, 0.62 along, 0.25 across
+4	244.250	79.800	E6C828	pile of 25 per cent, column 3, 0.76 along, 0.75 across
+4	222.200	63.000	C81E1E	pile of 25 per cent, column 3, 0.9 along, 0.3 across
+4	316.480	144.333	C81E1E	pile of 20 per cent, bar 1, 0.06 along, 0.25 across
+4	378.220	145.667	C81E1E	pile of 20 per cent, bar 1, 0.34 along, 0.3 across
+4	409.090	156.333	1E3CDC	pile of 20 per cent, bar 1, 0.48 along, 0.7 across
+4	439.960	144.333	1EA01E	pile of 20 per cent, bar 1, 0.62 along, 0.25 across
+4	470.830	157.667	1E3CDC	pile of 20 per cent, bar 1, 0.76 along, 0.75 across
+4	501.700	145.667	C81E1E	pile of 20 per cent, bar 1, 0.9 along, 0.3 across
+4	316.480	104.333	C81E1E	pile of 20 per cent, bar 2, 0.06 along, 0.25 across
+4	378.220	105.667	1EA01E	pile of 20 per cent, bar 2, 0.34 along, 0.3 across
+4	409.090	116.333	E6C828	pile of 20 per cent, bar 2, 0.48 along, 0.7 across
+4	439.960	104.333	C81E1E	pile of 20 per cent, bar 2, 0.62 along, 0.25 across
+4	470.830	117.667	E6C828	pile of 20 per cent, bar 2, 0.76 along, 0.75 across
+4	501.700	105.667	1EA01E	pile of 20 per cent, bar 2, 0.9 along, 0.3 across
+4	316.480	64.333	C81E1E	pile of 20 per cent, bar 3, 0.06 along, 0.25 across
+4	347.350	77.667	1E3CDC	pile of 20 per cent, bar 3, 0.2 along, 0.75 across
+4	378.220	65.667	C81E1E	pile of 20 per cent, bar 3, 0.34 along, 0.3 across
+4	409.090	76.333	E6C828	pile of 20 per cent, bar 3, 0.48 along, 0.7 across
+4	439.960	64.333	C81E1E	pile of 20 per cent, bar 3, 0.62 along, 0.25 across
+4	470.830	77.667	1E3CDC	pile of 20 per cent, bar 3, 0.76 along, 0.75 across
+4	501.700	65.667	1EA01E	pile of 20 per cent, bar 3, 0.9 along, 0.3 across
+4	66.625	274.720	1E3CDC	pile on an axis from the other end, column of 3.1, 0.1 along, 0.25 across
+4	68.463	293.320	C81E1E	pile on an axis from the other end, column of 3.1, 0.6 along, 0.3 across
+4	85.000	304.480	E6C828	pile on an axis from the other end, column of 3.1, 0.9 along, 0.75 across
+4	121.750	267.280	C81E1E	pile on an axis from the other end, column of -3.1, 0.1 along, 0.25 across
+4	123.588	248.680	1E3CDC	pile on an axis from the other end, column of -3.1, 0.6 along, 0.3 across
+4	140.125	237.520	1EA01E	pile on an axis from the other end, column of -3.1, 0.9 along, 0.75 across
+4	176.875	273.040	C81E1E	pile on an axis from the other end, column of 1.7, 0.1 along, 0.25 across
+4	193.412	278.140	1EA01E	pile on an axis from the other end, column of 1.7, 0.35 along, 0.7 across
+4	178.713	283.240	1E3CDC	pile on an axis from the other end, column of 1.7, 0.6 along, 0.3 across
+4	195.250	289.360	E6C828	pile on an axis from the other end, column of 1.7, 0.9 along, 0.75 across
+4	232.000	268.960	1E3CDC	pile on an axis from the other end, column of -1.7, 0.1 along, 0.25 across
+4	248.537	263.860	E6C828	pile on an axis from the other end, column of -1.7, 0.35 along, 0.7 across
+4	233.838	258.760	C81E1E	pile on an axis from the other end, column of -1.7, 0.6 along, 0.3 across
+4	250.375	252.640	1EA01E	pile on an axis from the other end, column of -1.7, 0.9 along, 0.75 across
+4	66.625	434.720	1E3CDC	pile of 1.3 units on an axis from the other end, column of 3.1, 0.1 along, 0.25 across
+4	83.162	444.020	1EA01E	pile of 1.3 units on an axis from the other end, column of 3.1, 0.35 along, 0.7 across
+4	85.000	464.480	E6C828	pile of 1.3 units on an axis from the other end, column of 3.1, 0.9 along, 0.75 across
+4	121.750	427.280	C81E1E	pile of 1.3 units on an axis from the other end, column of -3.1, 0.1 along, 0.25 across
+4	138.287	417.980	E6C828	pile of 1.3 units on an axis from the other end, column of -3.1, 0.35 along, 0.7 across
+4	140.125	397.520	1EA01E	pile of 1.3 units on an axis from the other end, column of -3.1, 0.9 along, 0.75 across
+4	176.875	433.040	1E3CDC	pile of 1.3 units on an axis from the other end, column of 1.7, 0.1 along, 0.25 across
+4	193.412	438.140	1EA01E	pile of 1.3 units on an axis from the other end, column of 1.7, 0.35 along, 0.7 across
+4	195.250	449.360	E6C828	pile of 1.3 units on an axis from the other end, column of 1.7, 0.9 along, 0.75 across
+4	232.000	428.960	C81E1E	pile of 1.3 units on an axis from the other end, column of -1.7, 0.1 along, 0.25 across
+4	248.537	423.860	E6C828	pile of 1.3 units on an axis from the other end, column of -1.7, 0.35 along, 0.7 across
+4	250.375	412.640	1EA01E	pile of 1.3 units on an axis from the other end, column of -1.7, 0.9 along, 0.75 across
+4	406.664	311.000	C81E1E	pile on an axis from the other end, bar of 3.1, 0.1 along, 0.25 across
+4	372.487	312.000	1EA01E	pile on an axis from the other end, bar of 3.1, 0.6 along, 0.3 across
+4	351.981	321.000	1E3CDC	pile on an axis from the other end, bar of 3.1, 0.9 along, 0.75 across
+4	420.336	281.000	1EA01E	pile on an axis from the other end, bar of -3.1, 0.1 along, 0.25 across
+4	454.513	282.000	C81E1E	pile on an axis from the other end, bar of -3.1, 0.6 along, 0.3 across
+4	475.019	291.000	E6C828	pile on an axis from the other end, bar of -3.1, 0.9 along, 0.75 across
+4	409.752	251.000	C81E1E	pile on an axis from the other end, bar of 1.7, 0.1 along, 0.25 across
+4	400.380	260.000	E6C828	pile on an axis from the other end, bar of 1.7, 0.35 along, 0.7 across
+4	379.764	261.000	1E3CDC	pile on an axis from the other end, bar of 1.7, 0.9 along, 0.75 across
+4	417.248	221.000	1EA01E	pile on an axis from the other end, bar of -1.7, 0.1 along, 0.25 across
+4	426.620	230.000	1E3CDC	pile on an axis from the other end, bar of -1.7, 0.35 along, 0.7 across
+4	447.236	231.000	E6C828	pile on an axis from the other end, bar of -1.7, 0.9 along, 0.75 across
+4	406.664	471.000	C81E1E	pile of 1.3 units on an axis from the other end, bar of 3.1, 0.1 along, 0.25 across
+4	389.576	480.000	E6C828	pile of 1.3 units on an axis from the other end, bar of 3.1, 0.35 along, 0.7 across
+4	372.487	472.000	1EA01E	pile of 1.3 units on an axis from the other end, bar of 3.1, 0.6 along, 0.3 across
+4	351.981	481.000	1E3CDC	pile of 1.3 units on an axis from the other end, bar of 3.1, 0.9 along, 0.75 across
+4	420.336	441.000	1EA01E	pile of 1.3 units on an axis from the other end, bar of -3.1, 0.1 along, 0.25 across
+4	437.424	450.000	1E3CDC	pile of 1.3 units on an axis from the other end, bar of -3.1, 0.35 along, 0.7 across
+4	454.513	442.000	C81E1E	pile of 1.3 units on an axis from the other end, bar of -3.1, 0.6 along, 0.3 across
+4	475.019	451.000	E6C828	pile of 1.3 units on an axis from the other end, bar of -3.1, 0.9 along, 0.75 across
+4	409.752	411.000	C81E1E	pile of 1.3 units on an axis from the other end, bar of 1.7, 0.1 along, 0.25 across
+4	400.380	420.000	E6C828	pile of 1.3 units on an axis from the other end, bar of 1.7, 0.35 along, 0.7 across
+4	379.764	421.000	1E3CDC	pile of 1.3 units on an axis from the other end, bar of 1.7, 0.9 along, 0.75 across
+4	417.248	381.000	1EA01E	pile of 1.3 units on an axis from the other end, bar of -1.7, 0.1 along, 0.25 across
+4	426.620	390.000	1E3CDC	pile of 1.3 units on an axis from the other end, bar of -1.7, 0.35 along, 0.7 across
+4	447.236	391.000	E6C828	pile of 1.3 units on an axis from the other end, bar of -1.7, 0.9 along, 0.75 across

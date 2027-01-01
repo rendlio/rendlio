@@ -391,10 +391,10 @@ internal sealed class SlicerFramePlan(
         List<IrOp> ops = [];
         double scale = transform.Scale;
         IrRect frame = transform.Map(rect);
-        SlicerInk.Fill(ops, frame, null);
+        SlicerInk.Fill(ops, frame, null, straight: true);
         if (looks.Whole.Fill is not null)
         {
-            SlicerInk.Fill(ops, frame, looks.Whole.Fill);
+            SlicerInk.Fill(ops, frame, looks.Whole.Fill, straight: true);
         }
 
         SlicerInk.Box(ops, frame, looks.Whole.Lines);
@@ -457,7 +457,7 @@ internal sealed class SlicerFramePlan(
 
         IrRect band = frame with { H = height };
         SlicerLines lines = looks.Header.Lines;
-        SlicerInk.Fill(ops, band, looks.Header.Fill);
+        SlicerInk.Fill(ops, band, looks.Header.Fill, straight: true);
         SlicerInk.Box(ops, band, lines with { Bottom = null });
 
         double inset = looks.FullLine ? 0.0 : (scale * SlicerGrid.Inset) + SlicerInk.Near(lines.Left);
@@ -493,7 +493,7 @@ internal sealed class SlicerFramePlan(
             SlicerLook look = looks.Of(buttons[at]);
             if (look.Fill is not null)
             {
-                SlicerInk.Fill(ops, box, look.Fill);
+                SlicerInk.Fill(ops, box, look.Fill, straight: true);
             }
 
             SlicerInk.Box(ops, box, look.Lines);

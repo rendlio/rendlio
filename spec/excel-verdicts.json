@@ -531,7 +531,7 @@
     },
     {
       "path": "spec/fixtures/CHT/rich-fills/input.xlsx",
-      "sha256": "039f4f66d32de1267a5b0aef21c3350f9bd69aef1c583939862f93570b9b36f4",
+      "sha256": "54269aeab65117334549a52e530e66ef382ad6c9ec2fc1dcdc397aba76635e77",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/CHT/rich-fills/README.md §Excel verdict — Excel opened it and exported excel.pdf from it.",

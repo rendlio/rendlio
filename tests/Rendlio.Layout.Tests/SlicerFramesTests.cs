@@ -320,13 +320,75 @@ public sealed class SlicerFramesTests
     public void A_gradient_of_one_colour_is_one_box()
     {
         List<IrOp> ops = [];
-        SlicerInk.Fill(ops, Box, Shade(7u, 7u));
+        SlicerInk.Fill(ops, Box, Shade(7u, 7u), straight: true);
         IrFillRectOp box = ops.ShouldHaveSingleItem().ShouldBeOfType<IrFillRectOp>();
         (box.Rect, box.Rgba).ShouldBe((Box, 0x0000_07FFu));
 
         ops.Clear();
-        SlicerInk.Fill(ops, Box, Shade(7u, 200u));
+        SlicerInk.Fill(ops, Box, Shade(7u, 200u), straight: true);
         ops.Count.ShouldBe(GradientBands.ShapeCount);
+    }
+
+    /// <summary>
+    /// A gradient in any part of a slicer is straight lines from stop to stop, as in a cell, and no bell, and one there and
+    /// back has its other colour where its stop is (measured). Behind a timeline and in its blocks it is a shape's.
+    /// </summary>
+    [Fact]
+    public void The_gradients_of_a_slicer_are_straight_and_those_of_a_timeline_are_a_shapes()
+    {
+        List<IrFillPathOp[]> back = Gradients("There and back");
+        back.Count.ShouldBeGreaterThan(2, "behind the slicer, in its header and in a button");
+        foreach (IrFillPathOp[] gradient in back)
+        {
+            Green(gradient, 0.3).ShouldBe(200.0, 7.0);
+            Green(gradient, 0.65).ShouldBe(100.0, 5.0, "half the way back");
+        }
+
+        List<IrFillPathOp[]> one = Gradients("One way");
+        one.Count.ShouldBe(back.Count);
+        foreach (IrFillPathOp[] gradient in one)
+        {
+            Green(gradient, 0.25).ShouldBe(50.0, 4.0);
+            Green(gradient, 0.5).ShouldBe(100.0, 4.0);
+        }
+
+        List<IrFillPathOp[]> time = Gradients("Time, there and back");
+        time.Count.ShouldBeGreaterThan(2, "behind the timeline and in its blocks");
+        foreach (IrFillPathOp[] gradient in time)
+        {
+            Green(gradient, 0.5).ShouldBe(200.0, 7.0, "in the middle, wherever its stop is");
+            Green(gradient, 0.24).ShouldBe(Green(gradient, 0.76), 1.0);
+        }
+
+        // The bands of each gradient that the frame draws.
+        static List<IrFillPathOp[]> Gradients(string name)
+        {
+            List<IrFillPathOp[]> gradients = [];
+            Report((frames, report) =>
+            {
+                DrawingFrame frame = Frame(name) with
+                {
+                    Graphic = name.StartsWith("Time", StringComparison.Ordinal) ? GraphicFrameContent.Timeline : GraphicFrameContent.Slicer,
+                };
+                gradients.AddRange(frames.Plan(frame, Box, 1.0, Where, report).ShouldNotBeNull()
+                    .Paint(new FrameTransform(0.0, 0.0, 1.0), Box)
+                    .OfType<IrFillPathOp>()
+                    .Where(static op => op.Rgba >> 24 == 0x10u)
+                    .Chunk(GradientBands.ShapeCount));
+            });
+            return gradients;
+        }
+
+        // How green the band is that lies so far down its gradient.
+        static double Green(IrFillPathOp[] bands, double share)
+        {
+            double top = bands.Min(static band => Downs(band).Min());
+            double bottom = bands.Max(static band => Downs(band).Max());
+            double y = top + (share * (bottom - top));
+            return (bands.Last(band => Downs(band).Min() <= y && Downs(band).Max() >= y).Rgba >> 16) & 0xFFu;
+        }
+
+        static IEnumerable<double> Downs(IrFillPathOp band) => band.Path.Where(static part => part.Args.Length > 1).Select(static part => part.Args[1]);
     }
 
     [Fact]
@@ -444,6 +506,20 @@ public sealed class SlicerFramesTests
         GradientType.Linear, 90.0, 0.0, 0.0, 0.0, 0.0,
         [new GradientStop(0.0, new Rgba((from << 8) | 0xFFu)), new GradientStop(1.0, new Rgba((to << 8) | 0xFFu))]));
 
+    /// <summary>A gradient down, from a colour without green to one with a good deal of it, and back again.</summary>
+    /// <param name="middle">Where the greener one stands; at 1 it is the last one.</param>
+    private static DxfFill Greener(double middle)
+    {
+        var plain = Rgba.FromRgb(0x10, 0, 0);
+        List<GradientStop> stops = [new(0.0, plain), new(middle, Rgba.FromRgb(0x10, 200, 0))];
+        if (middle < 1.0)
+        {
+            stops.Add(new GradientStop(1.0, plain));
+        }
+
+        return new DxfFill(null, null, null, new Fill.Gradient(GradientType.Linear, 90.0, 0.0, 0.0, 0.0, 0.0, [.. stops]));
+    }
+
     private static DxfRecord Look(DxfFill fill) => Look((uint?)null) with { Fill = fill };
 
     private static DxfRecord Look(uint? rgb, DxfBorder? border = null) =>
@@ -491,6 +567,8 @@ public sealed class SlicerFramesTests
                 ["Styled"] = Slicer() with { Source = three, Style = "Gone" },
                 ["Shaded"] = Slicer() with { Source = three, Style = "Shaded" },
                 ["Even"] = Slicer() with { Source = three, Style = "Even" },
+                ["There and back"] = Slicer() with { Source = three, Style = "There and back" },
+                ["One way"] = Slicer() with { Source = three, Style = "One way" },
                 ["Hatched"] = Slicer() with { Source = three, Style = "Hatched" },
                 ["Empty"] = Slicer(),
                 ["Long"] = Slicer() with { Source = Source(10_000) },
@@ -503,6 +581,8 @@ public sealed class SlicerFramesTests
                     "Time", "Time", TimelineLevel.Days, TimelineLevel.Days, DateOnly.MinValue, null, DateOnly.MinValue, DateOnly.MaxValue, null),
                 ["Time, shaded"] = new(
                     "Time", "Time", TimelineLevel.Days, TimelineLevel.Days, DateOnly.MinValue, "Shaded", DateOnly.MinValue, DateOnly.MaxValue, null),
+                ["Time, there and back"] = new(
+                    "Time", "Time", TimelineLevel.Days, TimelineLevel.Days, DateOnly.MinValue, "There and back", DateOnly.MinValue, DateOnly.MaxValue, null),
                 ["Time, hatched"] = new(
                     "Time", "Time", TimelineLevel.Days, TimelineLevel.Days, DateOnly.MinValue, "Hatched", DateOnly.MinValue, DateOnly.MaxValue, null),
                 ["Time, large months"] = new(
@@ -542,6 +622,8 @@ public sealed class SlicerFramesTests
                 (SlicerStyles.FirstSlicerStyle, First),
                 ("Shaded", First with { Header = Look(Shade(7u, 200u)) }),
                 ("Even", First with { Header = Look(Shade(7u, 7u)) }),
+                ("There and back", new SlicerStyle(Look(Greener(0.3)), null, Look(Greener(0.3)), null, null, null)),
+                ("One way", new SlicerStyle(Look(Greener(1.0)), null, Look(Greener(1.0)), null, null, null)),
                 ("Buttons", First with { Selected = Look(Shade(7u, 200u)) }),
                 ("Hatched", First with { UnselectedNoData = Look(Hatch) })) with
             {
@@ -549,6 +631,8 @@ public sealed class SlicerFramesTests
                 {
                     [SlicerStyles.FirstTimelineStyle] = new(null, null, null, null, null, null, Look(9u), null, null),
                     ["Hatched"] = new(null, null, null, null, null, null, null, Look(Hatch), null),
+                    ["There and back"] = new(
+                        Look(Greener(0.3)), null, null, null, null, null, Look(Greener(0.3)), Look(Greener(0.3)), null),
                     ["Shaded"] = new(null, null, null, null, null, null, Look(Shade(7u, 200u)), null, null),
                     ["Large"] = new(
                         null, null, null, null, Look((uint?)null) with { Font = DxfFont.None with { SizePt = 18.0 } }, null, null, null, null),

@@ -279,7 +279,7 @@ internal sealed class TimelineDrawing
         _ops.Add(new IrFillRectOp(_rect, White));
         if (_looks.Whole.Fill is not null)
         {
-            SlicerInk.Fill(_ops, _rect, _looks.Whole.Fill);
+            SlicerInk.Fill(_ops, _rect, _looks.Whole.Fill, straight: false);
         }
 
         SlicerLines lines = _looks.Whole.Lines;
@@ -477,7 +477,7 @@ internal sealed class TimelineDrawing
     {
         if (look.Fill is not null)
         {
-            SlicerInk.Fill(_ops, box, look.Fill);
+            SlicerInk.Fill(_ops, box, look.Fill, straight: false);
         }
 
         if (look.Lines.Left is { } line)

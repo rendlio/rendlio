@@ -7,8 +7,8 @@ every colour where Excel has it.
 
 ## Intent
 
-`input.xlsx` holds the rules on three sheets, `excel.pdf` is Excel's own print of them, and `colours.tsv` names 260
-places of the three pages with the colour that Excel printed there. The gradients are red, gold and blue, or red and
+`input.xlsx` holds the rules on four sheets, `excel.pdf` is Excel's own print of them, and `colours.tsv` names 352
+places of the four pages with the colour that Excel printed there. The gradients are red, gold and blue, or red and
 blue; the picture is two by two fields of red, green, blue and yellow.
 
 | page | what stands on it |
@@ -20,6 +20,8 @@ blue; the picture is two by two fields of red, green, blue and yellow.
 | 3 | bars under nought: what a `c:dPt` says of being turned against its series, what outline a turned bar keeps, and one without a fill; the picture cut and stretched, piled up and in tiles |
 | 3, fourth chart | gradients of three stops, the last in the first one's colour: down with the middle at 68 %, as rectangles and as circles with the middle at 30 %, and with the middle at 0 %; and one whose last colour is one level off |
 | 3, last two | the picture as tiles at 30, 36 and 15 % of its size and piled up in bars of 9 pt, after larger ones on the pages before: at 30 % and in the piles it is drawn larger than stated |
+| 4, above | the picture piled up to a scale in a chart of 100 %, 25 and 20 per cent long, in columns and in bars on their side |
+| 4, below | piled up in its own shape and to a scale, over and under nought, on a value axis that runs from the other end |
 
 ## Expected outcome
 
@@ -28,7 +30,7 @@ entries are the font's stand-in.
 
 ## Excel verdict
 
-**Desktop Excel opens it**: 16.0.20625 exported `excel.pdf` from it on 31 December 2026.
+**Desktop Excel opens it**: 16.0.20625 exported `excel.pdf` from it on 1 January 2027.
 
 ## Provenance
 

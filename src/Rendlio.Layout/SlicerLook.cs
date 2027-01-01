@@ -271,7 +271,11 @@ internal static class SlicerInk
     /// <param name="into">The ops, in paint order.</param>
     /// <param name="box">The rectangle.</param>
     /// <param name="fill">The fill.</param>
-    internal static void Fill(List<IrOp> into, IrRect box, DxfFill? fill)
+    /// <param name="straight">
+    /// Whether a gradient is straight lines from stop to stop, as Excel writes each one of a slicer; those of a timeline
+    /// are mixed as a shape's (measured).
+    /// </param>
+    internal static void Fill(List<IrOp> into, IrRect box, DxfFill? fill, bool straight)
     {
         if (!(box.W > 0.0) || !(box.H > 0.0))
         {
@@ -281,7 +285,7 @@ internal static class SlicerInk
         switch (fill)
         {
             case { Gradient: { Stops.Count: > 0 } gradient } when HasBands(fill):
-                Gradient(into, box, gradient);
+                Gradient(into, box, gradient, straight);
                 break;
 
             // Excel's own styles give the periods that are not selected one from grey to the same grey.
@@ -378,7 +382,7 @@ internal static class SlicerInk
             (byte)Math.Round((front * share) + (back * (1.0 - share)), MidpointRounding.AwayFromZero);
     }
 
-    private static void Gradient(List<IrOp> into, IrRect box, Fill.Gradient gradient)
+    private static void Gradient(List<IrOp> into, IrRect box, Fill.Gradient gradient, bool straight)
     {
         ImmutableArray<GradientBandStop> stops =
             [.. gradient.Stops.Select(static stop => new GradientBandStop(stop.Position, stop.Color))];
@@ -388,7 +392,7 @@ internal static class SlicerInk
             : new GradientBandLayout.Linear(gradient.Degree * DegreeTrig.UnitsPerDegree, Scaled: false);
         ImmutableArray<(double X, double Y)> outline =
             [(box.X, box.Y), (box.X + box.W, box.Y), (box.X + box.W, box.Y + box.H), (box.X, box.Y + box.H)];
-        foreach (GradientBand band in GradientBands.Band(new BandedGradient(stops, layout), box, [outline], GradientBands.ShapeCount))
+        foreach (GradientBand band in GradientBands.Band(new BandedGradient(stops, layout, straight), box, [outline], GradientBands.ShapeCount))
         {
             List<IrPathSeg> path = [];
             foreach (ImmutableArray<(double X, double Y)> polygon in band.Painted.IsDefault ? [] : band.Painted)
