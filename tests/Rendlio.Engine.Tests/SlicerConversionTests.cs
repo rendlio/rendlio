@@ -73,6 +73,10 @@ public sealed partial class SlicerConversionTests
         Stand(ir.Pages[2], OverPivotTable, count: null);
         ReportOf(run).ShouldBeEmpty("all four are as in Excel");
 
+        // The buttons of Region are the items of the pivot cache, so the report does not call that part ignored.
+        run.Report.Features.Single(static entry => entry.Id == Features.F_PARSE_PivotRefresh)
+            .Detail.ShouldNotBeNull().ShouldNotContain("ignored");
+
         IrRect[] boxes = [.. ir.Pages[2].Ops.OfType<IrFillRectOp>().Select(static op => op.Rect)];
         foreach ((double left, double top, double right, double bottom) in MonthsInExcel)
         {

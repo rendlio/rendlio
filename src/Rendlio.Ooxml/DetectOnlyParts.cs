@@ -62,9 +62,9 @@ public static class DetectOnlyParts
         "Refreshing an external link is out of scope. The link targets are never dereferenced, so a value that "
         + "changed in a linked workbook since this file was last saved renders at its cached value.";
 
-    private const string IgnoredDetail =
-        "A connections, pivot-cache or custom-XML part is present and ignored. Rendlio Sheets refreshes none of "
-        + "them; pivot cells render from the cached values the sheet already carries.";
+    private const string NotRefreshedDetail =
+        "A connections, pivot-cache or custom-XML part is present. Rendlio Sheets refreshes none of them; pivot "
+        + "cells render from the cached values the sheet already carries.";
 
     private const string CommentsDetail =
         "Comments, threaded comments or notes are present and not printed. Notes are printed where the page setup of "
@@ -271,7 +271,7 @@ public static class DetectOnlyParts
     // the part and survives unchanged — including for FS-13's HonestFlaggingPolicy, whose input
     // is `features[]` rather than `warnings[]`.
     private static void Ignored(ReportBuilder report, ReportLocation where) =>
-        report.Add(Features.F_PARSE_PivotRefresh, FeatureStatus.Skipped, where, IgnoredDetail);
+        report.Add(Features.F_PARSE_PivotRefresh, FeatureStatus.Skipped, where, NotRefreshedDetail);
 
     /// <summary>Emits a warning the first time its sentence is produced.</summary>
     /// <param name="report">The run accumulator.</param>
