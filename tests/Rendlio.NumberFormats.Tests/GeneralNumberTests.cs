@@ -122,6 +122,24 @@ public sealed class GeneralNumberTests
     public void A_zero_has_the_colour_of_the_section_that_prints_it(string code, uint? colour) =>
         Of(code, -0.3).ShouldNotBeNull().ZeroColor.ShouldBe(colour);
 
+    /// <summary>
+    /// The sign and the point of a shortened number are those of its format, and never those of the computer it runs on. The
+    /// plain code is the empty one and <c>General</c> alike.
+    /// </summary>
+    [Theory]
+    [InlineData("General\" kg\"", "-1234.6 kg")]
+    [InlineData("General;(General)", "(1234.6)")]
+    [InlineData("", "-1234.6")]
+    [InlineData("@", "-1234.6")]
+    public void A_shortened_number_is_the_same_on_every_computer(string code, string shown)
+    {
+        string Shown() => Displayed.Text(Of(code, -1234.5678).ShouldNotBeNull().Within(6).ShouldNotBeNull());
+
+        Shown().ShouldBe(shown);
+        HostileCultures.InCommaDecimalCulture(Shown).ShouldBe(shown);
+        HostileCultures.InTurkishCulture(Shown).ShouldBe(shown);
+    }
+
     private static GeneralNumber? Of(string code, double value) => Engine.Format(
         CellValue.ForNumber(value),
         Engine.Compile(code, CultureSpec.EnUs, date1904: false, IndexedPalette.Default.LegacyValues)).General;

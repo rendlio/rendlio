@@ -2539,6 +2539,24 @@ public sealed class CellContentLayoutTests
         drawn.Rgba.ShouldBe(Rgba.FromRgb(colour).Value);
     }
 
+    /// <summary>
+    /// A shortened number that does not come to 0 keeps the colour of its own section, whatever the section for zeros states
+    /// (Excel 16.0.20625, 2 January 2027; Calibri 11).
+    /// </summary>
+    [Theory]
+    [InlineData("[Color10]\\(General;[Red]General_)", -0.616689115749654, 4.3, "0.6", 0xFF_0000u)]
+    [InlineData("[Color10]-General_-;\"-\";[Red]General;@", 103.96, 5.2, "-104", 0x00_8000u)]
+    [InlineData("[Color10]_(General\"°\";[Red]\\ General\\ \"m2\";[Blue]\"nil\";@", -39.634844742, 6.6, "40m2", 0xFF_0000u)]
+    public void A_shortened_number_that_does_not_come_to_0_keeps_its_own_colour(string code, double value, double width, string shown, uint colour)
+    {
+        Sheet sheet = Of([PlainRow(1, Number("A1", value))], columns: [TestSheets.ColumnsOfWidth(1, 1, width)]);
+
+        IrTextOp[] drawn = [.. Ops(sheet, Table(Xf(numberFormatId: 164), new Dictionary<int, string> { [164] = code })).OfType<IrTextOp>()];
+
+        string.Concat(drawn.OrderBy(static op => op.XPt).Select(static op => op.Unicode)).Replace(" ", string.Empty, StringComparison.Ordinal).ShouldBe(shown);
+        drawn.Select(static op => op.Rgba).Distinct().ShouldBe([Rgba.FromRgb(colour).Value]);
+    }
+
     private static void ShouldPrintAsMeasured(double[] widths, string measured)
     {
         var wrong = new List<string>();
