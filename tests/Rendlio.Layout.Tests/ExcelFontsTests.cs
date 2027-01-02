@@ -137,6 +137,14 @@ public sealed class ExcelFontsTests
     [InlineData("Franklin Gothic Book", 16.0, 176)]
     [InlineData("MS Gothic", 11.0, 102)]
     [InlineData("Yu Gothic", 16.0, 219)]
+
+    // A font states its heights up to an em of 254 pixels, which is 30 pt here. From there on the design holds: a line of
+    // Gill Sans MT is lower in 31 pt than in 30, and one of Posterama a seventh higher.
+    [InlineData("Gill Sans MT", 30.0, 364)]
+    [InlineData("Gill Sans MT", 31.0, 307)]
+    [InlineData("Gill Sans MT", 72.0, 704)]
+    [InlineData("Posterama", 30.0, 316)]
+    [InlineData("Posterama", 31.0, 362)]
     public void A_printed_line_is_as_high_as_in_Excel(string family, double sizePt, int excelPx) =>
         ExcelFonts.Of(new FontKey(family, Bold: false, Italic: false)).PrintedLinePx(sizePt).ShouldBe(excelPx);
 
