@@ -4,9 +4,9 @@
 
 **95.6 of 100.** That is how alike the pages of 56 real workbooks are to the pages Excel prints of them: the mean over the workbooks of the mean over all pages of each. Excel's own page against itself is 100, an empty sheet is 0, and a page that only one side prints is 0.
 
-**The hard ones: 88.9 of 100**, over 21 more workbooks of our own, each made to bring many of Excel's rarer sides together. They are measured in the same way, have this number to themselves and are in no other, so that the first one can be compared with every earlier one.
+**The hard ones: 89.0 of 100**, over 21 more workbooks of our own, each made to bring many of Excel's rarer sides together. They are measured in the same way, have this number to themselves and are in no other, so that the first one can be compared with every earlier one.
 
-Measured on 2027-01-02 with Rendlio Sheets 1.0.2 and Excel 16.0.20625, with the fonts the program brings along and without its formula library, so what a rule with a formula paints is missing here. State of the source: `8d1e9957360c02b80ec4418e704d16f7cc1e51ad` ([what that is](schema.md#the-state)). How it is measured, and how to repeat it: [`tools/real-workbooks`](../../tools/real-workbooks/README.md).
+Measured on 2027-01-02 with Rendlio Sheets 1.0.2 and Excel 16.0.20625, with the fonts the program brings along and without its formula library, so what a rule with a formula paints is missing here. State of the source: `c59fd7bcf818bc527d2ddc0c5737e872570219da` ([what that is](schema.md#the-state)). How it is measured, and how to repeat it: [`tools/real-workbooks`](../../tools/real-workbooks/README.md).
 
 Since 2 January 2027 each of Excel's pages here was printed by an Excel that had just started, because what an Excel has opened before can change where it divides a line. The same state of the source came to 95.6 against the older prints and to 95.6 against these; the hard workbooks to 88.7 and 88.9.
 
@@ -15,14 +15,14 @@ Since 2 January 2027 each of Excel's pages here was printed by an Excel that had
 | Our own, made in Excel | 15 | 96.0 | 14 | 15 | 15 |
 | Public test workbooks with something on them | 41 | 95.4 | 22 | 41 | 24 |
 | **Together** | 56 | 95.6 | 36 | 56 | 39 |
-| **The hard ones, by themselves** | 21 | 88.9 | 2 | 20 | 3 |
+| **The hard ones, by themselves** | 21 | 89.0 | 3 | 20 | 4 |
 
 | Their pages | How many | Alike | Close | Different | Missing | Too many |
 |---|--:|--:|--:|--:|--:|--:|
 | Our own, made in Excel | 87 | 86 | 1 | 0 | 0 | 0 |
 | Public test workbooks with something on them | 11264 | 10777 | 428 | 59 | 0 | 0 |
 | **Together** | 11351 | 10863 | 429 | 59 | 0 | 0 |
-| **The hard ones, by themselves** | 360 | 222 | 121 | 16 | 0 | 1 |
+| **The hard ones, by themselves** | 360 | 225 | 118 | 16 | 0 | 1 |
 
 Alike: 90.0 or more and every word and number on the page. Close: 70.0 or more. Missing: Excel prints the page and we do not. Too many: the other way round. A word is there when the text of the PDF holds it, also when it is cut off on the page. Text that is turned is in no count of words, on either side. Of both, only the likeness knows.
 
@@ -32,13 +32,13 @@ Excel's templates belong to Microsoft, and private workbooks to their owners. Th
 
 | Workbooks | How many | Likeness | Every page alike | As many pages as Excel, on every sheet | Every number and word there |
 |---|--:|--:|--:|--:|--:|
-| Templates that come with Excel | 7 | 82.8 | 5 | 7 | 7 |
-| Templates from Excel's own gallery | 35 | 82.8 | 17 | 31 | 27 |
+| Templates that come with Excel | 7 | 96.1 | 6 | 7 | 7 |
+| Templates from Excel's own gallery | 35 | 93.9 | 22 | 34 | 30 |
 
 | Their pages | How many | Alike | Close | Different | Missing | Too many |
 |---|--:|--:|--:|--:|--:|--:|
-| Templates that come with Excel | 16 | 13 | 1 | 2 | 0 | 0 |
-| Templates from Excel's own gallery | 263 | 143 | 80 | 32 | 8 | 0 |
+| Templates that come with Excel | 16 | 15 | 1 | 0 | 0 | 0 |
+| Templates from Excel's own gallery | 263 | 181 | 79 | 2 | 1 | 0 |
 
 ## Where the first difference belongs
 
@@ -68,9 +68,9 @@ What a person names first who looks at both pages, counted over the workbooks of
 | `registration-form` | 97.9 | 1, 1 | 0, 0 | nothing |
 | `sales-report` | 97.9 | 11, 11 | 0, 0 | nothing |
 | `invoice` | 98.1 | 1, 1 | 0, 0 | nothing |
-| `price-list` | 98.1 | 33, 33 | 0, 0 | nothing |
-| `technical-data-sheet` | 98.3 | 1, 1 | 0, 0 | nothing |
+| `price-list` | 98.3 | 33, 33 | 0, 0 | nothing |
 | `yearly-budget` | 98.3 | 13, 13 | 0, 0 | nothing |
+| `technical-data-sheet` | 98.4 | 1, 1 | 0, 0 | nothing |
 
 ## The public test workbooks with something on them, worst first
 
@@ -80,12 +80,12 @@ What a person names first who looks at both pages, counted over the workbooks of
 | `PUB-0020` 47813 | 79.3 | 17, 17 | 0, 0 | The rows are too low, and one more line is on page 1 (seen at 53.2, look again) |
 | `PUB-0212` NumberFormatApproxTests | 85.7 | 8, 8 | 254, 285 | The row numbers and column letters are not printed (seen at 40.8, look again) |
 | `PUB-0208` LIBRE_OFFICE-128382-0 | 87.8 | 5, 5 | 51, 5 | The second chart and the equation are missing, and the text of the turned cell is cut off (seen at 80.0, look again) |
-| `PUB-0261` bug66675 | 88.5 | 40, 40 | 0, 1 | The rows are too high, and the columns too narrow (seen at 58.0, look again) |
-| `PUB-0010` 45544 | 89.6 | 10, 10 | 10, 11 | The columns are too narrow, so the centred page begins further right (seen at 38.9, look again) |
+| `PUB-0261` bug66675 | 88.6 | 40, 40 | 0, 1 | The rows are too high, and the columns too narrow (seen at 58.0, look again) |
+| `PUB-0010` 45544 | 89.8 | 10, 10 | 10, 11 | The columns are too narrow, so the centred page begins further right (seen at 38.9, look again) |
 | `PUB-0210` NewStyleConditionalFormattings | 92.6 | 3, 3 | 0, 0 | The columns are too narrow, so one more of them stands on the first page (seen at 41.5, look again) |
-| `PUB-0006` 45540_classic_Footer | 93.9 | 11, 11 | 8, 8 | The columns are too narrow, so the centred page begins further right (seen at 36.6, look again) |
-| `PUB-0007` 45540_classic_Header | 94.3 | 11, 11 | 8, 8 | The columns are too narrow, so the centred page begins further right (seen at 37.2, look again) |
 | `PUB-0213` NumberFormatTests | 94.3 | 14, 14 | 0, 0 | nothing |
+| `PUB-0006` 45540_classic_Footer | 94.4 | 11, 11 | 8, 8 | The columns are too narrow, so the centred page begins further right (seen at 36.6, look again) |
+| `PUB-0007` 45540_classic_Header | 94.4 | 11, 11 | 8, 8 | The columns are too narrow, so the centred page begins further right (seen at 37.2, look again) |
 | `PUB-0148` 60512 | 95.0 | 4, 4 | 0, 0 | nothing |
 | `PUB-0008` 45540_form_Footer | 95.8 | 2, 2 | 0, 0 | nothing |
 | `PUB-0009` 45540_form_Header | 95.8 | 2, 2 | 0, 0 | nothing |
@@ -126,19 +126,19 @@ What a person names first who looks at both pages, counted over the workbooks of
 | `edge-controlling` | 58.8 | 3, 3 | 182, 0 | sheet 'Quarter', page 1: 'From' is missing |
 | `edge-bare-weighbridge` | 83.1 | 20, 20 | 1518, 0 | sheet 'Tickets, March', page 1: '9960' is missing |
 | `edge-weather-and-market` | 86.6 | 4, 4 | 198, 9 | sheet 'Market', page 1: from '0' on, words stand 240 pt too far left |
-| `edge-airport-handbook` | 87.0 | 10, 10 | 633, 557 | sheet 'Welcome', page 1: from 'three,' on, words stand 4 pt too far right |
-| `edge-tender` | 87.1 | 70, 70 | 227, 138 | sheet 'Conditions', page 5: from 'Even' on, words stand 6 pt too far right |
+| `edge-airport-handbook` | 87.1 | 10, 10 | 633, 557 | sheet 'Welcome', page 1: from 'three,' on, words stand 4 pt too far right |
+| `edge-tender` | 87.2 | 70, 70 | 227, 138 | sheet 'Conditions', page 6: from 'that' on, words stand 4 pt too far right |
 | `edge-machine-manual` | 88.4 | 14, 15 | 14, 168 | sheet 'Title', page 1: 'fills' is printed, and Excel does not print it |
 | `edge-waterworks-year` | 90.0 | 8, 8 | 76, 22 | sheet 'Report', page 1: from '600k' on, words stand 14 pt too far left |
 | `edge-risk-register` | 91.4 | 5, 5 | 5, 7 | sheet 'Register', page 1: from '24' on, words stand 4 pt too far left |
 | `edge-last-cell` | 91.7 | 1, 1 | 0, 0 | nothing |
 | `edge-customs-form` | 92.2 | 14, 14 | 10, 67 | sheet 'Rack', page 1: from '2222' on, words stand 4 pt too far left |
 | `edge-lab-protocol-1904` | 92.5 | 3, 3 | 8, 7 | sheet 'Protocol', page 1: from 'protocol' on, words stand 13 pt too far left |
-| `edge-program-laboratory` | 92.7 | 11, 11 | 603, 71 | sheet 'Protocol', page 1: '200' is missing |
+| `edge-program-laboratory` | 93.5 | 11, 11 | 599, 71 | sheet 'Protocol', page 1: '200' is missing |
 | `edge-annual-report` | 94.0 | 29, 29 | 31, 1 | sheet 'Income', page 1: from 'Offices' on, words stand 4 pt too high |
 | `edge-port-week` | 95.6 | 38, 38 | 41, 26 | sheet 'Berths', page 1: 'Nordlys' is on another page |
 | `edge-bank-ledger` | 96.5 | 8, 8 | 156, 152 | sheet 'Balance', page 1: from '45,120.75' on, words stand 18 pt too far right |
-| `edge-loan-and-cover` | 96.5 | 15, 15 | 3, 0 | sheet 'Claims by view', page 1: from 'North' on, words stand 33 pt too far right |
+| `edge-loan-and-cover` | 96.5 | 15, 15 | 0, 0 | nothing |
 | `edge-inventory` | 97.2 | 7, 7 | 23, 13 | sheet 'Shelves', page 1: '(f2r1o2m' reads '(2fr1o2m' |
 | `edge-meter-round` | 97.4 | 48, 48 | 0, 0 | nothing |
 | `edge-dashboard` | 97.5 | 14, 14 | 0, 0 | sheet 'Pivot', page 1: from 'A' on, words stand 30 pt too far left |
@@ -171,7 +171,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`price-list`**
 
-- Cover: page 1 alike (90.6)
+- Cover: page 1 alike (97.4)
 - Price list: pages 1-32 alike (97.7 to 98.5)
 
 **`profit-and-loss-de`**
@@ -214,7 +214,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`technical-data-sheet`**
 
-- GP 40: page 1 alike (98.3)
+- GP 40: page 1 alike (98.4)
 
 **`time-sheet`**
 
@@ -243,9 +243,9 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`PUB-0006`**
 
-- Profile of Class: pages 1-3 alike (95.3 to 97.7)
+- Profile of Class: pages 1-3 alike (97.6 to 99.3)
 - Hires by Function: page 1 close (95.9)
-- Top Six Functions: pages 1-2 close (88.9 to 97.1)
+- Top Six Functions: pages 1-2 close (88.9 to 97.5)
 - Hires by Industry: page 1 close (97.8)
 - Top Five Industries: page 1 close (86.1)
 - Hires by Location: pages 1-2 close (83.3 to 96.2)
@@ -253,9 +253,9 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`PUB-0007`**
 
-- Profile of Class: pages 1-3 alike (97.7 to 99.0)
+- Profile of Class: pages 1-3 alike (97.6 to 99.0)
 - Hires by Function: page 1 close (95.9)
-- Top Six Functions: pages 1-2 close (88.9 to 97.1)
+- Top Six Functions: pages 1-2 close (88.9 to 97.5)
 - Hires by Industry: page 1 close (97.8)
 - Top Five Industries: page 1 close (86.1)
 - Hires by Location: pages 1-2 close (83.3 to 96.2)
@@ -263,7 +263,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`PUB-0008`**
 
-- Application Form (CEP): pages 1-2 alike (95.2 to 96.3)
+- Application Form (CEP): pages 1-2 alike (95.2 to 96.4)
 
 **`PUB-0009`**
 
@@ -271,9 +271,9 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`PUB-0010`**
 
-- Profile of Class: pages 1-2 close (71.9 to 97.4)
+- Profile of Class: pages 1-2 close (72.9 to 97.3)
 - Hires by Function: page 1 close (95.9)
-- Top Six Functions: pages 1-2 close (73.9 to 97.1)
+- Top Six Functions: pages 1-2 close (73.9 to 97.5)
 - Hires by Industry: page 1 close (97.8)
 - Top Five Industries: page 1 close (86.1)
 - Hires by Location: pages 1-2 close (83.3 to 96.2)
@@ -308,14 +308,14 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`PUB-0069`**
 
-- MIDCON-PJM: pages 1-6 alike (97.3 to 98.4)
-- SOCO-ENT: pages 1-3 alike (97.7 to 97.8); page 4 close (97.8); page 5 alike (99.0); page 6 close (98.9)
+- MIDCON-PJM: pages 1-6 alike (97.2 to 98.3)
+- SOCO-ENT: pages 1-3 alike (97.6 to 97.8); page 4 close (97.8); page 5 alike (99.0); page 6 close (98.9)
 - Midmarks: pages 1-2 alike (97.5 to 98.1)
 
 **`PUB-0070`**
 
-- MIDCON-PJM: pages 1-6 alike (97.3 to 98.4)
-- SOCO-ENT: pages 1-3 alike (97.7 to 97.8); page 4 close (97.8); page 5 alike (99.0); page 6 close (98.9)
+- MIDCON-PJM: pages 1-6 alike (97.2 to 98.3)
+- SOCO-ENT: pages 1-3 alike (97.6 to 97.8); page 4 close (97.8); page 5 alike (99.0); page 6 close (98.9)
 - Midmarks: pages 1-2 alike (97.5 to 98.1)
 
 **`PUB-0100`**
@@ -331,7 +331,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 - General: pages 1-42 close (95.5 to 96.1); pages 43-74 different (37.2)
 - Detailed_report: pages 1-6 close (91.1 to 97.7)
-- Summary_report: pages 1-2 close (93.5 to 97.9)
+- Summary_report: pages 1-2 close (93.5 to 98.0)
 - Detailed_graph: page 1 different (6.9)
 - Summary_graph: page 1 different (6.6)
 
@@ -464,7 +464,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`PUB-0226`**
 
-- Exp1: page 1 alike (97.7)
+- Exp1: page 1 alike (98.1)
 - Exp2 (2): page 1 alike (96.3)
 - Exp3 (2): page 1 alike (96.4)
 - Exp4: page 1 alike (98.2)
@@ -493,12 +493,12 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`PUB-0261`**
 
-- WGT-D01 By Production Day: pages 1-11 close (73.0 to 86.2); pages 12-24 alike (90.8 to 98.8)
-- WGT-D01 by Nomination Point: pages 1-7 close (70.6 to 74.1); pages 8-16 alike (96.7 to 99.2)
+- WGT-D01 By Production Day: pages 1-11 close (72.9 to 86.3); pages 12-24 alike (91.0 to 98.8)
+- WGT-D01 by Nomination Point: pages 1-7 close (70.8 to 74.3); pages 8-16 alike (96.8 to 99.2)
 
 **`PUB-0271`**
 
-- Exp1: page 1 alike (97.7)
+- Exp1: page 1 alike (98.1)
 - Exp2 (2): page 1 alike (96.3)
 - Exp3 (2): page 1 alike (96.4)
 - Exp4: page 1 alike (98.2)
@@ -537,10 +537,10 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 **`edge-airport-handbook`**
 
 - Welcome: page 1 close (95.5)
-- Phrases: pages 1-6 close (81.9 to 97.1)
-- Signs: page 1 close (96.9)
+- Phrases: pages 1-6 close (82.0 to 97.1)
+- Signs: page 1 close (97.0)
 - العربية: page 1 different (61.3)
-- 読み方: page 1 close (83.2)
+- 読み方: page 1 close (83.9)
 
 **`edge-annual-report`**
 
@@ -548,7 +548,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 - Contents: page 1 alike (98.0)
 - Key figures: page 1 alike (98.7)
 - Curve: page 1 alike (98.4)
-- Income: page 1 close (72.2)
+- Income: page 1 close (72.3)
 - Balance: page 1 alike (96.9)
 - Cash flow: pages 1-2 close (76.8 to 81.5)
 - Equity: page 1 alike (98.1)
@@ -633,7 +633,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 - Offer: page 1 alike (97.8)
 - Schedule: pages 1-5 alike (94.4 to 95.3)
 - Claims: page 1 alike (97.9)
-- Claims by view: page 1 close (96.6)
+- Claims by view: page 1 alike (96.7)
 - Life cover: page 1 alike (98.2)
 - North: page 1 alike (96.1)
 - South: page 1 alike (96.6)
@@ -655,7 +655,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`edge-meter-round`**
 
-- Readings: pages 1-28 alike (97.3 to 98.8)
+- Readings: pages 1-28 alike (97.3 to 98.9)
 - Rounds: pages 1-2 alike (98.0 to 98.4)
 - Remarks: pages 1-16 alike (96.5 to 99.0)
 - Key: pages 1-2 alike (92.7 to 92.9)
@@ -674,7 +674,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`edge-program-laboratory`**
 
-- Protocol: page 1 close (77.5)
+- Protocol: page 1 close (86.2)
 - Readings: pages 1-4 close (88.2 to 89.9)
 - Colours: pages 1-2 alike (97.4 to 97.5)
 - Signs: pages 1-2 close (96.5 to 99.0)
@@ -698,15 +698,15 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 - Cover: pages 1-2 alike (93.5 to 95.9)
 - Contents: page 1 alike (96.6)
-- Conditions: pages 1-4 alike (93.0 to 93.5); pages 5-6 close (89.3 to 89.9); page 7 alike (92.0); pages 8-10 close (87.2 to 89.7)
-- Bill: pages 1-2 alike (98.0 to 98.1); pages 3-21 close (81.7 to 98.2)
+- Conditions: pages 1-5 alike (91.7 to 94.2); page 6 close (89.6); pages 7-8 alike (90.5 to 92.2); pages 9-10 close (88.5 to 88.6)
+- Bill: pages 1-2 alike (97.9 to 98.0); pages 3-21 close (81.5 to 98.2)
 - Levels: pages 1-2 alike (95.5 to 97.0)
 - Door sign: pages 1-2 close (84.9 to 88.3)
 - Areas: pages 1-5 alike (92.4 to 95.2)
 - Checks: pages 1-3 alike (96.7 to 97.6)
 - Remarks: page 1 alike (96.4)
-- Schedule: pages 1-2 close (99.3 to 99.6)
-- Long title: pages 1-6 alike (95.4 to 96.3)
+- Schedule: pages 1-2 close (98.5 to 99.2)
+- Long title: pages 1-6 alike (95.3 to 96.3)
 - Annex: pages 1-6 different (31.5 to 60.0)
 - Envelope: page 1 alike (96.9)
 - Wide: pages 1-2 close (80.4 to 85.1)

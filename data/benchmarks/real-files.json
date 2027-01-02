@@ -2,7 +2,7 @@
   "day": "2027-01-02",
   "engine": "1.0.2",
   "excel": "16.0.20625",
-  "state": "8d1e9957360c02b80ec4418e704d16f7cc1e51ad",
+  "state": "c59fd7bcf818bc527d2ddc0c5737e872570219da",
   "together": {
     "workbooks": 56,
     "likeness": 95.6,
@@ -45,41 +45,41 @@
     },
     "hard": {
       "workbooks": 21,
-      "likeness": 88.9,
-      "alike": 2,
+      "likeness": 89,
+      "alike": 3,
       "samePages": 20,
-      "allWords": 3,
+      "allWords": 4,
       "pages": 360,
-      "pagesAlike": 222,
-      "pagesClose": 121,
+      "pagesAlike": 225,
+      "pagesClose": 118,
       "pagesDifferent": 16,
       "pagesMissing": 0,
       "pagesExtra": 1
     },
     "templates": {
       "workbooks": 7,
-      "likeness": 82.8,
-      "alike": 5,
+      "likeness": 96.1,
+      "alike": 6,
       "samePages": 7,
       "allWords": 7,
       "pages": 16,
-      "pagesAlike": 13,
+      "pagesAlike": 15,
       "pagesClose": 1,
-      "pagesDifferent": 2,
+      "pagesDifferent": 0,
       "pagesMissing": 0,
       "pagesExtra": 0
     },
     "gallery": {
       "workbooks": 35,
-      "likeness": 82.8,
-      "alike": 17,
-      "samePages": 31,
-      "allWords": 27,
+      "likeness": 93.9,
+      "alike": 22,
+      "samePages": 34,
+      "allWords": 30,
       "pages": 263,
-      "pagesAlike": 143,
-      "pagesClose": 80,
-      "pagesDifferent": 32,
-      "pagesMissing": 8,
+      "pagesAlike": 181,
+      "pagesClose": 79,
+      "pagesDifferent": 2,
+      "pagesMissing": 1,
       "pagesExtra": 0
     },
     "private": {
@@ -136,13 +136,13 @@
     {
       "id": "price-list",
       "title": "price-list",
-      "likeness": 98.1,
+      "likeness": 98.3,
       "excelPages": 33,
       "ourPages": 33,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "pages": {
-        "Cover": "90.6",
+        "Cover": "97.4",
         "Price list": "98.5 98.4 98.4 98.4 97.7 98.4 98.0 98.5 98.4 98.5 98.4 97.9 98.4 98.4 98.2 98.4 98.4 98.3 98.4 98.5 98.4 98.4 98.0 98.4 98.0 98.4 98.1 98.4 98.4 98.5 98.5 98.5"
       }
     },
@@ -245,13 +245,13 @@
     {
       "id": "technical-data-sheet",
       "title": "technical-data-sheet",
-      "likeness": 98.3,
+      "likeness": 98.4,
       "excelPages": 1,
       "ourPages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "pages": {
-        "GP 40": "98.3"
+        "GP 40": "98.4"
       }
     },
     {
@@ -316,7 +316,7 @@
     {
       "id": "PUB-0006",
       "title": "45540_classic_Footer",
-      "likeness": 93.9,
+      "likeness": 94.4,
       "excelPages": 11,
       "ourPages": 11,
       "wordsMissing": 8,
@@ -324,9 +324,9 @@
       "first": "The columns are too narrow, so the centred page begins further right (seen at 36.6, look again)",
       "area": "column widths and row heights",
       "pages": {
-        "Profile of Class": "97.7 97.7 95.3",
+        "Profile of Class": "97.6 99.0 99.3",
         "Hires by Function": "95.9",
-        "Top Six Functions": "88.9 97.1",
+        "Top Six Functions": "88.9 97.5",
         "Hires by Industry": "97.8",
         "Top Five Industries": "86.1",
         "Hires by Location": "96.2 83.3",
@@ -336,7 +336,7 @@
     {
       "id": "PUB-0007",
       "title": "45540_classic_Header",
-      "likeness": 94.3,
+      "likeness": 94.4,
       "excelPages": 11,
       "ourPages": 11,
       "wordsMissing": 8,
@@ -344,9 +344,9 @@
       "first": "The columns are too narrow, so the centred page begins further right (seen at 37.2, look again)",
       "area": "column widths and row heights",
       "pages": {
-        "Profile of Class": "97.7 98.9 99.0",
+        "Profile of Class": "97.6 98.9 99.0",
         "Hires by Function": "95.9",
-        "Top Six Functions": "88.9 97.1",
+        "Top Six Functions": "88.9 97.5",
         "Hires by Industry": "97.8",
         "Top Five Industries": "86.1",
         "Hires by Location": "96.2 83.3",
@@ -362,7 +362,7 @@
       "wordsMissing": 0,
       "wordsExtra": 0,
       "pages": {
-        "Application Form (CEP)": "96.3 95.2"
+        "Application Form (CEP)": "96.4 95.2"
       }
     },
     {
@@ -380,7 +380,7 @@
     {
       "id": "PUB-0010",
       "title": "45544",
-      "likeness": 89.6,
+      "likeness": 89.8,
       "excelPages": 10,
       "ourPages": 10,
       "wordsMissing": 10,
@@ -388,9 +388,9 @@
       "first": "The columns are too narrow, so the centred page begins further right (seen at 38.9, look again)",
       "area": "column widths and row heights",
       "pages": {
-        "Profile of Class": "97.4 71.9",
+        "Profile of Class": "97.3 72.9",
         "Hires by Function": "95.9",
-        "Top Six Functions": "73.9 97.1",
+        "Top Six Functions": "73.9 97.5",
         "Hires by Industry": "97.8",
         "Top Five Industries": "86.1",
         "Hires by Location": "96.2 83.3",
@@ -487,8 +487,8 @@
       "first": "The columns are too narrow (seen at 61.7, look again)",
       "area": "column widths and row heights",
       "pages": {
-        "MIDCON-PJM": "98.4 98.2 97.3 97.4 97.6 98.1",
-        "SOCO-ENT": "97.7 97.8 97.8 97.8 99.0 98.9",
+        "MIDCON-PJM": "98.3 98.2 97.2 97.4 97.6 98.1",
+        "SOCO-ENT": "97.6 97.8 97.8 97.8 99.0 98.9",
         "Midmarks": "97.5 98.1"
       }
     },
@@ -503,8 +503,8 @@
       "first": "The columns are too narrow (seen at 61.7, look again)",
       "area": "column widths and row heights",
       "pages": {
-        "MIDCON-PJM": "98.4 98.2 97.3 97.4 97.6 98.1",
-        "SOCO-ENT": "97.7 97.8 97.8 97.8 99.0 98.9",
+        "MIDCON-PJM": "98.3 98.2 97.2 97.4 97.6 98.1",
+        "SOCO-ENT": "97.6 97.8 97.8 97.8 99.0 98.9",
         "Midmarks": "97.5 98.1"
       }
     },
@@ -546,9 +546,9 @@
       "first": "The columns are too narrow, and one more is on page 1 (seen at 33.9, look again)",
       "area": "column widths and row heights",
       "pages": {
-        "General": "96.1 95.9 95.9 96.0 95.8 95.7 95.8 95.8 95.7 95.8 95.8 95.7 95.8 95.7 95.8 95.8 95.8 95.8 95.6 95.6 95.6 95.6 95.6 95.7 95.7 95.5 95.7 95.6 95.9 95.8 95.8 95.8 95.6 95.6 95.7 95.6 95.6 95.7 95.7 95.5 95.7 95.6 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2",
+        "General": "96.1 96.0 96.0 96.0 95.8 95.7 95.8 95.8 95.7 95.8 95.8 95.7 95.8 95.7 95.8 95.8 95.8 95.8 95.6 95.6 95.6 95.6 95.6 95.7 95.7 95.5 95.7 95.6 95.9 95.8 95.8 95.8 95.6 95.6 95.7 95.6 95.6 95.7 95.7 95.5 95.7 95.6 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2",
         "Detailed_report": "97.7 97.7 97.7 91.2 91.1 91.2",
-        "Summary_report": "97.9 93.5",
+        "Summary_report": "98.0 93.5",
         "Detailed_graph": "6.9",
         "Summary_graph": "6.6"
       }
@@ -841,7 +841,7 @@
       "wordsMissing": 0,
       "wordsExtra": 0,
       "pages": {
-        "Exp1": "97.7",
+        "Exp1": "98.1",
         "Exp2 (2)": "96.3",
         "Exp3 (2)": "96.4",
         "Exp4": "98.2",
@@ -888,7 +888,7 @@
     {
       "id": "PUB-0261",
       "title": "bug66675",
-      "likeness": 88.5,
+      "likeness": 88.6,
       "excelPages": 40,
       "ourPages": 40,
       "wordsMissing": 0,
@@ -896,8 +896,8 @@
       "first": "The rows are too high, and the columns too narrow (seen at 58.0, look again)",
       "area": "column widths and row heights",
       "pages": {
-        "WGT-D01 By Production Day": "73.0 79.1 76.9 86.2 77.8 75.1 85.3 77.3 81.8 78.1 76.4 90.8 98.8 98.8 98.8 98.8 98.8 98.8 98.8 98.8 98.8 98.8 98.8 98.8",
-        "WGT-D01 by Nomination Point": "70.6 71.4 72.0 72.6 73.4 73.7 74.1 96.7 99.2 99.2 99.2 99.2 99.2 99.2 99.2 99.2"
+        "WGT-D01 By Production Day": "72.9 79.1 77.1 86.3 77.9 75.1 85.2 77.2 81.9 78.2 76.5 91.0 98.8 98.8 98.8 98.8 98.8 98.8 98.8 98.8 98.8 98.8 98.8 98.8",
+        "WGT-D01 by Nomination Point": "70.8 71.5 72.1 72.7 73.5 73.8 74.3 96.8 99.2 99.2 99.2 99.2 99.2 99.2 99.2 99.2"
       }
     },
     {
@@ -919,7 +919,7 @@
       "wordsMissing": 0,
       "wordsExtra": 0,
       "pages": {
-        "Exp1": "97.7",
+        "Exp1": "98.1",
         "Exp2 (2)": "96.3",
         "Exp3 (2)": "96.4",
         "Exp4": "98.2",
@@ -997,7 +997,7 @@
     {
       "id": "edge-airport-handbook",
       "title": "edge-airport-handbook",
-      "likeness": 87,
+      "likeness": 87.1,
       "excelPages": 10,
       "ourPages": 10,
       "wordsMissing": 633,
@@ -1005,10 +1005,10 @@
       "first": "sheet 'Welcome', page 1: from 'three,' on, words stand 4 pt too far right",
       "pages": {
         "Welcome": "95.5",
-        "Phrases": "97.1 97.0 81.9 84.0 85.4 88.1",
-        "Signs": "96.9",
+        "Phrases": "97.1 97.0 82.0 84.1 85.4 88.1",
+        "Signs": "97.0",
         "العربية": "61.3",
-        "読み方": "83.2"
+        "読み方": "83.9"
       }
     },
     {
@@ -1025,7 +1025,7 @@
         "Contents": "98.0",
         "Key figures": "98.7",
         "Curve": "98.4",
-        "Income": "72.2",
+        "Income": "72.3",
         "Balance": "96.9",
         "Cash flow": "76.8 81.5",
         "Equity": "98.1",
@@ -1192,14 +1192,13 @@
       "likeness": 96.5,
       "excelPages": 15,
       "ourPages": 15,
-      "wordsMissing": 3,
+      "wordsMissing": 0,
       "wordsExtra": 0,
-      "first": "sheet 'Claims by view', page 1: from 'North' on, words stand 33 pt too far right",
       "pages": {
         "Offer": "97.8",
         "Schedule": "95.0 95.2 95.3 95.3 94.4",
         "Claims": "97.9",
-        "Claims by view": "96.6",
+        "Claims by view": "96.7",
         "Life cover": "98.2",
         "North": "96.1",
         "South": "96.6",
@@ -1238,7 +1237,7 @@
       "wordsMissing": 0,
       "wordsExtra": 0,
       "pages": {
-        "Readings": "98.8 97.6 97.3 97.5 97.4 97.6 97.6 97.3 97.5 97.4 97.5 97.6 97.4 97.6 97.3 97.5 97.6 97.4 97.5 97.3 97.6 97.6 97.4 97.6 97.3 97.5 97.6 97.5",
+        "Readings": "98.9 97.6 97.3 97.5 97.3 97.5 97.5 97.3 97.5 97.4 97.5 97.6 97.3 97.6 97.3 97.5 97.6 97.4 97.5 97.3 97.6 97.5 97.4 97.6 97.3 97.5 97.6 97.4",
         "Rounds": "98.0 98.4",
         "Remarks": "99.0 98.7 98.6 98.7 98.8 98.8 98.8 98.9 97.0 96.7 96.6 96.6 96.7 96.6 96.5 97.2",
         "Key": "92.9 92.7"
@@ -1268,14 +1267,14 @@
     {
       "id": "edge-program-laboratory",
       "title": "edge-program-laboratory",
-      "likeness": 92.7,
+      "likeness": 93.5,
       "excelPages": 11,
       "ourPages": 11,
-      "wordsMissing": 603,
+      "wordsMissing": 599,
       "wordsExtra": 71,
       "first": "sheet 'Protocol', page 1: '200' is missing",
       "pages": {
-        "Protocol": "77.5",
+        "Protocol": "86.2",
         "Readings": "88.2 89.5 88.9 89.9",
         "Colours": "97.5 97.4",
         "Signs": "96.5 99.0",
@@ -1317,24 +1316,24 @@
     {
       "id": "edge-tender",
       "title": "edge-tender",
-      "likeness": 87.1,
+      "likeness": 87.2,
       "excelPages": 70,
       "ourPages": 70,
       "wordsMissing": 227,
       "wordsExtra": 138,
-      "first": "sheet 'Conditions', page 5: from 'Even' on, words stand 6 pt too far right",
+      "first": "sheet 'Conditions', page 6: from 'that' on, words stand 4 pt too far right",
       "pages": {
         "Cover": "95.9 93.5",
         "Contents": "96.6",
-        "Conditions": "93.2 93.5 93.4 93.0 89.9 89.3 92.0 89.7 88.2 87.2",
-        "Bill": "98.0 98.1 98.2 83.5 83.3 84.1 82.7 83.3 82.9 88.1 87.4 88.2 83.5 84.2 84.0 81.8 81.7 81.9 85.3 86.0 85.9",
+        "Conditions": "93.8 94.0 94.2 93.5 91.7 89.6 92.2 90.5 88.5 88.6",
+        "Bill": "97.9 98.0 98.2 83.4 83.1 84.0 82.6 83.1 82.8 88.0 87.2 88.1 83.4 84.1 83.9 81.7 81.5 81.8 85.2 85.9 85.8",
         "Levels": "95.5 97.0",
         "Door sign": "88.3 84.9",
         "Areas": "94.6 94.8 94.4 95.2 92.4",
         "Checks": "96.8 96.7 97.6",
         "Remarks": "96.4",
-        "Schedule": "99.3 99.6",
-        "Long title": "95.4 95.4 95.4 96.3 96.3 96.2",
+        "Schedule": "98.5 99.2",
+        "Long title": "95.4 95.3 95.3 96.3 96.3 96.2",
         "Annex": "44.3 46.7 57.8 60.0 31.5 34.3",
         "Envelope": "96.9",
         "Wide": "85.1 80.4",
