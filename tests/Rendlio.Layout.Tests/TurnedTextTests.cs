@@ -3,6 +3,8 @@ using Rendlio.Model;
 using Rendlio.Report;
 using static Rendlio.Layout.Tests.ShapeTextMarkup;
 using LayoutTransform = Rendlio.Layout.ShapeTransform;
+using ModelShapeFill = Rendlio.Model.ShapeFill;
+using ModelShapeLine = Rendlio.Model.ShapeLine;
 
 namespace Rendlio.Layout.Tests;
 
@@ -72,7 +74,7 @@ public sealed class TurnedTextTests
                 null,
                 Run(string.Concat(Enumerable.Repeat("Ägyptisch, jfQ| ", 40)), Properties(underline: "sng")),
                 Run(string.Concat(Enumerable.Repeat("gross Ö ", 20)), Properties(size: 6000)),
-                Run(string.Concat(Enumerable.Repeat("klein ij ", 60)), Properties(size: 600, typeface: "Impact") with { Italic = true })));
+                Run(string.Concat(Enumerable.Repeat("klein ij ", 60)), Properties(size: 600, typeface: "Selawik") with { Italic = true })));
         List<IrPathSeg[]> whole = Contours(text.On(AsItIs, Everything));
 
         for (int at = 0; at < 40; at++)
@@ -107,7 +109,7 @@ public sealed class TurnedTextTests
                 null,
                 Run("AVij", Properties(size: 1100)),
                 Run("AVij", Properties(size: 3000)),
-                Run("AVij", Properties(size: 3000, underline: "sng", typeface: "Impact") with { Italic = true })));
+                Run("AVij", Properties(size: 3000, underline: "sng", typeface: "Selawik") with { Italic = true })));
 
         IrRect[] ink = [.. text.Ink];
         IrRect[] drawn = [.. text.On(AsItIs, Everything).Cast<IrFillPathOp>().Select(static op => Box([.. op.Path]))];
@@ -135,6 +137,13 @@ public sealed class TurnedTextTests
         text.On(AsItIs, Everything).Count.ShouldBe(2);
 
         Lay(600_000, Paragraph(null, Run("  "))).Turned.ShouldBeNull("no page shows anything of it");
+
+        // Letters with a line around them are outlines at every turn, and their run is one of the runs as well.
+        ModelShapeLine line = ModelShapeLine.Empty with { Width = 12_700, Fill = new ModelShapeFill.Solid(ShapeColor.Of(Rgba.Black)) };
+        ShapeTextResult both = Lay(600_000, Paragraph(null, Run("one"), Run("two", Properties() with { Outline = line })));
+        both.OutlinedRuns.ShouldBe(2);
+        both.Turned.ShouldNotBeNull().Runs.ShouldBe(1);
+        both.Letters.ShouldNotBeNull();
     }
 
     /// <summary>A page that has the shape and none of its letters gets no clip with nothing in it.</summary>
@@ -157,6 +166,26 @@ public sealed class TurnedTextTests
         plan.Paint(AsItIs, new IrRect(ink.X, ink.Y + ink.H, 50.0, 50.0)).ShouldBeEmpty();
         plan.Paint(AsItIs, new IrRect(ink.X, ink.Y, 50.0, 50.0)).Select(static op => op.GetType()).ShouldBe(
             [typeof(IrSaveOp), typeof(IrClipRectOp), typeof(IrFillPathOp), typeof(IrRestoreOp)]);
+    }
+
+    /// <summary>A line down a shape that cuts it at its ends is on no page that only the part behind the clip would reach.</summary>
+    [Fact]
+    public void The_ink_of_a_turned_text_ends_where_its_clip_cuts()
+    {
+        Reach(TextOverflow.Clip).ShouldBe(75.0, 1e-6, "the lower edge of the shape on its side");
+        Reach(TextOverflow.Overflow).ShouldBeGreaterThan(500.0);
+
+        static double Reach(TextOverflow along)
+        {
+            using var stage = ShapeTextStage.Create(new ReportBuilder(LayoutStageMessages.Messages));
+            ShapeTextResult laid = Lay(
+                stage,
+                5_400_000,
+                BodyProperties.Default with { Wrap = TextWrap.None, HorizontalOverflow = along },
+                Paragraph(null, Run(new string('l', 400))));
+            IrRect ink = new ShapeFramePlan([new ShapeTextOp(laid.Ops, laid.Clip) { Turned = laid.Turned }]).Ink.ShouldNotBeNull();
+            return ink.Y + ink.H;
+        }
     }
 
     /// <summary>
@@ -215,7 +244,10 @@ public sealed class TurnedTextTests
             LayoutTransform.Rotate(turn, TextRect),
             TextOrientation.Of(flipH: false, flipV: false, turn),
             FontColour: null,
-            Where));
+            Where)
+        {
+            Letters = new LettersAsked(Adjusts: null, ThrownLetters.None, Governor: null),
+        });
 
     /// <summary>The closed contours of the outlines, in order.</summary>
     private static List<IrPathSeg[]> Contours(List<IrOp> ops)

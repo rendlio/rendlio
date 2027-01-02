@@ -81,8 +81,6 @@ internal sealed class PdfContentWriter
 
     private readonly PdfExtGStateTable _extGStates;
 
-    private readonly long _mostBytes;
-
     private readonly int _page;
 
     /// <summary>
@@ -144,7 +142,7 @@ internal sealed class PdfContentWriter
 
         _pageHeightPt = pageHeightPt;
         _extGStates = extGStates;
-        _mostBytes = Math.Min(mostBytes, Array.MaxLength);
+        MostBytes = Math.Min(mostBytes, Array.MaxLength);
         _page = page;
         Sequence(FlipPrefix(pageHeightPt));
     }
@@ -185,6 +183,9 @@ internal sealed class PdfContentWriter
 
     /// <summary>The page height this stream was opened with, in points.</summary>
     internal double PageHeightPt => _pageHeightPt;
+
+    /// <summary>How many bytes the stream may have: what it was opened with, and never more than an array holds.</summary>
+    internal long MostBytes { get; }
 
     /// <summary>How many <see cref="Save"/> calls are currently unmatched.</summary>
     internal int SaveDepth => _alphaByDepth.Count - 1;
@@ -1357,9 +1358,9 @@ internal sealed class PdfContentWriter
     /// <param name="operators">The sequence.</param>
     private void Sequence(string operators)
     {
-        if (_text.Length + (long)operators.Length + 1 > _mostBytes)
+        if (_text.Length + (long)operators.Length + 1 > MostBytes)
         {
-            throw new PdfPageContentException(_page, _mostBytes);
+            throw new PdfPageContentException(_page, MostBytes);
         }
 
         _text.Append(operators).Append('\n');

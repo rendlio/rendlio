@@ -356,6 +356,12 @@ public sealed class PdfContentWriterTests
     }
 
     [Fact]
+    public void A_stream_may_never_have_more_bytes_than_an_array_holds()
+    {
+        Assert.Equal(Array.MaxLength, new PdfContentWriter(144.0, PdfExtGStateTable.Empty, mostBytes: long.MaxValue).MostBytes);
+    }
+
+    [Fact]
     public void A_long_stream_is_its_lines_one_after_the_other()
     {
         // The bytes are made from the pieces the text is kept in, and no piece holds a stream of this length.

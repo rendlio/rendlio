@@ -37,6 +37,7 @@ public sealed class ResourceLimitsTests
         limits.MaxPages.ShouldBe(10_000);
         limits.MaxGridEntries.ShouldBe(10_000_000L);
         limits.MaxEditedPixels.ShouldBe(500_000_000L);
+        limits.MaxPageContentBytes.ShouldBe(1_073_741_824L);
         limits.Timeout.ShouldBe(TimeSpan.FromSeconds(300));
         limits.MaxMemoryBytes.ShouldBeNull();
 
