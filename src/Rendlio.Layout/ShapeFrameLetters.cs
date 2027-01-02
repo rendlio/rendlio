@@ -208,13 +208,17 @@ internal sealed partial class ShapeFramePainter
             geometry: null,
             where);
 
-        // A page writes a dashed line as a line and its dashes. What paints it or cuts it makes an outline of every dash.
-        if ((source is not null || letters.Thrown || look.Effects is { HasDrawn: true })
+        ShapeStrokeOp around = Stripped(new ShapeStrokeOp(placed[0].Segments, stroke, Ends: false), pages?.Places(group, toSheet) ?? [(0.0, 0.0)], where);
+
+        // A page writes a dashed line as a line and its dashes. What paints it or cuts it makes an outline of every dash. Those of a
+        // compound line are counted.
+        if (around.Style.Bands.IsEmpty
+            && (source is not null || letters.Thrown || look.Effects is { HasDrawn: true })
             && !stroke.DashPt.IsDefaultOrEmpty
             && _pictures?.Images.Edits.Cut(
                 pages?.Dashes(group, toSheet, stroke.DashPt, letters.Thrown ? clip : null) ?? StrokeOutline.Pieces(placed[0].Segments, stroke.DashPt)) == false)
         {
-            stroke = stroke with { DashPt = [] };
+            around = around with { Style = around.Style with { DashPt = [] } };
             Note(Rule.ManyStrips, FeatureStatus.Approximated);
             Warn(
                 ShapeWarnings.LineApproximated,
@@ -222,6 +226,6 @@ internal sealed partial class ShapeFramePainter
                 where);
         }
 
-        Draw(new ShapeStrokeOp(placed[0].Segments, stroke, Ends: false), ink, source, where);
+        Draw(around, ink, source);
     }
 }

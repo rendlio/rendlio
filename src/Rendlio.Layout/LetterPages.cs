@@ -86,7 +86,9 @@ internal sealed class LetterPages(SheetWindows windows, (double X, double Y)? th
         letter.X + place.X - beyond, letter.Y + place.Y - beyond, letter.W + (2.0 * beyond), letter.H + (2.0 * beyond));
 
     /// <summary>How far from their own place letters are drawn: as <see cref="Own"/>, and where the shape's shadow moves that.</summary>
-    private (double X, double Y)[] Places(LetterGroup group, ShapeTransform toSheet)
+    /// <param name="group">The letters.</param>
+    /// <param name="toSheet">What takes their outlines to the sheet.</param>
+    internal (double X, double Y)[] Places(LetterGroup group, ShapeTransform toSheet)
     {
         (double X, double Y)[] own = Own(group, toSheet);
         return thrown is var (x, y) ? [.. own, .. own.Select(place => (place.X + x, place.Y + y))] : own;

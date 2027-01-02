@@ -568,10 +568,18 @@ internal sealed partial class ShapeFramePainter
         return (null, GradientField.Of(laid.Gradient, bounds, laid.Tile, gradient.RotateWithShape ? place : ShapeTransform.Identity));
     }
 
-    /// <summary>Draws one line in the ink <see cref="LineInk"/> found for it.</summary>
-    private void Draw(ShapeStrokeOp line, uint? rgba, InkSource? source, ReportLocation where)
+    /// <summary>
+    /// A line with its strips, if the workbook has room for them. Every page cuts out those that it shows, and so do the pages
+    /// that a shadow without a blur moves them to.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <param name="places">How far from its own place it is drawn.</param>
+    /// <param name="where">The location the shape's own entries are written at.</param>
+    private ShapeStrokeOp Stripped(ShapeStrokeOp line, IReadOnlyList<(double X, double Y)> places, ReportLocation where)
     {
-        if (!line.Style.Bands.IsEmpty && _pictures?.Images.Edits.Cut(StrokeOutline.Pieces(line.Segments, line.Style.DashPt)) == false)
+        if (!line.Style.Bands.IsEmpty
+            && _pictures is { } sources
+            && !sources.Images.Edits.Cut(places.Sum(place => StrokeOutline.Pieces(line.Segments, line.Style.DashPt, sources.Windows?.Value, line.Style.WidthPt, place))))
         {
             line = line with { Style = line.Style with { Bands = [] } };
             Note(Rule.ManyStrips, FeatureStatus.Approximated);
@@ -581,6 +589,19 @@ internal sealed partial class ShapeFramePainter
                 where);
         }
 
+        return line;
+    }
+
+    /// <summary>How far from its own place the outline of a shape is drawn: there, and where a shadow has it again.</summary>
+    /// <param name="effects">Its effects.</param>
+    /// <param name="place">What takes its box to the sheet.</param>
+    /// <param name="box">The box.</param>
+    private static (double X, double Y)[] Places(ShapeEffects effects, ShapeTransform place, IrRect box) =>
+        effects.Shadow is { } shadow && MovedAlone(shadow, place, box) is { } moved ? [(0.0, 0.0), moved] : [(0.0, 0.0)];
+
+    /// <summary>Draws one line in the ink <see cref="LineInk"/> found for it.</summary>
+    private void Draw(ShapeStrokeOp line, uint? rgba, InkSource? source)
+    {
         if (source is not null)
         {
             _ops.Add(new ShapeSampledOp(line.Segments, source) { Line = line });

@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Rendlio.Ir;
 using Rendlio.Model;
+using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
 
@@ -193,6 +194,74 @@ public sealed class CompoundStrokeTests
         strips.Length.ShouldBeInRange(40, 46);
         strips.ShouldAllBe(static strip => strip.Min(static corner => corner.X) % 30.0 == 0.0);
         Strips(LineCompound.DoubleLine, 3.0, [(0.0, 50.0), (3e9, 50.0)], dash: [10.0, 20.0], within: new IrRect(0.0, 400.0, 600.0, 800.0)).ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// What a line counts: its corners and its dashes on every page that cuts out strips of it, here two corners and a dash and a gap
+    /// of five points each. A side that runs over ten pages has on each of them no more dashes than fit across it.
+    /// </summary>
+    /// <param name="from">Where the line begins; it runs to the right.</param>
+    /// <param name="length">How long it is.</param>
+    /// <param name="pages">How many pages of 100 by 100 points show the sheet, or none where nobody counts them.</param>
+    /// <param name="repeated">Whether all of them show the same part, or one lies beside the other.</param>
+    /// <param name="moved">How far to the right the line is drawn.</param>
+    /// <param name="pieces">What it counts.</param>
+    [Theory]
+    [InlineData(10.0, 50.0, 0, true, 0.0, 7.0)]
+    [InlineData(10.0, 50.0, 1, true, 0.0, 7.0)]
+    [InlineData(10.0, 50.0, 10, true, 0.0, 61.0)]
+    [InlineData(10.0, 50.0, 10, false, 0.0, 7.0)]
+    [InlineData(0.0, 1_000.0, 10, false, 0.0, 237.0)]
+    [InlineData(107.9, 50.0, 10, true, 0.0, 61.0)]
+    [InlineData(108.1, 50.0, 10, true, 0.0, 7.0)]
+    [InlineData(10.0, 50.0, 10, true, 300.0, 7.0)]
+    [InlineData(-290.0, 50.0, 10, true, 300.0, 61.0)]
+    public void A_line_counts_its_corners_and_dashes_on_every_page(double from, double length, int pages, bool repeated, double moved, double pieces)
+    {
+        SheetWindows? windows = pages == 0 ? null
+            : new SheetWindows([.. Enumerable.Range(0, pages).Select(page => new IrRect(repeated ? 0.0 : page * 100.0, 0.0, 100.0, 100.0))]);
+        ImmutableArray<IrPathSeg> line = [new IrPathSeg('M', [from, 50.0]), new IrPathSeg('L', [from + length, 50.0])];
+
+        StrokeOutline.Pieces(line, [5.0, 5.0], windows, widthPt: 2.0, (moved, 0.0)).ShouldBe(pieces, 1e-6);
+    }
+
+    /// <summary>
+    /// The strips of a compound line are cut out anew for every page, and a shadow without a blur has them where it is moved to: so a
+    /// small shape with many dashes can ask for more than memory holds where many pages repeat it. It has a single line then.
+    /// </summary>
+    /// <param name="pages">How many pages show the shape.</param>
+    /// <param name="thrown">How many show the place that its shadow is moved to, or none where it has no shadow.</param>
+    /// <param name="blur">The shadow's blur, in EMU.</param>
+    /// <param name="stripped">Whether the line has its strips.</param>
+    [Theory]
+    [InlineData(20, 0, 0, true)]
+    [InlineData(50, 0, 0, false)]
+    [InlineData(1, 20, 0, true)]
+    [InlineData(1, 50, 0, false)]
+    [InlineData(1, 50, 12_700, true)]
+    public void Strips_count_on_every_page_that_repeats_them(int pages, int thrown, int blur, bool stripped)
+    {
+        // Three thousand dashes around a shape at (10, 20), and its shadow a thousand points to the right.
+        IrRect[] windows =
+        [
+            .. Enumerable.Repeat(new IrRect(0.0, 0.0, 500.0, 500.0), pages),
+            .. Enumerable.Repeat(new IrRect(1_000.0, 0.0, 500.0, 500.0), thrown),
+        ];
+        var report = new ReportBuilder(LayoutStageMessages.Messages);
+        ShapePaintOp[] painted = PaintedShape.Painted(
+            thrown == 0 ? ShapeEffects.None : ShapeEffects.None with { Shadow = new ShapeShadow(ShapeColor.Of(Rgba.Black), blur, 1_000 * 12_700L, 0) },
+            lined: false,
+            content => content with
+            {
+                Fill = Model.ShapeFill.Nothing,
+                Line = Model.ShapeLine.Empty with { Width = 635, Fill = PaintedShape.Blue, Compound = LineCompound.DoubleLine, Dash = new LineDash.Preset("sysDot") },
+            },
+            TestPictures.None with { Windows = new Lazy<SheetWindows>(() => new SheetWindows(windows)) },
+            reports: report);
+
+        painted.OfType<ShapeStrokeOp>().ShouldNotBeEmpty();
+        painted.OfType<ShapeStrokeOp>().ShouldAllBe(stroke => stroke.Style.Bands.IsEmpty != stripped && !stroke.Style.DashPt.IsEmpty);
+        LayoutReport.Seal(report).Warnings.Count(static warning => warning.Code == ShapeWarnings.LineApproximated).ShouldBe(stripped ? 0 : 1);
     }
 
     /// <summary>Whether a place is inside under the nonzero rule.</summary>

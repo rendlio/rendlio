@@ -519,7 +519,7 @@ internal sealed partial class ShapeFramePainter
         {
             placed = PathTransform.Apply(local, place);
             Fills(placed, local, place, geometry, flat ? null : fill, inheritedFill, where);
-            Strokes(placed, local, place, geometry, line, where);
+            Strokes(placed, local, place, geometry, line, Places(effects, place, box), where);
         }
 
         bool filled = (fill is ShapeFill.Group ? inheritedFill?.Group.Fill : fill) is not (null or ShapeFill.NoFill);
@@ -634,6 +634,7 @@ internal sealed partial class ShapeFramePainter
         ShapeTransform place,
         ShapeGeometry? geometry,
         ShapeLine? line,
+        IReadOnlyList<(double X, double Y)> places,
         ReportLocation where)
     {
         if (Stroke(line, geometry, place, where) is not ShapeStrokeStyle stroke)
@@ -652,7 +653,7 @@ internal sealed partial class ShapeFramePainter
         {
             if (subpaths[at].Stroke)
             {
-                Draw(new ShapeStrokeOp(subpaths[at].Segments, stroke, at == ends), rgba, source, where);
+                Draw(Stripped(new ShapeStrokeOp(subpaths[at].Segments, stroke, at == ends), places, where), rgba, source);
             }
         }
 
@@ -2114,7 +2115,7 @@ internal sealed partial class ShapeFramePainter
         Rule.ManyStrips =>
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"The compound lines (@cmpd), and the dashed lines around letters that have a gradient, a pattern or an effect, have more than {PictureEdits.MostPieces:#,0} corners and dashes together in this workbook; ")
+                $"The compound lines (@cmpd), and the dashed lines around letters that have a gradient, a pattern or an effect, have more than {PictureEdits.MostPieces:#,0} corners and dashes on all pages of this workbook together; ")
             + "of those that come after that many, a compound line is drawn as a single one and a dashed one without its dashes.",
         Rule.Effects =>
             "The shape carries a look that is not drawn: a blur, a fill overlay, a preset shadow, a reflection "

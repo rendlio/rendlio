@@ -817,8 +817,10 @@ in multiples of the width and scale with it automatically, which is what makes r
 with a gradient or a pattern is no `strokePath`, which takes one `rgba` (FS-08 §3.1): it is painted as
 pixels inside its own outline and goes to the page as an `image` op, as §6's effects do. The strips of a compound line are
 `fillPath`s: `StrokeOutline.Strips` cuts them out of the outline of the line, anew for each page and only what the page shows. A
-workbook has at most 100,000 corners and dashes of such lines and of the dashed ones around letters that are painted (§7.7) together;
-of those that come after, a compound line is drawn as one line and a dashed one without its dashes, `approximated` with **W4215**.
+workbook has at most 100,000 corners and dashes of such lines, and of the dashed ones around letters that are painted (§7.7), on all
+pages together. A page has those of each side of the path that it shows, no more dashes than fit across it, and a shadow without a blur
+has them once more. Of the lines that come after, a compound one is drawn as one line and a dashed one without its dashes,
+`approximated` with **W4215**.
 
 **A `@val` outside `ST_PresetLineDashVal` is drawn continuous** and raises W4206, because §5.1 measured
 the eleven the type admits and states no array for a twelfth.

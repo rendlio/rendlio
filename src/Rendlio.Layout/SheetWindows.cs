@@ -11,6 +11,9 @@ internal sealed class SheetWindows
     // By the columns that they show: where the windows over them begin, and where they end, each from the top down.
     private readonly (double Left, double Right, double[] Tops, double[] Bottoms)[] _columns;
 
+    /// <summary>The longest way straight across a page, as far as its two sides together, in points.</summary>
+    internal double LongestPt { get; }
+
     /// <summary>Some windows.</summary>
     /// <param name="windows">What each page shows, in sheet points.</param>
     internal SheetWindows(IReadOnlyList<IrRect> windows)
@@ -23,6 +26,7 @@ internal sealed class SheetWindows
                 column.Select(static window => window.Y).Order().ToArray(),
                 column.Select(static window => window.Y + window.H).Order().ToArray())),
         ];
+        LongestPt = windows.Select(static window => window.W + window.H).DefaultIfEmpty().Max();
     }
 
     /// <summary>The windows of a sheet's pages.</summary>

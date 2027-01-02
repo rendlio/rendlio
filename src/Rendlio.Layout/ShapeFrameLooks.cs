@@ -154,7 +154,7 @@ internal sealed partial class ShapeFramePainter
                 look.Line!.Fill, stroke, Around(local), around, box.Place, look.Geometry ?? WholeFrame, _where);
             foreach (ImmutableArray<IrPathSeg> segments in around)
             {
-                Draw(new ShapeStrokeOp(segments, stroke, Ends: false), rgba, source, _where);
+                Draw(Stripped(new ShapeStrokeOp(segments, stroke, Ends: false), Places(look.Effects, box.Place, own), _where), rgba, source);
             }
 
             List<ImmutableArray<IrPathSeg>> Around(ImmutableArray<ShapeSubpath> outline) =>

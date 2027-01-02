@@ -204,7 +204,7 @@ internal sealed class PictureEdits
 
     /// <summary>
     /// The most corners and dashes that the compound lines of a workbook and the dashed ones around letters that are painted have
-    /// together: each is some fifty points of a path on every page that shows it.
+    /// on all pages together: each is some fifty points of a path.
     /// </summary>
     internal const long MostPieces = 100_000;
 

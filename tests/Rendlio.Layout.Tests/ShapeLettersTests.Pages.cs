@@ -154,7 +154,7 @@ public sealed partial class ShapeLettersTests
         if (!dashed)
         {
             said[0].ShouldContain("the line around letters drawn without its dashes");
-            detail.ShouldNotBeNull().ShouldContain("more than 100,000 corners and dashes together");
+            detail.ShouldNotBeNull().ShouldContain("more than 100,000 corners and dashes on all pages of this workbook together");
         }
 
         if (look != "a gradient")
@@ -197,6 +197,42 @@ public sealed partial class ShapeLettersTests
         DashesSaid(report, out _).Length.ShouldBe(dashed ? 0 : 1);
         painted.OfType<ShapeTextOp>().ShouldHaveSingleItem().Letters.OfType<ShapeStrokeOp>().ShouldHaveSingleItem()
             .Style.DashPt.IsEmpty.ShouldBe(!dashed);
+    }
+
+    /// <summary>
+    /// A compound line around letters has its strips on every page that shows them. Where they are too many it is a single line with its
+    /// dashes; and without them where an effect shows the letters, and the dashes alone are too many as well.
+    /// </summary>
+    /// <param name="letters">How many letters there are; each has some 5,000 dashes.</param>
+    /// <param name="pages">How many pages show them.</param>
+    /// <param name="glows">Whether they have a glow.</param>
+    /// <param name="stripped">Whether the line has its strips.</param>
+    /// <param name="dashed">Whether it has its dashes.</param>
+    /// <param name="entries">How often the report says that it has not.</param>
+    [Theory]
+    [InlineData(4, 1, false, true, true, 0)]
+    [InlineData(12, 1, true, true, true, 0)]
+    [InlineData(4, 50, false, false, true, 1)]
+    [InlineData(4, 50, true, false, true, 1)]
+    [InlineData(60, 1, true, false, false, 2)]
+    public void Strips_around_letters_count_on_every_page(int letters, int pages, bool glows, bool stripped, bool dashed, int entries)
+    {
+        TextBody body = Dotted(letters, run => run with
+        {
+            Outline = run.Outline! with { Compound = LineCompound.DoubleLine },
+            Effects = glows ? ShapeEffects.None with { Glow = new ShapeGlow(Black, 63_500) } : null,
+        });
+        var report = new ReportBuilder(LayoutStageMessages.Messages);
+        ShapeStrokeOp line = Painted(
+            ShapeEffects.None,
+            lined: false,
+            content => content with { Text = body },
+            On(Enumerable.Repeat(new IrRect(0.0, 0.0, 500.0, 500.0), pages)),
+            reports: report).OfType<ShapeTextOp>().ShouldHaveSingleItem().Letters.OfType<ShapeStrokeOp>().ShouldHaveSingleItem();
+
+        line.Style.Bands.IsEmpty.ShouldBe(!stripped);
+        line.Style.DashPt.IsEmpty.ShouldBe(!dashed);
+        DashesSaid(report, out _).Length.ShouldBe(entries);
     }
 
     /// <summary>The dashes of compound lines and of those around letters are counted together.</summary>

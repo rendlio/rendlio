@@ -39,20 +39,37 @@ internal static partial class StrokeOutline
     /// <summary>How many corners and dashes a line has: what its strips are made of.</summary>
     /// <param name="path">Its path.</param>
     /// <param name="dash">Its dashes, or empty.</param>
-    internal static double Pieces(ImmutableArray<IrPathSeg> path, ImmutableArray<double> dash)
+    /// <param name="pages">What the pages show of the sheet, to count those of all pages together; or null to count them once.</param>
+    /// <param name="widthPt">How wide the line is.</param>
+    /// <param name="moved">How far beside its path it is drawn.</param>
+    internal static double Pieces(
+        ImmutableArray<IrPathSeg> path,
+        ImmutableArray<double> dash,
+        SheetWindows? pages = null,
+        double widthPt = 0.0,
+        (double X, double Y) moved = default)
     {
         double period = dash.IsDefaultOrEmpty ? 0.0 : dash.Sum();
+        double perPoint = period > 0.0 ? dash.Length / (2.0 * period) : 0.0;
+        double reach = widthPt / 2.0 * PointLimit;
+
+        // A page has no more dashes of a side than fit across it, and one at its edge.
+        double most = pages is null ? double.PositiveInfinity : 1.0 + (perPoint * (pages.LongestPt + (2.0 * reach)));
         double pieces = 0.0;
         foreach ((List<(double X, double Y)> points, bool closed) in Runs(path))
         {
-            double length = 0.0;
+            pieces += closed ? 0.0 : 1.0;
             for (int at = closed ? 0 : 1; at < points.Count; at++)
             {
-                (double X, double Y) before = points[at == 0 ? points.Count - 1 : at - 1];
-                length += Length(points[at].X - before.X, points[at].Y - before.Y);
+                (double X, double Y) from = points[at == 0 ? points.Count - 1 : at - 1];
+                (double X, double Y) to = points[at];
+                int shown = pages is null ? 1 : Math.Max(1, pages.Count(new IrRect(
+                    Math.Min(from.X, to.X) + moved.X - reach,
+                    Math.Min(from.Y, to.Y) + moved.Y - reach,
+                    Math.Abs(to.X - from.X) + (2.0 * reach),
+                    Math.Abs(to.Y - from.Y) + (2.0 * reach))));
+                pieces += shown * (1.0 + Math.Min(most, perPoint * Length(to.X - from.X, to.Y - from.Y)));
             }
-
-            pieces += points.Count + (period > 0.0 ? dash.Length * length / (2.0 * period) : 0.0);
         }
 
         return pieces;
