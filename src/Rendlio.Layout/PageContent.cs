@@ -908,11 +908,19 @@ internal sealed class PageContent : IDisposable
         double width = CellContentLayout.ColumnWidth(grid, cell.Ref.Col1);
         (int, bool, int) place = (row.Index1, window != columns.Bands[^1], -1);
         bool reached = run.LastColumn >= (repeated ? window.First : from);
+
+        // Of a text that wraps Excel asks how far it would run on one line, and shows those of its lines that fall on the page
+        // (measured). Behind its columns none does.
+        bool wraps = cell.Value is CellValue.Text && CellContentLayout.WrapApplies(format.Alignment);
+        CellFormat asked = wraps
+            ? format with { Alignment = format.Alignment with { WrapText = false, ShrinkToFit = false, Vertical = VerticalAlignment.Bottom } }
+            : format;
         if (!reached
             && (repeated
                 || cell.Value is not CellValue.Text text
-                || !RunsTowards(format.Alignment, side: 1)
-                || first.BeforePt(from) - run.BeforePt > EndPt(text)))
+                || (wraps && run.LastColumn < window.First)
+                || !RunsTowards(asked.Alignment, side: 1)
+                || first.BeforePt(from) - run.BeforePt > EndPt(text) + (CellContentLayout.ClipInsetPt / page.ScaleFactor)))
         {
             return;
         }
@@ -938,8 +946,14 @@ internal sealed class PageContent : IDisposable
             Later: new LaterPart(run.LastColumn, run.WidthPt, first.BeforePt(from) - run.BeforePt, first.BeforePt(ShownBefore(from)) - run.BeforePt));
 
         // Laid out once without a record first: a text that ends before the page is not printed here.
-        CellContent? probe = _unrecorded.Layout(site);
-        _measured[place] = (cell, OverPt(probe, step: -1, width));
+        // How far its own lines run says nothing of one that wraps.
+        bool onOneLine = wraps && !reached;
+        CellContent? probe = _unrecorded.Layout(onOneLine ? site with { Format = asked, TrimmedColumns = null } : site);
+        if (onOneLine || !wraps)
+        {
+            _measured[place] = (cell, OverPt(probe, step: -1, width));
+        }
+
         if (probe is not null
             && (reached || first.IsReached(window, cell, probe))
             && _cells.Layout(site) is { } content)

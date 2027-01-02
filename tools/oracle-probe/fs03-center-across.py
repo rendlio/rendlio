@@ -48,7 +48,7 @@ def reaching(lengths, first):
         ("left", first, 1), ("center", first + 1, 1), ("centerContinuous", first, 2)) for length in lengths]
 
 
-# name, width of each column, height of a row or None, columns to a page, last column of the print area, the rows.
+# name, width of each column, height of a row or None, columns to a page, last column that is printed, the rows.
 SHEETS = [
     # The widths of the first four are those at which three pixels of the printer more or less put a word on another line.
     ("Wrap", [2, 8.75333, 1, 3.96, 3.96, 1, 2.64, 2.64, 3.47333, 1, 2.64, 2.64, 4.80667, 1, 7, 7, 7], 62, None, None, [
@@ -91,8 +91,18 @@ SHEETS = [
     *[(name, [8] * 6, 15, 3, 6, [
         {5: MARK}, across(3, 1, LONG, LEFT, c5=MARK), *[{5: MARK} if row == left_out else {3: MARK, 5: MARK} for row in range(3, 7)], {4: MARK, 5: MARK}, {5: MARK}])
       for name, left_out in (("Below", 0), ("BelowNot", 5))],
+    # Of a text that wraps Excel asks how far it would run on one line, and shows those of its own lines that fall on the page.
+    ("Wrapped", [8] * 6, 46, 3, 6, [
+        *[across(3, 2, LONG[:length].strip(), WRAPS) for length in (16, 22, 30, 46)],
+        *[across(3, 2, LONG[:length].strip(), {**WRAPS, **SHRINKS}) for length in (16, 22, 46)],
+        across(3, 2, "A heading\nof two lines", WRAPS), across(3, 2, LONG[:30], {**ACROSS, "vertical": "justify"}), across(3, 3, LONG[:14], WRAPS), {5: MARK}]),
+    # Without a print area and without a value on the next page: there it has to reach the column behind the last one that is printed.
+    ("Free", [8] * 6, 46, 3, 4, [across(3, 2, LONG[:length].strip(), WRAPS) for length in (16, 22, 30, 46)]),
+    # Two pages lie between the text and the value it ends less than four pixels before: it is seen on both.
+    ("Between", [8, 8, 9.57144, 8, 8, 8], 15, 1, 6, [across(3, 1, LONG[:-1]), {6: MARK}]),
 ]
 ROWS_TO_A_PAGE = {"Above": 4, "Below": 4, "BelowNot": 4}
+WITHOUT_AN_AREA = {"Free"}
 
 
 def author(folder):
@@ -118,7 +128,7 @@ def author(folder):
         columns = "".join(f'<col min="{at}" max="{at}" width="{width}" customWidth="1"{"" if width else " hidden=" + chr(34) + "1" + chr(34)}/>'
                           for at, width in enumerate(widths, 1))
         breaks = [] if on_a_page is None else list(range(on_a_page, last, on_a_page))
-        sheets.append((name, None if last is None else f"'{name}'!$A$1:${chr(64 + last)}${len(rows)}",
+        sheets.append((name, None if last is None or name in WITHOUT_AN_AREA else f"'{name}'!$A$1:${chr(64 + last)}${len(rows)}",
                        f'{HEAD}<worksheet xmlns="{MAIN}"><sheetViews><sheetView {"tabSelected=" + chr(34) + "1" + chr(34) + " " if number == 0 else ""}workbookViewId="0"/></sheetViews>'
                        f'<sheetFormatPr defaultRowHeight="15"/><cols>{columns}</cols><sheetData>{"".join(body)}</sheetData>'
                        '<pageMargins left="0.5" right="0.5" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>'

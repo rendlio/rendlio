@@ -20,7 +20,7 @@ public sealed class CenterAcrossTests
     private const double Tolerance = 1.3;
 
     private static readonly string[] Sheets =
-        ["Wrap", "Shrink", "RunsOver", "Numbers", "Hidden", "Rows", "Value", "Empty", "Cell", "Stopped", "StoppedToo", "Back", "Above", "Below", "BelowNot"];
+        ["Wrap", "Shrink", "RunsOver", "Numbers", "Hidden", "Rows", "Value", "Empty", "Cell", "Stopped", "StoppedToo", "Back", "Above", "Below", "BelowNot", "Wrapped", "Free", "Between"];
 
     /// <summary>Every line of every page of a sheet.</summary>
     /// <param name="sheet">
@@ -44,6 +44,9 @@ public sealed class CenterAcrossTests
     [InlineData("Above")]
     [InlineData("Below")]
     [InlineData("BelowNot")]
+    [InlineData("Wrapped")]
+    [InlineData("Free")]
+    [InlineData("Between")]
     public void A_text_centred_across_columns_shows_the_same_letters_in_the_same_place_as_in_Excel(string sheet)
     {
         using var answers = JsonDocument.Parse(File.ReadAllBytes(RepoPaths.File($"spec/fixtures/{Fixture}/excel.json")));

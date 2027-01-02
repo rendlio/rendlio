@@ -21,6 +21,7 @@ public sealed class RepeatedTextPageWalkTests
     private const int Plain = 0;
     private const int Fill = 1;
     private const int Centred = 2;
+    private const int Wrapped = 3;
 
     /// <summary>How wide a column is on the page.</summary>
     private static readonly double ColumnPt = WidthOfAColumn();
@@ -388,6 +389,60 @@ public sealed class RepeatedTextPageWalkTests
         Pages(sheet)[1].Ops.OfType<IrTextOp>().Select(static text => text.Unicode).ShouldBe(["m"]);
     }
 
+    /// <summary>
+    /// Two pages that lie between a centred text and the value it has to reach show the same texts: how far a text runs is asked
+    /// on the first of them alone, and the four pixels that count with it are the printer's, whatever the scale (measured).
+    /// </summary>
+    /// <param name="last">The last column of the run, which begins in C; the value stands in H, in the last of three pages.</param>
+    /// <param name="style">Its style.</param>
+    /// <param name="scale">The scale of the sheet.</param>
+    [Theory]
+    [InlineData(3, Centred, 100)]
+    [InlineData(3, Centred, 60)]
+    [InlineData(7, Wrapped, 100)]
+    [InlineData(7, Wrapped, 60)]
+    public void A_centred_text_is_seen_on_every_page_before_the_value_it_reaches(int last, int style, int scale)
+    {
+        // Forty texts that all end within two points of the value, in steps of a fraction of a pixel.
+        PrintSettings print = Broken(gridlines: false) with { PageSetup = PageSetupRun.EmptyPageSetup with { Scale = scale } };
+        double digitPt = LetterPt('1');
+        double narrowPt = LetterPt('i');
+        double toPt = (((5 * 2) - (last - 2)) * ColumnPt) - 2.0;
+        Row[] rows =
+        [
+            .. Enumerable.Range(1, 40).Select(row => PlainRow(
+                row,
+                Run(row, last, new string('1', (int)Math.Round((toPt - (row * narrowPt)) / digitPt)) + new string('i', row), style, first: 3))),
+        ];
+
+        IReadOnlyList<IrPage> pages = Beside(Mark("H41"));
+
+        pages.Count.ShouldBe(3);
+        string[] second = Seen(pages[1]);
+        second.Length.ShouldBeInRange(10, 30, "some end before the value and some do not");
+        Seen(pages[2]).ShouldBe(second);
+
+        // A value on the first of them lets all of the texts go on there, and the other shows what it did.
+        IReadOnlyList<IrPage> other = Beside(Mark("E41"), Mark("H41"));
+        Seen(other[1]).Length.ShouldBe(40);
+        Seen(other[2]).ShouldBe(second);
+
+        IReadOnlyList<IrPage> Beside(params Cell[] marks) => Pages(
+            Of(
+                [.. rows.Append(PlainRow(41, marks)).Select(static row => row with { HeightPt = 15.0, CustomHeight = true })],
+                columns: [ColumnsOfWidth(1, 9, 10.0)]) with
+            {
+                Print = print,
+            });
+
+        double LetterPt(char letter) =>
+            Pages(With([PlainRow(4, TestSheets.Text("A4", new string(letter, 20)))]) with { Print = print })[0].Ops.OfType<IrTextOp>()
+                .Single(text => text.Unicode[0] == letter).Glyphs.Average(static glyph => glyph.AdvPt) / (scale / 100.0);
+
+        // Of one that is divided the second line is too short for the page with the value.
+        static string[] Seen(IrPage page) => [.. page.Ops.OfType<IrTextOp>().Select(static text => text.Unicode).Where(static text => text.Length > 20)];
+    }
+
     /// <summary>One copy is drawn whatever the run has room for, and that one may reach a value behind the run (measured).</summary>
     /// <param name="text">What is repeated over A to D.</param>
     /// <param name="mark">The only value of the second page.</param>
@@ -473,7 +528,8 @@ public sealed class RepeatedTextPageWalkTests
     private static IReadOnlyList<IrPage> Pages(Sheet sheet, bool titles = false, string lastColumn = "I", FontRecord? font = null)
     {
         CellFormat Aligned(HorizontalAlignment horizontal) => Xf() with { Alignment = CellAlignment.Default with { Horizontal = horizontal } };
-        StyleTable styles = Styles([Xf(), Aligned(HorizontalAlignment.Fill), Aligned(HorizontalAlignment.CenterContinuous)], fonts: [font ?? FontRecord.Default]);
+        CellFormat Wrapping() => Xf() with { Alignment = CellAlignment.Default with { Horizontal = HorizontalAlignment.CenterContinuous, Vertical = VerticalAlignment.Top, WrapText = true } };
+        StyleTable styles = Styles([Xf(), Aligned(HorizontalAlignment.Fill), Aligned(HorizontalAlignment.CenterContinuous), Wrapping()], fonts: [font ?? FontRecord.Default]);
 
         // All the columns are printed, whatever stands in them.
         string last = lastColumn + sheet.Rows[^1].Index1.ToString(System.Globalization.CultureInfo.InvariantCulture);

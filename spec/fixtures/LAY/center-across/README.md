@@ -26,6 +26,9 @@ more or less, to put a word on another line.
 | `Stopped`, `StoppedToo` | a value in the row of the text stops it on the next page, without and with a value that stands further left |
 | `Back` | texts that run over to the page before |
 | `Above`, `Below`, `BelowNot` | four rows to a page: a value on the page above or below counts for this one where it hangs together with the values of this one, and does not where a row between them holds none |
+| `Wrapped` | headings that wrap, one of them with a line feed, three shrunk as well, one justified downwards, over the edge of a page: the next one shows their lines where the same text on one line would reach the value |
+| `Free` | four of them without a print area and without a value on the next page, where they have to reach the column behind the last one that is printed |
+| `Between` | a text that ends less than four pixels before a value, and two pages between them |
 
 ## Ground truth
 

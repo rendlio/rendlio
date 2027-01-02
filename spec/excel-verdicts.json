@@ -763,7 +763,7 @@
     },
     {
       "path": "spec/fixtures/LAY/center-across/input.xlsx",
-      "sha256": "b91315d825438b1d7301a3238ea954b1e4a70b1f089f43a7b4bc9d4e9b97f84d",
+      "sha256": "67e24ccf4d89ddc11ae7323a4f0c69bddca6df3a2251dcdf98dfdd192f878020",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/center-across/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-center-across.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
