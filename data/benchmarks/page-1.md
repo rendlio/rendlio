@@ -1,6 +1,6 @@
 # Page 1 against Excel's page 1
 
-Written by `harness score`, never by hand. Rendlio Sheets 1.0.2, fonts `ofl-only`, against the PDFs of Excel 16.0.20625.20254-CC. State of the source: `bc9902e88b648702919c93a0d717e30efe1af4ab` ([what that is](schema.md#the-state)).
+Written by `harness score`, never by hand. Rendlio Sheets 1.0.2, fonts `ofl-only`, against the PDFs of Excel 16.0.20625.20254-CC. State of the source: `8d1e9957360c02b80ec4418e704d16f7cc1e51ad` ([what that is](schema.md#the-state)).
 
 **Alike** goes from 0 to 100: of everything that is on the two sheets, how much is the same in the same place. 100 is Excel's own page, 0 is an empty sheet or a page whose content stands somewhere else. White paper does not count.
 
@@ -9,8 +9,8 @@ Written by `harness score`, never by hand. Rendlio Sheets 1.0.2, fonts `ofl-only
 | Compared | 336 |
 | **Alike, on average** | **95.9** |
 | As many pages as Excel | 331 |
-| Every word and number there, and no other | 279 |
-| Acceptable by [the rubric](../../docs/RUBRIC.md) | 256 |
+| Every word and number there, and no other | 283 |
+| Acceptable by [the rubric](../../docs/RUBRIC.md) | 258 |
 | Nothing to print, in Excel and here | 15 |
 | Not opened by Excel | 9 |
 | Not measured | 0 |
@@ -21,14 +21,14 @@ Read from the top left. Everything after the first difference is usually its con
 
 | First difference | Files |
 |---|---:|
-| word | 47 |
-| drawing | 22 |
+| word | 46 |
+| drawing | 24 |
 | columns | 14 |
 | page break | 6 |
 | pages | 4 |
-| extra word | 3 |
 | paper | 1 |
 | rows | 1 |
+| extra word | 1 |
 
 ## The files
 
@@ -36,16 +36,16 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 
 | File | Alike | Pages | Excel's | Words | Band | First difference |
 |---|---:|---:|---:|---:|---|---|
-| PUB-0001 | 95.3 | 3 | 3 | 0 / 1 | D | from 'Click' on, words stand 6 pt too far left |
+| PUB-0001 | 95.3 | 3 | 3 | 0 / 0 | D | from 'Click' on, words stand 6 pt too far left |
 | PUB-0002 | - | - | - | - | - | not in Excel: Open method of Workbooks class failed |
 | PUB-0003 | 92.1 | 2 | 2 | 0 / 0 | D | from '운영' on, words stand 5 pt too far left |
 | PUB-0004 | - | - | - | - | - | nothing to print |
 | PUB-0005 | - | - | - | - | - | nothing to print |
-| PUB-0006 | 97.7 | 11 | 11 | 8 / 24 | D | C-SHEET-PAGE-COUNT: sheet 'Hires by Function': oracle prints 0 page(s), candidate prints 1 |
-| PUB-0007 | 97.7 | 11 | 11 | 8 / 24 | D | C-SHEET-PAGE-COUNT: sheet 'Hires by Function': oracle prints 0 page(s), candidate prints 1 |
+| PUB-0006 | 97.7 | 11 | 11 | 8 / 8 | D | C-SHEET-PAGE-COUNT: sheet 'Hires by Function': oracle prints 0 page(s), candidate prints 1 |
+| PUB-0007 | 97.7 | 11 | 11 | 8 / 8 | D | C-SHEET-PAGE-COUNT: sheet 'Hires by Function': oracle prints 0 page(s), candidate prints 1 |
 | PUB-0008 | 96.3 | 2 | 2 | 0 / 0 | B | from 'test' on, words stand 11 pt too far right |
 | PUB-0009 | 96.3 | 2 | 2 | 0 / 0 | B | the first word, 'testdoc', stands 10 pt too far right |
-| PUB-0010 | 97.4 | 10 | 10 | 10 / 27 | D | 'workbook' reads 'workbook.xlsx' |
+| PUB-0010 | 97.4 | 10 | 10 | 10 / 11 | D | 'workbook' reads 'workbook.xlsx' |
 | PUB-0011 | 93.7 | 45 | 45 | 0 / 0 | A | - |
 | PUB-0012 | 98.5 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0013 | 98.0 | 1 | 1 | 0 / 0 | A | - |
@@ -81,7 +81,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0043 | 98.3 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0044 | 99.5 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0045 | - | - | - | - | - | nothing to print |
-| PUB-0046 | 96.3 | 6 | 6 | 0 / 1 | D | C-TEXT-EXTRA: candidate '現代の代表的な企業形態の一。株主は株式の引受価額を限度とする有限の出資義務を負うだけとなる' at (-441.84, 225.15) pt is not in the oracle |
+| PUB-0046 | 96.3 | 6 | 6 | 0 / 0 | B | M-SSIM-FLOOR: page SSIM 0.95785 is below RUBRIC §4's floor of 0.9700, over 2073335 window position(s) |
 | PUB-0047 | 53.6 | 3 | 12 | 0 / 0 | D | prints 3 pages, Excel prints 12 pages |
 | PUB-0048 | 98.7 | 4 | 4 | 0 / 0 | A | - |
 | PUB-0049 | 96.5 | 2 | 2 | 0 / 0 | A | - |
@@ -146,7 +146,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0108 | 99.0 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0109 | 98.1 | 10 | 10 | 0 / 0 | A | - |
 | PUB-0110 | 99.8 | 1 | 1 | 0 / 0 | A | - |
-| PUB-0111 | 96.2 | 84 | 84 | 20436 / 86 | D | 'Bearbeitung' is on page 2, Excel prints it on page 1 |
+| PUB-0111 | 96.2 | 84 | 84 | 20692 / 84 | D | 'Bearbeitung' is on page 2, Excel prints it on page 1 |
 | PUB-0112 | 99.8 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0113 | 98.1 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0114 | 99.1 | 3 | 3 | 27 / 0 | D | C-TEXT-MISSING: oracle 'e' is not in the candidate, at (162.43, 327.316) pt |
@@ -210,8 +210,8 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0172 | 97.0 | 3 | 3 | 0 / 0 | C | M-SSIM-FLOOR: page SSIM 0.96454 is below RUBRIC §4's floor of 0.9700, over 2143890 window position(s) |
 | PUB-0173 | 99.5 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0174 | - | - | - | - | - | nothing to print |
-| PUB-0175 | 98.4 | 67 | 67 | 8 / 25 | D | C-TEXT-MISSING: oracle 'APP\_OTH\_COMAPP\_PS\_TOATTUH\_SCOMP\_STATUS' reads 'APP\_OTH\_COMAPP\_PS\_TOATTHU\_SCOMP\_STATUS' in the candidate, at (541.87, 301.37) pt |
-| PUB-0176 | 95.3 | 36 | 36 | 21 / 21 | D | C-TEXT-MISSING: oracle 'workbook' reads 'workbook.xlsx' in the candidate, at (291.41, 43.56) pt |
+| PUB-0175 | 98.4 | 67 | 67 | 8 / 8 | D | C-TEXT-MISSING: oracle 'APP\_OTH\_COMAPP\_PS\_TOATTUH\_SCOMP\_STATUS' reads 'APP\_OTH\_COMAPP\_PS\_TOATTHU\_SCOMP\_STATUS' in the candidate, at (541.87, 301.37) pt |
+| PUB-0176 | 98.2 | 36 | 36 | 21 / 21 | D | C-TEXT-MISSING: oracle 'workbook' reads 'workbook.xlsx' in the candidate, at (291.41, 43.56) pt |
 | PUB-0177 | 99.2 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0178 | 99.4 | 4 | 4 | 0 / 0 | A | - |
 | PUB-0179 | 99.5 | 1 | 1 | 0 / 0 | A | - |
@@ -233,7 +233,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0195 | 94.7 | 4 | 4 | 0 / 0 | B | M-SSIM-FLOOR: page SSIM 0.87964 is below RUBRIC §4's floor of 0.9700, over 2073335 window position(s) |
 | PUB-0196 | 98.8 | 2 | 2 | 0 / 0 | A | - |
 | PUB-0197 | 98.9 | 1 | 1 | 0 / 0 | A | - |
-| PUB-0198 | 98.9 | 116 | 116 | 10 / 11 | D | C-TEXT-MISSING: oracle 'I' is not in the candidate, at (67.824, 266.57) pt |
+| PUB-0198 | 98.9 | 116 | 116 | 10 / 9 | D | C-TEXT-MISSING: oracle 'I' is not in the candidate, at (67.824, 266.57) pt |
 | PUB-0199 | 99.0 | 5 | 5 | 0 / 0 | A | - |
 | PUB-0200 | 95.1 | 9 | 9 | 0 / 0 | C | M-EDGE-DRIFT: max edge drift 4.801 pt on the column edge at x = 363.07 pt, median over 10 matched pair(s) of a 10-word cluster |
 | PUB-0201 | 99.6 | 1 | 1 | 0 / 0 | A | - |
@@ -273,7 +273,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0235 | 98.4 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0236 | 99.4 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0237 | 98.4 | 2 | 2 | 0 / 0 | A | - |
-| PUB-0238 | 98.2 | 9 | 9 | 3 / 0 | D | C-TEXT-NUM: oracle '2005' is not in the candidate, at (196.42, 523.92) pt |
+| PUB-0238 | 98.2 | 9 | 9 | 0 / 0 | C | M-SSIM-FLOOR: page SSIM 0.9584 is below RUBRIC §4's floor of 0.9700, over 2073335 window position(s) |
 | PUB-0239 | 93.5 | 1 | 1 | 0 / 0 | B | M-CF-VISUAL: colour error 12.958 over the conditional-formatting probe is above RUBRIC M4's 5.0 |
 | PUB-0240 | 42.6 | 2 | 2 | 0 / 0 | B | M-SSIM-FLOOR: page SSIM 0.94086 is below RUBRIC §4's floor of 0.9700, over 2073335 window position(s) |
 | PUB-0241 | 74.0 | 1 | 1 | 24 / 0 | D | '1' is missing |
@@ -310,7 +310,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0272 | 99.1 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0273 | 98.9 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0274 | 99.4 | 2 | 2 | 0 / 0 | A | - |
-| PUB-0275 | 98.8 | 2 | 2 | 0 / 8 | D | C-TEXT-EXTRA: candidate 'conditional' at (2.88, 65.096) pt is not in the oracle |
+| PUB-0275 | 98.8 | 2 | 2 | 0 / 0 | A | - |
 | PUB-0276 | 96.2 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0277 | 98.4 | 3 | 3 | 0 / 0 | A | - |
 | PUB-0278 | 86.6 | 1 | 1 | 3 / 2 | D | 'workbook' reads 'workbook.xlsx' |

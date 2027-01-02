@@ -2,17 +2,17 @@
   "day": "2027-01-02",
   "engine": "1.0.2",
   "excel": "16.0.20625",
-  "state": "bc9902e88b648702919c93a0d717e30efe1af4ab",
+  "state": "8d1e9957360c02b80ec4418e704d16f7cc1e51ad",
   "together": {
     "workbooks": 56,
-    "likeness": 95.3,
-    "alike": 35,
+    "likeness": 95.6,
+    "alike": 36,
     "samePages": 56,
-    "allWords": 38,
+    "allWords": 39,
     "pages": 11351,
-    "pagesAlike": 10860,
-    "pagesClose": 428,
-    "pagesDifferent": 63,
+    "pagesAlike": 10863,
+    "pagesClose": 429,
+    "pagesDifferent": 59,
     "pagesMissing": 0,
     "pagesExtra": 0
   },
@@ -32,55 +32,55 @@
     },
     "corpus": {
       "workbooks": 41,
-      "likeness": 95.1,
-      "alike": 21,
+      "likeness": 95.4,
+      "alike": 22,
       "samePages": 41,
-      "allWords": 23,
+      "allWords": 24,
       "pages": 11264,
-      "pagesAlike": 10774,
-      "pagesClose": 427,
-      "pagesDifferent": 63,
+      "pagesAlike": 10777,
+      "pagesClose": 428,
+      "pagesDifferent": 59,
       "pagesMissing": 0,
       "pagesExtra": 0
     },
     "hard": {
       "workbooks": 21,
-      "likeness": 88.5,
-      "alike": 1,
+      "likeness": 88.9,
+      "alike": 2,
       "samePages": 20,
       "allWords": 3,
       "pages": 360,
-      "pagesAlike": 212,
-      "pagesClose": 127,
-      "pagesDifferent": 20,
+      "pagesAlike": 222,
+      "pagesClose": 121,
+      "pagesDifferent": 16,
       "pagesMissing": 0,
       "pagesExtra": 1
     },
     "templates": {
       "workbooks": 7,
-      "likeness": 80.4,
+      "likeness": 82.8,
       "alike": 5,
       "samePages": 7,
-      "allWords": 6,
+      "allWords": 7,
       "pages": 16,
       "pagesAlike": 13,
-      "pagesClose": 0,
-      "pagesDifferent": 3,
+      "pagesClose": 1,
+      "pagesDifferent": 2,
       "pagesMissing": 0,
       "pagesExtra": 0
     },
     "gallery": {
       "workbooks": 35,
-      "likeness": 82.4,
+      "likeness": 82.8,
       "alike": 17,
-      "samePages": 30,
-      "allWords": 26,
+      "samePages": 31,
+      "allWords": 27,
       "pages": 263,
-      "pagesAlike": 138,
-      "pagesClose": 85,
-      "pagesDifferent": 29,
+      "pagesAlike": 143,
+      "pagesClose": 80,
+      "pagesDifferent": 32,
       "pagesMissing": 8,
-      "pagesExtra": 3
+      "pagesExtra": 0
     },
     "private": {
       "workbooks": 0,
@@ -198,7 +198,7 @@
       "pages": {
         "Report": "97.9",
         "Data": "98.6 98.6 98.6 98.6 98.6 98.6 98.6 98.8",
-        "Pivot": "95.4 94.5"
+        "Pivot": "95.4 94.6"
       }
     },
     {
@@ -316,11 +316,11 @@
     {
       "id": "PUB-0006",
       "title": "45540_classic_Footer",
-      "likeness": 90.3,
+      "likeness": 93.9,
       "excelPages": 11,
       "ourPages": 11,
       "wordsMissing": 8,
-      "wordsExtra": 24,
+      "wordsExtra": 8,
       "first": "The columns are too narrow, so the centred page begins further right (seen at 36.6, look again)",
       "area": "column widths and row heights",
       "pages": {
@@ -329,18 +329,18 @@
         "Top Six Functions": "88.9 97.1",
         "Hires by Industry": "97.8",
         "Top Five Industries": "86.1",
-        "Hires by Location": "96.2 44.1",
+        "Hires by Location": "96.2 83.3",
         "Job Source": "96.7"
       }
     },
     {
       "id": "PUB-0007",
       "title": "45540_classic_Header",
-      "likeness": 90.8,
+      "likeness": 94.3,
       "excelPages": 11,
       "ourPages": 11,
       "wordsMissing": 8,
-      "wordsExtra": 24,
+      "wordsExtra": 8,
       "first": "The columns are too narrow, so the centred page begins further right (seen at 37.2, look again)",
       "area": "column widths and row heights",
       "pages": {
@@ -349,7 +349,7 @@
         "Top Six Functions": "88.9 97.1",
         "Hires by Industry": "97.8",
         "Top Five Industries": "86.1",
-        "Hires by Location": "96.2 44.1",
+        "Hires by Location": "96.2 83.3",
         "Job Source": "96.7"
       }
     },
@@ -380,11 +380,11 @@
     {
       "id": "PUB-0010",
       "title": "45544",
-      "likeness": 85.7,
+      "likeness": 89.6,
       "excelPages": 10,
       "ourPages": 10,
       "wordsMissing": 10,
-      "wordsExtra": 27,
+      "wordsExtra": 11,
       "first": "The columns are too narrow, so the centred page begins further right (seen at 38.9, look again)",
       "area": "column widths and row heights",
       "pages": {
@@ -393,7 +393,7 @@
         "Top Six Functions": "73.9 97.1",
         "Hires by Industry": "97.8",
         "Top Five Industries": "86.1",
-        "Hires by Location": "96.2 44.1",
+        "Hires by Location": "96.2 83.3",
         "Job Source": "96.7"
       }
     },
@@ -413,7 +413,7 @@
     {
       "id": "PUB-0020",
       "title": "47813",
-      "likeness": 79.5,
+      "likeness": 79.3,
       "excelPages": 17,
       "ourPages": 17,
       "wordsMissing": 0,
@@ -422,7 +422,7 @@
       "area": "column widths and row heights",
       "pages": {
         "Numbers": "87.6 87.7 81.0 78.9 74.9 74.8 74.8 78.3 80.5 80.7 80.5 75.2 74.8 74.7 75.0",
-        "Chart": "84.8",
+        "Chart": "82.2",
         "SomeJunk": "86.8"
       }
     },
@@ -538,7 +538,7 @@
     {
       "id": "PUB-0111",
       "title": "57181",
-      "likeness": 71.1,
+      "likeness": 71.2,
       "excelPages": 84,
       "ourPages": 84,
       "wordsMissing": 189,
@@ -546,11 +546,11 @@
       "first": "The columns are too narrow, and one more is on page 1 (seen at 33.9, look again)",
       "area": "column widths and row heights",
       "pages": {
-        "General": "96.1 94.8 94.7 96.0 95.8 95.7 95.8 95.8 95.7 95.8 95.8 95.7 95.8 95.7 95.8 94.4 94.3 95.8 95.6 95.6 95.6 95.6 95.6 95.7 95.7 95.5 95.7 95.6 95.9 94.6 94.6 95.8 95.6 95.6 95.7 95.6 95.6 95.7 95.7 95.5 95.7 95.6 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2",
-        "Detailed_report": "97.7 97.7 97.7 90.2 90.1 90.2",
-        "Summary_report": "97.9 91.7",
-        "Detailed_graph": "7.1",
-        "Summary_graph": "6.8"
+        "General": "96.1 95.9 95.9 96.0 95.8 95.7 95.8 95.8 95.7 95.8 95.8 95.7 95.8 95.7 95.8 95.8 95.8 95.8 95.6 95.6 95.6 95.6 95.6 95.7 95.7 95.5 95.7 95.6 95.9 95.8 95.8 95.8 95.6 95.6 95.7 95.6 95.6 95.7 95.7 95.5 95.7 95.6 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2",
+        "Detailed_report": "97.7 97.7 97.7 91.2 91.1 91.2",
+        "Summary_report": "97.9 93.5",
+        "Detailed_graph": "6.9",
+        "Summary_graph": "6.6"
       }
     },
     {
@@ -621,7 +621,7 @@
       "excelPages": 67,
       "ourPages": 67,
       "wordsMissing": 8,
-      "wordsExtra": 25,
+      "wordsExtra": 8,
       "first": "The columns are too narrow (seen at 44.0, look again)",
       "area": "column widths and row heights",
       "pages": {
@@ -647,7 +647,7 @@
         "Income Slab": "98.0",
         "PEP Status": "97.4 98.8",
         "KYC Status": "96.3 97.5",
-        "Rejection Reasons": "96.8 96.6 96.4 96.8 96.7 96.4 100.0 100.0 98.2",
+        "Rejection Reasons": "96.8 96.6 96.4 96.8 96.7 96.4 100.0 100.0 99.3",
         "Relationship Status": "96.7",
         "Document submission Details": "97.4",
         "State Master": "97.0",
@@ -659,7 +659,7 @@
     {
       "id": "PUB-0176",
       "title": "ConditionalFormattingSamples",
-      "likeness": 96.4,
+      "likeness": 96.5,
       "excelPages": 36,
       "ourPages": 36,
       "wordsMissing": 21,
@@ -667,23 +667,23 @@
       "first": "The buttons have no bevelled edge, and the table of bikes has no blue header and no lines (seen at 91.5, look again)",
       "area": "shapes and controls",
       "pages": {
-        "Home": "95.3 97.4",
+        "Home": "98.2 97.5",
         "Products1": "89.3",
-        "Products2": "98.2",
+        "Products2": "98.1",
         "Book tour": "94.1",
-        "Grades": "98.7 99.0",
-        "Customers1": "98.9 99.0",
+        "Grades": "98.9 99.0",
+        "Customers1": "99.0 99.0",
         "Quarters": "96.9 96.3 97.6 96.0 94.8 92.4",
-        "Bike rating": "97.7 99.2",
-        "FY months": "98.3 99.9",
-        "Regional sales": "99.4 99.9",
-        "Regional sales2": "99.5 99.9",
+        "Bike rating": "97.8 99.2",
+        "FY months": "98.4 99.9",
+        "Regional sales": "99.5 99.9",
+        "Regional sales2": "99.6 99.9",
         "Regional sales3": "99.5 99.9",
         "Mountains": "94.6 90.4",
         "Category sales": "98.8",
-        "Banded rows": "75.1 99.2",
-        "Compare to totals": "96.1 97.5 99.9",
-        "Products3": "97.1",
+        "Banded rows": "75.2 99.2",
+        "Compare to totals": "96.2 97.5 99.9",
+        "Products3": "97.0",
         "Customers2": "85.8 99.0"
       }
     },
@@ -730,15 +730,15 @@
     {
       "id": "PUB-0198",
       "title": "FormulaEvalTestData_Copy",
-      "likeness": 98.2,
+      "likeness": 99,
       "excelPages": 116,
       "ourPages": 116,
       "wordsMissing": 10,
-      "wordsExtra": 11,
+      "wordsExtra": 9,
       "first": "The columns are too narrow, and one more is on page 1 (seen at 42.3, look again)",
       "area": "column widths and row heights",
       "pages": {
-        "EverythingTests": "98.9 99.0 98.7 98.9 98.8 98.7 98.8 98.7 98.8 98.8 98.8 98.6 98.7 98.8 99.0 99.0 98.8 98.9 98.8 98.7 98.8 98.8 98.7 98.8 98.8 98.9 99.0 98.7 99.1 98.5 98.2 98.8 98.7 98.3 98.6 98.4 98.8 97.8 98.9 100.0 100.0 98.9 98.9 98.5 98.9 94.7 98.1 97.1 98.6 98.8 97.3 97.9 98.0 98.8 98.7 98.4 99.0 98.0 98.2 98.1 100.0 100.0 100.0 100.0 100.0 97.3 100.0 100.0 100.0 100.0 99.0 96.2 98.5 100.0 100.0 100.0 100.0 98.6 100.0 97.7 98.8 100.0 98.4 100.0 99.1 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 0.0",
+        "EverythingTests": "98.9 99.0 98.7 98.9 98.8 98.7 98.8 98.7 98.8 98.8 98.8 98.6 98.7 98.8 99.0 99.0 98.8 98.9 98.8 98.7 98.8 98.8 98.7 98.8 98.8 98.9 99.0 98.7 99.1 98.5 98.2 98.8 98.7 98.3 98.6 98.4 98.8 97.8 98.9 100.0 100.0 98.9 98.9 98.5 98.9 94.7 98.1 97.1 98.6 98.8 97.3 97.9 98.0 98.8 98.7 98.4 99.0 98.0 98.2 98.1 100.0 100.0 100.0 100.0 100.0 97.3 100.0 100.0 100.0 100.0 99.0 96.2 98.5 100.0 100.0 100.0 100.0 98.6 100.0 97.7 98.8 100.0 98.4 100.0 99.1 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0",
         "FinanceLibTests": "97.2 97.3 99.2 99.5",
         "StatsLibTests": "99.2 98.7",
         "misc": "97.9"
@@ -858,13 +858,11 @@
     {
       "id": "PUB-0238",
       "title": "WithChartSheet",
-      "likeness": 95.6,
+      "likeness": 97.8,
       "excelPages": 9,
       "ourPages": 9,
-      "wordsMissing": 3,
+      "wordsMissing": 0,
       "wordsExtra": 0,
-      "first": "The second row of the chart's labels, the years, is missing",
-      "area": "charts",
       "pages": {
         "Sheet1": "98.2",
         "Sheet6": "98.8 98.8",
@@ -872,7 +870,7 @@
         "Sheet4": "98.6",
         "Sheet3": "98.0",
         "Sheet2": "98.1",
-        "Chart2": "74.7"
+        "Chart2": "94.1"
       }
     },
     {
@@ -1016,10 +1014,10 @@
     {
       "id": "edge-annual-report",
       "title": "edge-annual-report",
-      "likeness": 93.5,
+      "likeness": 94,
       "excelPages": 29,
       "ourPages": 29,
-      "wordsMissing": 35,
+      "wordsMissing": 31,
       "wordsExtra": 1,
       "first": "sheet 'Income', page 1: from 'Offices' on, words stand 4 pt too high",
       "pages": {
@@ -1033,7 +1031,7 @@
         "Equity": "98.1",
         "Segments": "85.1",
         "Regions": "97.5",
-        "Months": "83.0",
+        "Months": "95.7",
         "Budget": "97.3",
         "People": "97.0 97.3",
         "Assets": "97.4 97.4 97.3 97.3",
@@ -1043,7 +1041,7 @@
         "Risks": "96.8",
         "Five years": "95.4",
         "Ledger": "97.6 97.5",
-        "Signatures": "96.0"
+        "Signatures": "96.3"
       }
     },
     {
@@ -1128,14 +1126,14 @@
     {
       "id": "edge-ferry-sales",
       "title": "edge-ferry-sales",
-      "likeness": 97.1,
+      "likeness": 97.8,
       "excelPages": 30,
       "ourPages": 30,
-      "wordsMissing": 33,
+      "wordsMissing": 24,
       "wordsExtra": 22,
-      "first": "sheet 'Summary', page 1: from '100,000' on, words stand 6 pt too low",
+      "first": "sheet 'Summary', page 2: 'Sold' belongs on another page",
       "pages": {
-        "Summary": "83.2 84.0",
+        "Summary": "92.1 97.6",
         "By route": "97.2 97.2 97.1 97.3",
         "Margin": "98.4 98.1 98.1 98.2 98.4 98.1 98.2 98.2",
         "Price bands": "97.7 97.8",
@@ -1198,7 +1196,7 @@
       "wordsExtra": 0,
       "first": "sheet 'Claims by view', page 1: from 'North' on, words stand 33 pt too far right",
       "pages": {
-        "Offer": "97.7",
+        "Offer": "97.8",
         "Schedule": "95.0 95.2 95.3 95.3 94.4",
         "Claims": "97.9",
         "Claims by view": "96.6",
@@ -1214,19 +1212,19 @@
     {
       "id": "edge-machine-manual",
       "title": "edge-machine-manual",
-      "likeness": 87.4,
+      "likeness": 88.4,
       "excelPages": 14,
       "ourPages": 15,
       "wordsMissing": 14,
-      "wordsExtra": 167,
+      "wordsExtra": 168,
       "first": "sheet 'Title', page 1: 'fills' is printed, and Excel does not print it",
       "pages": {
-        "Title": "84.4 95.7",
+        "Title": "93.9 96.7",
         "Overview": "95.7",
-        "Plan": "97.1 95.4",
-        "Signs (sampler)": "96.7 -",
-        "Safety": "83.1 93.8",
-        "Pictures": "95.9 95.6",
+        "Plan": "97.2 95.4",
+        "Signs (sampler)": "97.2 -",
+        "Safety": "84.1 95.9",
+        "Pictures": "95.9 96.0",
         "Wiring": "93.7 94.5",
         "Service": "96.6 93.3"
       }
@@ -1234,34 +1232,33 @@
     {
       "id": "edge-meter-round",
       "title": "edge-meter-round",
-      "likeness": 93.5,
+      "likeness": 97.4,
       "excelPages": 48,
       "ourPages": 48,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "first": "sheet 'Remarks', page 2: from 'shaft;' on, words stand 5 pt too far left",
       "pages": {
         "Readings": "98.8 97.6 97.3 97.5 97.4 97.6 97.6 97.3 97.5 97.4 97.5 97.6 97.4 97.6 97.3 97.5 97.6 97.4 97.5 97.3 97.6 97.6 97.4 97.6 97.3 97.5 97.6 97.5",
         "Rounds": "98.0 98.4",
-        "Remarks": "94.2 72.3 92.2 91.4 93.8 93.5 73.0 69.3 97.0 69.4 96.6 96.6 96.7 96.6 73.6 69.5",
+        "Remarks": "99.0 98.7 98.6 98.7 98.8 98.8 98.8 98.9 97.0 96.7 96.6 96.6 96.7 96.6 96.5 97.2",
         "Key": "92.9 92.7"
       }
     },
     {
       "id": "edge-port-week",
       "title": "edge-port-week",
-      "likeness": 93.5,
+      "likeness": 95.6,
       "excelPages": 38,
       "ourPages": 38,
       "wordsMissing": 41,
-      "wordsExtra": 31,
+      "wordsExtra": 26,
       "first": "sheet 'Berths', page 1: 'Nordlys' is on another page",
       "pages": {
         "Berths": "94.2 95.1 95.0 94.8",
         "Tide": "97.6 98.5 89.8",
         "Pilots": "96.4",
-        "By-laws": "98.5 99.2 96.4 99.6 99.5 97.0 98.6 93.4 97.8 98.1",
-        "Cranes": "98.5 97.8 98.4 95.9 94.4 27.4 98.0 88.4",
+        "By-laws": "99.4 99.3 99.2 99.6 99.5 99.1 99.0 98.7 97.8 98.1",
+        "Cranes": "98.5 98.1 98.4 95.9 94.4 97.7 98.0 88.4",
         "Archive": "95.8 95.7 95.1 94.9",
         "Late": "88.6 88.5 88.3 88.3 88.2 97.7",
         "Slip": "98.9",
@@ -1311,7 +1308,7 @@
       "first": "sheet 'Site', page 1: '2026' is on another page",
       "pages": {
         "Site": "32.2 23.6 90.3",
-        "Lake level": "57.1",
+        "Lake level": "57.2",
         "Upright": "72.9",
         "The pit in the round": "2.4",
         "Survey": "98.1"
@@ -1324,7 +1321,7 @@
       "excelPages": 70,
       "ourPages": 70,
       "wordsMissing": 227,
-      "wordsExtra": 168,
+      "wordsExtra": 138,
       "first": "sheet 'Conditions', page 5: from 'Even' on, words stand 6 pt too far right",
       "pages": {
         "Cover": "95.9 93.5",
@@ -1338,7 +1335,7 @@
         "Remarks": "96.4",
         "Schedule": "99.3 99.6",
         "Long title": "95.4 95.4 95.4 96.3 96.3 96.2",
-        "Annex": "44.3 46.7 57.8 60.0 29.2 32.0",
+        "Annex": "44.3 46.7 57.8 60.0 31.5 34.3",
         "Envelope": "96.9",
         "Wide": "85.1 80.4",
         "Narrow": "93.3 94.5 96.2 94.1",
@@ -1349,14 +1346,14 @@
     {
       "id": "edge-waterworks-year",
       "title": "edge-waterworks-year",
-      "likeness": 89.2,
+      "likeness": 90,
       "excelPages": 8,
       "ourPages": 8,
-      "wordsMissing": 79,
+      "wordsMissing": 76,
       "wordsExtra": 22,
       "first": "sheet 'Report', page 1: from '600k' on, words stand 14 pt too far left",
       "pages": {
-        "Report": "83.5 70.6 87.5 84.4",
+        "Report": "83.5 77.0 87.5 84.4",
         "Year's figures": "95.1 97.1",
         "Levels": "98.3 96.9"
       }

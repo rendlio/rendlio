@@ -3,14 +3,14 @@
   "engine": "1.0.2",
   "excel": "16.0.20625.20254-CC",
   "fontProfile": "ofl-only",
-  "state": "bc9902e88b648702919c93a0d717e30efe1af4ab",
+  "state": "8d1e9957360c02b80ec4418e704d16f7cc1e51ad",
   "summary": {
     "files": 360,
     "compared": 336,
     "likeness": 95.9,
     "samePages": 331,
-    "everyWord": 279,
-    "acceptable": 256,
+    "everyWord": 283,
+    "acceptable": 258,
     "nothingToPrint": 15,
     "notInExcel": 9,
     "notMeasured": 0
@@ -19,11 +19,11 @@
   "reasons": [
     {
       "kind": "word",
-      "files": 47
+      "files": 46
     },
     {
       "kind": "drawing",
-      "files": 22
+      "files": 24
     },
     {
       "kind": "columns",
@@ -38,15 +38,15 @@
       "files": 4
     },
     {
-      "kind": "extra word",
-      "files": 3
-    },
-    {
       "kind": "paper",
       "files": 1
     },
     {
       "kind": "rows",
+      "files": 1
+    },
+    {
+      "kind": "extra word",
       "files": 1
     }
   ],
@@ -58,7 +58,7 @@
       "excelPages": 3,
       "pages": 3,
       "wordsMissing": 0,
-      "wordsExtra": 1,
+      "wordsExtra": 0,
       "band": "D",
       "reasonKind": "columns",
       "reason": "from \u0027Click\u0027 on, words stand 6 pt too far left"
@@ -118,7 +118,7 @@
       "excelPages": 11,
       "pages": 11,
       "wordsMissing": 8,
-      "wordsExtra": 24,
+      "wordsExtra": 8,
       "band": "D",
       "reasonKind": "pages",
       "reason": "C-SHEET-PAGE-COUNT: sheet \u0027Hires by Function\u0027: oracle prints 0 page(s), candidate prints 1"
@@ -130,7 +130,7 @@
       "excelPages": 11,
       "pages": 11,
       "wordsMissing": 8,
-      "wordsExtra": 24,
+      "wordsExtra": 8,
       "band": "D",
       "reasonKind": "pages",
       "reason": "C-SHEET-PAGE-COUNT: sheet \u0027Hires by Function\u0027: oracle prints 0 page(s), candidate prints 1"
@@ -166,7 +166,7 @@
       "excelPages": 10,
       "pages": 10,
       "wordsMissing": 10,
-      "wordsExtra": 27,
+      "wordsExtra": 11,
       "band": "D",
       "reasonKind": "word",
       "reason": "\u0027workbook\u0027 reads \u0027workbook.xlsx\u0027"
@@ -598,10 +598,10 @@
       "excelPages": 6,
       "pages": 6,
       "wordsMissing": 0,
-      "wordsExtra": 1,
-      "band": "D",
-      "reasonKind": "extra word",
-      "reason": "C-TEXT-EXTRA: candidate \u0027\u73FE\u4EE3\u306E\u4EE3\u8868\u7684\u306A\u4F01\u696D\u5F62\u614B\u306E\u4E00\u3002\u682A\u4E3B\u306F\u682A\u5F0F\u306E\u5F15\u53D7\u4FA1\u984D\u3092\u9650\u5EA6\u3068\u3059\u308B\u6709\u9650\u306E\u51FA\u8CC7\u7FA9\u52D9\u3092\u8CA0\u3046\u3060\u3051\u3068\u306A\u308B\u0027 at (-441.84, 225.15) pt is not in the oracle"
+      "wordsExtra": 0,
+      "band": "B",
+      "reasonKind": "drawing",
+      "reason": "M-SSIM-FLOOR: page SSIM 0.95785 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
     },
     {
       "id": "PUB-0047",
@@ -1377,8 +1377,8 @@
       "likeness": 96.2,
       "excelPages": 84,
       "pages": 84,
-      "wordsMissing": 20436,
-      "wordsExtra": 86,
+      "wordsMissing": 20692,
+      "wordsExtra": 84,
       "band": "D",
       "reasonKind": "page break",
       "reason": "\u0027Bearbeitung\u0027 is on page 2, Excel prints it on page 1"
@@ -2146,7 +2146,7 @@
       "excelPages": 67,
       "pages": 67,
       "wordsMissing": 8,
-      "wordsExtra": 25,
+      "wordsExtra": 8,
       "band": "D",
       "reasonKind": "word",
       "reason": "C-TEXT-MISSING: oracle \u0027APP_OTH_COMAPP_PS_TOATTUH_SCOMP_STATUS\u0027 reads \u0027APP_OTH_COMAPP_PS_TOATTHU_SCOMP_STATUS\u0027 in the candidate, at (541.87, 301.37) pt"
@@ -2154,7 +2154,7 @@
     {
       "id": "PUB-0176",
       "outcome": "compared",
-      "likeness": 95.3,
+      "likeness": 98.2,
       "excelPages": 36,
       "pages": 36,
       "wordsMissing": 21,
@@ -2422,7 +2422,7 @@
       "excelPages": 116,
       "pages": 116,
       "wordsMissing": 10,
-      "wordsExtra": 11,
+      "wordsExtra": 9,
       "band": "D",
       "reasonKind": "word",
       "reason": "C-TEXT-MISSING: oracle \u0027I\u0027 is not in the candidate, at (67.824, 266.57) pt"
@@ -2901,11 +2901,11 @@
       "likeness": 98.2,
       "excelPages": 9,
       "pages": 9,
-      "wordsMissing": 3,
+      "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
-      "reasonKind": "word",
-      "reason": "C-TEXT-NUM: oracle \u00272005\u0027 is not in the candidate, at (196.42, 523.92) pt"
+      "band": "C",
+      "reasonKind": "drawing",
+      "reason": "M-SSIM-FLOOR: page SSIM 0.9584 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
     },
     {
       "id": "PUB-0239",
@@ -3346,10 +3346,10 @@
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 0,
-      "wordsExtra": 8,
-      "band": "D",
-      "reasonKind": "extra word",
-      "reason": "C-TEXT-EXTRA: candidate \u0027conditional\u0027 at (2.88, 65.096) pt is not in the oracle"
+      "wordsExtra": 0,
+      "band": "A",
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0276",
