@@ -567,7 +567,8 @@ internal sealed partial class ShapeTextLayout
                     alignment,
                     y,
                     y + pitch,
-                    line.Height));
+                    line.Height,
+                    line.OneLetter));
 
                 y += pitch;
                 end = y;
@@ -697,8 +698,10 @@ internal sealed partial class ShapeTextLayout
                 lines[at].Alignment,
                 lines[at].LeftPt - box.X,
                 box.X + box.W - lines[at].RightPt,
-                segments[at].Count == 0 || IsBlank(segments[at][0].Text[0]) ? starts[at] + shift : null,
-                segments[at].Count == 0 || (!wraps && IsBlank(segments[at][^1].Text[^1])) ? starts[at] + shift + widths[at] : null));
+                segments[at].Count == 0 || lines[at].OneLetter || IsBlank(segments[at][0].Text[0]) ? starts[at] + shift : null,
+                segments[at].Count == 0 || lines[at].OneLetter || (!wraps && IsBlank(segments[at][^1].Text[^1])) ? starts[at] + shift + widths[at] : null,
+                lines[at].OneLetter ? baseline - lines[at].Height.AbovePt : null,
+                lines[at].OneLetter ? baseline + lines[at].Height.BelowPt : null));
         }
 
         return ops;
@@ -735,7 +738,8 @@ internal sealed partial class ShapeTextLayout
                         ? Undrawn(Empty(paragraph, piece, style), location)
                         : Height(runs, divided.Has(line + 1) ? null : End(paragraph, piece, runs[^1].SizePt, style), location),
                     First: at == 0 && line == 0,
-                    InsideKorean: line > 0 && EndsInsideKorean(divided[line - 1].Runs, runs));
+                    InsideKorean: line > 0 && EndsInsideKorean(divided[line - 1].Runs, runs),
+                    OneLetter: divided.Has(line + 1) && IsCutBehindOneLetter([runs, divided[line + 1].Runs], 0));
             }
         }
     }
@@ -1025,9 +1029,7 @@ internal sealed partial class ShapeTextLayout
         double natural = height.NaturalPt;
         double descent = height.BelowPt;
 
-        double pitch = spacing is { Unit: TextSpacingUnit.Points } points
-            ? Math.Max(0.0, points.Value / ShapeTextRules.HundredthsPerPoint)
-            : Math.Max(0.0, ((spacing?.Value ?? ShapeTextRules.PercentScale) - reduction) / ShapeTextRules.PercentScale) * natural;
+        double pitch = Pitch(spacing, reduction, natural);
 
         double letters = pitch - descent;
         double quarters = 0.75 * pitch;
@@ -1037,6 +1039,11 @@ internal sealed partial class ShapeTextLayout
             : Math.Max(letters, quarters - deep);
         return (pitch, ascent, descent);
     }
+
+    /// <summary>What <c>a:lnSpc</c> makes of the height a line has by itself, less what an autofit takes from it.</summary>
+    private static double Pitch(TextSpacing? spacing, double reduction, double natural) => spacing is { Unit: TextSpacingUnit.Points } points
+        ? Math.Max(0.0, points.Value / ShapeTextRules.HundredthsPerPoint)
+        : Math.Max(0.0, ((spacing?.Value ?? ShapeTextRules.PercentScale) - reduction) / ShapeTextRules.PercentScale) * natural;
 
     /// <summary>
     /// <c>a:spcBef</c> or <c>a:spcAft</c> in points: <c>a:spcPts</c> as stated, or <c>a:spcPct</c> of
@@ -1112,15 +1119,16 @@ internal sealed partial class ShapeTextLayout
     }
 
     /// <summary>
-    /// One line before the block is placed: its runs, their rules, its height, whether it opens its paragraph, and whether
-    /// the one before it ends between two syllables of Korean.
+    /// One line before the block is placed: its runs, their rules, its height, whether it opens its paragraph, whether the
+    /// one before it ends between two syllables of Korean, and whether <see cref="IsCutBehindOneLetter"/> says so of it.
     /// </summary>
     private sealed record PendingLine(
         List<StyledRun> Runs,
         IReadOnlyList<RunDecoration> Decorations,
         LineHeight Height,
         bool First,
-        bool InsideKorean);
+        bool InsideKorean,
+        bool OneLetter);
 
     /// <summary>A sequence that is worked out as far as it is asked for, and no part of it twice.</summary>
     private sealed class AsAsked<T>(IEnumerable<T> source)
@@ -1161,7 +1169,7 @@ internal sealed partial class ShapeTextLayout
 
     /// <summary>
     /// One line placed in the block: its own left and right edges, its baseline below the block top, its alignment, the band
-    /// it has of the block, and its height at 100 %.
+    /// it has of the block, its height at 100 %, and whether <see cref="IsCutBehindOneLetter"/> says so of it.
     /// </summary>
     private sealed record LaidLine(
         double LeftPt,
@@ -1170,7 +1178,8 @@ internal sealed partial class ShapeTextLayout
         TextAlignment Alignment,
         double TopPt,
         double BottomPt,
-        LineHeight Height);
+        LineHeight Height,
+        bool OneLetter);
 
     /// <summary>One paragraph's bullet: the run, its pen, and the line whose baseline it shares.</summary>
     private sealed record LaidBullet(StyledRun Run, double XPt, int Line);

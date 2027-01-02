@@ -12,11 +12,16 @@ namespace Rendlio.Ooxml;
 /// Whether an <c>a:effectLst</c> or an <c>a:effectDag</c> is there, an empty one too: Excel then takes none of
 /// the style's (FS-19 §6).
 /// </param>
-internal readonly record struct StatedEffects(ShapeEffects Value, bool Listed)
+/// <param name="Staged">
+/// Whether an <c>a:sp3d</c> states something where a scene may stand that the frame does not name: the style of a diagram has
+/// one for all its shapes together.
+/// </param>
+internal readonly record struct StatedEffects(ShapeEffects Value, bool Listed, bool Staged = false)
 {
     /// <summary>
     /// The frame's effects: each of its own blocks where it states one, an empty one too, else the one its style brings
-    /// (measured). An <c>a:sp3d</c> without an <c>a:scene3d</c> shows nothing.
+    /// (measured). An <c>a:sp3d</c> without an <c>a:scene3d</c> shows nothing, and is undrawn in a diagram. One of a material
+    /// that is farther from Excel's page under any light here than without one has none.
     /// </summary>
     /// <param name="styled">What the style's <c>a:effectRef</c> resolves to.</param>
     /// <returns>The effects.</returns>
@@ -25,12 +30,13 @@ internal readonly record struct StatedEffects(ShapeEffects Value, bool Listed)
         ShapeEffects scene = Value.Light is null ? styled : Value;
         ShapeEffects body = Value.Depth is null ? styled : Value;
         bool lit = scene.Light is not null;
+        bool drawn = lit && body.Depth?.Material != ShapeMaterial.Flat;
         return (Listed ? Value : styled) with
         {
             HasScene3D = lit && scene.HasScene3D,
-            HasShape3D = lit && body.HasShape3D,
-            Light = scene.Light,
-            Depth = lit ? body.Depth : null,
+            HasShape3D = lit ? body.HasShape3D : Staged,
+            Light = drawn ? scene.Light : null,
+            Depth = drawn ? body.Depth : null,
         };
     }
 }
@@ -86,18 +92,19 @@ internal sealed partial class DrawingMlReader
                     value = read ?? value with { HasOtherEffect = true };
                     return read is not null;
                 });
-                return (new StatedEffects(value, Listed: true), true);
+                return (effects with { Value = value, Listed = true }, true);
 
             case EffectDagElement:
-                return (new StatedEffects(value with { HasOtherEffect = true }, Listed: true), false);
+                return (effects with { Value = value with { HasOtherEffect = true }, Listed = true }, false);
 
             case Scene3DElement:
                 (ShapeLight light, bool aside) = Scene(reader);
                 return (effects with { Value = value with { Light = light, HasScene3D = aside } }, true);
 
             case Shape3DElement:
+                bool staged = InDiagram && (reader.HasAttributes || !reader.IsEmptyElement);
                 (ShapeDepth depth, bool undrawn) = Depth(reader);
-                return (effects with { Value = value with { Depth = depth, HasShape3D = undrawn } }, true);
+                return (effects with { Value = value with { Depth = depth, HasShape3D = undrawn }, Staged = staged }, true);
 
             default:
                 return (effects, false);
@@ -330,6 +337,7 @@ internal sealed partial class DrawingMlReader
             "matte" or "legacyMatte" => ShapeMaterial.Matte,
             "plastic" => ShapeMaterial.Plastic,
             "softEdge" => ShapeMaterial.SoftEdge,
+            "flat" => ShapeMaterial.Flat,
             _ => null,
         };
         bool solid = PositiveEmu(reader, "extrusionH", "sp3d/@extrusionH") is > 0;
@@ -350,7 +358,7 @@ internal sealed partial class DrawingMlReader
             return false;
         });
 
-        return (new ShapeDepth(material ?? ShapeMaterial.WarmMatte, bevel, solid), contoured || material is null);
+        return (new ShapeDepth(material ?? ShapeMaterial.WarmMatte, bevel, solid), contoured || material is null or ShapeMaterial.Flat);
     }
 
     private BevelPreset Form(XmlReader reader, string face) => reader.GetAttribute("prst") switch

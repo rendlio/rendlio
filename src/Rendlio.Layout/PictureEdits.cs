@@ -208,6 +208,12 @@ internal sealed class PictureEdits
     /// </summary>
     internal const long MostPieces = 100_000;
 
+    /// <summary>
+    /// The most looks the letters of a workbook have together, as <see cref="ShapeTextLayout.LooksOf"/> counts them. A title of
+    /// thirty letters with a gradient, an outline and a shadow has 360, and can stand on 277 sheets.
+    /// </summary>
+    internal const long MostLooks = 100_000;
+
     /// <summary>How often the pixels of an effect count besides, that are held until another is painted of them.</summary>
     private const long KeptShare = 4;
 
@@ -231,6 +237,8 @@ internal sealed class PictureEdits
     private EditBudget? _budget;
 
     private long _pieces;
+
+    private long _looks;
 
     /// <summary>The payload that holds only what a page shows of a part.</summary>
     /// <param name="source">A <c>jpeg</c> or <c>png</c> payload.</param>
@@ -461,6 +469,12 @@ internal sealed class PictureEdits
         return working;
     }
 
+    /// <summary>Counts pixels that are gone over once more for a picture that is being painted, before they are.</summary>
+    /// <param name="pixels">How many they are.</param>
+    /// <param name="governor">The run's governor.</param>
+    /// <exception cref="ResourceLimitException">As in <see cref="Make"/>.</exception>
+    internal void Counting(long pixels, ResourceGovernor governor) => Budget(governor).Charge(pixels);
+
     /// <summary>
     /// Counts the pixels of effects that are held until the effect of another frame is painted of them. They were counted when
     /// they were painted, and then given back; those that stay are memory, and a file of a few kilobytes can ask for many.
@@ -487,6 +501,20 @@ internal sealed class PictureEdits
         }
 
         _pieces += (long)pieces;
+        return true;
+    }
+
+    /// <summary>Counts the looks of the letters of a text, before their outlines are made.</summary>
+    /// <param name="looks">How many they are.</param>
+    /// <returns>Whether the workbook still has room for them. If not, they are not counted.</returns>
+    internal bool Dress(long looks)
+    {
+        if (looks > MostLooks - _looks)
+        {
+            return false;
+        }
+
+        _looks += looks;
         return true;
     }
 

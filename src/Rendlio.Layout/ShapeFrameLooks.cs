@@ -503,7 +503,7 @@ internal sealed partial class ShapeFramePainter
         _ops.RemoveRange(first, framed.Count);
         bool paints = effects.HasDrawn || framed.Exists(static op => op is ShapeSampledOp);
         FrameLook? look = paints && !again && FrameLook.DigestOf(framed, effects.Light is null ? [] : body.Outline, text is null ? [] : [text.Band, .. letters]) is { } ink
-            ? new FrameLook(ink, FrameLook.Colourless(effects), inks.Shadow, inks.Inner, inks.Glow, place, box, mirror, Scale)
+            ? new FrameLook(ink, FrameLook.Colourless(effects), inks.Shadow, inks.Inner, inks.Glow, place, box, mirror, Scale, body.Turned, body.Filled, body.Letters)
             : null;
         if (look is { } asked && Pictures.Images.Looks.TryGetValue(asked, out ImmutableArray<ShapePaintOp> before))
         {
@@ -565,7 +565,21 @@ internal sealed partial class ShapeFramePainter
     {
         // The light comes first. The soft edge comes before all others (measured): it takes the inner shadow back with the
         // fill it lies on, and the glow and the shadow are those of what it leaves.
-        List<ShapePaintOp> drawn = effects.Light is { } shines ? Lit(framed, shines, effects.Depth, body) : framed;
+        List<ShapePaintOp> drawn = framed;
+        int? lines = null;
+        if (effects.Light is { } shines)
+        {
+            // A light makes one picture of a picture and its line. An inner shadow lies between the two, and so they are lit
+            // one after the other for it.
+            bool apart = inks.Inner is not null && framed.Exists(IsLine) && framed.Exists(static op => op is not (ShapeFillOp or ShapeStrokeOp));
+            drawn = Lit(apart ? [.. framed.Where(static op => !IsLine(op))] : framed, shines, effects.Depth, body);
+            if (apart)
+            {
+                lines = drawn.Count;
+                drawn.AddRange(Lit([.. framed.Where(IsLine)], shines, effects.Depth, body));
+            }
+        }
+
         bool softens = effects.SoftEdge is > 0;
         drawn = softens && Softened(Shaded(drawn), effects.SoftEdge!.Value / EmuPerPoint) is { } softened ? [softened] : drawn;
         ShapePictureOp? around =
@@ -580,15 +594,16 @@ internal sealed partial class ShapeFramePainter
         painted.AddRange(softens ? drawn : Shaded(drawn));
         return painted;
 
-        // An inner shadow lies between the fill and the line.
+        // An inner shadow lies between the fill and the line. That of letters is one of both, and lies on them (measured).
         List<ShapePaintOp> Shaded(List<ShapePaintOp> of)
         {
-            if (inks.Inner is not { } within || InnerShadow(effects.InnerShadow!, within, of, place, box) is not { } inside)
+            List<ShapePaintOp> throws = body.Letters ? of : lines is { } from ? of[..from] : [.. of.Where(static op => !IsLine(op))];
+            if (inks.Inner is not { } within || InnerShadow(effects.InnerShadow!, within, throws, place, box) is not { } inside)
             {
                 return of;
             }
 
-            int line = of.FindIndex(IsLine);
+            int line = body.Letters ? -1 : lines ?? of.FindIndex(IsLine);
             List<ShapePaintOp> shaded = [.. of];
             shaded.Insert(line < 0 ? shaded.Count : line, inside);
             return shaded;
@@ -730,15 +745,19 @@ internal sealed partial class ShapeFramePainter
     }
 
     /// <summary>A shadow the outline throws into the shape: what of the fill lies outside of the moved, spread fill.</summary>
+    /// <param name="shadow">The effect.</param>
+    /// <param name="rgba">Its colour.</param>
+    /// <param name="filled">What throws it, and what it falls on.</param>
+    /// <param name="place">What takes the frame's box to the sheet.</param>
+    /// <param name="box">The box.</param>
     private ShapePictureOp? InnerShadow(
         ShapeShadow shadow,
         uint rgba,
-        List<ShapePaintOp> drawn,
+        List<ShapePaintOp> filled,
         ShapeTransform place,
         IrRect box)
     {
-        List<ShapePaintOp> filled = [.. drawn.Where(static op => !IsLine(op))];
-        if (Reach([.. filled]) is not { } ink)
+        if (Reach(filled) is not { } ink)
         {
             return null;
         }

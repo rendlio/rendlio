@@ -20,12 +20,22 @@ internal static class PaintedShape
     /// <param name="effects">Its effects.</param>
     /// <param name="lined">Whether it has a line of two points in its own colour.</param>
     /// <param name="change">What else the shape states, or null.</param>
+    /// <param name="sources">What the shapes of a workbook have together, or null for a workbook of this one.</param>
+    /// <param name="limits">The limits, or null for the usual ones.</param>
+    /// <param name="reports">What takes the report, or null.</param>
     /// <param name="blackAndWhite">Whether its sheet prints in black and white.</param>
     /// <returns>The ops, the lowest first.</returns>
-    internal static ShapePaintOp[] Painted(ShapeEffects effects, bool lined = true, Func<ShapeContent, ShapeContent>? change = null, bool blackAndWhite = false)
+    internal static ShapePaintOp[] Painted(
+        ShapeEffects effects,
+        bool lined = true,
+        Func<ShapeContent, ShapeContent>? change = null,
+        PictureSources? sources = null,
+        ResourceLimits? limits = null,
+        ReportBuilder? reports = null,
+        bool blackAndWhite = false)
     {
-        var report = new ReportBuilder(LayoutStageMessages.Messages);
-        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        ReportBuilder report = reports ?? new ReportBuilder(LayoutStageMessages.Messages);
+        using var governor = new ResourceGovernor(limits ?? ResourceLimits.Defaults, CancellationToken.None);
         using var text = ShapeTextStage.Create(report);
         var content = new ShapeContent(
             new ShapeGeometry.Preset("rect", []),
@@ -55,7 +65,7 @@ internal static class PaintedShape
                     new ReportLocation("Sheet1", "A1", "Box"),
                     report,
                     text.Layout,
-                    TestPictures.None with { Governor = governor })
+                    (sources ?? TestPictures.None) with { Governor = governor })
                 .ShouldNotBeNull().Ops,
         ];
     }

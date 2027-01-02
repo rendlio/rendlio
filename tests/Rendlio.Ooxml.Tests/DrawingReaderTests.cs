@@ -462,6 +462,21 @@ public sealed class DrawingReaderTests
             .ShouldBe(style with { Depth = new ShapeDepth(), HasShape3D = false });
         new StatedEffects(ShapeEffects.None with { Depth = raised, HasShape3D = true }, Listed: false).Over(ShapeEffects.None)
             .ShouldBe(ShapeEffects.None);
+
+        // Where a scene may stand that the frame does not name, as in a diagram, the body is undrawn and not nothing.
+        new StatedEffects(ShapeEffects.None with { Depth = raised }, Listed: false, Staged: true).Over(ShapeEffects.None)
+            .ShouldBe(ShapeEffects.None with { HasShape3D = true });
+        new StatedEffects(ShapeEffects.None with { Depth = raised, Light = lit }, Listed: false, Staged: true).Over(ShapeEffects.None)
+            .ShouldBe(ShapeEffects.None with { Depth = raised, Light = lit });
+
+        // The material flat is farther from Excel's page under any light here than without one (measured): the frame has neither
+        // light nor bevel, whether it states the material or its style does.
+        ShapeDepth level = raised with { Material = ShapeMaterial.Flat };
+        ShapeEffects unlit = effects with { HasScene3D = true, HasShape3D = true };
+        default(StatedEffects).Over(style with { Depth = level }).ShouldBe(unlit);
+        new StatedEffects(ShapeEffects.None with { Depth = level, HasShape3D = true }, Listed: false).Over(style).ShouldBe(unlit);
+        new StatedEffects(ShapeEffects.None with { Depth = raised }, Listed: false).Over(style with { Depth = level })
+            .ShouldBe(style with { HasShape3D = false });
         DrawingMlReader.ResolveEffects(new StyleReference(0, red), scheme).ShouldBe(ShapeEffects.None);
     }
 

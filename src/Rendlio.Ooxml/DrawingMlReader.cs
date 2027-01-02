@@ -195,6 +195,12 @@ internal sealed partial class DrawingMlReader
     }
 
     /// <summary>
+    /// Whether what is read is the finished drawing of a diagram: its scene stands in the style of the diagram, which the drawing
+    /// does not name.
+    /// </summary>
+    internal bool InDiagram { get; init; }
+
+    /// <summary>
     /// Creates a reader for the <b>theme part's own</b> <c>a:fmtScheme</c>, whose colour scheme is
     /// still being filled in and which declares no relationships this type follows.
     /// </summary>

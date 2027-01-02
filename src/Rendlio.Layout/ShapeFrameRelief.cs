@@ -9,13 +9,17 @@ namespace Rendlio.Layout;
 /// <param name="Outline">Its outline on the sheet.</param>
 /// <param name="Turned">What the frame is turned by with its mirrors left aside, in 60000ths of a degree.</param>
 /// <param name="Filled">Whether the frame has a fill, on whichever of its paths that shows: one without is its line alone.</param>
-internal readonly record struct FrameBody(ImmutableArray<ShapeSubpath> Outline, long Turned, bool Filled);
+/// <param name="Letters">Whether it is letters: their inner shadow begins at the edge of their line and lies on it (measured).</param>
+internal readonly record struct FrameBody(ImmutableArray<ShapeSubpath> Outline, long Turned, bool Filled, bool Letters = false);
 
 /// <content>The light of an <c>a:scene3d</c> and the bevel of an <c>a:sp3d</c> (FS-19 §6.1).</content>
 internal sealed partial class ShapeFramePainter
 {
     /// <summary>How far in from its edge the outermost pixel of a bevel is looked at, in pixels.</summary>
     private const double EdgePixel = 0.25;
+
+    /// <summary>How many pixels around a part are asked how far outside of it they lie: the first still shows.</summary>
+    private const int EdgeMargin = 2;
 
     /// <summary>What a frame with a light draws: its own colours as the light leaves them, and its bevel.</summary>
     /// <param name="framed">What it draws without one.</param>
@@ -88,21 +92,11 @@ internal sealed partial class ShapeFramePainter
         double width = raised.Bevel.Width / EmuPerPoint;
         double rise = (double)raised.Bevel.Height / raised.Bevel.Width;
         double least = EdgePixel / grid.PerPoint;
-        List<EdgeDistances> parts =
-            [.. raised.Parts.Select(part => EdgeDistances.Of(part.Edges, grid, Governor, Covered(part.Along))).OfType<EdgeDistances>()];
+        Func<int, (double Distance, double OutX, double OutY)> inside = Inside(raised.Parts, grid);
         byte[] alpha = painted.Alpha!;
         Shade(painted, covered, lighting, at =>
         {
-            (double distance, double outX, double outY) = (double.NegativeInfinity, 0.0, 0.0);
-            foreach (EdgeDistances part in parts)
-            {
-                (double Distance, double OutX, double OutY) here = part.At(at % grid.Width, at / grid.Width);
-                if (here.Distance > distance)
-                {
-                    (distance, outX, outY) = here;
-                }
-            }
-
+            (double distance, double outX, double outY) = inside(at);
             double pixels = distance * grid.PerPoint;
             if (cuts && pixels < 0.5)
             {
@@ -119,19 +113,59 @@ internal sealed partial class ShapeFramePainter
         });
 
         return Painted(painted, grid, ink);
+    }
+
+    /// <summary>How far each pixel lies inside that part of a body in which it lies the farthest.</summary>
+    /// <param name="parts">The parts: a filled body is one, and of a line alone each of its paths and each of its heads.</param>
+    /// <param name="grid">The pixels.</param>
+    /// <returns>For a pixel the distance in points, negative outside, and the direction out of the body there.</returns>
+    private Func<int, (double Distance, double OutX, double OutY)> Inside(
+        List<(List<BodyEdge> Edges, IrStrokePathOp? Along)> parts, InkGrid grid)
+    {
+        if (parts is [var only])
+        {
+            EdgeDistances? whole = Measured(only, grid);
+            return at => whole?.At(at % grid.Width, at / grid.Width) ?? (double.NegativeInfinity, 0.0, 0.0);
+        }
+
+        // Why: a shape may have a thousand paths. So each part is asked for the pixels around it alone, one part after the
+        // other, and the largest answer is kept. The pixels of all the parts are counted before.
+        List<PixelWindow> windows =
+            [.. parts.Select(part => grid.Around(part.Edges.SelectMany(static edge => edge.Points), EdgeMargin))];
+        Pictures.Images.Edits.Counting(windows.Sum(static window => (long)window.Width * window.Height), Governor);
+        var deepest = new (float Distance, float OutX, float OutY)[grid.Pixels];
+        Array.Fill(deepest, (float.NegativeInfinity, 0.0f, 0.0f));
+        foreach (((List<BodyEdge> Edges, IrStrokePathOp? Along) part, PixelWindow window) in parts.Zip(windows))
+        {
+            Governor.Checkpoint(PipelineStage.Layout);
+            EdgeDistances? measured = Measured(part, grid.Part(window));
+            for (int at = 0; measured is not null && at < window.Width * window.Height; at++)
+            {
+                (int column, int row) = (at % window.Width, at / window.Width);
+                (double distance, double outX, double outY) = measured.At(column, row);
+                ref (float Distance, float OutX, float OutY) kept =
+                    ref deepest[((window.Y + row) * grid.Width) + window.X + column];
+                if (distance > kept.Distance)
+                {
+                    kept = ((float)distance, (float)outX, (float)outY);
+                }
+            }
+        }
+
+        return at => deepest[at];
+    }
+
+    private EdgeDistances? Measured((List<BodyEdge> Edges, IrStrokePathOp? Along) part, InkGrid grid)
+    {
+        if (part.Along is not { } along)
+        {
+            return EdgeDistances.Of(part.Edges, grid, Governor);
+        }
 
         // The edges of a line that turns in less than half its width run on inside of it.
-        float[]? Covered(IrStrokePathOp? along)
-        {
-            if (along is null)
-            {
-                return null;
-            }
-
-            var outline = new InkOutline();
-            StrokeOutline.Add(outline, along, grid.FromSheet);
-            return InkCanvas.Mask([new InkLayer(outline, Rgba.Black)], grid, Governor);
-        }
+        var outline = new InkOutline();
+        StrokeOutline.Add(outline, along, grid.FromSheet);
+        return EdgeDistances.Of(part.Edges, grid, Governor, InkCanvas.Mask([new InkLayer(outline, Rgba.Black)], grid, Governor));
     }
 
     /// <summary>Puts the light on pixels.</summary>

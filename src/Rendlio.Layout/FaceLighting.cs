@@ -12,7 +12,10 @@ internal sealed class FaceLighting
     /// <summary>Lights a frame.</summary>
     /// <param name="light">The light of its scene.</param>
     /// <param name="material">What it is made of.</param>
-    /// <param name="turned">What the frame is turned by: its light is turned with it, and with no mirror (measured).</param>
+    /// <param name="turned">
+    /// What the frame is turned by: its light is turned with it, and with no mirror. That of a rig whose name begins with
+    /// <c>legacy</c> stays where it is (measured).
+    /// </param>
     internal FaceLighting(ShapeLight light, ShapeMaterial material, long turned)
     {
         // Measured: how much of a light each of them throws back as a mirror does, and how narrow that is.
@@ -34,7 +37,7 @@ internal sealed class FaceLighting
             (x, y) = Turn(x, y, light.Revolution);
             (y, z) = Turn(y, z, light.Latitude);
             (z, x) = Turn(z, x, light.Longitude);
-            (x, y) = Turn(x, y, turned);
+            (x, y) = Turn(x, y, light.Rig >= LightRig.LegacyFlat1 ? 0 : turned);
             LightStrength spark = one.Shine;
             return new RigLight(x, y, z, one.Spread, new LightStrength(spark.R * shine, spark.G * shine, spark.B * shine));
         }

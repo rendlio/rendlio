@@ -503,8 +503,7 @@ public sealed class ShapeTextRulesTests
             fontColour: null);
 
         Of(Warped("textWave1", TextVertical.EastAsianVertical)).ShouldBe([ShapeTextRule.BulletUnnumbered, ShapeTextRule.Ellipsis]);
-        Of(Warped("textWave1", TextVertical.WordArtVerticalRightToLeft))
-            .ShouldBe([ShapeTextRule.BulletUnnumbered, ShapeTextRule.Ellipsis, ShapeTextRule.Stacked]);
+        Of(Warped("textWave1", TextVertical.WordArtVerticalRightToLeft)).ShouldBe([ShapeTextRule.BulletUnnumbered, ShapeTextRule.Ellipsis]);
         Of(Warped("textCircle")).ShouldBeEmpty();
         Of(Warped(ShapeTextRules.NoWarp, TextVertical.EastAsianVertical)).ShouldBe(
             [ShapeTextRule.BulletUnnumbered, ShapeTextRule.Ellipsis, ShapeTextRule.TurnedClip, ShapeTextRule.VerticalScript]);

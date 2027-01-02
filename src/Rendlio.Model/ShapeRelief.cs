@@ -23,7 +23,7 @@ public sealed record ShapeDepth(
 /// <param name="Preset"><c>@prst</c>: the form of its slope.</param>
 public sealed record ShapeBevel(long Width, long Height, BevelPreset Preset);
 
-/// <summary>The materials that a rule draws.</summary>
+/// <summary>The materials that a rule draws, and the one whose frames are drawn without any light.</summary>
 public enum ShapeMaterial
 {
     /// <summary><c>warmMatte</c>, which is also what an absent <c>@prstMaterial</c> means.</summary>
@@ -37,6 +37,12 @@ public enum ShapeMaterial
 
     /// <summary><c>softEdge</c>.</summary>
     SoftEdge,
+
+    /// <summary>
+    /// <c>flat</c>. Excel leaves the face its own colour and makes the edges dark. A frame without light and bevel is nearer to
+    /// that than one in any other material, and so it is drawn like that.
+    /// </summary>
+    Flat,
 }
 
 /// <summary><c>ST_BevelPresetType</c>.</summary>

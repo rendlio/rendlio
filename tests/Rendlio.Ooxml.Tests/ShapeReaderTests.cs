@@ -660,6 +660,7 @@ public sealed class ShapeReaderTests
     [InlineData("""<a:scene3d><a:camera prst="orthographicFront"/></a:scene3d><a:sp3d prstMaterial="metal"/>""", false, true)]
     [InlineData("""<a:scene3d><a:camera prst="perspectiveRelaxed"/></a:scene3d>""", true, false)]
     [InlineData("""<a:scene3d><a:camera prst="orthographicFront"><a:rot lat="60000" lon="0" rev="0"/></a:camera></a:scene3d>""", true, false)]
+    [InlineData("""<a:scene3d><a:camera prst="orthographicFront"/></a:scene3d><a:sp3d prstMaterial="flat"/>""", false, true)]
     [InlineData("""<a:sp3d extrusionH="12700" contourW="12700" prstMaterial="metal"/>""", false, false)]
     public void The_effect_flags_are_set_by_content_and_not_by_presence(string markup, bool scene, bool depth)
     {
@@ -667,7 +668,7 @@ public sealed class ShapeReaderTests
 
         ShapeEffects effects = Content<ShapeContent>(read).Effects;
         (effects.HasOtherEffect, effects.HasScene3D, effects.HasShape3D).ShouldBe((false, scene, depth));
-        (effects.Light is null).ShouldBe(!markup.Contains("scene3d", StringComparison.Ordinal));
+        (effects.Light is null).ShouldBe(!markup.Contains("scene3d", StringComparison.Ordinal) || markup.Contains("\"flat\"", StringComparison.Ordinal));
         read.Warnings.ShouldBeEmpty();
     }
 

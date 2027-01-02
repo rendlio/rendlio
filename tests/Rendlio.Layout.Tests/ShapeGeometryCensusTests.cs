@@ -75,6 +75,7 @@ public sealed class ShapeGeometryCensusTests
         "src/Rendlio.Layout/ShapeFrameRelief.cs",
         "src/Rendlio.Layout/ShapeOutline.cs",
         "src/Rendlio.Layout/ShapeStyleTables.cs",
+        "src/Rendlio.Layout/ShapeTextColumns.cs",
         "src/Rendlio.Layout/ShapeTextLayout.cs",
         "src/Rendlio.Layout/ShapeTextLetters.cs",
         "src/Rendlio.Layout/ShapeTextRules.cs",

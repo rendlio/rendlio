@@ -33,6 +33,29 @@ public sealed class ShapeFrameLooksTests
     }
 
     /// <summary>
+    /// A light makes one picture of a pattern and the line around it. A shadow inside the shape still lies between the two: the
+    /// line is as light as without one.
+    /// </summary>
+    [Fact]
+    public void An_inner_shadow_lies_under_the_line_of_a_shape_with_a_light_too()
+    {
+        var black = ShapeColor.Of(Rgba.Black);
+        var white = ShapeColor.Of(Rgba.White);
+        ShapeEffects lit = ShapeEffects.None with { Light = new ShapeLight(LightRig.ThreePoint) };
+        Painted(lit, change: Patterned).ShouldHaveSingleItem();
+
+        ShapePaintOp[] ops = Painted(lit with { InnerShadow = new ShapeShadow(black, 0, 127_000, 5_400_000) }, change: Patterned);
+
+        ops.Length.ShouldBe(3);
+        Pixel(ops[0], 60.0, 45.0).A.ShouldBe((byte)255);
+        Pixel(ops[1], 60.0, 65.0).ShouldBe(((byte)0, (byte)0, (byte)0, (byte)255));
+        Pixel(ops[1], 60.0, 45.0).A.ShouldBe((byte)0);
+        ops[2].ShouldBeOfType<ShapeStrokeOp>().Style.Rgba.ShouldNotBe(0x0000_00FFu);
+
+        ShapeContent Patterned(ShapeContent content) => content with { Fill = new Model.ShapeFill.Pattern("pct50", white, white) };
+    }
+
+    /// <summary>
     /// A soft edge comes before the other effects: the glow is one about what it leaves of the shape, whose corners it takes
     /// away, and the shadow inside the shape fades with the fill it lies on.
     /// </summary>

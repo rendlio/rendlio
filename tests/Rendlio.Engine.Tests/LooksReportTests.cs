@@ -39,6 +39,7 @@ public sealed class LooksReportTests
     [InlineData(Solid, """<a:sp3d contourW="12700" prstMaterial="metal"><a:bevelT/></a:sp3d>""", "", false)]
     [InlineData(Solid, Scene + """<a:sp3d prstMaterial="metal"/>""", "", true)]
     [InlineData(Solid, Scene + """<a:sp3d contourW="12700"><a:bevelT/></a:sp3d>""", "", true)]
+    [InlineData(Solid, Scene + """<a:sp3d prstMaterial="flat"><a:bevelT/></a:sp3d>""", "", true)]
     [InlineData(Solid, """<a:scene3d><a:camera prst="isometricTopUp"/><a:lightRig rig="threePt" dir="t"/></a:scene3d>""", "", true)]
     [InlineData(Solid, """<a:scene3d><a:camera prst="orthographicFront"><a:rot lat="0" lon="0" rev="1200000"/></a:camera><a:lightRig rig="threePt" dir="t"/></a:scene3d>""", "", true)]
     [InlineData(Solid, """<a:effectLst><a:blur rad="12700"/></a:effectLst>""", "", true)]
@@ -155,6 +156,34 @@ public sealed class LooksReportTests
     }
 
     /// <summary>
+    /// A path of a body that is not painted may lie anywhere. Here it lies further off than the whole numbers of a pixel go, on either
+    /// side of the shape, and .NET 8 makes another number of such a one than .NET 10.
+    /// </summary>
+    /// <param name="x">Where its first corner is, in widths of the shape.</param>
+    /// <param name="y">And how far down, in heights of it.</param>
+    [Theory]
+    [InlineData(1, 2147483647)]
+    [InlineData(2147483647, 2147483647)]
+    [InlineData(1, 27000000000000)]
+    [InlineData(1, -2147483647)]
+    [InlineData(-2147483647, 1)]
+    [InlineData(1, -27000000000000)]
+    public void A_part_of_a_body_that_lies_far_away_is_no_fault(long x, long y)
+    {
+        const string box = """<a:path w="1" h="1"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="1" y="0"/></a:lnTo><a:lnTo><a:pt x="1" y="1"/></a:lnTo><a:lnTo><a:pt x="0" y="1"/></a:lnTo><a:close/></a:path>""";
+        string far = string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<a:path w="1" h="1" stroke="0"><a:moveTo><a:pt x="{x}" y="{y}"/></a:moveTo><a:lnTo><a:pt x="{x - 10}" y="{y}"/></a:lnTo><a:lnTo><a:pt x="{x - 10}" y="{y - 10}"/></a:lnTo></a:path>""");
+        string shape = Shape(Solid + "<a:ln><a:noFill/></a:ln>" + Scene + """<a:sp3d><a:bevelT w="127000" h="127000"/></a:sp3d>""")
+            .Replace("""<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>""", $"<a:custGeom><a:pathLst>{box}{far}</a:pathLst></a:custGeom>", StringComparison.Ordinal);
+
+        using ConversionRunResult run = Convert(shape, emitIr: true);
+
+        run.Outcome.Failure.ShouldBeNull();
+        Page(run).Ops.OfType<IrImageOp>().ShouldHaveSingleItem();
+    }
+
+    /// <summary>
     /// The pixels of effects are counted over the workbook, before they are painted: a file of a few kilobytes that
     /// asks for more ends at the limit, as with its edited pictures. No two of its shapes are the same.
     /// </summary>
@@ -240,6 +269,25 @@ public sealed class LooksReportTests
         run.Report.Warnings.Count(static warning => warning.Code == ShapeWarnings.TextApproximated && warning.Message.Contains("more than 5,000 letters", StringComparison.Ordinal))
             .ShouldBe(lost ? 1 : 0);
         Approximated(run, Features.F_LAY_Textbox).ShouldBe(lost ? 1 : 0);
+    }
+
+    /// <summary>
+    /// The letters of a workbook are counted together, by their looks: of three texts of 4,000 letters with a gradient, which
+    /// counts ten for each, two are drawn with it, and the third is plain and reported.
+    /// </summary>
+    [Fact]
+    public void A_workbook_with_more_looks_of_letters_than_are_drawn_has_plain_ones_and_says_so()
+    {
+        string body = $"""<xdr:txBody><a:bodyPr wrap="none"/><a:p><a:r><a:rPr lang="en-US"><a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill><a:latin typeface="Arial"/></a:rPr><a:t>a{new string(' ', 3_998)}a</a:t></a:r></a:p></xdr:txBody>""";
+        using ConversionRunResult run = HostileWorkbookTests.Convert(
+            Sheet, Styles, drawing: string.Concat(Enumerable.Repeat(Anchor(Shape(NoFill, body), "1270000"), 3)), emitIr: true);
+
+        run.Outcome.Failure.ShouldBeNull();
+        Page(run).Ops.OfType<IrTextOp>().Where(static op => op.Unicode.Contains('a', StringComparison.Ordinal))
+            .Select(static op => op.Rgba & 0xFFu).Distinct().Order().ShouldBe([0u, 0xFFu]);
+        run.Report.Warnings.ShouldHaveSingleItem(ShapeWarnings.TextApproximated).Message.ShouldContain("more than 100,000 looks together");
+        Approximated(run, Features.F_LAY_Textbox).ShouldBe(1);
+        run.Outcome.ExitCode.ShouldBe(1);
     }
 
     /// <summary>

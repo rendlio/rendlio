@@ -18,6 +18,9 @@ namespace Rendlio.Layout;
 /// <param name="Box">The box.</param>
 /// <param name="Mirror">What its reflection is turned down from, where that is not its ink.</param>
 /// <param name="Scale">What the sheet is printed at.</param>
+/// <param name="Turned">What the frame is turned by without its mirrors, which <paramref name="Place"/> does not tell: its light follows it.</param>
+/// <param name="Filled">Whether the frame has a fill.</param>
+/// <param name="Letters">Whether it is letters.</param>
 internal readonly record struct FrameLook(
     string Ink,
     ShapeEffects Effects,
@@ -27,7 +30,10 @@ internal readonly record struct FrameLook(
     ShapeTransform Place,
     IrRect Box,
     IrRect? Mirror,
-    double Scale)
+    double Scale,
+    long Turned,
+    bool Filled,
+    bool Letters)
 {
     /// <inheritdoc/>
     public override int GetHashCode() => KeyHash.Of(

@@ -284,7 +284,7 @@ internal sealed class EdgeDistances
             double top = Math.Min(side.Y, endY);
             double bottom = Math.Max(side.Y, endY);
             int lowest = (int)Math.Min(Math.Ceiling(bottom - 0.5 - Aside) - 1.0, height - 1.0);
-            for (int row = (int)Math.Max(Math.Ceiling(top - 0.5 - Aside), 0.0); row <= lowest; row++)
+            for (int row = (int)Math.Clamp(Math.Ceiling(top - 0.5 - Aside), 0.0, height); row <= lowest; row++)
             {
                 double x = side.X + ((endX - side.X) * ((row + 0.5 + Aside - side.Y) / (endY - side.Y)));
                 double column = Math.Max(Math.Ceiling(x - 0.5 - Aside), 0.0);

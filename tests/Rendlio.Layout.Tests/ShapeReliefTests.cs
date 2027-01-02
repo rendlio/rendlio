@@ -87,6 +87,163 @@ public sealed class ShapeReliefTests
             Painted(looks, lined: false, content => content with { Transform = transform }).ShouldHaveSingleItem();
     }
 
+    /// <summary>The twelve rigs whose names begin with <c>legacy</c> stay where they are when the shape turns (measured); the others turn.</summary>
+    [Fact]
+    public void A_legacy_light_does_not_turn_with_the_shape()
+    {
+        string[] turning =
+        [
+            .. Enum.GetValues<LightRig>()
+                .Where(static rig => Shines(rig, 0) != Shines(rig, 5_400_000) || Shines(rig, 0) != Shines(rig, 10_800_000))
+                .Select(static rig => rig.ToString()),
+        ];
+        turning.ShouldBe(Enum.GetNames<LightRig>().Where(static name => !name.StartsWith("Legacy", StringComparison.Ordinal)));
+
+        ShapeEffects looks = ShapeEffects.None with { Light = new ShapeLight(LightRig.LegacyNormal2), Depth = Bevelled };
+        ShapePaintOp upright = Painted(looks, lined: false).ShouldHaveSingleItem();
+        ShapePaintOp turned = Painted(
+            looks, lined: false, static content => content with { Transform = Model.ShapeTransform.Empty with { Rotation = 10_800_000 } })
+            .ShouldHaveSingleItem();
+        Math.Abs(Bright(upright, 60.0, 24.0) - Bright(upright, 60.0, 66.0)).ShouldBeGreaterThan(20);
+        Math.Abs(Bright(turned, 60.0, 24.0) - Bright(upright, 60.0, 24.0)).ShouldBeLessThan(2);
+
+        static string Shines(LightRig rig, long turn)
+        {
+            var lighting = new FaceLighting(new ShapeLight(rig), ShapeMaterial.WarmMatte, turn);
+            return $"{lighting.At(0x80, 0x80, 0x80, 1.0, 0.0, -1.0)} {lighting.At(0x80, 0x80, 0x80, 1.0, 1.0, 0.0)}";
+        }
+    }
+
+    /// <summary>
+    /// What was painted once stands for another frame only where that one has the same light: two shapes can have one place and
+    /// look different, because a light turns with the shape and not with a mirror.
+    /// </summary>
+    [Fact]
+    public void Two_shapes_at_one_place_have_each_its_own_light()
+    {
+        ShapeEffects looks = ShapeEffects.None with { Light = FromTheTop, Depth = Bevelled };
+        Model.ShapeTransform mirrored = Model.ShapeTransform.Empty with { FlipHorizontal = true };
+        Model.ShapeTransform turned = Model.ShapeTransform.Empty with { FlipVertical = true, Rotation = 10_800_000 };
+        PictureSources workbook = TestPictures.None;
+
+        int first = Above(mirrored, workbook);
+        int second = Above(turned, workbook);
+
+        first.ShouldBe(Above(mirrored, TestPictures.None));
+        second.ShouldBe(Above(turned, TestPictures.None));
+        Math.Abs(first - second).ShouldBeGreaterThan(60);
+
+        int Above(Model.ShapeTransform transform, PictureSources sources) => Bright(
+            Painted(looks, lined: false, content => content with { Transform = transform }, sources).ShouldHaveSingleItem(), 60.0, 24.0);
+    }
+
+    /// <summary>
+    /// As above for the line of a shape without a fill, whose bevel has two edges, beside that of a shape with a fill that no path
+    /// shows.
+    /// </summary>
+    [Fact]
+    public void A_line_alone_and_the_line_of_a_body_are_not_taken_for_each_other()
+    {
+        var hollow = new ShapeGeometry.Custom([], [], null, [Path(PathFillMode.None, closes: true, (0, 0), (100, 0), (100, 100), (0, 100))]);
+        ShapeEffects looks = ShapeEffects.None with
+        {
+            Light = FromTheTop,
+            Depth = new ShapeDepth(Bevel: new ShapeBevel(63_500, 63_500, BevelPreset.Circle), Solid: true),
+        };
+        PictureSources workbook = TestPictures.None;
+
+        string body = Looked(Blue, workbook);
+        string alone = Looked(ModelShapeFill.Nothing, workbook);
+
+        body.ShouldBe(Looked(Blue, TestPictures.None));
+        alone.ShouldBe(Looked(ModelShapeFill.Nothing, TestPictures.None));
+        alone.ShouldNotBe(body);
+
+        string Looked(ModelShapeFill fill, PictureSources sources)
+        {
+            ShapePaintOp[] lit = Painted(
+                looks,
+                change: content => content with { Geometry = hollow, Fill = fill, Line = ModelShapeLine.Empty with { Width = 254_000, Fill = Blue } },
+                sources: sources);
+            return string.Join(" ", Enumerable.Range(11, 18).Select(y => Bright(lit[^1], 60.0, y)));
+        }
+    }
+
+    /// <summary>
+    /// Lines alone are a body of as many parts as they have paths. Each part is asked for the pixels around it alone, and each has
+    /// its own bevel where it stands.
+    /// </summary>
+    [Fact]
+    public void Every_path_of_a_line_has_its_bevel()
+    {
+        ShapePaintOp lit = Lines(3, ResourceLimits.Defaults).ShouldHaveSingleItem();
+
+        foreach (double middle in new[] { 20.0, 45.0, 70.0 })
+        {
+            int crest = Bright(lit, 60.0, middle);
+            Bright(lit, 60.0, middle - 3.5).ShouldBeGreaterThan(crest + 10, $"above the line at {middle}");
+            Bright(lit, 60.0, middle + 3.5).ShouldBeLessThan(crest - 10, $"below the line at {middle}");
+            Pixel(lit, 60.0, middle + 7.0).A.ShouldBe((byte)0);
+        }
+
+        // Two lines that cross: beside the crossing each looks as it does alone, in whichever order they stand in the file.
+        ModelGeometryPath falling = Path(PathFillMode.Normal, closes: false, (0, 0), (100, 100));
+        ModelGeometryPath rising = Path(PathFillMode.Normal, closes: false, (0, 100), (100, 0));
+        int[] alone = Across(Lines(ResourceLimits.Defaults, falling));
+        alone.Distinct().Count().ShouldBeGreaterThan(3);
+        Across(Lines(ResourceLimits.Defaults, falling, rising)).ShouldBe(alone);
+        Across(Lines(ResourceLimits.Defaults, rising, falling)).ShouldBe(alone);
+
+        static int[] Across(ShapePaintOp[] ops) =>
+            [.. Enumerable.Range(0, 9).Select(at => Bright(ops.ShouldHaveSingleItem(), 30.0, 26.5 + at))];
+    }
+
+    /// <summary>The pixels of those parts are counted before they are looked at: a small file can have a thousand of them.</summary>
+    [Fact]
+    public void The_parts_of_a_body_count_towards_the_limit_on_edited_pixels()
+    {
+        ResourceLimits limits = ResourceLimits.Defaults with { MaxEditedPixels = 600_000 };
+
+        Lines(2, limits).ShouldHaveSingleItem();
+        Should.Throw<ResourceLimitException>(() => Lines(200, limits)).Kind.ShouldBe(LimitKind.EditedPixels);
+    }
+
+    private static ShapePaintOp[] Lines(int count, ResourceLimits limits) => Lines(
+        limits,
+        [
+            .. Enumerable.Range(0, count).Select(at => 100 * at / (count - 1))
+                .Select(static down => Path(PathFillMode.Normal, closes: false, (0, down), (100, down))),
+        ]);
+
+    /// <summary>Lines of ten points without a fill, lit, with a bevel of three.</summary>
+    private static ShapePaintOp[] Lines(ResourceLimits limits, params ModelGeometryPath[] paths) => Painted(
+        ShapeEffects.None with
+        {
+            Light = FromTheTop,
+            Depth = new ShapeDepth(Bevel: new ShapeBevel(38_100, 38_100, BevelPreset.Circle), Solid: true),
+        },
+        change: content => content with
+        {
+            Geometry = new ShapeGeometry.Custom([], [], null, paths),
+            Fill = ModelShapeFill.Nothing,
+            Line = ModelShapeLine.Empty with { Width = 127_000, Fill = Blue },
+        },
+        limits: limits);
+
+    /// <summary>A path with these corners, in hundredths of the frame.</summary>
+    private static ModelGeometryPath Path(PathFillMode fill, bool closes, params (int X, int Y)[] corners) => new(
+        100,
+        100,
+        fill,
+        Stroke: true,
+        ExtrusionOk: true,
+        [
+            .. corners.Select(static (corner, at) => at == 0
+                ? new PathCommand(PathCommandKind.MoveTo, "moveTo", [$"{corner.X}", $"{corner.Y}"])
+                : new PathCommand(PathCommandKind.LineTo, "lnTo", [$"{corner.X}", $"{corner.Y}"])),
+            .. closes ? new[] { new PathCommand(PathCommandKind.Close, "close", []) } : [],
+        ]);
+
     /// <summary>
     /// A shape that is a body loses its soft edge and its inner shadow: one with a height, or with a bevel on a face, and
     /// a light. Without the one or the other it keeps them.

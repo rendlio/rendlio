@@ -1,7 +1,9 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Ooxml;
+using Rendlio.Text;
 
 namespace Rendlio.Layout;
 
@@ -105,20 +107,69 @@ internal sealed partial class ShapeTextLayout
     /// </summary>
     internal const int MostLetters = 5_000;
 
+    /// <summary>
+    /// What a gradient counts of the looks of a letter, whose other looks count one: it is cut into as many as 64 bands, each
+    /// with a strip of the letter's outline.
+    /// </summary>
+    private const int GradientLooks = 10;
+
     /// <summary>Whether a body has more letters than are drawn as outlines.</summary>
     /// <param name="body">The body.</param>
     internal static bool HasTooManyLetters(TextBody body) =>
-        body.Paragraphs.Sum(static paragraph => paragraph.Runs.Sum(static run => run switch
+        body.Paragraphs.Sum(static paragraph => paragraph.Runs.Sum(Letters)) > MostLetters;
+
+    /// <summary>
+    /// How many looks the letters of a body have together that are drawn as outlines: each letter one for its fill, for its
+    /// line, for every effect, for the shadow and the reflection of its shape, and for a warp.
+    /// </summary>
+    /// <param name="body">The body.</param>
+    /// <param name="thrown">Which letters the shadow or the reflection of the shape shows.</param>
+    internal static long LooksOf(TextBody body, ThrownLetters thrown)
+    {
+        int warp = TextWarps.KindOf(body.Properties) != TextWarpKind.None ? 1 : 0;
+        int around = warp + (thrown != ThrownLetters.None ? 1 : 0);
+        long looks = 0;
+        foreach (TextRun run in body.Paragraphs.SelectMany(static paragraph => paragraph.Runs))
         {
-            TextRun.Text text => (long)text.Characters.Length,
-            TextRun.Field field => field.Characters?.Length ?? 0,
-            _ => 0,
-        })) > MostLetters;
+            bool dressed = HasLook(run);
+            if (around == 0 && !dressed)
+            {
+                continue;
+            }
+
+            int ink = run.RunProperties?.Fill is ShapeFill.Gradient ? GradientLooks : 1;
+            int each = around + ink;
+            if (dressed && run.RunProperties is { } look)
+            {
+                int line = look.HasOutline ? 1 : 0;
+                ShapeEffects effects = look.Effects ?? ShapeEffects.None;
+                each += line
+                    + (effects.Shadow is null ? 0 : 1)
+                    + (effects.InnerShadow is null ? 0 : 1)
+                    + (effects.Glow is null ? 0 : 1)
+                    + (effects.SoftEdge is null ? 0 : 1)
+                    + (effects.Reflection is null ? 0 : ink + line);
+            }
+
+            looks += Letters(run) * each;
+        }
+
+        return looks;
+    }
+
+    private static long Letters(TextRun run) => run switch
+    {
+        TextRun.Text text => text.Characters.Length,
+        TextRun.Field field => field.Characters?.Length ?? 0,
+        _ => 0,
+    };
 
     /// <summary>Whether a run of a body has a look that a text in one colour does not show.</summary>
     /// <param name="body">The body.</param>
-    internal static bool HasLooks(TextBody body) => body.Paragraphs.Any(static paragraph => paragraph.Runs.Any(static run =>
-        run.RunProperties is { } look && (look.Fill is not null || look.HasOutline || look.Effects is { HasEffect: true })));
+    internal static bool HasLooks(TextBody body) => body.Paragraphs.Any(static paragraph => paragraph.Runs.Any(HasLook));
+
+    private static bool HasLook(TextRun run) =>
+        run.RunProperties is { } look && (look.Fill is not null || look.HasOutline || look.Effects is { HasEffect: true });
 
     /// <summary>What a level or a turned body has besides its ops: the letters with a look, or all of them for a shadow.</summary>
     /// <param name="laid">The ops in the layout box, each in the colour that stands for its look.</param>
@@ -131,26 +182,23 @@ internal sealed partial class ShapeTextLayout
     private LaidLetters? Flat(
         List<IrOp> laid, List<LetterLine> lines, LetterLooks looks, IrRect textRect, ShapeTransform toSheet, LettersAsked asked)
     {
-        List<IrRect> boxes =
-        [
-            .. lines.Select(static line =>
-                new IrRect(line.LeftPt, line.BaselinePt - line.AbovePt, line.WidthPt, line.AbovePt + line.BelowPt)),
-        ];
+        List<IrRect> boxes = [.. lines.Select(line => WithMarks(laid, line))];
         bool thrown = IsThrown(asked, textRect, boxes);
         List<LetterGroup> groups = [];
-        foreach (LetterLine line in lines)
+        foreach ((LetterLine line, IrRect box) in lines.Zip(boxes))
         {
             asked.Governor?.Checkpoint(PipelineStage.Layout);
-            var mirror = new IrRect(line.LeftPt, line.BaselinePt - line.AbovePt, line.WidthPt, line.AbovePt);
-            foreach ((LetterLook look, List<IrOp> ops) in ByLook(laid, line.First, line.End, looks))
+
+            // The mark of a list has the look of the letters behind it, and their gradient begins at the mark (measured).
+            foreach ((LetterLook look, List<IrOp> ops) in ByLook(laid, line.Bullets, line.End, looks))
             {
                 if ((thrown || !look.IsPlain) && Outline(ops) is { IsEmpty: false } outline)
                 {
                     groups.Add(new LetterGroup(
                         look with { Effects = Drawn(look.Effects, line) },
                         outline,
-                        mirror with { H = line.AbovePt + line.BelowPt },
-                        mirror,
+                        box,
+                        box with { H = line.AbovePt },
                         look.IsPlain));
                 }
             }
@@ -169,6 +217,20 @@ internal sealed partial class ShapeTextLayout
             boxes.Max(static box => box.X + box.W) - left,
             boxes.Max(static box => box.Y + ((1.0 + FadesBelow) * box.H)) - top);
         return new LaidLetters(groups, toSheet, thrown, band);
+    }
+
+    /// <summary>The room of a line with the mark of a list that stands before it.</summary>
+    private static IrRect WithMarks(List<IrOp> laid, LetterLine line)
+    {
+        double left = line.LeftPt;
+        double right = line.LeftPt + line.WidthPt;
+        foreach (IrTextOp mark in laid.GetRange(line.Bullets, line.First - line.Bullets).OfType<IrTextOp>())
+        {
+            left = Math.Min(left, mark.XPt);
+            right = Math.Max(right, mark.XPt + mark.Glyphs.Sum(static glyph => glyph.AdvPt));
+        }
+
+        return new IrRect(left, line.BaselinePt - line.AbovePt, right - left, line.AbovePt + line.BelowPt);
     }
 
     private static bool IsThrown(LettersAsked asked, IrRect textRect, IEnumerable<IrRect> letters) => asked.Thrown switch
@@ -277,8 +339,9 @@ internal sealed partial class ShapeTextLayout
 
         // Inside an envelope a vertical text is laid out level, and only a stacked one is not. Along a path a line is never
         // divided, nothing is left out, and no paragraph has a bullet.
-        bool stacks = vertical is TextVertical.WordArtVertical or TextVertical.WordArtVerticalRightToLeft;
-        bool wraps = !along && properties.Wrap != TextWrap.None && textRect.W > 0.0;
+        bool stacks = ShapeTextRules.IsStacked(properties);
+        bool sideways = !along && vertical != TextVertical.Horizontal;
+        bool wraps = !along && properties.Wrap != TextWrap.None && (sideways ? textRect.H : textRect.W) > 0.0;
         TextBody body = site.Body with
         {
             Properties = properties with
@@ -299,9 +362,11 @@ internal sealed partial class ShapeTextLayout
         List<LetterLine> lines = [];
         bool uncounted = false;
         bool insideKorean = false;
+        double reduction = LineSpaceReduction(properties.Autofit);
         List<IrOp> laid = stacks
-            ? Stack(body, box, style, site.Location, lines)
-            : Lines(body, box, style, LineSpaceReduction(properties.Autofit), wraps, site.Location, out uncounted, out insideKorean, lines);
+            ? Columns(body, box, style, reduction, wraps, vertical == TextVertical.WordArtVerticalRightToLeft, site.Location, lines)
+            : Lines(
+                body, sideways ? TurnedBox.Exchanged(box) : box, style, reduction, wraps, site.Location, out uncounted, out insideKorean, lines);
 
         double centreX = textRect.X + (textRect.W / 2.0);
         double centreY = textRect.Y + (textRect.H / 2.0);
@@ -403,6 +468,11 @@ internal sealed partial class ShapeTextLayout
                     }
                 }
 
+                foreach (double edge in new[] { lines[line].NearPt, lines[line].FarPt }.OfType<double>())
+                {
+                    (top, bottom) = (Math.Min(top, edge), Math.Max(bottom, edge));
+                }
+
                 if (letters.Count == before)
                 {
                     top = Math.Min(top, lines[line].BaselinePt - lines[line].AbovePt);
@@ -426,18 +496,20 @@ internal sealed partial class ShapeTextLayout
             return [];
         }
 
-        double left = shares.Min(static share => share.Ink.X);
-        double width = shares.Max(static share => share.Ink.X + share.Ink.W) - left;
         double height = shares.Max(static share => share.Ink.H);
+        double widest = shares.Max(static share => share.Ink.W);
         double scale = shares.Min(static share => share.Envelope.Length / share.Ink.W);
         List<(LetterLook Look, ImmutableArray<IrPathSeg> Outline)> bent = [];
         foreach (Share share in shares)
         {
-            double length = share.Envelope.Length;
-            double begin = Placed(share.Alignment) * (length - (scale * width));
-            double above = share.Ink.Y - ((height - share.Ink.H) / 2.0);
+            // A stacked text lies on its side here, and so does its alignment: it stands in the middle of its curves, and is as
+            // large a part of the long ones as of the short ones (measured).
+            double placed = Placed(share.Alignment);
+            double ofLength = stacks ? 1.0 / widest : scale / share.Envelope.Length;
+            double begin = (stacks ? 0.5 : placed) * (1.0 - (ofLength * share.Ink.W));
+            double above = share.Ink.Y - ((stacks ? 1.0 - placed : 0.5) * (height - share.Ink.H));
             var toShares = new ShapeTransform(
-                scale / length, 0.0, 0.0, 1.0 / height, (begin - (scale * left)) / length, -above / height);
+                ofLength, 0.0, 0.0, 1.0 / height, begin - (ofLength * share.Ink.X), -above / height);
             foreach ((LetterLook look, ImmutableArray<IrPathSeg> outline) in share.Letters)
             {
                 governor?.Checkpoint(PipelineStage.Layout);
@@ -580,6 +652,18 @@ internal sealed partial class ShapeTextLayout
     /// <summary>Whether a letter takes room and has no ink.</summary>
     private static bool IsBlank(char letter) => char.IsWhiteSpace(letter);
 
+    /// <summary>
+    /// Whether a line has one letter of a word and the next line the rest of it. In an envelope the whole room of such a line
+    /// counts with its letter, where that of any other counts as far as its letters go (measured).
+    /// </summary>
+    private static bool IsCutBehindOneLetter(List<List<StyledRun>> lines, int at) =>
+        at + 1 < lines.Count
+        && lines[at] is [{ Text: var letter }]
+        && !IsBlank(letter[0])
+        && StringInfo.GetNextTextElementLength(letter) == letter.Length
+        && lines[at + 1] is [{ Text: var rest }, ..]
+        && !IsBlank(rest[0]);
+
     private static IrRect? Covered(IEnumerable<ImmutableArray<IrPathSeg>> outlines) =>
         PathBounds.TryMeasure([.. outlines.SelectMany(static outline => outline)], out IrRect ink) ? ink : null;
 
@@ -621,6 +705,8 @@ internal sealed partial class ShapeTextLayout
     /// <param name="BehindPt">The margin at its end.</param>
     /// <param name="OpensPt">Where the blanks before its first letter begin, or null without any.</param>
     /// <param name="ClosesPt">Where the blanks behind its last letter end, or null without any.</param>
+    /// <param name="NearPt">An edge of it that counts with its letters in an envelope, or null.</param>
+    /// <param name="FarPt">Another one.</param>
     private readonly record struct LetterLine(
         int Bullets,
         int First,
@@ -636,7 +722,9 @@ internal sealed partial class ShapeTextLayout
         double BeforePt,
         double BehindPt,
         double? OpensPt,
-        double? ClosesPt)
+        double? ClosesPt,
+        double? NearPt = null,
+        double? FarPt = null)
     {
         /// <summary>How much room it takes with its margins.</summary>
         internal double RoomPt => BeforePt + WidthPt + BehindPt;

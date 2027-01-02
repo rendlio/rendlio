@@ -704,8 +704,10 @@ internal sealed partial class ShapeFramePainter
             return (null, null);
         }
 
-        bool tooMany = ShapeTextLayout.HasTooManyLetters(body);
-        if (tooMany && (thrown != ThrownLetters.None || ShapeTextLayout.HasLooks(body) || TextWarps.KindOf(body.Properties) != TextWarpKind.None))
+        // Asked before the outlines are made: a few kilobytes of text can ask for gigabytes of them.
+        long looks = ShapeTextLayout.LooksOf(body, thrown);
+        bool tooMany = looks > 0 && (ShapeTextLayout.HasTooManyLetters(body) || _pictures?.Images.Edits.Dress(looks) == false);
+        if (tooMany)
         {
             NoteText(ShapeTextRule.ManyLetters, where);
         }
@@ -719,6 +721,14 @@ internal sealed partial class ShapeFramePainter
         if (laid.Unwarped)
         {
             NoteText(ShapeTextRule.TextEffects, where);
+        }
+
+        // Where an envelope was asked for and the text stands without it, so does a vertical one.
+        if ((tooMany || laid.Unwarped)
+            && TextWarps.KindOf(body.Properties) == TextWarpKind.Envelope
+            && ShapeTextRules.Unbent(body.Properties) is { } unbent)
+        {
+            NoteText(unbent, where);
         }
 
         if (laid.Uncounted)
@@ -2085,9 +2095,10 @@ internal sealed partial class ShapeFramePainter
             + "those that come after that many are drawn as one line.",
         Rule.Effects =>
             "The shape carries a look that is not drawn: a blur, a fill overlay, a preset shadow, a reflection "
-            + "that is not mirrored straight down, an effect of a whole group, a camera that does not look "
-            + "straight at it or the contour of a body; or its material is drawn as warm matte. The fill, the "
-            + "line, the text, the light and the other effects are drawn.",
+            + "that is not mirrored straight down, an effect of a whole group, the scene of a diagram, a camera "
+            + "that does not look straight at it or the contour of a body; or its material is drawn as warm matte "
+            + "or, where it is flat, without light and bevel. The fill, the line, the text and the other looks are "
+            + "drawn.",
         Rule.Placeholder =>
             "A style of the theme asks for the colour of the shape's own a:fillRef or a:lnRef, and that states "
             + "none. The element names no colour and nothing is painted for it.",

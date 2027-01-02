@@ -47,6 +47,37 @@ internal readonly record struct InkGrid(double X, double Y, double PerPoint, int
         return new InkGrid(ink.X, ink.Y, density, Side(ink.W * density), Side(ink.H * density));
     }
 
+    /// <summary>The pixels around some places, as far as the grid goes.</summary>
+    /// <param name="places">The places, in sheet points.</param>
+    /// <param name="margin">How many pixels more there are on each side.</param>
+    internal PixelWindow Around(IEnumerable<(double X, double Y)> places, int margin)
+    {
+        (double left, double top) = (double.PositiveInfinity, double.PositiveInfinity);
+        (double right, double bottom) = (double.NegativeInfinity, double.NegativeInfinity);
+        foreach ((double atX, double atY) in places)
+        {
+            (double x, double y) = FromSheet.Apply(atX, atY);
+            (left, right) = (Math.Min(left, x), Math.Max(right, x));
+            (top, bottom) = (Math.Min(top, y), Math.Max(bottom, y));
+        }
+
+        (int firstColumn, int columns) = Within(left, right, Width);
+        (int firstRow, int rows) = Within(top, bottom, Height);
+        return new PixelWindow(firstColumn, firstRow, columns, rows);
+
+        (int First, int Count) Within(double from, double to, int side)
+        {
+            int first = (int)Math.Clamp(Math.Floor(from) - margin, 0.0, side - 1.0);
+            int last = (int)Math.Clamp(Math.Floor(to) + margin, first, side - 1.0);
+            return (first, last - first + 1);
+        }
+    }
+
+    /// <summary>Some of its pixels as a grid of their own.</summary>
+    /// <param name="window">Which ones.</param>
+    internal InkGrid Part(PixelWindow window) =>
+        new(X + (window.X / PerPoint), Y + (window.Y / PerPoint), PerPoint, window.Width, window.Height);
+
     // The last corner of a pixel in front of a place, to within what the arithmetic loses on it.
     private static double Before(double at, double corner, double perPoint) =>
         corner + (Math.Floor(((at - corner) * perPoint) + 1e-6) / perPoint);

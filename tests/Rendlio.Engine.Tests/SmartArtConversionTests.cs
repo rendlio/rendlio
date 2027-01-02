@@ -97,6 +97,25 @@ public sealed class SmartArtConversionTests
     }
 
     /// <summary>
+    /// The scene of a diagram stands in its style, which the finished drawing does not name: a shape of it with an
+    /// <c>a:sp3d</c> may be turned in space or lit in Excel, and the report says that it is not here. An empty one states nothing.
+    /// </summary>
+    /// <param name="body">What the first box has besides its fill.</param>
+    /// <param name="reported">Whether the report names it.</param>
+    [Theory]
+    [InlineData("<a:sp3d prstMaterial=\"metal\"><a:bevelT w=\"88900\" h=\"88900\"/></a:sp3d>", true)]
+    [InlineData("<a:sp3d z=\"190500\" extrusionH=\"12700\"/>", true)]
+    [InlineData("<a:sp3d/>", false)]
+    public void The_scene_of_a_diagram_is_reported_as_missing(string body, bool reported)
+    {
+        using var directory = new OutputDirectory();
+        string input = Changed(directory, ("xl/diagrams/drawing1.xml", text => Once(text, "^(.*?)(</dsp:spPr>)", "$1" + body + "$2")));
+        using ConversionRunResult run = ConversionRun.Run(path: input);
+
+        run.Report.Warnings.Count(static warning => warning.Code == ShapeWarnings.EffectsNotRendered).ShouldBe(reported ? 1 : 0);
+    }
+
+    /// <summary>
     /// A diagram in a group that has no box there, or one without an area, is left out under its own name, and the shape
     /// beside it is drawn.
     /// </summary>

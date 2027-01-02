@@ -159,6 +159,9 @@ internal enum ShapeTextRule
     /// <summary>§7.5: a <c>wordArtVert</c> body, drawn as one stack in one style — OPEN-47.</summary>
     Stacked,
 
+    /// <summary>§7.7: an underline of a stacked text in an envelope, drawn under each letter.</summary>
+    StackedUnderline,
+
     /// <summary>§7.3: an underline or strike style FS-06 §8 has no row for — OPEN-45.</summary>
     Decoration,
 
@@ -765,19 +768,36 @@ internal static class ShapeTextRules
             yield return ShapeTextRule.TurnedClip;
         }
 
-        TextVertical vertical = VerticalOf(properties);
-        if (!warped && vertical is TextVertical.EastAsianVertical
-                or TextVertical.MongolianVertical
-                or TextVertical.WordArtVerticalRightToLeft)
+        if (warp != TextWarpKind.Envelope)
         {
-            yield return ShapeTextRule.VerticalScript;
+            if (Unbent(properties) is { } unbent)
+            {
+                yield return unbent;
+            }
         }
-
-        if (vertical == TextVertical.WordArtVertical || (warped && vertical == TextVertical.WordArtVerticalRightToLeft))
+        else if (IsStacked(properties) && body.Paragraphs.Any(static paragraph => paragraph.Runs.Any(static run =>
+            HasCharacters(run) && Underline(run.RunProperties?.Underline, out _) != UnderlineKind.None)))
         {
-            yield return ShapeTextRule.Stacked;
+            yield return ShapeTextRule.StackedUnderline;
         }
     }
+
+    /// <summary>Whether the letters of a body stand upright, one below the other.</summary>
+    /// <param name="properties">The body's properties.</param>
+    internal static bool IsStacked(BodyProperties properties) =>
+        VerticalOf(properties) is TextVertical.WordArtVertical or TextVertical.WordArtVerticalRightToLeft;
+
+    /// <summary>
+    /// The rule of a vertical text that no envelope bends, or null where it stands as Excel prints it. In an envelope it does.
+    /// </summary>
+    /// <param name="properties">The body's properties.</param>
+    internal static ShapeTextRule? Unbent(BodyProperties properties) => VerticalOf(properties) switch
+    {
+        TextVertical.EastAsianVertical or TextVertical.MongolianVertical or TextVertical.WordArtVerticalRightToLeft =>
+            ShapeTextRule.VerticalScript,
+        TextVertical.WordArtVertical => ShapeTextRule.Stacked,
+        _ => null,
+    };
 
     /// <summary>
     /// Whether a run states a paint §7.3's colour ladder does not draw — FS-19 OPEN-52: a fill other
@@ -850,7 +870,10 @@ internal static class ShapeTextRules
             string.Create(
                 CultureInfo.InvariantCulture,
                 $"A text of more than {ShapeTextLayout.MostLetters:#,0} letters is drawn in its plain colour and without its warp, ")
-            + "and the shadow and the reflection of its shape leave it out.",
+            + string.Create(
+                CultureInfo.InvariantCulture,
+                $"and the shadow and the reflection of its shape leave it out. So is a text that brings the letters of the workbook to more than {PictureEdits.MostLooks:#,0} looks ")
+            + "together: a fill, an outline, an effect and a warp are one each for every letter, a gradient is ten.",
         ShapeTextRule.LayoutProperty =>
             "The body or a paragraph asks for a layout that is not done: @numCol columns, the line spacing of "
             + "@compatLnSpc, a paragraph's @fontAlgn of t, ctr or b, its right-to-left @rtl, an @eaLnBrk of 0 or "
@@ -881,6 +904,9 @@ internal static class ShapeTextRules
         ShapeTextRule.Stacked =>
             "A wordArtVert body is drawn as one stack in its first run's face, size, colour, shift and "
             + "decoration; Excel begins another stack beside it where the body ends and at every paragraph.",
+        ShapeTextRule.StackedUnderline =>
+            "An underline of a wordArtVert or wordArtVertRtl text that a warp bends is drawn under each letter; Excel draws "
+            + "one line along the column, beside the letters.",
         ShapeTextRule.Decoration =>
             "An @u other than sng or dbl, or @strike=\"dblStrike\", is drawn as a single line.",
         ShapeTextRule.RunPaint =>
@@ -920,8 +946,8 @@ internal static class ShapeTextRules
         ShapeTextRule.ManyLetters =>
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"more than {ShapeTextLayout.MostLetters:#,0} letters, drawn in their plain colour and without a warp; ")
-            + "the shadow and the reflection of the shape leave them out",
+                $"more than {ShapeTextLayout.MostLetters:#,0} letters, or a text that brings the letters of the workbook to more than {PictureEdits.MostLooks:#,0} looks together, ")
+            + "drawn in their plain colour and without a warp; the shadow and the reflection of the shape leave them out",
         ShapeTextRule.LayoutProperty =>
             "@numCol, @compatLnSpc, @fontAlgn or a paragraph's @rtl, @eaLnBrk or @hangingPunct not applied; the "
             + "text is laid out as if it were absent",
@@ -950,6 +976,9 @@ internal static class ShapeTextRules
         ShapeTextRule.Stacked =>
             "a wordArtVert body drawn as one stack in its first run's font, whatever its height, paragraphs and "
             + "runs",
+        ShapeTextRule.StackedUnderline =>
+            "an underline drawn under each letter of a stacked text that a warp bends, where Excel draws one line along the "
+            + "column",
         ShapeTextRule.Decoration => "an underline or strike style is drawn as a single line",
         _ => null,
     };

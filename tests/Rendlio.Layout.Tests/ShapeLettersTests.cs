@@ -13,7 +13,7 @@ namespace Rendlio.Layout.Tests;
 /// FS-19 §7.7: letters that a warp bends or that have a fill, a line or effects of their own, and §6's rule of what the
 /// effects of a shape show of its text. What they look like is <c>LAY/wordart</c>'s.
 /// </summary>
-public sealed class ShapeLettersTests
+public sealed partial class ShapeLettersTests
 {
     private static readonly ModelShapeFill Red = new ModelShapeFill.Solid(ShapeColor.Of(new Rgba(0xFF00_00FFu)));
     private static readonly ShapeColor Black = ShapeColor.Of(Rgba.Black);
@@ -191,6 +191,98 @@ public sealed class ShapeLettersTests
         // The fill of a group is no fill for a text (measured).
         Written(Body("Hop", look: static run => run with { NonSolidFill = "grpFill", Outline = ModelShapeLine.Empty with { Fill = Red } }))
             .Letters.ShouldHaveSingleItem().ShouldBeOfType<ShapeStrokeOp>();
+    }
+
+    /// <summary>
+    /// The mark of a list has the look of the letters behind it, and their gradient begins at the mark (measured). The shadow
+    /// of a shape without a fill has it, too.
+    /// </summary>
+    /// <param name="numbered">Whether the list is numbered.</param>
+    /// <param name="alignment">The alignment of the paragraph.</param>
+    [Theory]
+    [InlineData(false, TextAlignment.Left)]
+    [InlineData(true, TextAlignment.Left)]
+    [InlineData(false, TextAlignment.Center)]
+    public void The_mark_of_a_list_has_the_look_of_its_letters(bool numbered, TextAlignment alignment)
+    {
+        ModelShapeLine thin = ModelShapeLine.Empty with { Width = 12_700, Fill = Red };
+        var fading = new ModelShapeFill.Gradient(
+            [new GradientStopEntry(0, ShapeColor.Of(Rgba.Black)), new GradientStopEntry(100_000, ShapeColor.Of(Rgba.White))],
+            new GradientShading.Linear(0, Scaled: false),
+            RotateWithShape: true,
+            TileRect: null);
+
+        ShapeTextOp plain = Written(Listed(static run => run));
+        plain.Letters.ShouldBeEmpty();
+        IrTextOp[] words = [.. plain.Ops.OfType<IrTextOp>()];
+        words.Length.ShouldBe(2);
+        (double mark, double text) = (words[0].XPt, words[1].XPt);
+        mark.ShouldBeLessThan(text - 10.0);
+
+        ShapeTextOp lined = Written(Listed(run => run with { Outline = thin }));
+        lined.Ops.OfType<IrTextOp>().ShouldAllBe(static op => op.Rgba == 0u);
+        foreach (ShapePaintOp op in lined.Letters)
+        {
+            ShapeFramePlan.InkOf([op]).ShouldNotBeNull().X.ShouldBeInRange(mark - 1.0, mark + 4.0);
+        }
+
+        // The darkest of the gradient lies on the mark, and the first letter is a quarter of the way into it at least.
+        ShapePaintOp[] shaded = [.. Written(Listed(run => run with { Fill = fading })).Letters];
+        ShapeFramePlan.InkOf(shaded).ShouldNotBeNull().X.ShouldBeInRange(mark, mark + 4.0);
+        Darkest(shaded, mark, text - 1.0).ShouldBeLessThan(40u);
+        Darkest(shaded, text, text + 15.0).ShouldBeGreaterThan(60u);
+
+        ShapePaintOp thrown = Painted(
+            ShapeEffects.None with { Shadow = new ShapeShadow(Black, 0, 508_000, 5_400_000) },
+            lined: false,
+            content => content with { Fill = ModelShapeFill.Nothing, Text = Listed(static run => run) })[0];
+        ShapeFramePlan.InkOf([thrown]).ShouldNotBeNull().X.ShouldBeInRange(mark, mark + 4.0);
+
+        TextBody Listed(Func<TextRunProperties, TextRunProperties> look)
+        {
+            TextBody body = Lined(Body("Hop", look: look), alignment, "Hop");
+            TextParagraph item = body.Paragraphs[0];
+            return body with
+            {
+                Paragraphs =
+                [
+                    item with
+                    {
+                        Properties = item.Properties! with
+                        {
+                            MarginLeft = 254_000,
+                            Indent = -254_000,
+                            Bullet = numbered ? new TextBullet.AutoNumber("arabicPeriod", null) : new TextBullet.Character("\u2022"),
+                        },
+                    },
+                ],
+            };
+        }
+
+        static uint Darkest(ShapePaintOp[] ops, double from, double to) => ops.OfType<ShapeFillOp>()
+            .Where(op => ShapeFramePlan.InkOf([op]) is { } ink && ink.X < to && ink.X + ink.W > from)
+            .Min(static op => op.Rgba >> 24);
+    }
+
+    /// <summary>
+    /// The shadow inside letters is one of their fill and their line together, and lies on both (measured): that of a shape lies
+    /// under its line.
+    /// </summary>
+    [Fact]
+    public void The_shadow_inside_letters_lies_on_their_line()
+    {
+        ModelShapeLine thick = ModelShapeLine.Empty with { Width = 25_400, Fill = Red };
+        ShapeEffects inside = ShapeEffects.None with { InnerShadow = new ShapeShadow(Black, 0, 50_800, 5_400_000) };
+
+        ShapeTextOp text = Written(Body("H", 60, "textPlain", run => run with { Outline = thick, Effects = inside }));
+
+        text.Letters.Select(static op => op.GetType()).ShouldBe([typeof(ShapeFillOp), typeof(ShapeStrokeOp), typeof(ShapePictureOp)]);
+
+        // The line reaches a point beyond the letter, and the shadow begins there: it is four points wide.
+        double bottom = Frame.Y + Frame.H;
+        Pixel(text.Letters[2], Frame.X + 5.0, bottom + 0.5).A.ShouldBe((byte)255);
+        Pixel(text.Letters[2], Frame.X + 5.0, bottom - 2.5).A.ShouldBe((byte)255);
+        Pixel(text.Letters[2], Frame.X + 5.0, bottom - 4.0).A.ShouldBe((byte)0);
     }
 
     /// <summary>

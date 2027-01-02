@@ -48,7 +48,7 @@ internal sealed partial class ShapeFramePainter
                 EffectInks(effects, _ops.Count > from, where),
                 ShapeTransform.Compose(letters.ToSheet, ShapeTransform.Box(box)),
                 box,
-                new FrameBody([], 0, Filled: true),
+                new FrameBody([], 0, Filled: true, Letters: true),
                 group.Mirror,
                 again: letters.Thrown);
             if (letters.Thrown)

@@ -396,7 +396,7 @@ public static class DrawingReader
         ResolvedTheme? theme)
     {
         var tally = new Tally(governor, sheetName);
-        var drawingMl = new DrawingMlReader(report, where, theme, resolve);
+        var drawingMl = new DrawingMlReader(report, where, theme, resolve) { InDiagram = true };
         IReadOnlyList<GroupMember>? members = null;
 
         while (reader.Read())
