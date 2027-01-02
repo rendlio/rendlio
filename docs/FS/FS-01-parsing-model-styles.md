@@ -370,8 +370,8 @@ Three shapes a real part reaches, which this decides rather than leaving to a tr
 the `calcChain` row.** A connections, pivot-cache or custom-XML part is still *detected* and still
 records its `F-PARSE-pivot-refresh` `skipped` occurrence — what it no longer does is say **W1012**
 ("{kind} present; ignored.") as well. The occurrence already names the part and carries the count;
-the warning added no fact to it, and being a `warn` it charged the run an exit 1 for a part that is
-on no path to a printed page. So the record is unchanged and the verdict is corrected. `calcChain`
+the warning added no fact to it, and being a `warn` it charged the run an exit 1 though no page
+lacks anything. So the record is unchanged and the verdict is corrected. `calcChain`
 remains the only row with neither: it is silent in `features[]` too.
 
 W1010 and W1011 are `info` since 2027-01-01, for the same reason: the page is the one Excel prints, which runs no
@@ -729,7 +729,7 @@ The model holds the saved results. Whether they are printed or new ones take the
 
 ### 4.6 Defined names
 
-Parsed from `workbook.xml` `definedNames/definedName` (`@name`, `@localSheetId`, text content). Built-ins used by this engine: `_xlnm.Print_Area` and `_xlnm.Print_Titles` (always sheet-scoped via `@localSheetId`); `_xlnm._FilterDatabase` is recorded and ignored. Accepted reference grammar. A name whose text fails it is not used, and **which report entry that
+Parsed from `workbook.xml` `definedNames/definedName` (`@name`, `@localSheetId`, text content). Built-ins used by this engine: `_xlnm.Print_Area` and `_xlnm.Print_Titles` (always sheet-scoped via `@localSheetId`); `_xlnm._FilterDatabase` is recorded and ignored. Accepted reference grammar. A name whose text fails it has no areas as it stands, and **which report entry that
 earns depends on whether the name was for print at all** — settled 2026-11-27 (RE-1148), closing
 OPEN-18 (c). `_xlnm.Print_Area` that is no formula with an area either (below), and `_xlnm.Print_Titles` → **W1023** (warn) and
 `F-PARSE-defined-names` `unsupported`: the sheet paginates from something other than what the file
