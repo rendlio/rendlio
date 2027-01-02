@@ -937,6 +937,95 @@ public sealed class TurnedAndSpreadCellTests
         int Points(double heightPt, string code) => PointsOf(Lay([Number("A1", 123456)], format, heightPt: heightPt, font: CalibriEleven, code: code));
     }
 
+    /// <summary>
+    /// Centred across columns a turned number has the room of these columns, and is whole or hashes by them: the height of its row
+    /// has no part in it.
+    /// </summary>
+    /// <param name="rotation">How the number stands.</param>
+    /// <param name="columnPt">How wide each of its two columns is.</param>
+    /// <param name="indent">Its indent.</param>
+    /// <param name="shown">What Excel prints of 123456.</param>
+    [Theory]
+    [InlineData(45, 60.0, 0, "123456")]
+    [InlineData(90, 60.0, 1, "123456")]
+    [InlineData(150, 60.0, 1, "123456")]
+    [InlineData(45, 17.04, 0, "123456")]
+    [InlineData(45, 17.04, 1, "######")]
+    [InlineData(45, 11.28, 0, "####")]
+    [InlineData(90, 11.28, 0, "###")]
+    [InlineData(180, 11.28, 1, "###")]
+    public void A_turned_number_centred_across_columns_has_the_room_of_these_columns(int rotation, double columnPt, int indent, string shown)
+    {
+        CellFormat format = Turned(rotation, HorizontalAlignment.CenterContinuous) with { NumberFormatId = 200 };
+        format = format with { Alignment = format.Alignment with { Indent = indent } };
+
+        foreach (double heightPt in new[] { 10.0, 35.0, 200.0 })
+        {
+            Points(heightPt, columnPt, "0").ShouldBe(Points(heightPt, 200.0, $"\"{shown}\""));
+        }
+
+        int Points(double heightPt, double widthPt, string code) => PointsOf(
+            Lay([Number("A1", 123456), Blank("B1", null)], format, [widthPt, widthPt], heightPt, font: CalibriEleven, code: code));
+    }
+
+    /// <summary>In a merged range it has the room of the rows all the same.</summary>
+    [Fact]
+    public void A_turned_number_centred_across_a_merged_range_has_the_room_of_its_rows()
+    {
+        CellFormat format = Turned(45, HorizontalAlignment.CenterContinuous) with { NumberFormatId = 200 };
+
+        Points("0").ShouldBe(Points("\"##\""));
+
+        int Points(string code) => PointsOf(
+            Lay([Number("A1", 123456), Blank("B1", null)], format, heightPt: 20.0, merges: [Range("A1", "B1")], font: CalibriEleven, code: code));
+    }
+
+    /// <summary>
+    /// The copies of a fill leave room for the indent where it moves nothing too, and for two under distributed; centred across
+    /// columns they go by these, also those of a text.
+    /// </summary>
+    /// <param name="horizontal">The alignment of 7 under <c>0*.</c>, in a row of 47 points and a column of 22.</param>
+    /// <param name="rotation">How it stands.</param>
+    /// <param name="indent">Its indent.</param>
+    /// <param name="copies">The full stops Excel prints.</param>
+    [Theory]
+    [InlineData(HorizontalAlignment.Left, 90, 2, 8)]
+    [InlineData(HorizontalAlignment.Center, 90, 2, 8)]
+    [InlineData(HorizontalAlignment.Distributed, 90, 2, 2)]
+    [InlineData(HorizontalAlignment.CenterContinuous, 45, 0, 6)]
+    [InlineData(HorizontalAlignment.CenterContinuous, 90, 0, 4)]
+    [InlineData(HorizontalAlignment.CenterContinuous, 45, 1, 3)]
+    [InlineData(HorizontalAlignment.CenterContinuous, 90, 1, 2)]
+    public void The_copies_of_a_turned_fill_leave_room_for_the_indent(HorizontalAlignment horizontal, int rotation, int indent, int copies)
+    {
+        CellFormat format = Turned(rotation, horizontal) with { NumberFormatId = 200 };
+        format = format with { Alignment = format.Alignment with { Indent = indent } };
+        int expected = PointsOf(Lay([TestSheets.Text("A1", "7" + new string('.', copies))], format, [22.56], heightPt: 47.0, font: CalibriEleven, code: "0"));
+
+        PointsOf(Lay([Number("A1", 7)], format, [22.56], heightPt: 47.0, font: CalibriEleven, code: "0*.")).ShouldBe(expected);
+        if (horizontal == HorizontalAlignment.CenterContinuous)
+        {
+            PointsOf(Lay([TestSheets.Text("A1", "7")], format, [22.56], heightPt: 47.0, font: CalibriEleven, code: "@*.")).ShouldBe(expected);
+        }
+    }
+
+    /// <summary>
+    /// A number whose format fills the columns it is centred across goes on over the rows beside its own. Without a fill the row
+    /// cuts it, as it cuts any line at a right angle that is longer.
+    /// </summary>
+    [Fact]
+    public void A_number_that_fills_the_columns_it_is_centred_across_is_not_cut_by_its_row()
+    {
+        CellFormat format = Turned(90, HorizontalAlignment.CenterContinuous) with { NumberFormatId = 200 };
+
+        Laid filled = Lay([Number("A1", 1234567)], format, [120.0], heightPt: 30.0, font: CalibriEleven, code: "0*.");
+        Laid plain = Lay([Number("A1", 1234567)], format, [120.0], heightPt: 30.0, font: CalibriEleven, code: "0");
+
+        filled.Content.Clip.ShouldBeNull();
+        Ink(filled).H.ShouldBe(112.0, tolerance: 6.0);
+        plain.Content.Clip.ShouldNotBeNull().H.ShouldBe(30.0);
+    }
+
     [Fact]
     public void A_centred_text_at_a_slant_takes_the_lines_away_as_far_as_it_would_reach_from_either_edge()
     {

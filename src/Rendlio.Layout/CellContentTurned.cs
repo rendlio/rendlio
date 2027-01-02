@@ -61,6 +61,7 @@ internal sealed partial class CellContentLayout
     /// <param name="shaped">The same, shaped.</param>
     /// <param name="wraps">Whether it was divided by the length of the lines.</param>
     /// <param name="shortened">Whether it is a number that does not fit and is shown shorter, or as hashes.</param>
+    /// <param name="overRows">Whether its row does not cut it at a right angle, however long it is.</param>
     /// <param name="beforeFeedPt">How long what stands before the first line feed is, in a text at a right angle that does not
     /// wrap: Excel sets the text as though it ended there (measured). Infinite in any other.</param>
     /// <param name="sizePt">The size it is drawn at.</param>
@@ -78,6 +79,7 @@ internal sealed partial class CellContentLayout
         ShapedCell shaped,
         bool wraps,
         bool shortened,
+        bool overRows,
         double beforeFeedPt,
         double sizePt,
         double indentPt,
@@ -164,8 +166,9 @@ internal sealed partial class CellContentLayout
         int runs = 0;
 
         // At a right angle Excel cuts only a line that is longer than its row: the last letter of one that just fits stands a
-        // little over the edge, whole, and so does what follows a line feed (measured).
-        bool whole = quarter && lengths.Length == 1 && lengths[0] <= site.HeightPt + LayoutConstants.Eps;
+        // little over the edge, whole, and so does what follows a line feed; and a number whose format fills the columns it is
+        // centred across goes on over the rows beside its own (measured).
+        bool whole = quarter && lengths.Length == 1 && (overRows || lengths[0] <= site.HeightPt + LayoutConstants.Eps);
         IrRect? shown = site.PaintLimit is IrRect page && !whole ? OnPage(site, new IrRect(page.X, 0.0, page.W, site.HeightPt)) : site.PaintLimit;
         for (int index = 0; index < painted.Count; index++)
         {

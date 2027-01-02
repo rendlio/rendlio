@@ -81,6 +81,20 @@ internal readonly record struct NumberRoom(ExcelFont Font, double SizePt, double
         return new NumberRoom(font, printed, scale, (int)Math.Floor((Pixels(cellHeightPt * scale) - line) / Math.Abs(DegreeTrig.Sin(degrees))), 0);
     }
 
+    /// <summary>The room of a turned cell that is centred across columns: the width of the columns, and not the height of its row.</summary>
+    /// <param name="font">The cell's font as Excel measures it.</param>
+    /// <param name="italic">Whether the cell's font is italic.</param>
+    /// <param name="sizePt">The size the workbook states.</param>
+    /// <param name="widthPt">The width of the columns.</param>
+    /// <param name="degrees">The angle, from -90 to 90 and not 0.</param>
+    /// <param name="scale">The page's scale.</param>
+    /// <returns>The room.</returns>
+    /// <remarks>Read off six values at six angles in five rows from 10 to 35 points, over four widths, with and without an indent.</remarks>
+    internal static NumberRoom OfTurnedAcross(ExcelFont font, bool italic, double sizePt, double widthPt, int degrees, double scale) =>
+        Math.Abs(degrees) == DegreeTrig.QuarterTurnDegrees
+            ? Of(font, italic, sizePt, widthPt, scale)
+            : new NumberRoom(font, sizePt * scale, scale, Pixels(widthPt * scale), 0);
+
     /// <summary>Whether a display fits; a fill in it takes no room.</summary>
     /// <param name="display">The display, on one line: a line feed in it is nothing.</param>
     /// <param name="indentPt">§8.4's indent, zero where the alignment has none.</param>

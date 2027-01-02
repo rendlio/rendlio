@@ -228,17 +228,143 @@ public sealed class StoredRowHeightTests
     public void An_italic_text_at_a_right_angle_needs_room_at_both_ends(string value, int heightPx) =>
         Height(value, "@", 90, italic: true, wraps: false).ShouldBe(heightPx * DisplayPixelPt, 3.0 * DisplayPixelPt);
 
-    private static double Height(string value, string code, int angle, bool italic, bool wraps)
+    /// <summary>
+    /// At a right angle the row makes room for the indent too: once, and twice where the value stands in the middle of its cell.
+    /// A text asks for it only where it stays on one line.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <param name="horizontal">Its alignment.</param>
+    /// <param name="indent">Its indent.</param>
+    /// <param name="wraps">Whether its cell wraps.</param>
+    /// <param name="heightPt">The height Excel prints the row at.</param>
+    [Theory]
+    [InlineData("123456", HorizontalAlignment.Left, 1, false, 45.75)]
+    [InlineData("123456", HorizontalAlignment.Left, 1, true, 45.5)]
+    [InlineData("123456", HorizontalAlignment.General, 2, false, 53.25)]
+    [InlineData("123456", HorizontalAlignment.Center, 3, false, 84.5)]
+    [InlineData("123456", HorizontalAlignment.Distributed, 1, false, 53.25)]
+    [InlineData("123456", HorizontalAlignment.Justify, 1, false, 45.75)]
+    [InlineData("123456", HorizontalAlignment.CenterContinuous, 1, false, 45.5)]
+    [InlineData("123456", HorizontalAlignment.Fill, 1, false, 45.5)]
+    [InlineData("TRUE", HorizontalAlignment.Left, 2, false, 44.5)]
+    [InlineData("TRUE", HorizontalAlignment.General, 2, false, 59.75)]
+    [InlineData("#N/A", HorizontalAlignment.General, 2, false, 59.0)]
+    [InlineData("'Region", HorizontalAlignment.General, 2, false, 51.0)]
+    [InlineData("'Region", HorizontalAlignment.Center, 1, false, 51.25)]
+    [InlineData("'Region", HorizontalAlignment.Left, 1, true, 35.75)]
+    [InlineData("'Region", HorizontalAlignment.Distributed, 1, false, 35.75)]
+    public void At_a_right_angle_an_indent_makes_the_row_higher(string value, HorizontalAlignment horizontal, int indent, bool wraps, double heightPt)
     {
-        FontRecord calibri = FontRecord.Default with { Name = "Calibri", SizePt = 11.0 };
-        StyleTable styles = Styles(
-            [Xf(), Xf(numberFormatId: 200, fontId: 1) with { Alignment = CellAlignment.Default with { TextRotation = angle, WrapText = wraps } }],
-            fonts: [calibri, calibri with { Italic = italic }],
-            numberFormats: new Dictionary<int, string> { [200] = code });
-        Cell cell = value.StartsWith('\'') ? TestSheets.Text("A1", value[1..], 1) : Number("A1", double.Parse(value, CultureInfo.InvariantCulture), 1);
+        foreach (int angle in new[] { 90, 180 })
+        {
+            CellAlignment alignment = CellAlignment.Default with { TextRotation = angle, Horizontal = horizontal, Indent = indent, WrapText = wraps };
 
-        return Height(Rows(100.0, cell), styles, widthChars: 40.0);
+            Height(value, "0", alignment, Calibri, Calibri).ShouldBe(heightPt, 0.7);
+        }
     }
+
+    /// <summary>A step is three blanks of the workbook's own font in whole pixels of the display, whatever the font of the cell.</summary>
+    /// <param name="family">The workbook's font.</param>
+    /// <param name="sizePt">Its size.</param>
+    /// <param name="indent">The indent of 2019 in Arial 8 at a right angle.</param>
+    /// <param name="heightPt">The height Excel prints the row at.</param>
+    [Theory]
+    [InlineData("Arial", 10.0, 1, 30.25)]
+    [InlineData("Arial", 10.0, 10, 100.25)]
+    [InlineData("Times New Roman", 12.0, 0, 22.25)]
+    [InlineData("Times New Roman", 12.0, 1, 31.0)]
+    [InlineData("Times New Roman", 12.0, 10, 111.5)]
+    [InlineData("Verdana", 10.0, 1, 34.25)]
+    [InlineData("Verdana", 10.0, 10, 131.75)]
+    [InlineData("Calibri", 16.0, 1, 33.0)]
+    [InlineData("Calibri", 16.0, 10, 125.75)]
+    public void A_step_of_the_indent_goes_by_the_font_of_the_workbook(string family, double sizePt, int indent, double heightPt)
+    {
+        CellAlignment alignment = CellAlignment.Default with { TextRotation = 90, Horizontal = HorizontalAlignment.Left, Indent = indent };
+
+        Height("2019", "0", alignment, Calibri with { Name = "Arial", SizePt = 8.0 }, Calibri with { Name = family, SizePt = sizePt }).ShouldBe(heightPt, 0.7);
+    }
+
+    /// <summary>At a slant the row stays as high as without an indent.</summary>
+    /// <param name="value">The value.</param>
+    [Theory]
+    [InlineData("123456")]
+    [InlineData("'Region")]
+    public void At_a_slant_an_indent_leaves_the_height_of_the_row(string value)
+    {
+        CellAlignment alignment = CellAlignment.Default with { TextRotation = 45, Horizontal = HorizontalAlignment.Left };
+
+        Height(value, "0", alignment with { Indent = 4 }, Calibri, Calibri).ShouldBe(Height(value, "0", alignment, Calibri, Calibri));
+    }
+
+    /// <summary>At a right angle each value with an indent is whole in the row that it makes itself.</summary>
+    [Fact]
+    public void A_value_with_an_indent_prints_whole_at_a_right_angle()
+    {
+        List<CellFormat> formats =
+        [
+            .. from horizontal in Enum.GetValues<HorizontalAlignment>()
+               where horizontal != HorizontalAlignment.Fill
+               from way in Enumerable.Range(0, 8)
+               select Xf(numberFormatId: 200) with
+               {
+                   Alignment = CellAlignment.Default with
+                   {
+                       TextRotation = way % 2 == 0 ? 90 : 180,
+                       Horizontal = horizontal,
+                       Vertical = way < 4 ? VerticalAlignment.Bottom : VerticalAlignment.Distributed,
+                       Indent = way / 2 % 2 == 0 ? 1 : 4,
+                       WrapText = way / 2 % 2 == 0,
+                   },
+               },
+        ];
+        StyleTable styles = Styles([.. formats.Prepend(Xf())], fonts: [Calibri], numberFormats: new Dictionary<int, string> { [200] = "mmm yyyy" });
+        string[] values = ["46023", "TRUE", "#N/A"];
+
+        // Hashes have other outlines than the letters in their place.
+        Outlines(heightPt: null).ShouldBe(Outlines(heightPt: 200.0));
+
+        int Outlines(double? heightPt)
+        {
+            Row[] rows =
+            [
+                .. Enumerable.Range(0, formats.Count * values.Length).Select(at =>
+                    PlainRow(at + 1, CellOf($"A{at + 1}", values[at % values.Length], 1 + (at / values.Length))) with
+                    {
+                        HeightPt = heightPt,
+                        CustomHeight = heightPt is not null,
+                    }),
+            ];
+            using var stage = TextStage.Create();
+            return new LayoutEngine(Inputs(styles, stage)).Layout(
+                new WorkbookModel(DateSystem.Date1900, [Of(rows)], DefinedNames: [], DocProps: null, WorkbookDetections.None),
+                LayoutEngineRun.Options,
+                new ReportBuilder(LayoutEngineRun.Messages)).Ir.Pages.Sum(static page => page.Ops.OfType<IrFillPathOp>().Sum(static path => path.Path.Count));
+        }
+    }
+
+    private static FontRecord Calibri => FontRecord.Default with { Name = "Calibri", SizePt = 11.0 };
+
+    private static double Height(string value, string code, int angle, bool italic, bool wraps) =>
+        Height(value, code, CellAlignment.Default with { TextRotation = angle, WrapText = wraps }, Calibri with { Italic = italic }, Calibri);
+
+    private static double Height(string value, string code, CellAlignment alignment, FontRecord font, FontRecord workbook)
+    {
+        StyleTable styles = Styles(
+            [Xf(), Xf(numberFormatId: 200, fontId: 1) with { Alignment = alignment }],
+            fonts: [workbook, font],
+            numberFormats: new Dictionary<int, string> { [200] = code });
+
+        return Height(Rows(100.0, CellOf("A1", value, 1)), styles, widthChars: 40.0);
+    }
+
+    private static Cell CellOf(string at, string value, int style) => value switch
+    {
+        "TRUE" => Number(at, 1.0, style) with { Value = new Rendlio.Model.CellValue.Boolean(true) },
+        "#N/A" => Number(at, 1.0, style) with { Value = new Rendlio.Model.CellValue.Error(CellError.NA) },
+        ['\'', .. string text] => TestSheets.Text(at, text, style),
+        _ => Number(at, double.Parse(value, CultureInfo.InvariantCulture), style),
+    };
 
     /// <summary>A number that is only shown shorter has no room, and leaves the row as high as it is stored.</summary>
     [Fact]
@@ -361,8 +487,8 @@ public sealed class StoredRowHeightTests
 
     private static LayoutInputs Inputs(StyleTable styles, TextStage stage) => new(
         styles,
-        LayoutEngineRun.NormalFace,
-        LayoutEngineRun.NormalSizePt,
+        GridFonts.Font(styles.Fonts[0].Name ?? "Calibri", "Carlito"),
+        styles.Fonts[0].SizePt ?? LayoutEngineRun.NormalSizePt,
         stage.Fonts,
         stage.Shaper,
         ResourceLimits.Defaults,

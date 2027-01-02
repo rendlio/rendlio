@@ -877,6 +877,13 @@ internal sealed partial class CellContentLayout
         bool hashed = false;
         bool shortened = false;
         double Advance(Rune character) => printed.WidthPt([CellFonts.Run(character.ToString(), font, display.ColorOverride, props: null)]);
+
+        // What is turned and centred across columns has the room of these columns, however low its row is. A merged range has the
+        // room of its rows all the same (measured).
+        bool isAcross = angle is not null && acrossPt is not null;
+        NumberRoom RoomAt(int degrees) => acrossPt is double columnsPt
+            ? NumberRoom.OfTurnedAcross(excel, font.Key.Italic, font.SizePt, columnsPt, degrees, site.Scale)
+            : NumberRoom.OfTurned(excel, font.Key.Italic, font.SizePt, site.HeightPt, degrees, site.Scale);
         if (display.NumericHashEligible && alignment.IsStacked)
         {
             segments = StackedNumber(site, display, font, excel, acrossPt, Advance);
@@ -885,7 +892,7 @@ internal sealed partial class CellContentLayout
         else if (hashes)
         {
             NumberRoom room = angle is int turned
-                ? NumberRoom.OfTurned(excel, font.Key.Italic, font.SizePt, site.HeightPt, turned, site.Scale)
+                ? RoomAt(turned)
                 : NumberRoom.Of(excel, font.Key.Italic, font.SizePt, (acrossPt ?? site.WidthPt) - takenPt, site.Scale);
 
             // What a formula comes to leaves a column without room for one sign empty, also under General (measured).
@@ -1001,7 +1008,11 @@ internal sealed partial class CellContentLayout
         }
 
         // Under justify the copies count an indent once, and where a cell that wraps shrinks its text too there are none (measured).
-        double asidePt = (horizontal.Spread == Spread.Justify ? 1 : indents) * indentPt;
+        // A turned number counts it under every alignment, and only under distributed twice; a text where it is centred across
+        // columns (measured).
+        double asidePt = isAcross || (angle is not null && display.Class != ValueClass.Text)
+            ? (horizontal.Spread == Spread.Distributed ? 2 : 1) * ContentGeometry.Indent(alignment.Indent, SpaceAdvancePt(location)) / site.Scale
+            : (horizontal.Spread == Spread.Justify ? 1 : indents) * indentPt;
         double alongPt = 0.0;
         NumberRoom? fillRoom = null;
         int? repeats = null;
@@ -1014,9 +1025,9 @@ internal sealed partial class CellContentLayout
         else if (filled)
         {
             NumberRoom room = angle is int tilted
-                ? NumberRoom.OfTurned(excel, font.Key.Italic, font.SizePt, site.HeightPt, tilted, site.Scale)
+                ? RoomAt(tilted)
                 : NumberRoom.Of(excel, font.Key.Italic, font.SizePt, (acrossPt ?? site.WidthPt) - takenPt, site.Scale);
-            if (display.Class == ValueClass.Text && angle is int slope && Math.Abs(slope) != DegreeTrig.QuarterTurnDegrees)
+            if (display.Class == ValueClass.Text && !isAcross && angle is int slope && Math.Abs(slope) != DegreeTrig.QuarterTurnDegrees)
             {
                 // A text goes on only as far as its row is high, at every slant (measured).
                 room = room with { WidthPx = NumberRoom.Pixels(site.HeightPt * site.Scale) };
@@ -1177,7 +1188,7 @@ internal sealed partial class CellContentLayout
             double beforeFeedPt = feed < 0 ? double.PositiveInfinity : printed.WidthPt([.. FirstOf(pieces.Lines()[0].Runs, feed)]);
             // A number on one line has not been divided, whatever its cell says.
             bool inParts = wraps && (!hashes || pieces.LineCount > 1);
-            return Turned(site, frameOfTurned, alignment, horizontal, pieces, shaped, inParts, shortened, beforeFeedPt, sizePt, indentPt, takenPt - besidePt, record, location);
+            return Turned(site, frameOfTurned, alignment, horizontal, pieces, shaped, inParts, shortened, filled && isAcross, beforeFeedPt, sizePt, indentPt, takenPt - besidePt, record, location);
         }
 
         // §8.3. The lines are each as high as their own runs reach, at the drawn size: §8.7's "never changes row height"

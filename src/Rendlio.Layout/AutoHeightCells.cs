@@ -350,12 +350,27 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
             }
         }
 
+        double indentPx = isUpright ? IndentPx(site, location) : 0.0;
         double radians = Math.Abs(angle) * Math.PI / 180.0;
         double heightPx = ((widest + ((isUpright ? 2 : 1) * OverhangPx(font))) * Math.Sin(radians))
             + ((ExcelFont.EmPx(font.SizePt, PrintedGrid.DisplayDpi) + 1) * Math.Cos(radians))
             + TurnedPaddingPx(FontOf(font.Key, location), font.SizePt)
-            + (isUpright ? LineEndOf(widest) : LineEndPx + (isNumber ? SlantedNumberPx : 0));
+            + indentPx
+            + (isUpright ? LineEndOf(widest + indentPx) : LineEndPx + (isNumber ? SlantedNumberPx : 0));
         return new AutoHeightCell((int)Math.Min(int.MaxValue, Math.Floor(heightPx + 0.5)), 0, OnBaseline: false);
+    }
+
+    /// <summary>
+    /// What an indent adds to a line at a right angle, in display pixels: three blanks of the workbook's own font for each step,
+    /// and as much again at its other end where the value stands in the middle of its cell (measured under five such fonts).
+    /// </summary>
+    private double IndentPx(CellSite site, ReportLocation location)
+    {
+        CellAlignment alignment = site.Format.Alignment;
+        bool isCentred = alignment.Horizontal is HorizontalAlignment.Center or HorizontalAlignment.Distributed
+            || (alignment.Horizontal == HorizontalAlignment.General && site.Cell.Value is CellValue.Boolean or CellValue.Error);
+        int blankPx = _widths.DisplayPx(CellFonts.Run(" ", _fonts.Normal, colorOverride: null, props: null), location);
+        return (isCentred ? 2 : 1) * ContentGeometry.Indent(alignment.Indent, blankPx);
     }
 
     private ExcelLine LineOf(CellFont font, ReportLocation location) => LineOf(font.Key, font.SizePt, font.VertAlign, location);
