@@ -402,7 +402,7 @@ fn a_reference_that_names_no_table_is_read_where_it_stands() {
         ..book.tables[0].clone()
     });
     book.names = vec![
-        ("total", wire::SCOPE_WORKBOOK, "IFERROR(SUM([Qty]),8)"),
+        ("total", wire::SCOPE_WORKBOOK, "IFERROR(SUM([Qty]),80)"),
         ("ours", wire::SCOPE_WORKBOOK, "Sales[[#This Row],[Qty]]"),
     ];
     for (row, col, text) in [
@@ -420,7 +420,7 @@ fn a_reference_that_names_no_table_is_read_where_it_stands() {
     }
     let mut results = book.results().unwrap();
     results.sort();
-    let expected = ["A4=8", "A5=#REF!", "B4=4", "B5=8", "C2=6", "D2=11", "D3=0", "E3=0"];
+    let expected = ["A4=8", "A5=#REF!", "B4=4", "B5=8", "C2=6", "D2=83", "D3=0", "E3=0"];
     assert_eq!(results, expected);
 }
 
