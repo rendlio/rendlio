@@ -317,7 +317,7 @@ internal sealed partial class ChartPlanBuilder
 
         string text = string.Concat(last.Runs.Select(static run => run.Text));
         int taken = LongestPrefix(text, part => _text.MeasureRuns(Ended(part.Length)) <= most);
-        if (taken < text.Length && text.LastIndexOf(' ', taken - 1) is > 0 and var blank)
+        if (taken < text.Length && text.LastIndexOf(' ', taken - 1) is >= 0 and var blank)
         {
             taken = blank;
         }

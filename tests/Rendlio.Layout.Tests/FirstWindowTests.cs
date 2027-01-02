@@ -149,6 +149,7 @@ public sealed class FirstWindowTests
     [Theory]
     [InlineData(". -*9 .*60", 15.0, LinePx, 0, 48)]
     [InlineData(". -*9 .*60", 15.0, LinePx, 1, 49)]
+    [InlineData(". . B' . . B' . . B' . . B' . . B' . . B' . . B' . . B' . . B' . . B' . . B' . . B' .*50", 15.0, LinePx, 0, 29)]
     [InlineData(".*120", 12.0, LinePx, 0, 47)]
     [InlineData(".*120", 12.0, 43, 0, 47)]
     [InlineData(".*120", 15.0, 43, 0, 38)]

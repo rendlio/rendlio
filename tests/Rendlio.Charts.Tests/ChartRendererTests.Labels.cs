@@ -259,15 +259,19 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// The ellipsis stands at the last letter of the last line, in the place of the blank where the text goes on (measured). A line
-    /// that holds nothing has it alone, and a word too long for it is cut.
+    /// The ellipsis stands at the last letter of the last line, in the place of the blanks where the text goes on (measured).
+    /// A line that holds nothing but blanks has it alone, and a word too long for it is cut.
     /// </summary>
     [Theory]
     [InlineData("WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW", "WWWWWW…")]
     [InlineData("end\nend\nend\nend\nend\nend\nend\nend\nend\nend", "end…")]
     [InlineData("first\n\n\n\n\n\n\n\n\n\n\nlast", "…")]
     [InlineData("on WWWWWWW on WWWWWWW on WWWWWWW on WWWWWWW on WWWWWWW on WWWWWWW", "on…")]
+    [InlineData("1\n2\n3\n4\n5\n6\n7\n8\nii  WWWWWW\nlast", "ii…")]
     [InlineData("first\n\n\n\n\n\n\n\n \nlast", "…")]
+    [InlineData("1\n2\n3\n4\n5\n6\n7\n8\n  iiWWWWWW\nlast", "…")]
+    [InlineData("1\n2\n3\n4\n5\n6\n7\n8\n iiWWWWWW\nlast", "…")]
+    [InlineData("1\n2\n3\n4\n5\n6\n7\n8\n WWWWW\nlast", " WWWWW…")]
     public void The_ellipsis_stands_where_the_text_was_cut(string text, string expected) =>
         LinesOf(text, null)[^1].Unicode.ShouldBe(expected);
 
