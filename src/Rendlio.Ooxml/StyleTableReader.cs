@@ -271,7 +271,7 @@ public static partial class StyleTableReader
         private readonly List<NamedCellStyle> _namedStyles = [];
         private readonly List<FontDraft> _fonts = [];
         private readonly List<BorderDraft> _borders = [];
-        private readonly Dictionary<int, string> _numberFormats = [];
+        private readonly SortedDictionary<int, string> _numberFormats = [];
         private readonly List<Rgba> _paletteOverride = [];
         private readonly List<FillDraft> _fills = [];
         private readonly List<DxfDraft> _differentialFormats = [];
@@ -421,7 +421,7 @@ public static partial class StyleTableReader
             // never change a cell's appearance", which would make the narrower `cellXfs`-only set
             // the tighter reading — but no fixture distinguishes them and over-reporting a slot the
             // file did name is the safer half of OPEN-29 (k) to be wrong about.
-            HashSet<int> selectable =
+            SortedSet<int> selectable =
             [
                 .. cellFormats.Select(static format => format.FillId),
                 .. _namedFormats.Select(static format => format.FillId),

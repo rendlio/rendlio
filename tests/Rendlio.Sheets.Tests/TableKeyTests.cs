@@ -1,96 +1,271 @@
 using System.Reflection;
-using System.Reflection.Metadata;
-using System.Reflection.Metadata.Ecma335;
-using System.Reflection.PortableExecutable;
+using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 
 namespace Rendlio.Sheets.Tests;
 
 /// <summary>
-/// FS-12 §2, T19: no table of the engine has a <see langword="double"/> or a <see langword="long"/> for a key, alone or in
-/// a tuple. .NET's hash of both is their two halves exclusive-or, so that a file can choose numbers that all have one.
+/// FS-12 §2, T19: a file cannot choose the keys of a table so that they all stand in one list. .NET's hash of a number of
+/// 64 bits is its two halves exclusive-or, that of a whole number the number, and that of a record a fixed sum over its
+/// members. A tuple is mixed with the seed of the process, which one whole number in it cannot get round and two can.
 /// </summary>
 /// <remarks>
-/// Read from the library itself, which holds the whole engine: every table it makes and every grouping it asks for is
-/// named there with its types. A record as a key is not looked into.
+/// Read from the library itself, which holds the whole engine: every place that makes a table or asks for a grouping, its
+/// key taken apart down to the numbers.
 /// </remarks>
 public sealed class TableKeyTests
 {
-    private static readonly Type[] Halved = [typeof(double), typeof(float), typeof(decimal), typeof(long), typeof(ulong)];
+    /// <summary>
+    /// Whole numbers the engine gives out itself, one after the other: of faces, pictures, pages, sheets, fields and looks,
+    /// and of places in a text or in a list.
+    /// </summary>
+    private static readonly string[] CountedByUs =
+    [
+        "CellCheckBoxes.Resolve", "CellContentLayout.Layout", "CellContentLayout.Stacked", "CellContentLayout.Turned", "CellFonts._metrics",
+        "CellFonts._outlines", "CfDuplicateKeys._patterns", "CfPivotGroups.Bounds", "CfPivotGroups.ItemsOf", "ExcelTextWidths._drawn",
+        "IrLinks.WithPages", "NativeRecalcEngine.WriteDefinedNames", "NumericFields.GroupBoundaries", "PdfBytes.XrefOffsets",
+        "PdfSharpEmitter._fonts", "PdfSharpEmitter._images", "PdfSharpEmitter._pageTileNumbers", "Pieces.Stretch", "PngImageDraw._decoded",
+        "SlicerReader.Captions", "SubsetUse.Subroutines", "TextDecorator._metrics", "TextFaces._read", "TextFaces._synthetic",
+        "TextShaper.KernStretches", "TextShaper._metrics", "TextShaper._shapingFonts", "WorkbookConversion.Convert", "WorkbookConversion.Payloads",
+        "WorkbookReader.ReadWithParts",
+    ];
 
-    /// <summary>The widths of Excel's own fonts by their size: no number of a file is ever put into that one.</summary>
-    private static readonly string[] OfOurOwn = ["Dictionary<Double,String>", "FrozenDictionary<Double,String>"];
+    /// <summary>
+    /// Rows, columns and the places of a chart's categories. None is above 1,048,576, so that about a thousand at the most
+    /// can come to one place of a table.
+    /// </summary>
+    private static readonly string[] OfTheGrid =
+    [
+        "CategoryLabels.Drawn", "CategoryLabels.Of", "CellStyleLadder._columnStyles", "CfIntervalIndex.Build", "ChartPlanBuilder.PaintAreaLabels",
+        "ChartPlanBuilder.PaintBarLabels", "ChartPlanBuilder.PaintLabels", "ChartPlanBuilder.ReadRing", "ConditionalFormatLayer.Page",
+        "DrawingLayer.GrownHeights", "EdgesUnderText._edges", "GridlinePage._seamColumns", "GridlinePage._seamRows", "HeadingLayer._letters",
+        "LeaningCells..ctor", "LeaningCells.Slanted", "LeaningCells._asked", "LeaningCells._columnBeside", "LeaningCells._rowBeside",
+        "MergedCellsReader._bands", "PageContent._measured", "PivotTitles.On", "Recalculation.WithMore", "RowAutoHeight._baselines",
+        "RowAutoHeight._heights", "SheetCells..ctor", "SheetPaginator.Paginate", "Stacks.Of", "StyledPivot._columns", "StyledPivot._looks",
+        "StyledTable._columns", "StyledTable._looks",
+    ];
+
+    /// <summary>Tables of our own that no number of a file is put into, and such as stay short whatever the file says.</summary>
+    private static readonly string[] OursOrShort =
+    [
+        "BuiltInFormatCodes..cctor", "BuiltInFormatCodes.BuildReservedAliases", "BuiltInFormatCodes.MachineComposedIds", "BuiltInFormatCodes.Pinned",
+        "BuiltInFormatCodes.ReservedAliases", "CategoryLabels..cctor", "CellCheckBoxes.None", "CultureData.ByLocaleId", "ExcelFonts.Load",
+        "LocaleNames.Load", "PaperSizes..cctor", "PaperSizes.Table", "RegionalComposer.Compose", "ShapingFeatures..cctor", "CellContentLayout.Uneven",
+        "FitTitles..ctor", "HeaderFooterComposer._recordOf", "JpegWriter.WriteQuantization", "RepeatedPictures._held", "ShapeTextRules.Bullets",
+        "StyledTable._placeIds", "TiffDecoder.CountPages",
+    ];
+
+    private static readonly Dictionary<short, OpCode> Codes = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
+        .Select(static field => (OpCode)field.GetValue(null)!).ToDictionary(static code => code.Value);
+
+    /// <summary>How well a hash hides what it is made of.</summary>
+    private enum Hash
+    {
+        /// <summary>Nobody can choose keys by it.</summary>
+        Mixed,
+
+        /// <summary>A whole number of 32 bits, which is its own hash.</summary>
+        Whole,
+
+        /// <summary>Somebody can choose keys that all have one.</summary>
+        Chosen,
+    }
 
     [Fact]
-    public void No_table_is_kept_by_the_bare_numbers_of_a_file()
+    public void No_table_is_kept_by_numbers_a_file_can_choose()
     {
-        Assembly library = typeof(SheetsConverter).Assembly;
-        (Type Key, string Name)[] tables = [.. Tables(library), .. Groupings(library)];
+        (Type Key, string Place)[] tables = [.. Tables(typeof(SheetsConverter).Assembly)];
 
-        // The ones that were measured are among them, so the search finds what it looks for.
-        tables.ShouldContain(static table => table.Key.Name == "NumberKey" && table.Name.StartsWith("Dictionary<", StringComparison.Ordinal));
-        tables.ShouldContain(static table => table.Key.Name == "NumberKey" && table.Name.StartsWith("GroupBy<", StringComparison.Ordinal));
-        tables.Where(static table => Holds(table.Key)).Select(static table => table.Name).Distinct().ShouldBe(OfOurOwn, ignoreOrder: true);
+        // Among them are some that were measured, so the search finds what it looks for.
+        tables.ShouldContain(static table => table.Place == "CfValueKeys._numbers" && table.Key.Name == "NumberKey");
+        tables.ShouldContain(static table => table.Place == "ChartPlanBuilder.ReadLook" && table.Key.Name == "NumberKey");
+        tables.ShouldContain(static table => table.Key.Name == "FrameLook");
+
+        HashSet<string> known = [.. CountedByUs, .. OfTheGrid, .. OursOrShort];
+        tables.Where(table => HashOf(table.Key) != Hash.Mixed && !known.Contains(table.Place))
+            .Select(static table => $"{table.Place}, by {table.Key}")
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+            .ShouldBeEmpty(
+                "A number that the file states is a NumberKey in the key of a table, and a record that holds such numbers has a GetHashCode over "
+                + "KeyHash. A number that the engine counts out itself, a row or a column may stay: name the place in one of the three lists here.");
     }
 
-    private static bool Holds(Type key) => Halved.Contains(Nullable.GetUnderlyingType(key) ?? key)
-        || (key.IsGenericType && key.Name.StartsWith("ValueTuple`", StringComparison.Ordinal) && key.GenericTypeArguments.Any(Holds));
-
-    /// <summary>The dictionaries and sets that the code or a field names.</summary>
-    private static IEnumerable<(Type Key, string Name)> Tables(Assembly library)
+    [Fact]
+    public void A_key_is_taken_apart_down_to_its_numbers()
     {
-        foreach (Type type in Each(library, TableIndex.TypeSpec, static (module, token) => module.ResolveType(token)))
+        Type[] whole = [typeof(int), typeof(uint?)];
+        Type[] chosen =
+        [
+            typeof(double), typeof(long), typeof(decimal), typeof((int, int)), typeof((string, double)), typeof((int, (bool, long))),
+            typeof(Sum), typeof(SumOfSums), typeof((Sum, bool)), typeof(OneOfTwo),
+        ];
+        Type[] mixed =
+        [
+            typeof(string), typeof(DayOfWeek), typeof(object), typeof((string, int?)), typeof((int, (bool, int))), typeof(Named), typeof(Stirred),
+        ];
+
+        whole.Where(static key => HashOf(key) != Hash.Whole).ShouldBeEmpty();
+        chosen.Where(static key => HashOf(key) != Hash.Chosen).ShouldBeEmpty();
+        mixed.Where(static key => HashOf(key) != Hash.Mixed).ShouldBeEmpty();
+    }
+
+    private static Hash HashOf(Type key)
+    {
+        Type type = Nullable.GetUnderlyingType(key) ?? key;
+        if (type.IsEnum || type == typeof(bool) || type == typeof(byte) || type == typeof(char) || type == typeof(ushort) || type == typeof(string))
         {
-            if (type.IsGenericType
-                && type.Namespace is "System.Collections.Generic" or "System.Collections.Frozen" or "System.Collections.Concurrent"
+            return Hash.Mixed;
+        }
+
+        if (type == typeof(int) || type == typeof(uint))
+        {
+            return Hash.Whole;
+        }
+
+        if (type.IsGenericType && type.Name.StartsWith("ValueTuple`", StringComparison.Ordinal))
+        {
+            return Stir(type.GenericTypeArguments.Select(HashOf));
+        }
+
+        // By reference; what stands behind an abstract one is what is kept.
+        if (type.IsInterface || type.GetMethod(nameof(GetHashCode), Type.EmptyTypes) is not { } hash || hash.DeclaringType == typeof(object))
+        {
+            return Hash.Mixed;
+        }
+
+        Type[] kinds = type.IsAbstract ? [.. type.Assembly.GetTypes().Where(one => one.IsSubclassOf(type))] : [];
+        if (kinds.Length > 0)
+        {
+            return kinds.Max(HashOf);
+        }
+
+        IEnumerable<Hash> members = type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Select(static field => HashOf(field.FieldType));
+        if (hash.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false))
+        {
+            return members.All(static member => member == Hash.Mixed) ? Hash.Mixed : Hash.Chosen;
+        }
+
+        Type?[] asked = [.. Calls(hash).Select(static call => call.Called.DeclaringType)];
+        return asked.Any(static one => one?.Name == "KeyHash") ? Hash.Mixed
+            : asked.Contains(typeof(HashCode)) ? Stir(members)
+            : Hash.Chosen;
+    }
+
+    private static Hash Stir(IEnumerable<Hash> members) => members.Sum(static member => (int)member) > 1 ? Hash.Chosen : Hash.Mixed;
+
+    /// <summary>The tables the code makes and the groupings it asks for, each with its key and its field, or else its method.</summary>
+    private static IEnumerable<(Type Key, string Place)> Tables(Assembly library)
+    {
+        const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        foreach (Type type in library.GetTypes())
+        {
+            foreach (MethodBase method in type.GetMethods(all).Cast<MethodBase>().Concat(type.GetConstructors(all)))
+            {
+                MethodBase? before = null;
+                foreach ((MethodBase called, FieldInfo? into) in Calls(method))
+                {
+                    // By reference is not by what stands in it.
+                    if (KeyOf(called) is { } key && before?.DeclaringType != typeof(ReferenceEqualityComparer))
+                    {
+                        yield return (key, Place(type, into is { DeclaringType: { } owner } && !owner.Name.StartsWith('<') ? into.Name : method.Name));
+                    }
+
+                    before = called;
+                }
+            }
+        }
+    }
+
+    private static Type? KeyOf(MethodBase called)
+    {
+        Type? type = called.DeclaringType;
+        if (called.IsConstructor)
+        {
+            return type is { IsGenericType: true, Namespace: "System.Collections.Generic" or "System.Collections.Concurrent" }
                 && (type.Name.Contains("Dictionary`", StringComparison.Ordinal) || type.Name.Contains("Set`", StringComparison.Ordinal))
-                && !type.Name.StartsWith("Sorted", StringComparison.Ordinal))
+                && !type.Name.StartsWith("Sorted", StringComparison.Ordinal)
+                ? type.GenericTypeArguments[0]
+                : null;
+        }
+
+        if (!called.IsGenericMethod || (type != typeof(Enumerable) && type?.Namespace != "System.Collections.Frozen"))
+        {
+            return null;
+        }
+
+        Type[] types = called.GetGenericArguments();
+        return called.Name switch
+        {
+            "Distinct" or "ToHashSet" or "Union" or "Intersect" or "Except" or "ToFrozenSet" => types[0],
+            "ToFrozenDictionary" when types.Length == 2 => types[0],
+            "ToDictionary" when called.GetParameters()[0].ParameterType.GenericTypeArguments[0] != types[0] => types[0],
+            "ToDictionary" or "ToFrozenDictionary" or "ToLookup" or "GroupBy" or "DistinctBy" or "UnionBy" or "IntersectBy" or "ExceptBy" or "CountBy" => types[1],
+            "Join" or "GroupJoin" => types[2],
+            _ => null,
+        };
+    }
+
+    /// <summary>The calls of a method in their order, each with the field that what it gives back goes into at once.</summary>
+    private static IEnumerable<(MethodBase Called, FieldInfo? Into)> Calls(MethodBase method)
+    {
+        byte[] code = method.GetMethodBody()?.GetILAsByteArray() ?? [];
+        Type[]? ofType = method.DeclaringType is { IsGenericType: true } type ? type.GetGenericArguments() : null;
+        Type[]? ofMethod = method.IsGenericMethod ? method.GetGenericArguments() : null;
+        for (int at = 0; at < code.Length;)
+        {
+            OpCode one = Codes[code[at] == 0xFE ? (short)((code[at++] << 8) | code[at]) : code[at]];
+            at++;
+            int next = at + one.OperandType switch
             {
-                yield return (type.GenericTypeArguments[0], Named(type.Name, type.GenericTypeArguments));
+                OperandType.InlineNone => 0,
+                OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+                OperandType.InlineVar => 2,
+                OperandType.InlineI8 or OperandType.InlineR => 8,
+                OperandType.InlineSwitch => 4 + (4 * BitConverter.ToInt32(code, at)),
+                _ => 4,
+            };
+
+            if (one.OperandType == OperandType.InlineMethod && one != OpCodes.Ldftn && one != OpCodes.Ldvirtftn)
+            {
+                bool stored = next < code.Length && (code[next] == OpCodes.Stfld.Value || code[next] == OpCodes.Stsfld.Value);
+                yield return (
+                    method.Module.ResolveMethod(BitConverter.ToInt32(code, at), ofType, ofMethod)!,
+                    stored ? method.Module.ResolveField(BitConverter.ToInt32(code, next + 1), ofType, ofMethod) : null);
             }
+
+            at = next;
         }
     }
 
-    /// <summary>What is asked of <see cref="Enumerable"/> and makes a table to answer: by the key where there is one.</summary>
-    private static IEnumerable<(Type Key, string Name)> Groupings(Assembly library)
+    /// <summary>A place as the source names it: what the compiler makes of a lambda or an iterator is the method it stands in.</summary>
+    private static string Place(Type type, string member)
     {
-        foreach (MethodBase method in Each(library, TableIndex.MethodSpec, static (module, token) => module.ResolveMethod(token)!))
+        string name = Written(member) ?? member;
+        for (; type.Name.StartsWith('<'); type = type.DeclaringType!)
         {
-            if (method.DeclaringType != typeof(Enumerable))
-            {
-                continue;
-            }
-
-            Type[] types = method.GetGenericArguments();
-            if (method.Name is "Distinct" or "ToHashSet" or "Union" or "Intersect" or "Except")
-            {
-                yield return (types[0], Named(method.Name, types));
-            }
-            else if (method.Name is "ToDictionary" or "ToLookup" or "GroupBy" or "DistinctBy" or "UnionBy" or "IntersectBy" or "ExceptBy" or "CountBy")
-            {
-                yield return (types[1], Named(method.Name, types));
-            }
+            name = Written(type.Name) ?? name;
         }
+
+        return $"{type.Name}.{name}";
     }
 
-    private static string Named(string name, Type[] types) => $"{name.Split('`')[0]}<{string.Join(',', types.Select(static type => type.Name))}>";
+    private static string? Written(string name) => name.StartsWith('<') && name.IndexOf('>', StringComparison.Ordinal) is > 1 and int end ? name[1..end] : null;
 
-    private static List<T> Each<T>(Assembly library, TableIndex table, Func<Module, int, T> resolve)
+    private abstract record OneOfTwo;
+
+    private sealed record First(string Name) : OneOfTwo;
+
+    private sealed record Second(int Number) : OneOfTwo;
+
+    private readonly record struct Sum(int Number);
+
+    private readonly record struct SumOfSums(string Name, Sum? Number);
+
+    private readonly record struct Named(string Name, bool Shown);
+
+    private readonly record struct Stirred(string Name, int Number)
     {
-        List<T> all = [];
-        using var file = new PEReader(File.OpenRead(library.Location));
-        int rows = file.GetMetadataReader().GetTableRowCount(table);
-        for (int row = 1; row <= rows; row++)
-        {
-            try
-            {
-                all.Add(resolve(library.ManifestModule, ((int)table << 24) | row));
-            }
-            catch (Exception error) when (error is BadImageFormatException or ArgumentException)
-            {
-                // Within a generic type or method, whose own parameters it names: what they are is not known here.
-            }
-        }
-
-        return all;
+        public override int GetHashCode() => HashCode.Combine(Name, Number);
     }
 }

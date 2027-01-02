@@ -29,4 +29,7 @@ internal readonly record struct PageBand(int First, int Last)
     /// <param name="index">The index.</param>
     /// <returns><see langword="true"/> when <paramref name="index"/> is inside.</returns>
     internal bool Contains(int index) => index >= First && index <= Last;
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => KeyHash.Of(First, Last);
 }

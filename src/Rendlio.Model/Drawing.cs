@@ -235,7 +235,11 @@ public readonly record struct PictureTransform(
 /// frame rectangle already the cropped one — so the rectangle the whole raster would occupy is
 /// recovered from the frame and these four, and is the consumer's to compute.
 /// </remarks>
-public readonly record struct PictureCrop(int Left, int Top, int Right, int Bottom);
+public readonly record struct PictureCrop(int Left, int Top, int Right, int Bottom)
+{
+    /// <inheritdoc/>
+    public override int GetHashCode() => KeyHash.Of(Left, Top, Right, Bottom);
+}
 
 /// <summary>
 /// Every other construct an anchored picture's own content element states that changes how it

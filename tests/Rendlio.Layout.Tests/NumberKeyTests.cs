@@ -1,5 +1,7 @@
 using System.Reflection;
+using Rendlio.Ir;
 using Rendlio.Model;
+using EngineTransform = Rendlio.Layout.ShapeTransform;
 
 namespace Rendlio.Layout.Tests;
 
@@ -105,6 +107,38 @@ public sealed class NumberKeyTests
         Longest(
             Enumerable.Range(0x40260001, Count).Select(static high => FontRecord.Default with { Name = "Calibri", SizePt = Number(high, high ^ 0x12345678) }),
             FontIndex.Look.Comparer).ShouldBeLessThan(ByChance);
+
+    /// <summary>60,000 shapes with a shadow each took 261 seconds instead of six.</summary>
+    [Fact]
+    public void Looks_of_frames_stand_apart_whose_effects_places_or_boxes_have_one_sum()
+    {
+        var look = new FrameLook("ink", ShapeEffects.None, null, null, null, EngineTransform.Identity, new IrRect(0, 0, 9, 9), 1.0);
+        int[] firsts = [.. Enumerable.Range(1, Count)];
+        Longest(firsts.Select(static first => new Plain(first, -first * Step, 0, 0, 0))).ShouldBe(Count);
+
+        Longest(firsts.Select(first => look with { Effects = new ShapeEffects { Shadow = new ShapeShadow(null, 0, first, -first * Step) } }))
+            .ShouldBeLessThan(ByChance);
+        Longest(firsts.Select(first => look with { Effects = new ShapeEffects { InnerShadow = new ShapeShadow(null, 0, 0, 0, first, -first * Step) } }))
+            .ShouldBeLessThan(ByChance);
+        Longest(firsts.Select(first => look with { Effects = new ShapeEffects { Reflection = Mirrored(first, -first * Step) } })).ShouldBeLessThan(ByChance);
+        Longest(firsts.Select(first => look with { Shadow = (uint)first, InnerShadow = (uint)(-first * Step) })).ShouldBeLessThan(ByChance);
+
+        double[] numbers = [.. Enumerable.Range(0x40F00000, Count).Select(static high => Number(high, high ^ 0x12345678))];
+        Longest(numbers.Select(number => look with { Box = look.Box with { X = number } })).ShouldBeLessThan(ByChance);
+        Longest(numbers.Select(number => look with { Place = look.Place with { E = number } })).ShouldBeLessThan(ByChance);
+        Longest(numbers.Select(number => look with { Scale = number })).ShouldBeLessThan(ByChance);
+        (look with { Box = new IrRect(-0.0, 0, 9, 9) }).GetHashCode().ShouldBe(look.GetHashCode());
+
+        static ShapeReflection Mirrored(int first, int second) => new(0, first, second, 0, 0, 0, 0, 0, RectangleAlignment.Bottom, true);
+    }
+
+    [Fact]
+    public void Bands_of_pages_and_lines_of_rows_stand_apart_that_have_one_sum()
+    {
+        int[] firsts = [.. Enumerable.Range(1, Count)];
+        Longest(firsts.Select(static first => new PageBand(first, -first * Step))).ShouldBeLessThan(ByChance);
+        Longest(firsts.Select(static first => new AutoHeightCell(first, -first * Step, true))).ShouldBeLessThan(ByChance);
+    }
 
     /// <summary>
     /// The id of a number format is a whole number of the file, and is looked up for every cell of a table: 600,000 cells

@@ -22,7 +22,11 @@ public readonly record struct GradientStopEntry(int Position, ShapeColor? Color)
 /// <param name="Top"><c>@t</c>.</param>
 /// <param name="Right"><c>@r</c>.</param>
 /// <param name="Bottom"><c>@b</c>.</param>
-public readonly record struct GradientRectangle(int Left, int Top, int Right, int Bottom);
+public readonly record struct GradientRectangle(int Left, int Top, int Right, int Bottom)
+{
+    /// <inheritdoc/>
+    public override int GetHashCode() => KeyHash.Of(Left, Top, Right, Bottom);
+}
 
 /// <summary>
 /// How an <c>a:gradFill</c>'s stops are laid out — the <c>EG_ShadeProperties</c> choice

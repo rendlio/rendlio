@@ -295,7 +295,11 @@ public static class Staleness
     /// markers — so a chain writing anything else names no cell in set B, which is the honest
     /// answer for markup that does not spell an A1 reference the way the format does.
     /// </param>
-    private readonly record struct ChainCell(int? SheetId, string Ref);
+    private readonly record struct ChainCell(int? SheetId, string Ref)
+    {
+        // The file chooses the ids of its sheets; as the compiler's sum they could be chosen to follow each other in one list.
+        public override int GetHashCode() => HashCode.Combine(SheetId, Ref);
+    }
 
     /// <summary>
     /// The chain walk's answer, boxed in a reference type because

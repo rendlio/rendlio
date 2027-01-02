@@ -30,7 +30,7 @@ internal sealed class FormControlCells
     private readonly LinkTargets _targets;
     private readonly CellDisplayFormatter? _display;
     private readonly StyleTable? _styles;
-    private readonly Dictionary<IReadOnlyList<int>, HashSet<int>> _chosen = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IReadOnlyList<int>, HashSet<NumberKey>> _chosen = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Sheet, References> _references = new(ReferenceEqualityComparer.Instance);
     private int _rowsLeft = MostRows;
 
@@ -87,9 +87,9 @@ internal sealed class FormControlCells
     /// <summary>The entries that a list which allows several has chosen, made once for all lists that share one part.</summary>
     /// <param name="chosen">What the part names, <see cref="FormControl.AllChosen"/>.</param>
     /// <returns>The same, to be asked for one entry.</returns>
-    internal HashSet<int> Several(IReadOnlyList<int> chosen)
+    internal HashSet<NumberKey> Several(IReadOnlyList<int> chosen)
     {
-        if (!_chosen.TryGetValue(chosen, out HashSet<int>? entries))
+        if (!_chosen.TryGetValue(chosen, out HashSet<NumberKey>? entries))
         {
             entries = [.. chosen];
             _chosen.Add(chosen, entries);

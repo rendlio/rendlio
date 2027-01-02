@@ -14,6 +14,9 @@ internal readonly record struct AutoHeightCell(int HeightPx, int DescentPx, bool
 {
     /// <summary>A cell that asks for nothing, not even for a line of its font.</summary>
     internal static AutoHeightCell Nothing => default;
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => KeyHash.Of(HeightPx, DescentPx, OnBaseline ? 1 : 0);
 }
 
 /// <summary>FS-03 §3.2's per-cell measurement, as <see cref="RowAutoHeight"/> consumes it.</summary>
@@ -108,8 +111,8 @@ internal sealed class RowAutoHeight
     private readonly ReportBuilder _report;
     private readonly Dictionary<int, double> _heights = [];
     private readonly Dictionary<int, double> _baselines = [];
-    private readonly Dictionary<int, AutoHeightCell> _lines = [];
-    private readonly Dictionary<int, ReportLocation> _drawnFonts;
+    private readonly Dictionary<NumberKey, AutoHeightCell> _lines = [];
+    private readonly Dictionary<NumberKey, ReportLocation> _drawnFonts;
     private readonly Dictionary<AutoHeightCell, List<ColumnSpan>> _columnLines = [];
     private readonly bool _defaultFormatIsInUse;
     private readonly bool _listedRowsKeepTheDefault;
@@ -537,10 +540,10 @@ internal sealed class RowAutoHeight
     }
 
     /// <summary>The fonts something is written in, and the workbook's own, which the grid is made of.</summary>
-    private static Dictionary<int, ReportLocation> DrawnFonts(Sheet sheet, StyleTable styles)
+    private static Dictionary<NumberKey, ReportLocation> DrawnFonts(Sheet sheet, StyleTable styles)
     {
-        HashSet<int> seen = [StyleTable.DefaultStyleIndex];
-        var fonts = new Dictionary<int, ReportLocation>
+        HashSet<NumberKey> seen = [StyleTable.DefaultStyleIndex];
+        var fonts = new Dictionary<NumberKey, ReportLocation>
         {
             [styles.Resolve(StyleTable.DefaultStyleIndex).FontId] = ReportLocation.ForSheet(sheet.Name),
         };

@@ -27,6 +27,20 @@ internal readonly record struct FrameLook(
     IrRect Box,
     double Scale)
 {
+    /// <inheritdoc/>
+    public override int GetHashCode() => KeyHash.Of(
+        Ink.GetHashCode(StringComparison.Ordinal),
+        HashOf(Effects),
+        (int)(Shadow ?? 0),
+        (int)(InnerShadow ?? 0),
+        (int)(Glow ?? 0),
+        HashOf(Place),
+        KeyHash.Of(Box.X),
+        KeyHash.Of(Box.Y),
+        KeyHash.Of(Box.W),
+        KeyHash.Of(Box.H),
+        KeyHash.Of(Scale));
+
     /// <summary>The digest of what a frame draws before its effects.</summary>
     /// <param name="ops">What it draws.</param>
     /// <returns>The digest, or null where something of it cannot be told from another by what it states.</returns>
@@ -145,6 +159,43 @@ internal readonly record struct FrameLook(
             to.Write((int)drawn.Length);
         }
     }
+
+    // Distances and radii are whole numbers of 64 bits; as a double each of them is another one still up to 2^53 EMU.
+    private static int HashOf(ShapeEffects effects) => KeyHash.Of(
+        HashCode.Combine(effects.HasOtherEffect, effects.HasScene3D, effects.HasShape3D),
+        HashOf(effects.Shadow),
+        HashOf(effects.InnerShadow),
+        effects.Glow is { } glow ? KeyHash.Of(glow.Radius) : 0,
+        effects.SoftEdge is { } edge ? KeyHash.Of(edge) : 0,
+        effects.Reflection is { } mirrored
+            ? KeyHash.Of(
+                KeyHash.Of(mirrored.BlurRadius),
+                mirrored.StartAlpha,
+                mirrored.StartPosition,
+                mirrored.EndAlpha,
+                mirrored.EndPosition,
+                KeyHash.Of(mirrored.Distance),
+                mirrored.Direction,
+                mirrored.ScaleY,
+                (int)mirrored.Alignment,
+                mirrored.RotatesWithShape ? 1 : 0)
+            : 0);
+
+    private static int HashOf(ShapeShadow? shadow) => shadow is null
+        ? 0
+        : KeyHash.Of(
+            KeyHash.Of(shadow.BlurRadius),
+            KeyHash.Of(shadow.Distance),
+            shadow.Direction,
+            shadow.ScaleX,
+            shadow.ScaleY,
+            shadow.SkewX,
+            shadow.SkewY,
+            (int)shadow.Alignment,
+            shadow.RotatesWithShape ? 1 : 0);
+
+    private static int HashOf(ShapeTransform place) => KeyHash.Of(
+        KeyHash.Of(place.A), KeyHash.Of(place.B), KeyHash.Of(place.C), KeyHash.Of(place.D), KeyHash.Of(place.E), KeyHash.Of(place.F));
 
     private static void Describe(BinaryWriter to, IrRect rect)
     {

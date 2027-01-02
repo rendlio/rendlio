@@ -88,7 +88,7 @@ internal sealed class SlicerReader
 
         List<SlicerCache> pivots = [.. caches.Values.Where(static cache => cache.Items is not null)];
         Dictionary<(string PivotCache, string Field), PivotField> fields = PivotFields(pivots);
-        Dictionary<(string PivotTable, int Field, int Item), string> captions = Captions(pivots, fields);
+        Dictionary<(string PivotTable, int Field, NumberKey Item), string> captions = Captions(pivots, fields);
 
         // One source for all the slicers of a cache: a workbook can name the longest list of items as often as it likes.
         var sources = caches.ToDictionary(
@@ -253,7 +253,7 @@ internal sealed class SlicerReader
     private static PivotSlicerSource? Pivot(
         SlicerCache cache,
         Dictionary<(string PivotCache, string Field), PivotField> fields,
-        Dictionary<(string PivotTable, int Field, int Item), string> captions)
+        Dictionary<(string PivotTable, int Field, NumberKey Item), string> captions)
     {
         if (cache.Items is not { } listed
             || !fields.TryGetValue(FieldKey(cache.PivotCache, cache.Field), out PivotField? field)
@@ -419,14 +419,14 @@ internal sealed class SlicerReader
     /// The names that the pivot tables of the slicers give to their items: <c>pivotField/items/item/@n</c>, by the
     /// pivot table, the field and the item.
     /// </summary>
-    private Dictionary<(string PivotTable, int Field, int Item), string> Captions(
+    private Dictionary<(string PivotTable, int Field, NumberKey Item), string> Captions(
         List<SlicerCache> slicers,
         Dictionary<(string PivotCache, string Field), PivotField> fields)
     {
-        var captions = new Dictionary<(string PivotTable, int Field, int Item), string>();
+        var captions = new Dictionary<(string PivotTable, int Field, NumberKey Item), string>();
         var wanted = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
         var sheets = new Dictionary<string, int>(OpcPartName.Comparer);
-        var byId = new Dictionary<int, Sheet>();
+        var byId = new Dictionary<NumberKey, Sheet>();
         foreach (Sheet sheet in _workbook.Sheets)
         {
             if (sheet.SheetId is int id)

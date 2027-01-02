@@ -13,6 +13,10 @@ public sealed record ChartGradient(IReadOnlyList<GradientStop> Stops, GradientSh
 {
     /// <summary>Whether the file states a stop that is not among them.</summary>
     public bool Unread { get; init; }
+
+    /// <inheritdoc/>
+    public override int GetHashCode() =>
+        KeyHash.Of(Stops.GetHashCode(), Shading?.GetHashCode() ?? 0, TileRect?.GetHashCode() ?? 0, Unread ? 1 : 0);
 }
 
 /// <summary>What an <c>a:pattFill</c> of a chart states (FS-05 §7.1).</summary>
@@ -47,6 +51,15 @@ public sealed record ChartPicture(
 
     /// <summary>The <c>c:pictureStackUnit</c>: how many units of the value axis one picture stands for.</summary>
     public double? StackUnit { get; init; }
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => KeyHash.Of(
+        HashCode.Combine(ImagePartName, Format, OtherEffects),
+        Crop?.GetHashCode() ?? 0,
+        FillRect?.GetHashCode() ?? 0,
+        Tile?.GetHashCode() ?? 0,
+        Alpha ?? -1,
+        StackUnit is { } unit ? KeyHash.Of(unit) : 0);
 }
 
 /// <summary>An <c>a:tile</c>: a picture at its own size, laid side by side.</summary>
@@ -55,4 +68,9 @@ public sealed record ChartPicture(
 /// <param name="ScaleX"><c>@sx</c>; 1 is the picture's own width.</param>
 /// <param name="ScaleY"><c>@sy</c>; 1 is the picture's own height.</param>
 /// <param name="Alignment"><c>@algn</c> as the file writes it, or <see langword="null"/>.</param>
-public sealed record ChartPictureTile(double OffsetXPt, double OffsetYPt, double ScaleX, double ScaleY, string? Alignment);
+public sealed record ChartPictureTile(double OffsetXPt, double OffsetYPt, double ScaleX, double ScaleY, string? Alignment)
+{
+    /// <inheritdoc/>
+    public override int GetHashCode() => KeyHash.Of(
+        KeyHash.Of(OffsetXPt), KeyHash.Of(OffsetYPt), KeyHash.Of(ScaleX), KeyHash.Of(ScaleY), Alignment?.GetHashCode(StringComparison.Ordinal) ?? 0);
+}

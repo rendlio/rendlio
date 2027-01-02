@@ -308,7 +308,7 @@ internal static class FormControlPainter
         var shown = new List<FormControlEntry>();
         if (entries is not null && sheet is not null)
         {
-            HashSet<int> chosen = control.AllChosen is { } several ? sheet.Cells.Several(several) : [ChosenEntry(control, sheet, entries)];
+            HashSet<NumberKey> chosen = control.AllChosen is { } several ? sheet.Cells.Several(several) : [ChosenEntry(control, sheet, entries)];
             int asked = Math.Min(control.Rows, count);
             int taken = sheet.Cells.Take(asked);
             cut = taken < asked;

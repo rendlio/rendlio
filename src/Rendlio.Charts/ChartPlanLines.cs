@@ -140,7 +140,7 @@ internal sealed partial class ChartPlanBuilder
             };
         }
 
-        var points = new Dictionary<int, LinePointLook>();
+        var points = new Dictionary<NumberKey, LinePointLook>();
         foreach (DataPoint point in one.Points)
         {
             if (point.Idx is not { } slot || slot < 0 || slot >= count

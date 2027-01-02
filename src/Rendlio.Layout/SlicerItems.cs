@@ -84,7 +84,7 @@ internal sealed class SlicerItems
     private readonly CellDisplayFormatter _display;
     private readonly SlicerFilters _filters;
     private readonly CheckpointCounter? _rows;
-    private readonly Dictionary<int, (Sheet Sheet, SheetTable Table)> _tables = [];
+    private readonly Dictionary<NumberKey, (Sheet Sheet, SheetTable Table)> _tables = [];
     private readonly Dictionary<SlicerSource, SlicerButtons> _known = [];
     private long _left = MaxRows;
     private int _itemsLeft;

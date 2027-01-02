@@ -579,7 +579,7 @@ internal sealed record SeriesMarker(MarkerSymbol Symbol, double SizePt, MarkerPa
 internal sealed record LineLook(
     LineStroke? Stroke,
     SeriesMarker? Marker,
-    IReadOnlyDictionary<int, LinePointLook> Points)
+    IReadOnlyDictionary<NumberKey, LinePointLook> Points)
 {
     /// <summary>Whether the stroke is §3.6's curve through the points rather than straight segments.</summary>
     internal bool Smooth { get; init; }

@@ -79,6 +79,20 @@ public sealed class KeyHashTests
     }
 
     [Fact]
+    public void Crops_rectangles_and_slicers_of_one_sum_stand_apart()
+    {
+        int[] firsts = [.. Enumerable.Range(1, Count)];
+        Longest(firsts.Select(static first => new PictureCrop(0, 0, first, Beside(first)))).ShouldBeLessThan(ByChance);
+        Longest(firsts.Select(static first => new GradientRectangle(first, Beside(first), 0, 0))).ShouldBeLessThan(ByChance);
+        Longest(firsts.Select(static first => new TableSlicerSource(first, Beside(first), false, false, SlicerNoData.Last))).ShouldBeLessThan(ByChance);
+
+        int[] places = [.. firsts.Select(static first => (int)Places * first)];
+        PivotSlicerItem[] items = [];
+        Longest(places).ShouldBe(Count);
+        Longest(places.Select(number => new PivotSlicerSource(items, number, SlicerNoData.Last))).ShouldBeLessThan(ByChance);
+    }
+
+    [Fact]
     public void Equal_records_have_one_hash()
     {
         // 0 and -0 are equal to a record, and so is one number that is no number to another.

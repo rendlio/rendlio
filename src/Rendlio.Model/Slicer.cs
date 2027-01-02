@@ -75,7 +75,11 @@ public sealed record TableSlicerSource(
     bool Descending,
     bool CustomLists,
     SlicerNoData NoData)
-    : SlicerSource(NoData);
+    : SlicerSource(NoData)
+{
+    /// <inheritdoc/>
+    public override int GetHashCode() => KeyHash.Of(TableId, ColumnId, Descending ? 1 : 0, CustomLists ? 1 : 0, (int)NoData);
+}
 
 /// <summary>The slicer of a pivot table, whose items the file lists in the order they are shown in.</summary>
 /// <param name="Items">
@@ -90,7 +94,11 @@ public sealed record PivotSlicerSource(
     IReadOnlyList<PivotSlicerItem> Items,
     int NumberFormatId,
     SlicerNoData NoData)
-    : SlicerSource(NoData);
+    : SlicerSource(NoData)
+{
+    /// <inheritdoc/>
+    public override int GetHashCode() => KeyHash.Of(Items.GetHashCode(), NumberFormatId, (int)NoData);
+}
 
 /// <summary>One item of a pivot table's slicer.</summary>
 /// <param name="Value">
