@@ -38,6 +38,13 @@ public sealed class ShortenGeneralTests
     [InlineData(0.00001, 6, "1E-05")]
     [InlineData(0.00001, 4, "0")]
 
+    // Where the decimals end before the first digit of the number, it is written with an exponent.
+    [InlineData(0.00051, 6, "0.0005")]
+    [InlineData(0.00051, 5, "5E-04")]
+    [InlineData(0.00099, 5, "1E-03")]
+    [InlineData(0.0015, 5, "0.002")]
+    [InlineData(0.00051, 4, "0")]
+
     // A column that holds no character prints a value of one character all the same, but not every value.
     [InlineData(0.0, 0, "0")]
     [InlineData(0.1, 0, "0")]

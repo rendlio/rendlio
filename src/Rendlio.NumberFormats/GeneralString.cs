@@ -143,6 +143,12 @@ internal static class GeneralString
             // than from the rounded value — step 6.1 normalises the value step 2 established.
             if (Math.Max(rounded.MagnitudeExponent + 1, 1) <= budget && !rounded.IsZero)
             {
+                // Where the decimals end before the first digit of the number, its exponent says more (measured).
+                if (-a.MagnitudeExponent > fractionDigits && Scientific(a, culture, budget) is string shortest)
+                {
+                    return shortest;
+                }
+
                 return Plain(rounded, fractionDigits, culture);
             }
         }

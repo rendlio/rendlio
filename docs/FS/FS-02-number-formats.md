@@ -424,6 +424,7 @@ This is the string of a column wide enough for it. **In a narrower one** the sam
 
 - The point counts as a character, whatever its width: 0.333333333 is `0.33333` at `n` = 7.
 - The mantissa keeps one digit at least: 123456 is `1E+05` at `n` = 5.
+- Where the decimals end before the first digit of the number and the scientific form fits, that is printed: 0.00051 is `0.0005` at `n` = 6, `5E-04` at 5 and `0` at 4 (measured on 2027-01-02, 14 values in 9 widths).
 - Where the scientific form does not fit either, a value below 1 is written as the 0 it rounds to (`-0` for a negative one), and any other prints as `#` (§17).
 - A column that holds no character prints a value of one character all the same, 0.1 as `0` and 1.5 as `2`, but not a value below 1e-4 or a negative one.
 
@@ -431,18 +432,18 @@ This is the string of a column wide enough for it. **In a narrower one** the sam
 
 **A code that says more than `General`** has its number shortened in the same way, and `n` is what has room beside all that the code writes: 1234.5678 under `General" kg"` is `1234.6 kg` where six digits have room before the blank. Apart from that:
 
-- A negative number that comes to 0 is printed as the code prints a zero: without the minus, and through the third section where there is one. Under `General` itself it stays `-0`. A positive one stays in its own section.
-- A negative number without room for a digit beside its minus is `#`, unless it would come to 0 as well. Under a code for texts alone it is `0` (§12 rule 4), and so it is where the section of the negative numbers writes more beside its number than the column holds: −5 under `General;"minus "General` is `0` in a column of two characters.
+- A negative number that comes to 0 is printed as the code prints a zero: without the minus, and through the third section where there is one, and in the colour of the section that prints it, where that states one. Under `General` itself it stays `-0`. A positive one stays in its own section.
+- A negative number of 0.0001 up to 10,000 that has no room for a digit comes to 0 too, where it is less than half of the next above it of 1, 10, 100, 1,000 and 10,000 (−3250 under `General" kg"` is `0 kg`, −7250 is `#`), and where a whole character is missing even for what stands beside it, always: −5 under `General;"minus "General` is `0` in a column of two characters. Every other one is `#`: a number of five digits never prints as a zero.
 - A number that `[DBNum1]` to `[DBNum3]` write is not shortened: it keeps all its digits or prints as `#`.
 
-Measured on 2027-01-02 (Excel 16.0.20625): 22 codes with 9 values in 17 widths, in Calibri 11 and in Arial 10, 6,732 cells. Three of them read otherwise here, all of 12345678901.5: under `General_)_)` it has one `#` more in a column of each font, and under `"Qty: "General` it is hashed in one where Excel has room for `Qty: 1E+10`. Beside a `_x` a negative number that comes to 0 can leave the narrowest columns empty in Excel where it is a `0` here: −1/3 under `_(General` and under `[<0]General_)`. Stacked, where a literal leaves room for fewer digits than stand before the point, Excel rounds these: −5715.0464 under `"ab "General` ends in `5720` there, and in `5715` here.
+Measured on 2027-01-02 (Excel 16.0.20625): 22 codes with 9 values in 17 widths, in Calibri 11 and in Arial 10, 6,732 cells. Three of them read otherwise here, all of 12345678901.5: under `General_)_)` it has one `#` more in a column of each font, and under `"Qty: "General` it is hashed in one where Excel has room for `Qty: 1E+10`. Which negative numbers come to 0 was read off 7,840 cells more (13 codes and 42 numbers, typed and calculated), none of them otherwise here. Beside a `_x` a negative number that comes to 0 can leave the narrowest columns empty in Excel where it is a `0` here: −1/3 under `_(General` and under `[<0]General_)`. Stacked, where a literal leaves room for fewer digits than stand before the point, Excel rounds these: −5715.0464 under `"ab "General` ends in `5720` there, and in `5715` here.
 
 ## 12. Text values and `@`
 
 1. Select the text section per §3. No text section → emit the text verbatim, class Text.
 2. In the text section, each `@` emits the cell text (multiple `@` each emit it in full), and so does a `General`; literals/fills/skips emit normally; a text section with neither (e.g. `;;;"hidden"`) shows only its literals — the text value is hidden.
 3. Rich-text strings (FS-01) keep their run formatting; the format engine treats the concatenated text as the `@` substitution and layout re-applies runs — a text section with literals around `@` demotes runs to the cell font (matching Excel).
-4. A number under a code of text sections alone is its General string (§3, §11), class Text (left-aligned). In a column too narrow for it, it is shortened and then hashed like a number under `General` (§17 rule 1, FS-03 §8.1), but for this (measured, RE-1484, 16 values in 16 widths): a negative number that comes to nothing prints `0` and not `-0`, and so does one whose sign takes all the room there is; and a column without room for one digit stays empty. An indent counts as it does there.
+4. A number under a code of text sections alone is its General string (§3, §11), class Text (left-aligned). In a column too narrow for it, it is shortened and then hashed like a number under `General` (§17 rule 1, FS-03 §8.1), but for this (measured, RE-1484, 16 values in 16 widths): a negative number that comes to nothing prints `0` and not `-0`; one whose sign takes all the room there is prints `0` or `#` by its size, as §11 has it for the longer codes (measured on 2027-01-02); and a column without room for one digit stays empty. An indent counts as it does there.
 
 ## 13. Booleans, errors, blanks
 

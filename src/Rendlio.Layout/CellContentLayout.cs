@@ -902,11 +902,17 @@ internal sealed partial class CellContentLayout
                 // shortened all the same.
                 bool roomless = room.Characters([], Advance) <= 0;
 
+                int characters = room.Characters(blanks ? Blanks(number.Beside) : number.Beside, Advance);
+
                 // Under any code but General, and for the result of a formula, a column without room for one digit stays
                 // empty (measured).
-                IReadOnlyList<OutSegment>? shown = one || (roomless && !(typed && display.ShowsAtLeastOne)) ? null
-                    : number.Within(room.Characters(blanks ? Blanks(number.Beside) : number.Beside, Advance));
+                IReadOnlyList<OutSegment>? shown = one || (roomless && !(typed && display.ShowsAtLeastOne)) ? null : number.Within(characters);
                 shown = shown is not null && blanks ? Blanks(shown) : shown;
+                if (shown is not null && number.IsZeroWithin(characters))
+                {
+                    // In the colour of the section for zeros, where that states one (measured).
+                    display = display with { ColorOverride = number.ZeroColor ?? display.ColorOverride };
+                }
 
                 // It is shortened as though there were no indent, by counting characters, and then has to fit with it: in a bold
                 // face an E and a plus are wider than a digit (measured).

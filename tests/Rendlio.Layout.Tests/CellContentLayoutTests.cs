@@ -2485,8 +2485,64 @@ public sealed class CellContentLayoutTests
             General;[Red](General) | -0.333333333333333 | 0 0 0 0 0 (0.3) (0.33) (0.33) (0.333) (0.3333) (0.3333) (0.33333) (0.333333) (0.333333) (0.3333333) (0.333333333)
             """;
 
+        ShouldPrintAsMeasured(widths, Measured);
+    }
+
+    /// <summary>
+    /// A negative number in a column without room for a digit beside what its code writes: where it prints as a zero and where as
+    /// hashes depends on its size. Read off Excel's pages like the table above.
+    /// </summary>
+    [Fact]
+    public void A_negative_number_without_room_for_a_digit_is_0_or_hashes_by_its_size()
+    {
+        double[] widths = [1.3, 1.7, 2.1, 2.4, 2.9, 3.4, 3.8, 4.3, 4.8, 5.2, 5.7, 6.1, 6.6];
+        const string Measured = """
+            General" kg" | -3250.5 | . # # # ## ## ### 0kg #### #### ##### ##### ######
+            General" kg" | -7250.5 | . # # # ## ## ### ### #### #### ##### ##### ######
+            General" kg" | -32500.5 | . # # # ## ## ### ### #### #### ##### ##### ######
+            General;"minus "General | -3250.5 | . 0 0 0 0 0 0 0 0 0 0 0 0
+            General;"minus "General | -7250.5 | . 0 0 0 0 0 0 0 0 #### ##### ##### ######
+            General;"minus "General | -32500.5 | . # # # ## ## ### ### #### #### ##### ##### ######
+            General;"minus "General | -0.0003 | . 0 0 0 0 0 0 0 0 0 0 0 0
+            General;"minus "General | -0.00003 | . # # # ## ## ### ### #### #### ##### ##### ######
+            General;"minus "General | -0.49 | . 0 0 0 0 0 0 0 0 0 0 0 0
+            General;"minus "General | -0.5 | . 0 0 0 0 0 0 0 0 #### ##### ##### ######
+            General;"minus "General | -49.99 | . 0 0 0 0 0 0 0 0 0 0 0 0
+            General;"minus "General | -50 | . 0 0 0 0 0 0 0 0 #### ##### ##### ######
+            @ | -4.9 | . 0 0 -5 -5 -5 -5 -4.9 -4.9 -4.9 -4.9 -4.9 -4.9
+            @ | -5 | . # # -5 -5 -5 -5 -5 -5 -5 -5 -5 -5
+            @ | -4999.9 | . 0 0 # ## ## ### ### #### -5000 -5000 -5000 -5000
+            @ | -5000 | . # # # ## ## ### ### #### -5000 -5000 -5000 -5000
+            @ | -10000 | . # # # ## ## ### ### #### #### ##### ##### -10000
+            @ | -0.0001 | . 0 0 0 0 0 0 0 0 0 0 0 -1E-04
+            @ | -0.000099 | . # # 0 0 0 0 0 0 0 0 0 -1E-04
+            """;
+
+        ShouldPrintAsMeasured(widths, Measured);
+    }
+
+    /// <summary>
+    /// A negative number that comes to 0 is printed by the section for zeros and in its colour; where that states none, in the
+    /// colour of the section for negative numbers (measured).
+    /// </summary>
+    [Theory]
+    [InlineData("[Blue]General;[Red]-General", "0", 0x00_00FFu)]
+    [InlineData("General;[Red]-General", "0", 0xFF_0000u)]
+    [InlineData("General;[Red]-General;[Blue]\"z\"", "z", 0x00_00FFu)]
+    public void A_negative_number_that_comes_to_0_has_the_colour_of_a_zero(string code, string shown, uint colour)
+    {
+        Sheet sheet = Of([PlainRow(1, Number("A1", -0.3))], columns: [TestSheets.ColumnsOfWidth(1, 1, 2.4)]);
+
+        IrTextOp drawn = Ops(sheet, Table(Xf(numberFormatId: 164), new Dictionary<int, string> { [164] = code })).OfType<IrTextOp>().ShouldHaveSingleItem();
+
+        drawn.Unicode.ShouldBe(shown);
+        drawn.Rgba.ShouldBe(Rgba.FromRgb(colour).Value);
+    }
+
+    private static void ShouldPrintAsMeasured(double[] widths, string measured)
+    {
         var wrong = new List<string>();
-        foreach (string[] line in Measured.Split('\n').Select(static line => line.Trim().Split(" | ")))
+        foreach (string[] line in measured.Split('\n').Select(static line => line.Trim().Split(" | ")))
         {
             double value = double.Parse(line[1], CultureInfo.InvariantCulture);
             string[] shown = line[2].Split(' ');

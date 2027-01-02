@@ -54,9 +54,11 @@ public sealed class GeneralNumberTests
 
     // No room for a digit beside the minus.
     [InlineData("General", -7, 0, null)]
+    [InlineData("General", -0.04, 0, null)]
     [InlineData("[Red]General", -7, 0, null)]
     [InlineData("[Red]General", -0.04, 0, "0")]
-    [InlineData("@", -7, 0, "0")]
+    [InlineData("@", -7, 0, null)]
+    [InlineData("@", -4, 0, "0")]
     [InlineData("[>100]\"many\"", -7, 0, null)]
 
     // Where the condition of the code refuses the zero, too.
@@ -64,7 +66,7 @@ public sealed class GeneralNumberTests
 
     // What a section of the negative ones writes beside its number is wider than the column.
     [InlineData("General;\"below \"General", -7, -1, "0")]
-    [InlineData("General;\"below \"General", -7, 0, "below 7")]
+    [InlineData("General;\"below \"General", -7, 0, null)]
     [InlineData("\"below \"General", 1234, -1, null)]
     public void A_shortened_number_is_printed_by_its_code(string code, double value, int characters, string? expected)
     {
@@ -72,6 +74,53 @@ public sealed class GeneralNumberTests
 
         (shown is null ? null : Displayed.Text(shown)).ShouldBe(expected);
     }
+
+    /// <summary>
+    /// Where no digit has room, a negative number comes to 0 by its size: where it is less than half of the next above it of 1,
+    /// 10, 100, 1,000 and 10,000, and always where a whole character is missing even for what stands beside it. A number of five
+    /// digits, and one below 0.0001, never does: a page that printed 0 for 72,500 would be read as nought (measured).
+    /// </summary>
+    [Theory]
+    [InlineData(-0.49, 0, true)]
+    [InlineData(-0.5, 0, false)]
+    [InlineData(-4.9, 0, true)]
+    [InlineData(-5, 0, false)]
+    [InlineData(-49.99, 0, true)]
+    [InlineData(-50, 0, false)]
+    [InlineData(-4999, 0, true)]
+    [InlineData(-5000, 0, false)]
+    [InlineData(-10000, 0, false)]
+    [InlineData(-0.0001, 0, true)]
+    [InlineData(-0.00009, 0, false)]
+    [InlineData(-7, -1, true)]
+    [InlineData(-9999, -1, true)]
+    [InlineData(-10000, -1, false)]
+    [InlineData(-72500.5, -3, false)]
+    [InlineData(-0.0001, -1, true)]
+    [InlineData(-0.00009, -1, false)]
+    [InlineData(4, 0, false)]
+    public void A_negative_number_without_room_for_a_digit_comes_to_0_by_its_size(double value, int characters, bool isZero)
+    {
+        foreach (string code in (string[])["General;\"below \"General", "[Red]General", "@"])
+        {
+            GeneralNumber number = Of(code, value).ShouldNotBeNull();
+
+            number.IsZeroWithin(characters).ShouldBe(isZero, code);
+            if (value < 0)
+            {
+                (number.Within(characters) is null).ShouldBe(!isZero, code);
+            }
+        }
+
+        Of("General", value).ShouldNotBeNull().IsZeroWithin(characters).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("[Blue]General;[Red]-General", 0x0000_FFFFu)]
+    [InlineData("General;[Red]-General", null)]
+    [InlineData("General;[Red]-General;[Blue]General", 0x0000_FFFFu)]
+    public void A_zero_has_the_colour_of_the_section_that_prints_it(string code, uint? colour) =>
+        Of(code, -0.3).ShouldNotBeNull().ZeroColor.ShouldBe(colour);
 
     private static GeneralNumber? Of(string code, double value) => Engine.Format(
         CellValue.ForNumber(value),
