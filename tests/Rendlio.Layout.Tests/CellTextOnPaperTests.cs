@@ -3,6 +3,7 @@ using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
+using Rendlio.Text;
 
 namespace Rendlio.Layout.Tests;
 
@@ -200,6 +201,32 @@ public sealed class CellTextOnPaperTests
         double narrow = "Individuals".Sum(character => named.PrintedAdvancePx(character, 10) ?? 0);
 
         drawn.ShouldBeGreaterThan(narrow * 1.1);
+    }
+
+    [Fact]
+    public void The_letters_that_are_drawn_for_a_font_of_the_table_fit_the_columns_it_makes()
+    {
+        // Narrow digits make narrow columns, and the wide letters of another face are cut in them: 1,379.76 reads 379.76.
+        // So a font belongs in the table only where the letters that are drawn can stand as close as its own.
+        List<string> wider = [];
+        foreach (string family in ExcelFonts.Families)
+        {
+            foreach ((bool bold, bool italic) in ((bool, bool)[])[(false, false), (true, false), (false, true), (true, true)])
+            {
+                FontRecord font = Font(family, 10) with { Bold = bold, Italic = italic };
+                double drawn = Print(100, 40, null, new Spec("A1", "Individuals", Font: font)).Words[0].WidthPx;
+                ExcelFont named = ExcelFonts.Of(new FontKey(family, bold, italic));
+
+                // The bundled fonts have no widths in the table: they are drawn themselves.
+                if (!named.Advances.IsEmpty && drawn > 1.05 * "Individuals".Sum(character => named.PrintedAdvancePx(character, 10)!.Value))
+                {
+                    wider.Add($"{family}{(bold ? ", bold" : string.Empty)}{(italic ? ", italic" : string.Empty)}");
+                }
+            }
+        }
+
+        // Known from before, and short of a few letters at the end of a long text.
+        wider.Order(StringComparer.Ordinal).ShouldBe(["ARIAL NARROW", "ARIAL NARROW, italic", "GARAMOND, italic"]);
     }
 
     [Theory]

@@ -78,6 +78,7 @@ internal static class ShapeLines
         (2063, 498, "Sitka Text"),
         (2062, 635, "Sylfaen"),
         (1753, 477, "Tw Cen MT"),
+        (1694, 494, "Tw Cen MT Condensed"),
         (2025, 512, "Univers"),
 
         // Names of other systems and other times, for which Office has a font of its own choice: Arial, Times New

@@ -18,6 +18,7 @@ public sealed class ShapeLinesTests
     [InlineData("MS PGothic", 2067, 595)]
     [InlineData("ＭＳ Ｐゴシック", 2067, 595)]
     [InlineData("Helvetica", 1921, 434)]
+    [InlineData("Tw Cen MT Condensed", 1694, 494)]
     public void A_line_is_as_high_as_in_the_font_that_is_named(string family, int above, int below)
     {
         ShapeLineMetrics line = ShapeLines.Of(GridFonts.Font(family, "Carlito"), out bool known);

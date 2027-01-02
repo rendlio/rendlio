@@ -27,7 +27,6 @@ public sealed class ExcelFontsTests
     [InlineData("Posterama", 9.0, 14, 50, 29, 101, 6)]
     [InlineData("Avenir Next LT Pro", 11.0, 15, 53, 34, 120, 7)]
     [InlineData("Univers", 11.0, 14, 51, 34, 122, 7)]
-    [InlineData("Tw Cen MT Condensed", 11.0, 10, 34, 33, 114, 6)]
     [InlineData("Century Schoolbook", 11.0, 14, 51, 33, 119, 6)]
     [InlineData("Seaford", 11.0, 14, 49, 33, 123, 6)]
     [InlineData("Neue Haas Grotesk Text Pro", 11.0, 17, 61, 33, 121, 6)]

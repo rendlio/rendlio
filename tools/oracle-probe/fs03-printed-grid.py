@@ -340,7 +340,9 @@ def author(directory, groups):
 WRAP = '<alignment wrapText="1"/>'
 
 
-TEMPLATE_FAMILIES = ["Franklin Gothic Book", "Franklin Gothic Demi", "Tw Cen MT", "Tw Cen MT Condensed", "Century Schoolbook",
+# Without Tw Cen MT Condensed: its columns are right at once, but the face that is drawn for it is a third wider, and would
+# be cut in them.
+TEMPLATE_FAMILIES = ["Franklin Gothic Book", "Franklin Gothic Demi", "Tw Cen MT", "Century Schoolbook",
                      "Posterama", "Avenir Next LT Pro", "Univers", "Seaford", "Neue Haas Grotesk Text Pro", "Arial Nova",
                      "Arial Nova Light"]
 LINE_FAMILIES = FAMILIES + [
@@ -458,7 +460,7 @@ def write_fixture(directory):
 
 TEMPLATE_FONTS = [("input" if family == "Gill Sans MT" else "input-" + family.replace(" ", "-").lower(), (family, size)) for family, size in [
     ("Gill Sans MT", 11), ("Franklin Gothic Book", 11), ("Franklin Gothic Demi", 11), ("Tw Cen MT", 11), ("Posterama", 9),
-    ("Avenir Next LT Pro", 11), ("Univers", 11), ("Tw Cen MT Condensed", 11), ("Century Schoolbook", 11), ("Seaford", 11),
+    ("Avenir Next LT Pro", 11), ("Univers", 11), ("Century Schoolbook", 11), ("Seaford", 11),
     ("Neue Haas Grotesk Text Pro", 11), ("Arial Nova", 11), ("Arial Nova Light", 11)]]
 TEMPLATE_WORDS = "Advertisement Advertisement"
 

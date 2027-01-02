@@ -1626,14 +1626,6 @@
       "excelBuild": "16.0.20625"
     },
     {
-      "path": "spec/fixtures/LAY/template-fonts/input-tw-cen-mt-condensed.xlsx",
-      "sha256": "cb29dad90aa0ee1816af0bb519e5765ce463fed6441aa0c2b2264c968be8a118",
-      "verdict": "opens",
-      "unsafeToProbe": false,
-      "evidence": "spec/fixtures/LAY/template-fonts/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-printed-grid.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from, 2027-01-02.",
-      "excelBuild": "16.0.20625"
-    },
-    {
       "path": "spec/fixtures/LAY/template-fonts/input-tw-cen-mt.xlsx",
       "sha256": "0bbc91c54ed5d33ace64835e48bfcc9f499527b4a4b8b8b1252b0c9929fd7694",
       "verdict": "opens",

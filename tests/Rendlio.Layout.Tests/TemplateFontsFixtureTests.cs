@@ -20,7 +20,6 @@ public sealed class TemplateFontsFixtureTests
     [InlineData("input-franklin-gothic-book.xlsx")]
     [InlineData("input-franklin-gothic-demi.xlsx")]
     [InlineData("input-tw-cen-mt.xlsx")]
-    [InlineData("input-tw-cen-mt-condensed.xlsx")]
     [InlineData("input-posterama.xlsx")]
     [InlineData("input-avenir-next-lt-pro.xlsx")]
     [InlineData("input-univers.xlsx")]
@@ -35,12 +34,6 @@ public sealed class TemplateFontsFixtureTests
 
         int first = ours.PageMaps.TakeWhile(static map => map.SheetName != "Words").Sum(static map => map.PageCount);
         int pages = ours.PageMaps.Single(static map => map.SheetName == "Words").PageCount;
-
-        if (workbook == "input-tw-cen-mt-condensed.xlsx")
-        {
-            // Its letters are a third narrower than those of the face that is drawn, which would stand one over the other.
-            return;
-        }
 
         // How far the second word begins from the first: within two pixels, whatever face is drawn.
         int[] words = [.. excel.GetProperty("words").EnumerateArray().Select(static width => width.GetInt32())];

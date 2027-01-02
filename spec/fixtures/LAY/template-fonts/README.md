@@ -7,7 +7,7 @@ the rows and the lines it has in Excel's own PDF export, and words as wide as th
 
 ## Intent
 
-Thirteen workbooks with the same four sheets, each in one font throughout:
+Twelve workbooks with the same four sheets, each in one font throughout:
 
 | file | font |
 |---|---|
@@ -15,7 +15,6 @@ Thirteen workbooks with the same four sheets, each in one font throughout:
 | `input-franklin-gothic-book.xlsx` | Franklin Gothic Book 11 |
 | `input-franklin-gothic-demi.xlsx` | Franklin Gothic Demi 11 |
 | `input-tw-cen-mt.xlsx` | Tw Cen MT 11 |
-| `input-tw-cen-mt-condensed.xlsx` | Tw Cen MT Condensed 11 |
 | `input-posterama.xlsx` | Posterama 9 |
 | `input-avenir-next-lt-pro.xlsx` | Avenir Next LT Pro 11 |
 | `input-univers.xlsx` | Univers 11 |
@@ -50,13 +49,12 @@ in the digit of another font, so let it open the files once before the export th
 
 ## Excel verdict
 
-**Desktop Excel opens all thirteen**: it exported the answers from them. They are written by the script part by part and
+**Desktop Excel opens all twelve**: it exported the answers from them. They are written by the script part by part and
 hold no document properties.
 
 ## Assertions
 
 `tests/Rendlio.Layout.Tests/TemplateFontsFixtureTests.cs`: for each workbook the same pages, each with the same edges, to
-the pixel, and the second word of each line within two pixels of where Excel begins it. Tw Cen MT Condensed is left out of
-the last: its letters are a third narrower than those of the font that is drawn in its place.
+the pixel, and the second word of each line within two pixels of where Excel begins it.
 
 **No golden `expected.ir.json`:** the answers are Excel's, and a second file of ours would only repeat them.
