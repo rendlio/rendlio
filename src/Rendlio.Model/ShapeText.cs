@@ -286,21 +286,28 @@ public sealed record TextRunProperties(
     public string? NonSolidFill { get; init; }
 
     /// <summary>
-    /// Whether the run's <c>a:ln</c> — a text outline — states a paint: a fill child other than
-    /// <c>a:noFill</c> (FS-19 OPEN-52). An <c>a:ln</c> stating no fill, or <c>a:noFill</c>, paints
-    /// nothing and leaves this false.
+    /// The fill <see cref="NonSolidFill"/> names, where that is a gradient or a pattern; <see langword="null"/> for every
+    /// other one.
     /// </summary>
-    public bool HasOutline { get; init; }
+    public ShapeFill? Fill { get; init; }
+
+    /// <summary>The run's <c>a:ln</c>, the line around its letters, or <see langword="null"/> where it states none.</summary>
+    public ShapeLine? Outline { get; init; }
 
     /// <summary>
-    /// Whether the run states WordArt effects: an <c>a:effectLst</c> with an element child, or an
-    /// <c>a:effectDag</c> with one — FS-19's scope table gives them §7's <c>approximated</c>.
+    /// Whether <see cref="Outline"/> draws: it has a fill other than <c>a:noFill</c>. An <c>a:ln</c> without one draws
+    /// nothing, as around a shape (FS-19 §5, OPEN-12).
     /// </summary>
-    /// <remarks>
-    /// "With an element child" for the reason <see cref="ShapeEffects"/> gives the shape-level flag: a
-    /// producer writes an empty list as often as a real one, and an empty one states no effect.
-    /// </remarks>
-    public bool HasEffects { get; init; }
+    public bool HasOutline => Outline is { Fill: not (null or ShapeFill.NoFill) };
+
+    /// <summary>
+    /// The run's <c>a:effectLst</c> or <c>a:effectDag</c>, or <see langword="null"/> where it states neither. An empty one
+    /// states no effect, and takes a list style's away.
+    /// </summary>
+    public ShapeEffects? Effects { get; init; }
+
+    /// <summary>Whether <see cref="Effects"/> states an effect, one that is drawn or another.</summary>
+    public bool HasEffects => Effects is { } effects && (effects.HasEffect || effects.HasOtherEffect);
 
     /// <summary>Whether the run states an <c>a:highlight</c> colour behind its text (FS-19 OPEN-52).</summary>
     public bool HasHighlight { get; init; }
@@ -534,10 +541,8 @@ public sealed record TextParagraph(
 /// <c>Custom Insets</c> frame, which states all four away, from one that states nothing — and §7.1
 /// keeps that fixture precisely so a reader which ignored the attributes and one which ignored the
 /// defaults give different answers.</para>
-/// <para><b>WordArt's warp is carried and not applied.</b> FS-19's scope table puts
-/// <c>a:prstTxWarp</c> out of the module — no warp is applied — and gives it §7's
-/// <c>approximated</c>, which is a decision the front that draws has to be able to make, so
-/// <see cref="Warp"/> carries the preset. <c>a:lstStyle</c> is not here: §7 states the body's
+/// <para><b>WordArt's warp is carried as it is written,</b> with its adjust values: which of them is
+/// followed is §7.7's, and one that is not is reported. <c>a:lstStyle</c> is not here: §7 states the body's
 /// properties, the paragraph's and the run's, and a list style is a fourth cascade level nothing in
 /// §7 reads.</para>
 /// </remarks>
@@ -561,11 +566,11 @@ public sealed record BodyProperties(
         new(null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     /// <summary>
-    /// <c>a:prstTxWarp/@prst</c> as written — one of <c>ST_TextShapeType</c>'s tokens — or
-    /// <see langword="null"/> when the body states no warp element. <c>textNoShape</c> is the token
+    /// The <c>a:prstTxWarp</c>: its <c>@prst</c> as written — one of <c>ST_TextShapeType</c>'s tokens — and its adjust
+    /// values, or <see langword="null"/> when the body states no warp element. <c>textNoShape</c> is the token
     /// that states no warp.
     /// </summary>
-    public string? Warp { get; init; }
+    public ShapeGeometry.Preset? Warp { get; init; }
 
     /// <summary>
     /// Whether the body states 3-D text: an <c>a:scene3d</c> or <c>a:sp3d</c> child of

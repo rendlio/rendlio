@@ -174,6 +174,12 @@ internal sealed record PresetGeometryDefinition(
     /// may (FS-19 §2.3 rule 3).
     /// </summary>
     internal double UnitsPerPoint { get; init; } = 1.0;
+
+    /// <summary>
+    /// Whether its arcs lie about the middle of the box, their angles the parameter of the ellipse: eight text warps
+    /// (<see cref="TextWarps.TryGet"/>). Any other arc begins where the pen stands, by angles on the page.
+    /// </summary>
+    internal bool ArcsAboutTheMiddle { get; init; }
 }
 
 /// <summary>

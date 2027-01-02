@@ -18,6 +18,7 @@ public sealed class LooksReportTests
     private const string Shadow = """<a:outerShdw blurRad="50800" dist="50800" dir="2700000"><a:srgbClr val="000000"/></a:outerShdw>""";
     private const string Mirror = """<a:reflection stA="50000" endPos="50000" sy="-100000" algn="bl" rotWithShape="0"/>""";
     private const string Words = "<xdr:txBody><a:bodyPr/><a:p><a:r><a:rPr lang=\"en-US\"><a:latin typeface=\"Arial\"/></a:rPr><a:t>Text</a:t></a:r></a:p></xdr:txBody>";
+    private const string Scene = """<a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></a:scene3d>""";
     private const string Whole = "<a:stretch><a:fillRect/></a:stretch>";
 
     /// <summary>
@@ -33,15 +34,20 @@ public sealed class LooksReportTests
     [InlineData(Solid, "<a:effectLst>" + Shadow + "</a:effectLst>", Words, false)]
     [InlineData(Solid, "<a:effectLst>" + Mirror + "</a:effectLst>", "", false)]
     [InlineData(Solid, """<a:effectLst><a:glow rad="63500"><a:srgbClr val="FF0000"/></a:glow><a:softEdge rad="12700"/></a:effectLst>""", "", false)]
-    [InlineData(Solid, """<a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></a:scene3d>""", "", false)]
+    [InlineData(Solid, Scene, "", false)]
+    [InlineData(Solid, Scene + """<a:sp3d extrusionH="63500" z="12700" prstMaterial="plastic"><a:bevelT prst="artDeco"/><a:bevelB/></a:sp3d>""", Words, false)]
+    [InlineData(Solid, """<a:sp3d contourW="12700" prstMaterial="metal"><a:bevelT/></a:sp3d>""", "", false)]
+    [InlineData(Solid, Scene + """<a:sp3d prstMaterial="metal"/>""", "", true)]
+    [InlineData(Solid, Scene + """<a:sp3d contourW="12700"><a:bevelT/></a:sp3d>""", "", true)]
+    [InlineData(Solid, """<a:scene3d><a:camera prst="isometricTopUp"/><a:lightRig rig="threePt" dir="t"/></a:scene3d>""", "", true)]
+    [InlineData(Solid, """<a:scene3d><a:camera prst="orthographicFront"><a:rot lat="0" lon="0" rev="1200000"/></a:camera><a:lightRig rig="threePt" dir="t"/></a:scene3d>""", "", true)]
     [InlineData(Solid, """<a:effectLst><a:blur rad="12700"/></a:effectLst>""", "", true)]
     [InlineData(Solid, """<a:effectLst><a:blur rad="12700"/><a:fillOverlay blend="over"><a:noFill/></a:fillOverlay></a:effectLst><a:sp3d><a:bevelT/></a:sp3d>""", "", true)]
     [InlineData(Solid, """<a:effectLst><a:prstShdw prst="shdw13" dist="50800"><a:srgbClr val="000000"/></a:prstShdw></a:effectLst>""", "", true)]
     [InlineData(Solid, """<a:effectLst><a:reflection stA="50000" sx="50000" sy="-100000"/></a:effectLst>""", "", true)]
     [InlineData(Solid, "<a:effectDag/>", "", true)]
-    [InlineData(Solid, """<a:sp3d prstMaterial="metal"/>""", "", true)]
-    [InlineData(Solid, "<a:effectLst>" + Mirror + "</a:effectLst>", Words, true)]
-    [InlineData(NoFill, "<a:effectLst>" + Shadow + "</a:effectLst>", Words, true)]
+    [InlineData(Solid, "<a:effectLst>" + Mirror + "</a:effectLst>", Words, false)]
+    [InlineData(NoFill, "<a:effectLst>" + Shadow + "</a:effectLst>", Words, false)]
     [InlineData(NoFill, "<a:effectLst>" + Shadow + "</a:effectLst>", "", false)]
     public void An_effect_that_is_not_drawn_is_reported_once(string fill, string effects, string text, bool lost)
     {
@@ -122,6 +128,10 @@ public sealed class LooksReportTests
     [InlineData(Solid + """<a:effectLst><a:innerShdw blurRad="9223372036854775807" dist="9223372036854775807"><a:srgbClr val="FF0000"/></a:innerShdw></a:effectLst>""")]
     [InlineData(Solid + """<a:effectLst><a:reflection blurRad="9223372036854775807" dist="9223372036854775807" stA="2147483647" endPos="-5" sy="-2147483648"/></a:effectLst>""")]
     [InlineData(Solid + """<a:ln w="20116800"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln><a:effectLst><a:outerShdw blurRad="1" dist="1"><a:srgbClr val="000000"/></a:outerShdw><a:glow rad="1"><a:srgbClr val="FF0000"/></a:glow></a:effectLst>""")]
+    [InlineData(Solid + """<a:ln w="20116800" cmpd="tri"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:miter lim="2147483647"/></a:ln>""")]
+    [InlineData(Solid + """<a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"><a:rot lat="21599999" lon="-21599999" rev="2147483647"/></a:lightRig></a:scene3d><a:sp3d extrusionH="9223372036854775807"><a:bevelT w="9223372036854775807" h="9223372036854775807"/></a:sp3d>""")]
+    [InlineData(Solid + Scene + """<a:sp3d><a:bevelT w="1" h="9223372036854775807" prst="riblet"/></a:sp3d>""")]
+    [InlineData("""<a:noFill/><a:ln w="20116800"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln>""" + Scene + """<a:sp3d><a:bevelT w="27273042316900" h="1"/></a:sp3d>""")]
     [InlineData("""<a:blipFill><a:blip r:embed="rId1"/><a:tile tx="9223372036854775807" ty="-9223372036854775808" sx="1" sy="1"/></a:blipFill>""")]
     [InlineData("""<a:blipFill><a:blip r:embed="rId1"/><a:tile sx="2147483647" sy="-2147483648"/></a:blipFill>""")]
     [InlineData("""<a:blipFill><a:blip r:embed="rId1"/><a:tile sx="0" sy="0"/></a:blipFill>""")]
@@ -165,8 +175,76 @@ public sealed class LooksReportTests
     }
 
     /// <summary>
+    /// The pixels of a run's effects are given back when they are painted, but for those that the shadow of the shape
+    /// shows as well: they are kept until it is painted, and so they count four times more.
+    /// </summary>
+    /// <param name="look">The effects of the shape.</param>
+    /// <param name="ends">Whether the limit ends the conversion.</param>
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("<a:effectLst>" + Shadow + "</a:effectLst>", true)]
+    public void The_effects_of_letters_count_for_more_where_the_shadow_of_their_shape_shows_them(string look, bool ends)
+    {
+        string body = "<xdr:txBody><a:bodyPr/>" + string.Concat(Enumerable.Repeat(
+            """<a:p><a:r><a:rPr lang="en-US" sz="1200"><a:effectLst><a:glow rad="63500"><a:srgbClr val="FF0000"/></a:glow></a:effectLst><a:latin typeface="Arial"/></a:rPr><a:t>Words</a:t></a:r></a:p>""", 6)) + "</xdr:txBody>";
+
+        using ConversionRunResult run = HostileWorkbookTests.Convert(
+            Sheet, Styles, drawing: Anchor(Shape(NoFill + look, body), "1270000"), limits: ResourceLimits.Defaults with { MaxEditedPixels = 100_000 });
+
+        (run.Outcome.Failure is ResourceLimitException { Kind: LimitKind.EditedPixels }).ShouldBe(ends);
+    }
+
+    /// <summary>
+    /// The strips of compound lines are made of their corners and dashes, and a file of a few kilobytes can ask for more of them
+    /// than memory holds. Those of a workbook are counted together, and from the line on that is one too many a line is drawn
+    /// as one and reported: here the second of two, whose dashes are a millionth of an inch long.
+    /// </summary>
+    [Fact]
+    public void Compound_lines_with_more_dashes_than_are_drawn_are_single_ones_and_reported()
+    {
+        static string Lined(string width) =>
+            Shape(NoFill + $"""<a:ln w="{width}" cmpd="dbl"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:prstDash val="sysDot"/></a:ln>""");
+        using ConversionRunResult run = HostileWorkbookTests.Convert(
+            Sheet, Styles, drawing: Anchor(Lined("12700"), "1270000") + Anchor(Lined("1"), "1270000"), emitIr: true);
+
+        run.Outcome.Failure.ShouldBeNull();
+        Page(run).Ops.OfType<IrFillPathOp>().ShouldHaveSingleItem();
+        Page(run).Ops.OfType<IrStrokePathOp>().ShouldHaveSingleItem().Dash.ShouldNotBeNull();
+        run.Report.Warnings.ShouldHaveSingleItem(ShapeWarnings.LineApproximated).Message.ShouldContain("more corners and dashes of such lines than are drawn");
+        run.Report.Features.Single(static entry => entry.Id == Features.F_LAY_Shape && entry.Status == FeatureStatus.Approximated)
+            .Detail.ShouldNotBeNull().ShouldContain("more than 100,000 corners and dashes");
+        run.Outcome.ExitCode.ShouldBe(1);
+    }
+
+    /// <summary>
+    /// The letters of a text are drawn as outlines up to 5,000 of them. One letter more, and the text stands level in
+    /// its plain colour, and the report says so. A text without a look may be as long as it likes.
+    /// </summary>
+    /// <param name="letters">How many letters it has.</param>
+    /// <param name="warp">Its warp.</param>
+    /// <param name="bent">Whether they are drawn as outlines.</param>
+    /// <param name="lost">Whether the report has to say that they are not.</param>
+    [Theory]
+    [InlineData(5_000, "textPlain", true, false)]
+    [InlineData(5_001, "textPlain", false, true)]
+    [InlineData(5_001, "textNoShape", false, false)]
+    public void A_text_with_more_letters_than_are_outlined_is_plain_and_reported(int letters, string warp, bool bent, bool lost)
+    {
+        string body = $"""<xdr:txBody><a:bodyPr wrap="none"><a:prstTxWarp prst="{warp}"/></a:bodyPr><a:p><a:r><a:rPr lang="en-US"><a:latin typeface="Arial"/></a:rPr><a:t>{new string('a', letters)}</a:t></a:r></a:p></xdr:txBody>""";
+        using ConversionRunResult run = Convert(Shape(NoFill, body), emitIr: true);
+
+        run.Outcome.Failure.ShouldBeNull();
+        IrTextOp text = Page(run).Ops.OfType<IrTextOp>().Single(static op => op.Glyphs.Count > 1);
+        (text.Rgba & 0xFFu).ShouldBe(bent ? 0u : 0xFFu);
+        Page(run).Ops.OfType<IrFillPathOp>().Count().ShouldBe(bent ? 1 : 0);
+        run.Report.Warnings.Count(static warning => warning.Code == ShapeWarnings.TextApproximated && warning.Message.Contains("more than 5,000 letters", StringComparison.Ordinal))
+            .ShouldBe(lost ? 1 : 0);
+        Approximated(run, Features.F_LAY_Textbox).ShouldBe(lost ? 1 : 0);
+    }
+
+    /// <summary>
     /// A computer that writes a comma in its numbers, or has an I without a dot, prints the same pages down to the
-    /// pixels, and says the same of them: diagrams, shadows, reflections and gradients.
+    /// pixels, and says the same of them: diagrams, shadows, reflections, gradients, bevels and letters.
     /// </summary>
     /// <param name="fixture">The workbook.</param>
     /// <param name="sheet">The one sheet that is converted, or null for all.</param>
@@ -174,6 +252,8 @@ public sealed class LooksReportTests
     [InlineData("LAY/smartart", null)]
     [InlineData("LAY/shape-looks", "Reflections")]
     [InlineData("LAY/shape-fills", "Contours")]
+    [InlineData("LAY/shape-relief", "Bodies")]
+    [InlineData("LAY/wordart", "Thrown")]
     public void A_foreign_culture_changes_no_page_and_no_entry(string fixture, string? sheet)
     {
         (byte[] ir, string[] said) = Under(CultureInfo.InvariantCulture);

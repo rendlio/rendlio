@@ -39,6 +39,7 @@ its source**.
 | Attachment SHA-256 | `a8517838a3a60492d267d1ff92e1ebd831adc04584de79a38a5532a68902abf6` |
 | Entry transcribed | `presetShapeDefinitions.xml` |
 | Entry SHA-256 | `2f7c868d857c1e3c4b5a6068759fe0e07d77ad58377a6618d1b02ba3507b6939` |
+| Second entry transcribed, 2027-01-01 | `presetTextWarpDefinitions.xml`, SHA-256 `89640bd4aeedfa2c578d1d1acc50d569865ebdef315fd4b468087c25e36acada` |
 | Specification PDF (for the prose cited in FS-19) | `Ecma Office Open XML Part 1 - Fundamentals And Markup Language Reference.pdf`, SHA-256 `7cccfd0ad0e2ef89316acece15e44a8a088d0603ce4bba4e7b0361b50d13a37d` |
 | Retrieved | 2026-12-03 |
 
@@ -68,6 +69,10 @@ draw, out of its own code (FS-19 §2.2).
 that file is the normative artefact.** FS-19 §2.1 names the path; `src/Rendlio.Layout` embeds it as
 an `EmbeddedResource` so the render path performs no I/O (FS-00 §3 R3), exactly as
 `spec/icons/cf-icons.json` is embedded.
+
+The warps of a text, `ST_TextShapeType`'s, are transcribed by the same rule into `spec/drawing/text-warps.json`: forty definitions
+with their adjusts, guides and paths, which FS-19 §7.7 lays letters on. Everything this record says of the one file holds of the
+other.
 
 **2. The derivation rule is stated in the file and is total.** For every `<presetShapeDefinition>`
 child: `avLst` and `gdLst` as `{name, fmla}` in document order,

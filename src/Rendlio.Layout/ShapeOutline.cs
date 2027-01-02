@@ -374,7 +374,8 @@ internal static class ShapeOutline
                 case GeometryCommand.ArcTo:
                     {
                         int before = segments.Count;
-                        if (!TryArc(command.Args, guides, where, sx, sy, ref x, ref y, segments, out refusal))
+                        (double X, double Y)? middle = definition.ArcsAboutTheMiddle ? (boxWidth / 2.0, boxHeight / 2.0) : null;
+                        if (!TryArc(command.Args, guides, where, sx, sy, middle, ref x, ref y, segments, out refusal))
                         {
                             return false;
                         }
@@ -493,6 +494,11 @@ internal static class ShapeOutline
     /// tangents. One arc flattening exists in this engine and this is a caller of it, not a second
     /// copy.
     /// </para>
+    /// <para>
+    /// <b>A <c>middle</c> is the centre of the ellipse,</b> for the round text warps alone
+    /// (<see cref="PresetGeometryDefinition.ArcsAboutTheMiddle"/>): the pen is moved to where the arc begins about it, and the
+    /// angles are the ellipse's parameter as they are.
+    /// </para>
     /// </remarks>
     private static bool TryArc(
         ImmutableArray<string> args,
@@ -500,6 +506,7 @@ internal static class ShapeOutline
         string where,
         double sx,
         double sy,
+        (double X, double Y)? middle,
         ref double x,
         ref double y,
         ImmutableArray<IrPathSeg>.Builder segments,
@@ -518,11 +525,18 @@ internal static class ShapeOutline
         double rx = wr * sx;
         double ry = hr * sy;
 
-        double endAngle = Parameter(startAngle + sweepAngle, wr, hr);
-        startAngle = Parameter(startAngle, wr, hr);
+        double endAngle = middle is null ? Parameter(startAngle + sweepAngle, wr, hr) : startAngle + sweepAngle;
+        startAngle = middle is null ? Parameter(startAngle, wr, hr) : startAngle;
 
         double cosStart = DegreeTrig.Cos(startAngle);
         double sinStart = DegreeTrig.Sin(startAngle);
+        if (middle is (double acrossBox, double downBox))
+        {
+            x = acrossBox + (rx * cosStart);
+            y = downBox + (ry * sinStart);
+            segments[^1] = new IrPathSeg('M', [x, y]);
+        }
+
         double centreX = x - (rx * cosStart);
         double centreY = y - (ry * sinStart);
 

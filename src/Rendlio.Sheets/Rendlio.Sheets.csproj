@@ -56,6 +56,7 @@
     <EmbeddedResource Include="../../schemas/regional-profile.v1.schema.json" LogicalName="Rendlio.Cli.regional-profile.v1.schema.json" />
     <EmbeddedResource Include="../../spec/regional-profiles/*.json" LogicalName="Rendlio.Cli.regional-profiles.%(Filename).json" />
     <EmbeddedResource Include="../../spec/drawing/preset-geometries.json" LogicalName="Rendlio.Layout.preset-geometries.json" />
+    <EmbeddedResource Include="../../spec/drawing/text-warps.json" LogicalName="Rendlio.Layout.text-warps.json" />
     <EmbeddedResource Include="../../spec/icons/cf-icons.json" LogicalName="Rendlio.Layout.cf-icons.json" />
     <EmbeddedResource Include="../../spec/fonts/excel-line-metrics.txt" LogicalName="Rendlio.Layout.excel-line-metrics.txt" />
     <EmbeddedResource Include="../../spec/table-styles/built-in.json" LogicalName="Rendlio.Ooxml.built-in-table-styles.json" />

@@ -1426,6 +1426,14 @@
       "excelBuild": "16.0.20625"
     },
     {
+      "path": "spec/fixtures/LAY/shape-relief/input.xlsx",
+      "sha256": "7a6eb2bbb0db802fab0c5d19e069b1043ec7fdec9c8b1143859226ca1c28ebff",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/shape-relief/README.md §Excel verdict — a hundred and thirty-six shapes and pictures with lines of several strips, lights and bevels, written by tools/oracle-probe/fs19-wordart.py. Probed with the probe verb and Excel opened it; its own PDF export is what the page pictures beside the workbook are made of.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/LAY/shape-rotation/input.xlsx",
       "sha256": "c42a1f95fa5637c2240520f45196a6e2a57fc2fb14f12b478e04295fb37bd5ea",
       "verdict": "opens",
@@ -1608,6 +1616,14 @@
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/used-range-trim/README.md §\"Excel verdict\" — one ordinary worksheet: a cols span with a @style, a row with @customFormat, inline strings (one of them empty), styled cells with no value, one mergeCells, and a styleSheet whose groups and CT_Border sides are both in sequence. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, which is what settles that the two constructs a reader would doubt — an empty <t/> inside an <is>, and a <c> element with a style and no value — really load, since those are what FS-03 §4.2(a) and §4.2(b) are asserted against.",
       "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/wordart/input.xlsx",
+      "sha256": "4c1b703d8add6525292153f3b9b204e260e575203d3201e9a8a2715c1b5cdc08",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/wordart/README.md §Excel verdict — a hundred and ninety-two texts under the forty text warps and with looks of their own, written by tools/oracle-probe/fs19-wordart.py. Probed with the probe verb and Excel opened it; its own PDF export is what the page pictures beside the workbook are made of.",
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/LAY/wrap-dictionary-script/input.xlsx",

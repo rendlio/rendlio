@@ -882,7 +882,7 @@ public static class DrawingReader
             GraphicFrameContent.None,
             name,
             hidden,
-            new GroupContent(transform, fill, effects.Value, members),
+            new GroupContent(transform, fill, effects.Over(ShapeEffects.None), members),
             null,
             null,
             PictureSource.None)
@@ -1093,7 +1093,7 @@ public static class DrawingReader
     {
         if (style is null)
         {
-            return (fill, line, effects.Value);
+            return (fill, line, effects.Over(ShapeEffects.None));
         }
 
         FormatScheme? scheme = theme?.FormatScheme;

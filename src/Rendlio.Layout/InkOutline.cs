@@ -64,7 +64,8 @@ internal readonly record struct InkGrid(double X, double Y, double PerPoint, int
 /// arithmetic is that of IEEE-754 alone — no function whose last digit a platform is free to choose — so the
 /// same outline covers the same pixels everywhere.
 /// </remarks>
-internal sealed class InkOutline
+/// <param name="measures">Whether its <see cref="Bounds"/> are all that is asked for: then it holds no side of any polygon.</param>
+internal sealed class InkOutline(bool measures = false)
 {
     /// <summary>How many level lines a row of pixels is cut by.</summary>
     private const int Cuts = 8;
@@ -76,6 +77,13 @@ internal sealed class InkOutline
     private readonly List<(double X, int Turn)> _crossings = [];
     private int _next;
     private bool _sorted;
+    private double _left = double.PositiveInfinity;
+    private double _top = double.PositiveInfinity;
+    private double _right = double.NegativeInfinity;
+    private double _bottom = double.NegativeInfinity;
+
+    /// <summary>The rectangle about all its corners, or null where it has none.</summary>
+    internal IrRect? Bounds => _right > _left && _bottom > _top ? new IrRect(_left, _top, _right - _left, _bottom - _top) : null;
 
     /// <summary>One side of a polygon, top end first, in pixels.</summary>
     private readonly record struct Edge(double Top, double Bottom, double X, double Slope, int Turn);
@@ -96,13 +104,19 @@ internal sealed class InkOutline
         foreach ((double x, double y) in points)
         {
             (double toX, double toY) = toGrid.Apply(x, y);
+            if (double.IsFinite(toX) && double.IsFinite(toY))
+            {
+                (_left, _right) = (Math.Min(_left, toX), Math.Max(_right, toX));
+                (_top, _bottom) = (Math.Min(_top, toY), Math.Max(_bottom, toY));
+            }
+
             if (!double.IsFinite(toX) || !double.IsFinite(toY) || !double.IsFinite(fromX) || !double.IsFinite(fromY))
             {
                 _edges.RemoveRange(start, _edges.Count - start);
                 return;
             }
 
-            if (fromY != toY)
+            if (!measures && fromY != toY)
             {
                 bool down = toY > fromY;
                 (double topX, double topY) = down ? (fromX, fromY) : (toX, toY);
@@ -208,7 +222,7 @@ internal sealed class InkOutline
 }
 
 /// <summary>The area a stroke covers, as polygons that all turn one way round, so that the nonzero rule joins them.</summary>
-internal static class StrokeOutline
+internal static partial class StrokeOutline
 {
     /// <summary>The longest a mitred corner stands out, in half widths: the emitter's own limit.</summary>
     private const double MiterLimit = 10.0;
@@ -255,7 +269,12 @@ internal static class StrokeOutline
     /// <summary>A path's runs, flattened, each with whether it is closed, and without two equal points in a row.</summary>
     /// <param name="segments">The path.</param>
     /// <returns>The runs that have a length.</returns>
-    internal static IEnumerable<(List<(double X, double Y)> Points, bool Closed)> Runs(ImmutableArray<IrPathSeg> segments)
+    internal static IEnumerable<(List<(double X, double Y)> Points, bool Closed)> Runs(ImmutableArray<IrPathSeg> segments) =>
+        RunsWithTheirEnds(segments).Select(static run => (run.Points, run.Closed));
+
+    /// <summary>The same with whether a run comes back to where it began before it is closed.</summary>
+    private static IEnumerable<(List<(double X, double Y)> Points, bool Closed, bool Returns)> RunsWithTheirEnds(
+        ImmutableArray<IrPathSeg> segments)
     {
         int start = 0;
         for (int at = 0; at <= segments.Length; at++)
@@ -278,6 +297,7 @@ internal static class StrokeOutline
                     }
                 }
 
+                bool returns = points.Count > 1 && Length(points[^1].X - points[0].X, points[^1].Y - points[0].Y) < SamePlacePt;
                 if (closes && points.Count > 1 && points[^1] == points[0])
                 {
                     points.RemoveAt(points.Count - 1);
@@ -285,7 +305,7 @@ internal static class StrokeOutline
 
                 if (points.Count > 1)
                 {
-                    yield return (points, closes);
+                    yield return (points, closes, returns);
                 }
             }
 
@@ -293,7 +313,16 @@ internal static class StrokeOutline
         }
     }
 
-    private static List<List<(double X, double Y)>>? Dashes(List<(double X, double Y)> points, bool closed, IReadOnlyList<double>? dash)
+    /// <summary>Two ends no farther apart than this are one, in points.</summary>
+    private const double SamePlacePt = 0.001;
+
+    /// <summary>The dashes of a run, or null for a line without any or with too many to draw.</summary>
+    /// <param name="points">The run.</param>
+    /// <param name="closed">Whether its last point is joined to its first.</param>
+    /// <param name="dash">The pattern.</param>
+    /// <param name="within">Where dashes are wanted, or null for all: what of a long side lies elsewhere is stepped over.</param>
+    private static List<List<(double X, double Y)>>? Dashes(
+        List<(double X, double Y)> points, bool closed, IReadOnlyList<double>? dash, IrRect? within = null)
     {
         double period = dash?.Sum() ?? 0.0;
         if (dash is null || !(period > 0.0))
@@ -301,6 +330,8 @@ internal static class StrokeOutline
             return null;
         }
 
+        // After an odd number of lengths a dash stands where a gap did.
+        period *= 1 + (dash.Count % 2);
         List<List<(double X, double Y)>> dashes = [];
         List<(double X, double Y)>? open = [points[0]];
         int at = 0;
@@ -312,8 +343,19 @@ internal static class StrokeOutline
             (double endX, double endY) = points[(side + 1) % points.Count];
             double length = Length(endX - x, endY - y);
             double done = 0.0;
-            while (length - done > left)
+            (double enters, double leaves) = within is { } area ? Inside(points[side], (endX, endY), length, area) : (0.0, length);
+            while (true)
             {
+                if (open is null && (done < enters || done > leaves))
+                {
+                    done += Math.Floor(((done < enters ? enters : length) - done) / period) * period;
+                }
+
+                if (!(length - done > left))
+                {
+                    break;
+                }
+
                 done += left;
                 (double X, double Y) cut = (x + ((endX - x) * done / length), y + ((endY - y) * done / length));
                 if (open is null)
@@ -353,6 +395,30 @@ internal static class StrokeOutline
         }
 
         return dashes;
+    }
+
+    /// <summary>Which part of a side lies in an area, as distances from its beginning; its end alone where none does.</summary>
+    private static (double Enters, double Leaves) Inside(
+        (double X, double Y) from, (double X, double Y) to, double length, IrRect area)
+    {
+        (double enters, double leaves) = (0.0, 1.0);
+        Cut(from.X, to.X - from.X, area.X, area.X + area.W);
+        Cut(from.Y, to.Y - from.Y, area.Y, area.Y + area.H);
+        return enters <= leaves ? (enters * length, leaves * length) : (length, length);
+
+        void Cut(double start, double way, double least, double most)
+        {
+            if (way == 0.0)
+            {
+                leaves = start < least || start > most ? -1.0 : leaves;
+                return;
+            }
+
+            double one = (least - start) / way;
+            double other = (most - start) / way;
+            enters = Math.Max(enters, Math.Min(one, other));
+            leaves = Math.Min(leaves, Math.Max(one, other));
+        }
     }
 
     private static void Line(

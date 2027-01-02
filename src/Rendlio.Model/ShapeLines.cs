@@ -199,7 +199,7 @@ public sealed record ShapeLine(
 /// second one of a kind, one that names no colour — or the frame states an <c>a:effectDag</c>.
 /// </param>
 /// <param name="HasScene3D"><c>a:scene3d</c> with a camera that turns or leans the frame.</param>
-/// <param name="HasShape3D"><c>a:sp3d</c> with a bevel, a depth or a contour.</param>
+/// <param name="HasShape3D"><c>a:sp3d</c> with a contour, or with a material that is drawn as another.</param>
 /// <remarks>
 /// An <em>empty</em> block is not an effect. The theme's own <c>a:effectStyleLst</c> entries are written
 /// that way, and Excel writes the camera that looks straight on beside every bevel, so a flag set by the
@@ -225,11 +225,20 @@ public readonly record struct ShapeEffects(bool HasOtherEffect, bool HasScene3D,
     /// <summary><c>a:reflection</c>, or null.</summary>
     public ShapeReflection? Reflection { get; init; }
 
+    /// <summary>The light of the frame's <c>a:scene3d</c>, or null for a frame without one, which is not lit.</summary>
+    public ShapeLight? Light { get; init; }
+
+    /// <summary>The <c>a:sp3d</c>, or null. It shows where there is a <see cref="Light"/> alone.</summary>
+    public ShapeDepth? Depth { get; init; }
+
     /// <summary>Whether a block states something §6 does not draw, and so its <c>approximated</c> is owed.</summary>
     public bool HasUndrawn => HasOtherEffect || HasScene3D || HasShape3D;
 
     /// <summary>Whether §6 draws anything for the frame.</summary>
-    public bool HasDrawn =>
+    public bool HasDrawn => HasEffect || Light is not null;
+
+    /// <summary>Whether §6 draws an effect of the frame's <c>a:effectLst</c>.</summary>
+    public bool HasEffect =>
         Shadow is not null || InnerShadow is not null || Glow is not null || SoftEdge is not null || Reflection is not null;
 }
 

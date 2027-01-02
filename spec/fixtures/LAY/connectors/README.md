@@ -65,7 +65,7 @@ edge.
 | 39 | `Bent Connector` | `C20:D21` | `bentConnector3` with `a:avLst/a:gd name="adj1"` | §2.3 rule 2 through §8 |
 | 40 | `Curved Connector` | `E20:F21` | `curvedConnector3` | §2's `arcTo` flattening through §8 |
 | 41 | `Attached Connector` | `G20:H21` | `straightConnector1` with `a:stCxn id="1" idx="0"` and `a:endCxn id="2" idx="2"` | §8's "recorded, not used for placement" |
-| 42 | `Compound Double` | `I20:J21` | `w="38100" cmpd="dbl"` | §5's `approximated` row |
+| 42 | `Compound Double` | `I20:J21` | `w="38100" cmpd="dbl"` | §5's two strips of a third each |
 
 The eighteen `End …` frames run in type-major order — all three sizes of `none`, then all three of
 `triangle`, and so on — so the six types occupy three consecutive band positions each.

@@ -63,7 +63,7 @@ internal static class PictureFramePainter
 
     private const string FallbackDetail =
         "The picture carries something that is not reproduced exactly: an effect of a:blip with no known rule, such "
-        + "as a duotone, an effect of its xdr:spPr with none, such as a blur or a bevel, an outline that cannot be "
+        + "as a duotone, an effect of its xdr:spPr with none, such as a blur or a turned camera, an outline that cannot be "
         + "evaluated, or a fill or a line that is approximated in a shape too. So the picture is drawn without it, or "
         + "with what a shape has in its place. W3023 names what a picture is drawn without; a W42xx names a rule of "
         + "the shapes.";
@@ -466,6 +466,9 @@ internal readonly record struct PictureBox(IrRect Local, ShapeTransform Place)
     /// <summary>How the picture's pixels lie, or <see langword="null"/> when no permutation of them says so.</summary>
     internal ImageOrientation? Orientation { get; } = ImageOrientation.Of(Place.A, Place.B, Place.C, Place.D);
 
+    /// <summary>What it is turned by with all mirrors left aside, in 60000ths of a degree: its light turns with that alone.</summary>
+    internal long Turned { get; init; }
+
     /// <summary>The upright rectangle around the box on the sheet.</summary>
     internal IrRect Bounds => ShapeFramePainter.Bounds(Local, Place);
 
@@ -481,12 +484,16 @@ internal readonly record struct PictureBox(IrRect Local, ShapeTransform Place)
     /// <param name="turn">The picture's own turn and mirrors, or <see langword="null"/>.</param>
     /// <param name="outer">The composed turns and mirrors of the groups around it.</param>
     /// <returns>The box.</returns>
-    internal static PictureBox Of(IrRect box, PictureTransform? turn, ShapeTransform outer)
+    /// <param name="chain">What those groups turn a text or a light in them by.</param>
+    internal static PictureBox Of(IrRect box, PictureTransform? turn, ShapeTransform outer, TextOrientation chain = default)
     {
         PictureTransform own = turn ?? default;
         return new PictureBox(
             new IrRect(0.0, 0.0, box.W, box.H),
-            ShapeTransform.Compose(outer, ShapeTransform.ForFrame(box, own.FlipHorizontal, own.FlipVertical, own.Rotation)));
+            ShapeTransform.Compose(outer, ShapeTransform.ForFrame(box, own.FlipHorizontal, own.FlipVertical, own.Rotation)))
+        {
+            Turned = chain.Then(TextOrientation.Of(own.FlipHorizontal, own.FlipVertical, own.Rotation)).Turned,
+        };
     }
 
     /// <summary>Takes a rectangle of the box to the sheet.</summary>

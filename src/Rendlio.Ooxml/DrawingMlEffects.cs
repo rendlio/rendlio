@@ -14,14 +14,25 @@ namespace Rendlio.Ooxml;
 /// </param>
 internal readonly record struct StatedEffects(ShapeEffects Value, bool Listed)
 {
-    /// <summary>The frame's effects: its own list where it states one, else the one its style brings.</summary>
+    /// <summary>
+    /// The frame's effects: each of its own blocks where it states one, an empty one too, else the one its style brings
+    /// (measured). An <c>a:sp3d</c> without an <c>a:scene3d</c> shows nothing.
+    /// </summary>
     /// <param name="styled">What the style's <c>a:effectRef</c> resolves to.</param>
     /// <returns>The effects.</returns>
-    internal ShapeEffects Over(ShapeEffects styled) => (Listed ? Value : styled) with
+    internal ShapeEffects Over(ShapeEffects styled)
     {
-        HasScene3D = Value.HasScene3D || styled.HasScene3D,
-        HasShape3D = Value.HasShape3D || styled.HasShape3D,
-    };
+        ShapeEffects scene = Value.Light is null ? styled : Value;
+        ShapeEffects body = Value.Depth is null ? styled : Value;
+        bool lit = scene.Light is not null;
+        return (Listed ? Value : styled) with
+        {
+            HasScene3D = lit && scene.HasScene3D,
+            HasShape3D = lit && body.HasShape3D,
+            Light = scene.Light,
+            Depth = lit ? body.Depth : null,
+        };
+    }
 }
 
 /// <content>FS-19 §6's effects and the picture of an <c>a:blipFill</c> (§4.2).</content>
@@ -36,6 +47,12 @@ internal sealed partial class DrawingMlReader
 
     /// <summary>100 % in thousandths of a percent.</summary>
     private const int WholePercentage = 100_000;
+
+    /// <summary>6 pt: the width and the height of a bevel that states none.</summary>
+    private const long DefaultBevel = 76_200;
+
+    /// <summary>45°, which each of the eight directions of a light stands from the next.</summary>
+    private const int EighthOfATurn = 2_700_000;
 
     /// <summary>90°: the way a reflection fades where it names none.</summary>
     private const int Downwards = 5_400_000;
@@ -75,10 +92,12 @@ internal sealed partial class DrawingMlReader
                 return (new StatedEffects(value with { HasOtherEffect = true }, Listed: true), false);
 
             case Scene3DElement:
-                return (effects with { Value = value with { HasScene3D = value.HasScene3D || LooksAside(reader) } }, true);
+                (ShapeLight light, bool aside) = Scene(reader);
+                return (effects with { Value = value with { Light = light, HasScene3D = aside } }, true);
 
             case Shape3DElement:
-                return (effects with { Value = value with { HasShape3D = value.HasShape3D || HasDepth(reader) } }, true);
+                (ShapeDepth depth, bool undrawn) = Depth(reader);
+                return (effects with { Value = value with { Depth = depth, HasShape3D = undrawn } }, true);
 
             default:
                 return (effects, false);
@@ -196,48 +215,160 @@ internal sealed partial class DrawingMlReader
     };
 
     /// <summary>
-    /// Whether an <c>a:scene3d</c>, read to its end, has another camera than the one that looks straight on, or
-    /// turns it.
+    /// The light of an <c>a:scene3d</c>, read to its end, and whether it has another camera than the one that looks
+    /// straight on, or turns it.
     /// </summary>
-    private static bool LooksAside(XmlReader reader)
+    private (ShapeLight Light, bool Aside) Scene(XmlReader reader)
     {
+        var light = new ShapeLight(LightRig.ThreePoint);
         bool aside = false;
         XmlSubtree.Children(reader, () =>
         {
-            if (!IsDrawingMl(reader) || reader.LocalName != "camera")
+            if (!IsDrawingMl(reader))
             {
                 return false;
             }
 
-            aside |= reader.GetAttribute("prst") != "orthographicFront";
-            XmlSubtree.Children(reader, () =>
+            switch (reader.LocalName)
             {
-                aside |= IsDrawingMl(reader)
-                    && reader.LocalName == "rot"
-                    && (States(reader, "lat") || States(reader, "lon") || States(reader, "rev"));
-                return false;
-            });
-            return true;
+                case "camera":
+                    aside |= reader.GetAttribute("prst") != "orthographicFront";
+                    XmlSubtree.Children(reader, () =>
+                    {
+                        aside |= IsDrawingMl(reader)
+                            && reader.LocalName == "rot"
+                            && (States(reader, "lat") || States(reader, "lon") || States(reader, "rev"));
+                        return false;
+                    });
+                    return true;
+
+                case "lightRig":
+                    light = new ShapeLight(Rig(reader), LitFrom(reader));
+                    XmlSubtree.Children(reader, () =>
+                    {
+                        if (IsDrawingMl(reader) && reader.LocalName == "rot")
+                        {
+                            // It takes the place of @dir, also where it turns nothing (measured).
+                            light = light with
+                            {
+                                Direction = 0,
+                                Latitude = Angle(reader, "lat", "lightRig/rot/@lat") ?? 0,
+                                Longitude = Angle(reader, "lon", "lightRig/rot/@lon") ?? 0,
+                                Revolution = Angle(reader, "rev", "lightRig/rot/@rev") ?? 0,
+                            };
+                        }
+
+                        return false;
+                    });
+                    return true;
+
+                default:
+                    return false;
+            }
         });
 
-        return aside;
+        return (light, aside);
     }
 
-    /// <summary>Whether an <c>a:sp3d</c>, read to its end, states a bevel, a depth, a contour or a material.</summary>
-    private static bool HasDepth(XmlReader reader)
+    private LightRig Rig(XmlReader reader) => reader.GetAttribute("rig") switch
     {
-        bool deep = States(reader, "z")
-            || States(reader, "extrusionH")
-            || States(reader, "contourW")
-            || reader.GetAttribute("prstMaterial") is not null;
+        null => LightRig.ThreePoint,
+        "threePt" => LightRig.ThreePoint,
+        "balanced" => LightRig.Balanced,
+        "soft" => LightRig.Soft,
+        "harsh" => LightRig.Harsh,
+        "flood" => LightRig.Flood,
+        "contrasting" => LightRig.Contrasting,
+        "morning" => LightRig.Morning,
+        "sunrise" => LightRig.Sunrise,
+        "sunset" => LightRig.Sunset,
+        "chilly" => LightRig.Chilly,
+        "freezing" => LightRig.Freezing,
+        "flat" => LightRig.Flat,
+        "twoPt" => LightRig.TwoPoint,
+        "glow" => LightRig.Glow,
+        "brightRoom" => LightRig.BrightRoom,
+        "legacyFlat1" => LightRig.LegacyFlat1,
+        "legacyFlat2" => LightRig.LegacyFlat2,
+        "legacyFlat3" => LightRig.LegacyFlat3,
+        "legacyFlat4" => LightRig.LegacyFlat4,
+        "legacyNormal1" => LightRig.LegacyNormal1,
+        "legacyNormal2" => LightRig.LegacyNormal2,
+        "legacyNormal3" => LightRig.LegacyNormal3,
+        "legacyNormal4" => LightRig.LegacyNormal4,
+        "legacyHarsh1" => LightRig.LegacyHarsh1,
+        "legacyHarsh2" => LightRig.LegacyHarsh2,
+        "legacyHarsh3" => LightRig.LegacyHarsh3,
+        "legacyHarsh4" => LightRig.LegacyHarsh4,
+        { } other => OutOfSet(other, "lightRig/@rig", LightRig.ThreePoint),
+    };
+
+    /// <summary><c>a:lightRig/@dir</c> as the angle that turns its lights, clockwise from the top.</summary>
+    private int LitFrom(XmlReader reader) => EighthOfATurn * (reader.GetAttribute("dir") switch
+    {
+        null or "t" => 0,
+        "tr" => 1,
+        "r" => 2,
+        "br" => 3,
+        "b" => 4,
+        "bl" => 5,
+        "l" => 6,
+        "tl" => 7,
+        { } other => OutOfSet(other, "lightRig/@dir", 0),
+    });
+
+    /// <summary>
+    /// What an <c>a:sp3d</c>, read to its end, states of the body, and whether it states a contour or a material
+    /// without a rule. Its height and its <c>a:bevelB</c> say that there is a body and, as its <c>@z</c>, do not show from the front.
+    /// </summary>
+    private (ShapeDepth Depth, bool Undrawn) Depth(XmlReader reader)
+    {
+        bool contoured = PositiveEmu(reader, "contourW", "sp3d/@contourW") is > 0;
+        ShapeMaterial? material = reader.GetAttribute("prstMaterial") switch
+        {
+            null or "warmMatte" => ShapeMaterial.WarmMatte,
+            "matte" or "legacyMatte" => ShapeMaterial.Matte,
+            "plastic" => ShapeMaterial.Plastic,
+            "softEdge" => ShapeMaterial.SoftEdge,
+            _ => null,
+        };
+        bool solid = PositiveEmu(reader, "extrusionH", "sp3d/@extrusionH") is > 0;
+        ShapeBevel? bevel = null;
         XmlSubtree.Children(reader, () =>
         {
-            deep |= IsDrawingMl(reader) && reader.LocalName != "extLst";
+            if (IsDrawingMl(reader) && reader.LocalName is "bevelT" or "bevelB")
+            {
+                string face = reader.LocalName;
+                long width = PositiveEmu(reader, "w", face + "/@w") ?? DefaultBevel;
+                long height = PositiveEmu(reader, "h", face + "/@h") ?? DefaultBevel;
+                BevelPreset form = Form(reader, face);
+                bool slants = width > 0 && height > 0;
+                solid |= slants;
+                bevel = face == "bevelB" ? bevel : slants ? new ShapeBevel(width, height, form) : null;
+            }
+
             return false;
         });
 
-        return deep;
+        return (new ShapeDepth(material ?? ShapeMaterial.WarmMatte, bevel, solid), contoured || material is null);
     }
+
+    private BevelPreset Form(XmlReader reader, string face) => reader.GetAttribute("prst") switch
+    {
+        null or "circle" => BevelPreset.Circle,
+        "relaxedInset" => BevelPreset.RelaxedInset,
+        "slope" => BevelPreset.Slope,
+        "cross" => BevelPreset.Cross,
+        "angle" => BevelPreset.Angle,
+        "softRound" => BevelPreset.SoftRound,
+        "convex" => BevelPreset.Convex,
+        "coolSlant" => BevelPreset.CoolSlant,
+        "divot" => BevelPreset.Divot,
+        "riblet" => BevelPreset.Riblet,
+        "hardEdge" => BevelPreset.HardEdge,
+        "artDeco" => BevelPreset.ArtDeco,
+        { } other => OutOfSet(other, face + "/@prst", BevelPreset.Circle),
+    };
 
     private static bool States(XmlReader reader, string attribute) => reader.GetAttribute(attribute) is not (null or "0");
 

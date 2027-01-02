@@ -507,9 +507,10 @@ public sealed class ShapeRenderFixtureTests
         IReadOnlyList<IrStrokePathOp> strokes =
             [.. ir.Pages.SelectMany(static page => page.Ops).OfType<IrStrokePathOp>()];
 
-        // §5's `pt = emu / 12700` over the four widths the fixture states, and its default.
+        // §5's `pt = emu / 12700` over the widths the fixture states, and its default. The seventh, 3 pt, is that of the
+        // double line, which is filled strips.
         IReadOnlyList<double> widths = [.. strokes.Select(static stroke => stroke.WidthPt).Distinct().Order()];
-        widths.ShouldBe([0.5, 0.75, 1.0, 1.5, 2.25, 3.0]);
+        widths.ShouldBe([0.5, 0.75, 1.0, 1.5, 2.25]);
 
         // §5's three caps, each on its own frame. Every other line states none and takes `flat`.
         strokes.Select(static stroke => stroke.Cap).Distinct().Order()
@@ -537,6 +538,22 @@ public sealed class ShapeRenderFixtureTests
         ];
 
         lengths.ShouldBe([4.0, 6.0, 10.0]);
+
+        // §5: `cmpd="dbl"` at 3 pt is two strips of 1 pt with as much between them, each a rectangle along the line. A
+        // page break cuts the frame, so that it stands on two pages.
+        IrFillPathOp twice = heads.First(static op => op.Path.Count(static segment => segment.Cmd == 'M') == 2);
+        IrPathSeg[][] strips = [.. twice.Path.Where(static segment => segment.Cmd != 'Z').Chunk(4)];
+        strips.Length.ShouldBe(2);
+        double wayX = strips[0][1].Args[0] - strips[0][0].Args[0];
+        double wayY = strips[0][1].Args[1] - strips[0][0].Args[1];
+        double length = Math.Sqrt((wayX * wayX) + (wayY * wayY));
+        double first = strips[0][0].Args[0];
+        double top = strips[0][0].Args[1];
+        strips.SelectMany(static strip => strip)
+            .Select(corner => Math.Round(Math.Abs(((corner.Args[0] - first) * wayY) - ((corner.Args[1] - top) * wayX)) / length, 6))
+            .Distinct()
+            .Order()
+            .ShouldBe([0.0, 1.0, 2.0, 3.0]);
     }
 
     /// <summary>A closed head's length: its tip to the midpoint of the edge opposite.</summary>
@@ -1101,7 +1118,7 @@ public sealed class ShapeRenderFixtureTests
                 yield return ShapeWarnings.ArrowheadApproximated;
             }
 
-            if (line.Compound is not null || line.Alignment is not null)
+            if (line.Alignment is not null)
             {
                 yield return ShapeWarnings.LineApproximated;
             }

@@ -16,6 +16,7 @@ namespace Rendlio.Layout;
 /// <param name="Glow">The colour of its glow, or null.</param>
 /// <param name="Place">What takes its box to the sheet.</param>
 /// <param name="Box">The box.</param>
+/// <param name="Mirror">What its reflection is turned down from, where that is not its ink.</param>
 /// <param name="Scale">What the sheet is printed at.</param>
 internal readonly record struct FrameLook(
     string Ink,
@@ -25,6 +26,7 @@ internal readonly record struct FrameLook(
     uint? Glow,
     ShapeTransform Place,
     IrRect Box,
+    IrRect? Mirror,
     double Scale)
 {
     /// <inheritdoc/>
@@ -43,14 +45,33 @@ internal readonly record struct FrameLook(
 
     /// <summary>The digest of what a frame draws before its effects.</summary>
     /// <param name="ops">What it draws.</param>
+    /// <param name="outline">The outline of a frame whose looks follow from that as well, else none.</param>
+    /// <param name="text">The letters on it that its shadow and its reflection show, or null for none.</param>
     /// <returns>The digest, or null where something of it cannot be told from another by what it states.</returns>
-    internal static string? DigestOf(IReadOnlyList<ShapePaintOp> ops)
+    internal static string? DigestOf(
+        IReadOnlyList<ShapePaintOp> ops, ImmutableArray<ShapeSubpath> outline = default, IReadOnlyList<ShapePaintOp>? text = null)
     {
         using var stated = new MemoryStream();
         using var to = new BinaryWriter(stated);
         foreach (ShapePaintOp op in ops)
         {
             if (!Describe(to, op))
+            {
+                return null;
+            }
+        }
+
+        foreach (ShapeSubpath subpath in outline.IsDefault ? [] : outline)
+        {
+            to.Write('O');
+            to.Write(subpath.Extruded);
+            Describe(to, subpath.Segments);
+        }
+
+        foreach (ShapePaintOp letters in text ?? [])
+        {
+            to.Write('T');
+            if (!Describe(to, letters))
             {
                 return null;
             }
@@ -141,6 +162,13 @@ internal readonly record struct FrameLook(
         foreach (double length in dash)
         {
             to.Write(length);
+        }
+
+        to.Write(style.Bands.Length);
+        foreach (StrokeBand band in style.Bands)
+        {
+            to.Write(band.From);
+            to.Write(band.To);
         }
 
         to.Write((int)style.Cap);

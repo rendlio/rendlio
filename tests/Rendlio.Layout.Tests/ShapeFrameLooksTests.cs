@@ -1,17 +1,12 @@
 using Rendlio.Ir;
 using Rendlio.Model;
-using Rendlio.Ooxml;
-using Rendlio.Report;
-using ModelShapeFill = Rendlio.Model.ShapeFill;
-using ModelShapeLine = Rendlio.Model.ShapeLine;
+using static Rendlio.Layout.Tests.PaintedShape;
 
 namespace Rendlio.Layout.Tests;
 
 /// <summary>In which order a shape and its effects are painted (FS-19 §6).</summary>
 public sealed class ShapeFrameLooksTests
 {
-    private static readonly IrRect Frame = new(10.0, 20.0, 100.0, 50.0);
-
     /// <summary>
     /// The shadow and the glow lie under the shape. A shadow inside it lies over its fill and under its line, which is
     /// as strong as without one.
@@ -129,56 +124,28 @@ public sealed class ShapeFrameLooksTests
     {
         byte beside = blackAndWhite ? (byte)255 : (byte)0;
 
-        ShapePaintOp soft = Painted(ShapeEffects.None with { SoftEdge = 127_000 }, lined: false, blackAndWhite, "ellipse").ShouldHaveSingleItem();
+        ShapePaintOp soft = Painted(
+            ShapeEffects.None with { SoftEdge = 127_000 },
+            lined: false,
+            change: static content => content with { Geometry = new ShapeGeometry.Preset("ellipse", []) },
+            blackAndWhite: blackAndWhite).ShouldHaveSingleItem();
 
         Pixel(soft, 10.1, 20.1).ShouldBe((beside, beside, beside, (byte)0));
     }
 
-    private static (byte R, byte G, byte B, byte A) Pixel(ShapePaintOp op, double x, double y)
+    /// <summary>A pointed corner of a line stands out farther than half its width, and what is painted has its tip.</summary>
+    [Fact]
+    public void The_glow_of_a_pointed_line_has_its_tips()
     {
-        ShapePictureOp picture = op.ShouldBeOfType<ShapePictureOp>();
-        DecodedImage image = PngDecoder.Decode(((PictureFramePlan)picture.Picture).Image.Bytes.ToArray(), 1_000_000);
-        int column = (int)((x - picture.Box.X) * image.Width / picture.Box.W);
-        int row = (int)((y - picture.Box.Y) * image.Height / picture.Box.H);
-        int at = (row * image.Width) + column;
-        return (image.Rgb[at * 3], image.Rgb[(at * 3) + 1], image.Rgb[(at * 3) + 2], image.Alpha is { } alpha ? alpha[at] : (byte)255);
-    }
+        ShapePaintOp glow = Painted(
+            ShapeEffects.None with { Glow = new ShapeGlow(ShapeColor.Of(Rgba.Black), 63_500) },
+            change: static content => content with
+            {
+                Geometry = new ShapeGeometry.Preset("triangle", []),
+                Line = Model.ShapeLine.Empty with { Width = 127_000, Fill = Blue, Join = LineJoinKind.Miter },
+            })[0];
 
-    private static ShapePaintOp[] Painted(ShapeEffects effects, bool lined = true, bool blackAndWhite = false, string preset = "rect")
-    {
-        var report = new ReportBuilder(LayoutStageMessages.Messages);
-        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
-        using var text = ShapeTextStage.Create(report);
-        var blue = new ModelShapeFill.Solid(ShapeColor.Of(new Rgba(0x4472_C4FFu)));
-        var frame = new DrawingFrame(
-            DrawingFrameKind.Shape,
-            GraphicFrameContent.None,
-            new DrawingAnchor(DrawingAnchorKind.TwoCell, From: null, To: null, Position: null, Extent: null),
-            "Box",
-            Hidden: false,
-            ChartPartName: null,
-            ImagePartName: null,
-            PictureSource.None,
-            new ShapeContent(
-                new ShapeGeometry.Preset(preset, []),
-                null,
-                blue,
-                lined ? ModelShapeLine.Empty with { Width = 25_400, Fill = blue } : ModelShapeLine.Empty,
-                effects,
-                StyleReferences: null,
-                Text: null),
-            PrintsWithSheet: true);
-
-        return
-        [
-            .. ShapeFramePainter.Plan(
-                    blackAndWhite ? PrintedDrawings.InBlackAndWhite(frame) : frame,
-                    Frame,
-                    new ReportLocation("Sheet1", "A1", "Box"),
-                    report,
-                    text.Layout,
-                    TestPictures.None with { Governor = governor })
-                .ShouldNotBeNull().Ops,
-        ];
+        // The line is ten wide and the corner above a right one: its tip is 7.07 above the frame, and the glow 5 above that.
+        ((ShapePictureOp)glow).Box.Y.ShouldBe(20.0 - 7.07 - 5.0, 0.5);
     }
 }

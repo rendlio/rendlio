@@ -118,10 +118,11 @@ public sealed class StrictFormConversionTests
     /// conditional formats with their extensions, shapes, groups, pictures, charts, a sheet that is only a
     /// chart, slicers and timelines, whose names come from the branch that is not taken, embedded objects and
     /// controls, whose shapes stand in a legacy drawing, diagrams, whose shapes stand in a part of their own,
-    /// shadows and reflections, formulas in a text box, notes, pivot tables with their styles, rules and
-    /// charts, and sheets in black and white and in draft quality.
+    /// shadows and reflections, a light and a bevel, letters with looks of their own, formulas in a text box, notes,
+    /// pivot tables with their styles, rules and charts, and sheets in black and white and in draft quality.
     /// </summary>
     /// <param name="fixture">The workbook.</param>
+    /// <param name="sheet">The one sheet that is compared, where painting all of them takes long.</param>
     [Theory]
     [InlineData("CF/data-bar-x14")]
     [InlineData("CF/icon-sets-newer")]
@@ -143,18 +144,20 @@ public sealed class StrictFormConversionTests
     [InlineData("LAY/notes-at-end")]
     [InlineData("LAY/pivot-pages")]
     [InlineData("LAY/shape-looks")]
+    [InlineData("LAY/shape-relief", "Bodies")]
     [InlineData("LAY/shape-rules")]
     [InlineData("LAY/shapes-basic")]
     [InlineData("LAY/slicer-flagged")]
     [InlineData("LAY/slicers")]
     [InlineData("LAY/smartart")]
     [InlineData("LAY/timelines")]
+    [InlineData("LAY/wordart", "Letters")]
     [InlineData("PARSE/tables")]
     [InlineData("REAL/invoice")]
     [InlineData("REAL/sales-report")]
     [InlineData("STY/pivot-style-built-in")]
-    public void The_strict_names_give_the_pages_of_the_common_ones(string fixture) =>
-        SamePages(fixture, InStrictNames);
+    public void The_strict_names_give_the_pages_of_the_common_ones(string fixture, string? sheet = null) =>
+        SamePages(fixture, InStrictNames, sheet);
 
     /// <summary>
     /// <c>60%</c> for <c>60000</c>, in the common form, where Excel reads it too. A chart's own numbers stay

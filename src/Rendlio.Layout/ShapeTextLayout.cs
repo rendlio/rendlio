@@ -31,7 +31,14 @@ internal sealed record ShapeTextSite(
     ShapeTransform Place,
     TextOrientation Chain,
     ShapeColor? FontColour,
-    ReportLocation Location);
+    ReportLocation Location)
+{
+    /// <summary>
+    /// What is wanted of letters that a text cannot show (§7.7), or <see langword="null"/> where nobody draws them: the
+    /// text then stands as it would without its warp and its looks.
+    /// </summary>
+    internal LettersAsked? Letters { get; init; }
+}
 
 /// <summary>§7.4's clip, in sheet points, and which of the sheet's two axes it binds.</summary>
 /// <param name="Rect">The text rectangle as it lands on the sheet, the insets not taken off.</param>
@@ -61,7 +68,14 @@ internal sealed record ShapeTextResult(
     ShapeTextClip? Clip,
     int OutlinedRuns,
     bool Uncounted,
-    bool InsideKorean);
+    bool InsideKorean)
+{
+    /// <summary>The letters that are drawn as outlines, beside or in place of the ops (§7.7), or <see langword="null"/>.</summary>
+    internal LaidLetters? Letters { get; init; }
+
+    /// <summary>Whether the body's warp could not be followed, and the text stands level.</summary>
+    internal bool Unwarped { get; init; }
+}
 
 /// <summary>
 /// FS-19 §7 for one shape's text body: the body rect, the lines, their pitch and placement, and the
@@ -92,7 +106,7 @@ internal sealed record ShapeTextResult(
 /// no culture, no randomness (FS-00 §3 R4).
 /// </para>
 /// </remarks>
-internal sealed class ShapeTextLayout
+internal sealed partial class ShapeTextLayout
 {
     /// <summary>FS-00 §6's EMU per point.</summary>
     private const double EmuPerPoint = 12700.0;
@@ -184,12 +198,20 @@ internal sealed class ShapeTextLayout
 
         TextBody body = site.Body;
         BodyProperties properties = body.Properties;
+        TextWarpKind warp = site.Letters is null ? TextWarpKind.None : TextWarps.KindOf(properties);
+        if (warp != TextWarpKind.None && Warped(site, site.Letters!, warp) is { } warped)
+        {
+            return warped;
+        }
+
+        LetterLooks? looks = site.Letters is { } asked && (asked.Thrown != ThrownLetters.None || HasLooks(body)) ? new LetterLooks() : null;
         TextVertical vertical = ShapeTextRules.VerticalOf(properties);
         var style = new RunStyle(
             body.Typeface ?? _fonts.Normal.Key.Family,
             _fonts.Normal.Key.Family,
             site.FontColour,
-            ShapeTextRules.FontScale(properties.Autofit));
+            ShapeTextRules.FontScale(properties.Autofit),
+            looks);
 
         (IrRect stated, ShapeTransform place) = WithoutNegativeSides(site.TextRect, site.Place);
 
@@ -213,15 +235,29 @@ internal sealed class ShapeTextLayout
         bool wraps = properties.Wrap != TextWrap.None && (across ? textRect.H : textRect.W) > 0.0;
         bool uncounted = false;
         bool insideKorean = false;
+        List<LetterLine>? band = looks is null ? null : [];
         List<IrOp> laid = vertical == TextVertical.WordArtVertical
-            ? Stack(body, box, style, site.Location)
-            : Lines(body, box, style, LineSpaceReduction(properties.Autofit), wraps, site.Location, out uncounted, out insideKorean);
+            ? Stack(body, box, style, site.Location, band)
+            : Lines(body, box, style, LineSpaceReduction(properties.Autofit), wraps, site.Location, out uncounted, out insideKorean, band);
 
         // Where the shape's transform takes the rect: about its own centre, or about the text rectangle's for
         // an upright body, whose insets the turn leaves where they are.
         (double dx, double dy) = upright
             ? Offset(place, textRect.X + (textRect.W / 2.0), textRect.Y + (textRect.H / 2.0))
             : Offset(place, centreX, centreY);
+
+        var turn = new ShapeTransform(1.0, 0.0, 0.0, 1.0, dx, dy);
+        if (net != 0)
+        {
+            turn = ShapeTransform.Compose(turn, ShapeTransform.Rotate(net, new IrRect(centreX, centreY, 0.0, 0.0)));
+        }
+
+        LaidLetters? letters = null;
+        if (looks is not null)
+        {
+            letters = Flat(laid, band!, looks, textRect, turn, site.Letters!);
+            laid = Coloured(laid, looks, unseen: net == 0, allUnseen: false);
+        }
 
         IReadOnlyList<IrOp> ops;
         int outlined = 0;
@@ -231,10 +267,6 @@ internal sealed class ShapeTextLayout
         }
         else
         {
-            var turn = ShapeTransform.Compose(
-                new ShapeTransform(1.0, 0.0, 0.0, 1.0, dx, dy),
-                ShapeTransform.Rotate(net, new IrRect(centreX, centreY, 0.0, 0.0)));
-
             RotatedContent turned = RotatedRuns.Flatten(laid, new ShapeTextFrame(turn), _fonts, checkpoint: _shaper.Checkpoint);
             ops = turned.Ops;
             outlined = turned.Runs;
@@ -261,7 +293,9 @@ internal sealed class ShapeTextLayout
             clip = new ShapeTextClip(cut, level ? ends : lines, level ? lines : ends);
         }
 
-        return new ShapeTextResult(ops, clip, outlined, uncounted, insideKorean);
+        // A turned text is outlines in any case, and those of letters with a look count with the others.
+        outlined += net == 0 || letters is null ? 0 : letters.Groups.Count(static group => !group.Written);
+        return new ShapeTextResult(ops, clip, outlined, uncounted, insideKorean) { Letters = letters, Unwarped = warp != TextWarpKind.None };
     }
 
     /// <summary>
@@ -382,6 +416,7 @@ internal sealed class ShapeTextLayout
     /// <param name="location">Where the shaping's entries go.</param>
     /// <param name="uncounted"><see cref="ShapeTextResult.Uncounted"/>.</param>
     /// <param name="insideKorean"><see cref="ShapeTextResult.InsideKorean"/>.</param>
+    /// <param name="letters">Where each line is added for those who draw its letters, or <see langword="null"/>.</param>
     private List<IrOp> Lines(
         TextBody body,
         IrRect box,
@@ -390,7 +425,8 @@ internal sealed class ShapeTextLayout
         bool wraps,
         ReportLocation location,
         out bool uncounted,
-        out bool insideKorean)
+        out bool insideKorean,
+        List<LetterLine>? letters)
     {
         BodyProperties properties = body.Properties;
         IReadOnlyList<ParagraphBullet?> bullets = ShapeTextRules.Bullets(body, Count);
@@ -416,7 +452,7 @@ internal sealed class ShapeTextLayout
 
         // Where the letters of the line that stays whatever happens end, and where the last band ends, its
         // paragraph's space after included.
-        double letters = 0.0;
+        double reach = 0.0;
         double end = 0.0;
 
         // ECMA-376 §21.1.2.1.1: @spcFirstLastPara "should only effect the before paragraph spacing of
@@ -513,7 +549,7 @@ internal sealed class ShapeTextLayout
                 }
 
                 slack = below;
-                letters = lines.Count == 0 ? y + pitch - below : letters;
+                reach = lines.Count == 0 ? y + pitch - below : reach;
                 if (line.First && bullet is not null)
                 {
                     laidBullets.Add(new LaidBullet(bullet, box.X + marginPt + indentPt, lines.Count));
@@ -528,7 +564,10 @@ internal sealed class ShapeTextLayout
                     box.X + (line.First ? firstStartPt : marginPt),
                     box.X + box.W - marginRightPt,
                     y + ascent,
-                    alignment));
+                    alignment,
+                    y,
+                    y + pitch,
+                    line.Height));
 
                 y += pitch;
                 end = y;
@@ -563,7 +602,7 @@ internal sealed class ShapeTextLayout
         // after, as far as the box has room for them; under @spcFirstLastPara and an ellipsis they count in any case
         // (§7.4, measured). Lines that are cut because nobody can count them fill the box from its top: Excel, too,
         // keeps the first ones.
-        double room = Math.Max(letters, Math.Min(box.H, end));
+        double room = Math.Max(reach, Math.Min(box.H, end));
         double height = uncounted ? room
             : spacesEdges || (full && properties.VerticalOverflow == TextOverflow.Ellipsis) ? end
             : full ? room
@@ -625,6 +664,7 @@ internal sealed class ShapeTextLayout
         {
             Count(letters: 0);
             double baseline = blockTop + lines[at].BaselinePt;
+            int first = ops.Count;
 
             while (nextBullet < laidBullets.Count && laidBullets[nextBullet].Line == at)
             {
@@ -636,11 +676,29 @@ internal sealed class ShapeTextLayout
                 nextBullet++;
             }
 
+            int firstLetter = ops.Count;
             IReadOnlyList<IrOp> lineOps = painted?[at] ?? shaped.Lines[at].Ops;
             foreach (IrOp op in lineOps.Where(Inked))
             {
                 ops.Add(ContentGeometry.Translate(op, starts[at] + shift, baseline));
             }
+
+            letters?.Add(new LetterLine(
+                first,
+                firstLetter,
+                ops.Count,
+                starts[at] + shift,
+                widths[at],
+                baseline,
+                lines[at].Height.AbovePt,
+                lines[at].Height.BelowPt,
+                blockTop + lines[at].TopPt,
+                blockTop + lines[at].BottomPt,
+                lines[at].Alignment,
+                lines[at].LeftPt - box.X,
+                box.X + box.W - lines[at].RightPt,
+                segments[at].Count == 0 || IsBlank(segments[at][0].Text[0]) ? starts[at] + shift : null,
+                segments[at].Count == 0 || (!wraps && IsBlank(segments[at][^1].Text[^1])) ? starts[at] + shift + widths[at] : null));
         }
 
         return ops;
@@ -765,7 +823,7 @@ internal sealed class ShapeTextLayout
     /// cell. The stack is a block like a line's and is anchored as one: <c>@anchor</c> for its top,
     /// the first paragraph's <c>@algn</c> for its left, <c>@anchorCtr</c> centring it.
     /// </remarks>
-    private List<IrOp> Stack(TextBody body, IrRect box, RunStyle style, ReportLocation location)
+    private List<IrOp> Stack(TextBody body, IrRect box, RunStyle style, ReportLocation location, List<LetterLine>? letters)
     {
         BodyProperties properties = body.Properties;
         TextParagraph? opening = body.Paragraphs.FirstOrDefault(static paragraph => paragraph.Runs.Any(ShapeTextRules.HasCharacters));
@@ -785,7 +843,7 @@ internal sealed class ShapeTextLayout
             new VerticalStackOrigin(0.0, 0.0),
             location);
 
-        RunDecoration decoration = RunStyle.Decoration(first);
+        RunDecoration decoration = style.Decoration(first);
         IReadOnlyList<IrOp> ops = decoration.Draws
             ? _decorator.DecorateStack(stack, decoration, location)
             : stack.Ops;
@@ -811,6 +869,8 @@ internal sealed class ShapeTextLayout
             placed.Add(ContentGeometry.Translate(op, left + (width / 2.0), top));
         }
 
+        letters?.Add(new LetterLine(
+            0, 0, placed.Count, left, width, top + height, height, 0.0, top, top + height, TextAlignment.Left, 0.0, 0.0, OpensPt: null, ClosesPt: null));
         return placed;
     }
 
@@ -861,7 +921,7 @@ internal sealed class ShapeTextLayout
                 if (pieces[at].Length > 0)
                 {
                     current.Runs.Add(style.Run(pieces[at], run.RunProperties, shifts: true));
-                    current.Decorations.Add(RunStyle.Decoration(run.RunProperties));
+                    current.Decorations.Add(style.Decoration(run.RunProperties));
                 }
             }
         }
@@ -1099,8 +1159,18 @@ internal sealed class ShapeTextLayout
         }
     }
 
-    /// <summary>One line placed in the block: its own left and right edges, its baseline below the block top, its alignment.</summary>
-    private sealed record LaidLine(double LeftPt, double RightPt, double BaselinePt, TextAlignment Alignment);
+    /// <summary>
+    /// One line placed in the block: its own left and right edges, its baseline below the block top, its alignment, the band
+    /// it has of the block, and its height at 100 %.
+    /// </summary>
+    private sealed record LaidLine(
+        double LeftPt,
+        double RightPt,
+        double BaselinePt,
+        TextAlignment Alignment,
+        double TopPt,
+        double BottomPt,
+        LineHeight Height);
 
     /// <summary>One paragraph's bullet: the run, its pen, and the line whose baseline it shares.</summary>
     private sealed record LaidBullet(StyledRun Run, double XPt, int Line);
@@ -1135,7 +1205,9 @@ internal sealed class ShapeTextLayout
     /// <param name="NormalFamily">The workbook's <c>Normal</c> font family — OPEN-41's face for a run that names a slot without a latin face.</param>
     /// <param name="FontColour">The frame's <c>a:fontRef</c> colour, §7.3's second rung.</param>
     /// <param name="FontScale">§7.4's <c>@fontScale</c>, as a factor.</param>
-    private readonly record struct RunStyle(string Family, string NormalFamily, ShapeColor? FontColour, double FontScale)
+    /// <param name="Looks">Where the looks of the runs are kept, or null where every run is a text in one colour.</param>
+    private readonly record struct RunStyle(
+        string Family, string NormalFamily, ShapeColor? FontColour, double FontScale, LetterLooks? Looks)
     {
         /// <summary>
         /// §7.3's face: <c>a:latin/@typeface</c> — <c>+mn-lt</c>/<c>+mj-lt</c> already resolved by
@@ -1180,9 +1252,7 @@ internal sealed class ShapeTextLayout
             text,
             Key(properties),
             SizePt(properties),
-            ShapeTextRules.DrawsNoInk(properties)
-                ? NoInk
-                : (ShapeTextRules.Colour(properties, FontColour)?.Color ?? Rgba.Black).Value,
+            Draws(properties) ? Ink(properties) : NoInk,
             shifts ? Shift(properties?.Baseline) : VertAlignKind.Baseline)
         {
             Kerned = ShapeTextRules.Kerned(properties, SizePt(properties)),
@@ -1196,12 +1266,23 @@ internal sealed class ShapeTextLayout
         /// FS-06 §8's two members for one run (§7.3; OPEN-45's arm for the other styles) — none for a
         /// run that draws no ink, whose rules would be no ink either.
         /// </summary>
-        internal static RunDecoration Decoration(TextRunProperties? properties) =>
-            ShapeTextRules.DrawsNoInk(properties)
-                ? RunDecoration.None
-                : new RunDecoration(
+        internal RunDecoration Decoration(TextRunProperties? properties) =>
+            Draws(properties)
+                ? new RunDecoration(
                     ShapeTextRules.Underline(properties?.Underline, out _),
-                    ShapeTextRules.Strike(properties?.Strike, out _));
+                    ShapeTextRules.Strike(properties?.Strike, out _))
+                : RunDecoration.None;
+
+        /// <summary>Whether a run is seen: it has a fill, or a line around its letters where those are drawn.</summary>
+        private bool Draws(TextRunProperties? properties) =>
+            !ShapeTextRules.DrawsNoInk(properties) || (Looks is not null && properties!.HasOutline);
+
+        /// <summary>The colour a run is shaped in: its own, or the one that stands for its look.</summary>
+        private uint Ink(TextRunProperties? properties)
+        {
+            var look = LetterLook.Of(properties, FontColour);
+            return Looks is null ? look.Rgba : Looks.Tag(look);
+        }
 
         /// <summary>§7.3's <c>@baseline</c> on FS-06 §7: raised, lowered, or neither.</summary>
         private static VertAlignKind Shift(int? baseline) => baseline switch

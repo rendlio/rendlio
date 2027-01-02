@@ -142,7 +142,7 @@ internal static class DiagramParts
             });
         }
 
-        return new Data(drawing, fill, line, effects.Value);
+        return new Data(drawing, fill, line, effects.Over(ShapeEffects.None));
 
         bool Look()
         {

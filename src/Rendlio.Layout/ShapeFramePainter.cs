@@ -183,7 +183,8 @@ internal sealed partial class ShapeFramePainter
         DashRefused,
         Arrowhead,
         DashPreset,
-        CompoundLine,
+        InsetLine,
+        ManyStrips,
         Effects,
         Placeholder,
         ColorTransform,
@@ -513,37 +514,44 @@ internal sealed partial class ShapeFramePainter
         }
 
         int first = _ops.Count;
+        ImmutableArray<ShapeSubpath> placed = [];
         if (outlined)
         {
-            ImmutableArray<ShapeSubpath> placed = PathTransform.Apply(local, place);
+            placed = PathTransform.Apply(local, place);
             Fills(placed, local, place, geometry, flat ? null : fill, inheritedFill, where);
             Strokes(placed, local, place, geometry, line, where);
         }
 
-        Looks(first, effects, place, box, ShapeTextRules.Draws(text), where);
+        bool filled = (fill is ShapeFill.Group ? inheritedFill?.Group.Fill : fill) is not (null or ShapeFill.NoFill);
+        TextOrientation orientation = outerTurn.Then(TextTurn(xfrm));
+        bool written = ShapeTextRules.Draws(text);
+        EffectInk inks = EffectInks(effects, written || _ops.Count > first, where);
 
         // §7, on top of the shape — and drawn whether or not the outline was: §2.1's tier-2 preset
         // and §2.3 rule 7's refusal both leave "the frame's text body still drawing".
-        if (!ShapeTextRules.Draws(text))
-        {
-            return;
-        }
-
-        if (textBox is (IrRect own, int turn))
+        // §6: the shadow and the reflection of the shape show its text, too (measured). Under a face that hides it, only
+        // what of it stands beyond.
+        ThrownLetters thrown = effects is { Shadow: null, Reflection: null } ? ThrownLetters.None
+            : effects.Reflection is null && _ops.Skip(first).Any(static op => op is ShapeFillOp { Rgba: var ink } && (ink & 0xFFu) == 0xFFu)
+                ? ThrownLetters.Beyond
+            : ThrownLetters.All;
+        (ShapeTextOp? letters, ShownText? shown) = (null, null);
+        if (written && textBox is (IrRect own, int turn))
         {
             // §9.4: the box stands where the file puts it, whatever the shape is turned by, and is turned
             // about its own middle by the two turns together. A mirror of the shape does not reach it.
             long turned = TextOrientation.Normalised((long)(xfrm?.Rotation ?? 0) + turn);
-            Text(
+            (letters, shown) = Text(
                 text!,
                 new IrRect(0.0, 0.0, own.W, own.H),
                 own.W,
                 ShapeTransform.Compose(outer, ShapeTransform.ForFrame(own, flipH: false, flipV: false, turned)),
                 outerTurn.Then(TextOrientation.Of(flipH: false, flipV: false, turned)),
                 fontColour,
+                thrown,
                 where);
         }
-        else
+        else if (written)
         {
             IrRect textRect = TextRect(geometry, box, adjusts, out bool refused);
             if (refused && outlined)
@@ -552,14 +560,13 @@ internal sealed partial class ShapeFramePainter
                 NoteText(ShapeTextRule.BodyRectangle, where);
             }
 
-            Text(
-                text!,
-                textRect,
-                box.W,
-                place,
-                outerTurn.Then(TextTurn(xfrm)),
-                fontColour,
-                where);
+            (letters, shown) = Text(text!, textRect, box.W, place, orientation, fontColour, thrown, where);
+        }
+
+        Looks(first, effects, inks, place, box, new FrameBody(placed, orientation.Turned, filled), text: shown);
+        if (letters is not null)
+        {
+            _ops.Add(letters);
         }
     }
 
@@ -627,7 +634,7 @@ internal sealed partial class ShapeFramePainter
         ShapeLine? line,
         ReportLocation where)
     {
-        if (Stroke(line, geometry, where) is not ShapeStrokeStyle stroke)
+        if (Stroke(line, geometry, place, where) is not ShapeStrokeStyle stroke)
         {
             return;
         }
@@ -643,7 +650,7 @@ internal sealed partial class ShapeFramePainter
         {
             if (subpaths[at].Stroke)
             {
-                Draw(new ShapeStrokeOp(subpaths[at].Segments, stroke, at == ends), rgba, source);
+                Draw(new ShapeStrokeOp(subpaths[at].Segments, stroke, at == ends), rgba, source, where);
             }
         }
 
@@ -664,14 +671,17 @@ internal sealed partial class ShapeFramePainter
     /// <param name="place">The shape's composed transform.</param>
     /// <param name="turn">What the frame chain, this shape's own flip and rotation included, turns the body by.</param>
     /// <param name="fontColour">The frame's <c>a:fontRef</c> colour.</param>
+    /// <param name="thrown">Which letters the shadow or the reflection of the shape shows.</param>
     /// <param name="where">The shape's location — the member's, inside a group.</param>
-    private void Text(
+    /// <returns>The text, or null where none is drawn; and what the shape's effects show of it, or null.</returns>
+    private (ShapeTextOp? Text, ShownText? Shown) Text(
         TextBody body,
         IrRect textRect,
         double frameWidth,
         ShapeTransform place,
         TextOrientation turn,
         ShapeColor? fontColour,
+        ThrownLetters thrown,
         ReportLocation where)
     {
         _textReached = true;
@@ -682,20 +692,35 @@ internal sealed partial class ShapeFramePainter
             NoteText(rule, where);
         }
 
-        if (_text is not ShapeTextLayout layout)
-        {
-            return;
-        }
-
         if (frameWidth <= 0.0)
         {
             // Measured: a body in a frame without width prints nothing, wrapped or not (§10.1). One whose text
             // rectangle alone has none does print (§7.1).
-            return;
+            return (null, null);
         }
 
-        ShapeTextResult laid = layout.Lay(new ShapeTextSite(body, textRect, place, turn, fontColour, where));
+        if (_text is not ShapeTextLayout layout)
+        {
+            return (null, null);
+        }
+
+        bool tooMany = ShapeTextLayout.HasTooManyLetters(body);
+        if (tooMany && (thrown != ThrownLetters.None || ShapeTextLayout.HasLooks(body) || TextWarps.KindOf(body.Properties) != TextWarpKind.None))
+        {
+            NoteText(ShapeTextRule.ManyLetters, where);
+        }
+
+        Dictionary<string, double>? adjusts = body.Properties.Warp is { } warp ? Adjusts(warp.Adjustments) : null;
+        ShapeTextResult laid = layout.Lay(new ShapeTextSite(body, textRect, place, turn, fontColour, where)
+        {
+            Letters = tooMany ? null : new LettersAsked(adjusts, thrown, _pictures?.Governor),
+        });
         _outlinedRuns += laid.OutlinedRuns;
+        if (laid.Unwarped)
+        {
+            NoteText(ShapeTextRule.TextEffects, where);
+        }
+
         if (laid.Uncounted)
         {
             NoteText(ShapeTextRule.Uncounted, where);
@@ -706,10 +731,8 @@ internal sealed partial class ShapeFramePainter
             NoteText(ShapeTextRule.Korean, where);
         }
 
-        if (laid.Ops.Count > 0)
-        {
-            _ops.Add(new ShapeTextOp(laid.Ops, laid.Clip));
-        }
+        (ImmutableArray<ShapePaintOp> letters, ShownText? shown) = laid.Letters is { } outlined ? Lettered(outlined, where) : ([], null);
+        return (laid.Ops.Count > 0 || !letters.IsEmpty ? new ShapeTextOp(laid.Ops, laid.Clip) { Letters = letters } : null, shown);
     }
 
     /// <summary>
@@ -955,7 +978,7 @@ internal sealed partial class ShapeFramePainter
 
         if (picture is not null)
         {
-            Picture(picture, turned, toGroup, where);
+            Picture(picture, turned, turnedText, toGroup, where);
             return;
         }
 
@@ -1065,7 +1088,12 @@ internal sealed partial class ShapeFramePainter
     /// shapes, and a reader who lost a logo is told so by name (§9.3). An embedded object is placed the same
     /// way and has FS-03 §14.3's occurrence.
     /// </remarks>
-    private void Picture(DrawingFrame picture, ShapeTransform turned, ShapeTransform toGroup, ReportLocation where)
+    private void Picture(
+        DrawingFrame picture,
+        ShapeTransform turned,
+        TextOrientation orientation,
+        ShapeTransform toGroup,
+        ReportLocation where)
     {
         PictureSources sources = _pictures
             ?? throw new InvalidOperationException("A frame whose members are drawn was given no picture sources.");
@@ -1090,14 +1118,14 @@ internal sealed partial class ShapeFramePainter
             return;
         }
 
-        var placed = PictureBox.Of(box, transform, turned);
+        var placed = PictureBox.Of(box, transform, turned, orientation);
         IChartFramePlan? plan = EmbeddedObjectPainter.Draws(picture.Kind)
             ? EmbeddedObjectPainter.Plan(picture, placed.Map(placed.Local), where, sources, _report)
             : FormControlPainter.Draws(picture.Kind) ? Control(picture, placed.Map(placed.Local), where)
             : PictureFramePainter.PlanIn(picture, placed, where, sources, _report);
         if (plan is not null)
         {
-            if ((plan is ShapeFramePlan looks ? looks.Ink : PictureBox.Of(box, transform, turned).Bounds) is { } ink)
+            if ((plan is ShapeFramePlan looks ? looks.Ink : placed.Bounds) is { } ink)
             {
                 _ops.Add(new ShapePictureOp(plan, ink));
             }
@@ -1404,7 +1432,11 @@ internal sealed partial class ShapeFramePainter
     }
 
     /// <summary>§5's table: the stroke an <c>a:ln</c> states, or null for no stroke.</summary>
-    private ShapeStrokeStyle? Stroke(ShapeLine? line, ShapeGeometry? geometry, ReportLocation where)
+    /// <param name="line">The line.</param>
+    /// <param name="geometry">What its path is made by.</param>
+    /// <param name="place">What takes the path's own frame to the sheet.</param>
+    /// <param name="where">The location the shape's own entries are written at.</param>
+    private ShapeStrokeStyle? Stroke(ShapeLine? line, ShapeGeometry? geometry, ShapeTransform place, ReportLocation where)
     {
         // §5: what an `a:ln` leaves out is the style's, and the reader has put the two together. So a line
         // without a fill here has none in either, and it draws no stroke whatever its width.
@@ -1437,15 +1469,20 @@ internal sealed partial class ShapeFramePainter
             return null;
         }
 
-        if (line.Compound is not null and not LineCompound.SingleLine || line.Alignment == LineAlignment.Inset)
+        if (line.Alignment == LineAlignment.Inset)
         {
-            // §5's `@cmpd` / `@algn` row: one centred stroke at the stated width. The two share a
-            // code and a sentence because they share an answer.
-            Note(Rule.CompoundLine, FeatureStatus.Approximated);
+            Note(Rule.InsetLine, FeatureStatus.Approximated);
             Warn(
                 ShapeWarnings.LineApproximated,
-                [where.ObjectId ?? string.Empty, "@cmpd or @algn=\"in\" drawn as one centred stroke at the stated width"],
+                [where.ObjectId ?? string.Empty, "@algn=\"in\" drawn on the outline and not inside it"],
                 where);
+        }
+
+        // The strips of a compound line lie as the unmirrored shape has them, and are mirrored with it (measured).
+        ImmutableArray<StrokeBand> bands = widthPt == 0.0 ? [] : StrokeBand.Of(line.Compound);
+        if ((place.A * place.D) - (place.B * place.C) < 0.0)
+        {
+            bands = [.. bands.Select(static band => new StrokeBand(1.0 - band.To, 1.0 - band.From))];
         }
 
         return new ShapeStrokeStyle(
@@ -1455,7 +1492,10 @@ internal sealed partial class ShapeFramePainter
             Cap(line.Cap),
             Join(line.Join, geometry),
             End(line.Head),
-            End(line.Tail));
+            End(line.Tail))
+        {
+            Bands = bands,
+        };
     }
 
     /// <summary>§5.1's array in sheet points, or empty for a continuous stroke.</summary>
@@ -2035,13 +2075,19 @@ internal sealed partial class ShapeFramePainter
             "The line end is drawn from a table of outlines; W4207 says whether its size was measured in Excel.",
         Rule.DashPreset =>
             "The a:prstDash/@val is none of the eleven the schema lists, so the line is drawn unbroken.",
-        Rule.CompoundLine =>
-            "@cmpd other than sng, or @algn=\"in\", is drawn as one centred line at the stated width.",
+        Rule.InsetLine =>
+            "An a:ln with @algn=\"in\" is drawn on the outline, half of its width on either side, where Excel "
+            + "draws it inside.",
+        Rule.ManyStrips =>
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"The compound lines (@cmpd) of this workbook have more than {PictureEdits.MostPieces:#,0} corners and dashes together; ")
+            + "those that come after that many are drawn as one line.",
         Rule.Effects =>
-            "The shape carries an effect that is not drawn: a blur, a fill overlay, a preset shadow, a reflection "
-            + "that is not mirrored straight down, a:scene3d, a:sp3d, an effect of a whole group, the reflection of a "
-            + "text, or any effect of a text without a shape around it. The fill, the line, the text and the "
-            + "other effects are drawn.",
+            "The shape carries a look that is not drawn: a blur, a fill overlay, a preset shadow, a reflection "
+            + "that is not mirrored straight down, an effect of a whole group, a camera that does not look "
+            + "straight at it or the contour of a body; or its material is drawn as warm matte. The fill, the "
+            + "line, the text, the light and the other effects are drawn.",
         Rule.Placeholder =>
             "A style of the theme asks for the colour of the shape's own a:fillRef or a:lnRef, and that states "
             + "none. The element names no colour and nothing is painted for it.",

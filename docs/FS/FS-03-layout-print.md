@@ -1469,7 +1469,7 @@ pages lie beside the workbook).
   of the outline, and `@algn` changes nothing. `cap`, `dash` and `join` are FS-19 §5's. **Along a path that states
   `extrusionOk="false"` the line lies on the edge instead,** half of it on either side, as a shape's does: the edges and
   creases of `can`, `cube` and `smileyFace`, the pointer of a callout. A path that states nothing may be extruded, and its
-  line lies outside; a freeform's paths go by the same rule.
+  line lies outside; a freeform's paths go by the same rule. **So does the line of a picture with a bevel** (FS-19 §6.1).
 - **The fill lies behind the picture** and is seen where the picture lets it through: at its transparent pixels, beside
   a crop that reaches past the raster, and beside a stated `a:fillRect`.
 - **A stated `a:fillRect`** sets the picture in from each side by that share of the outline's bounds, or out over it
@@ -1478,7 +1478,7 @@ pages lie beside the workbook).
 - **The style's line, fill and effect** (`a:lnRef`, `a:fillRef`, `a:effectRef`, each where its index is not zero) stand in for what
   `xdr:spPr` does not state, as for a shape.
 - **The effects are FS-19 §6's**, cast by everything the picture prints: a transparent pixel casts no shadow and throws
-  no light, and the line and the fill count with it.
+  no light, and the line and the fill count with it. Its light and its bevel are FS-19 §6.1's.
 
 **How it is drawn.** The display list turns no picture and clips to nothing but upright rectangles (FS-08 §3), so
 `ShapeFramePainter.FramedPicture` paints the pixels: the turned and cut picture is one `image` op whose payload is a PNG
@@ -1491,7 +1491,8 @@ painted counts against `RENDLIO_MAX_EDITED_PIXELS` (FS-12 §5, W8115) before it 
 function of the file alone (FS-00 §3 R4): the arithmetic uses no function of the platform's.
 
 **What is reported.** All of this is `rendered`. `approximated` with a **W3023** that names it: `a:effectLst` where it holds an
-effect without a rule, `a:scene3d`, `a:sp3d`, and an outline that cannot be evaluated or is of a preset FS-19 does not
+effect without a rule, `a:scene3d` with a camera that does not look straight on, `a:sp3d` with a contour or a material
+without a rule, and an outline that cannot be evaluated or is of a preset FS-19 does not
 know (the picture is then a rectangle). `approximated` with FS-19's own code: a fill or a line that a shape approximates too, a
 gradient among them. An outline that encloses nothing — `line` — shows no picture, as in Excel, and without a line or an
 effect that leaves nothing on the page the picture is `skipped`.

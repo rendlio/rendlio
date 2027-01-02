@@ -723,16 +723,32 @@ def more_pages():
         page.absolute(box, page.shape(name, box, text=words("C " + name, 1, side, 'tIns="0" bIns="0"'), **look))
     pages.append(page)
 
-    # The same break, and shapes across it whose text begins behind it, or ends before it, by so many points: how near is near enough
-    # to stand on the other page too.
-    page = Page("Texts beside columns", rows, after='<colBreaks count="1" manualBreakCount="1"><brk id="5" max="1048575" man="1"/></colBreaks>')
-    cases = [(way, size, gap) for way in "LR" for size, gaps in ((28, (-2, 5, 15, 22, 30)), (9, (-2, 2, 5, 9, 15))) for gap in gaps]
-    for at, (way, size, gap) in enumerate(cases):
-        box, name, inset = (219.6, 4 + 34 * at, 120, 30), "%s %d %d" % (way, size, gap), "lIns" if way == "L" else "rIns"
-        page.absolute(box, page.shape(name, box, **pale, text=body(
-            para(name, ' sz="%d"><a:latin typeface="Arial"/>' % (size * 100), left if way == "L" else right),
-            'wrap="none" tIns="0" bIns="0" %s="%d"' % (inset, (60 + gap) * 12700))))
-    pages.append(page)
+    # How near beside a page, or above it, a text has to be to stand on it too, behind the clip: first by shares of its size, then
+    # with frames by themselves beyond the break, whose text may leave them or is cut at them. A name says which case it is.
+    beyond = '<colBreaks count="1" manualBreakCount="1"><brk id="5" max="1048575" man="1"/></colBreaks>'
+    none = ' lIns="0" rIns="0" tIns="0" bIns="0"'
+    side_by_side = Page("Texts near a page", rows, after=beyond)
+    on_top = Page("Texts above a page", rows, after=cut)
+    shares = (0.45, 0.5, 0.55, 0.6, 0.65, 0.7)
+    for face in ("Arial", "Calibri", "Courier New"):
+        for size in (9, 14, 28, 60):
+            for at, share in enumerate(shares):
+                font = ' sz="%d"><a:latin typeface="%s"/>' % (size * 100, face)
+                name = "%s%dx%d" % (face[:2], size, 100 * share)
+                for way, box, properties, anchor in (
+                        ("L", (279.6 + share * size, 20 + 10 * at, 200, 80), left, "t"), ("R", (79.6 - share * size, 20 + 10 * at, 200, 80), right, "t"),
+                        ("T", (30 + 20 * at, 36.8 - share * size, 200, 100), left, "b")):
+                    (on_top if way == "T" else side_by_side).absolute(box, page.shape(way + name, box, fill=NO_FILL, text=body(
+                        para(way + name, font, properties), 'wrap="none" anchor="%s"%s' % (anchor, none))))
+    frames = Page("Frames near a page", rows, after=beyond)
+    thrown = '<a:effectLst><a:outerShdw blurRad="101600" dist="0" dir="0" algn="ctr"><a:srgbClr val="0000FF"/></a:outerShdw></a:effectLst>'
+    for at, gap in enumerate((0, 0.5, 1.5, 2, 5, 10, 17, 18)):
+        for how, (overflow, look) in enumerate((("overflow", ""), ("overflow", thrown), ("clip", ""), ("clip", thrown))):
+            for way, start in (("L", 279.6 + gap), ("R", 179.6 - gap)):
+                box, name = (start, 4 + 9 * at, 100, 40), "%s%dx%d" % (way, how, 10 * gap)
+                text = body(para(name, ' sz="2800"><a:latin typeface="Arial"/>', left if way == "L" else right), 'wrap="none"' + none)
+                frames.absolute(box, page.shape(name, box, look=look, **pale, text=text.replace('horzOverflow="overflow"', 'horzOverflow="%s"' % overflow)))
+    pages += [side_by_side, on_top, frames]
 
     # Frames on the edge of a cell: how far the printed range goes is read off a grid that is printed too.
     grid = '<printOptions gridLines="1"/>'

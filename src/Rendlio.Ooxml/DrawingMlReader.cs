@@ -1245,25 +1245,6 @@ internal sealed partial class DrawingMlReader
             return true;
         });
 
-    /// <summary>
-    /// Whether the element the reader is on has at least one <em>element</em> child, leaving the
-    /// reader on its end tag.
-    /// </summary>
-    private static bool HasElementChild(XmlReader reader)
-    {
-        bool any = false;
-
-        // The visitor claims nothing — every child is skipped for it — so this walks the subtree
-        // whole and answers the one question without reading any of it.
-        XmlSubtree.Children(reader, () =>
-        {
-            any = true;
-            return false;
-        });
-
-        return any;
-    }
-
     private BodyProperties ReadBodyProperties(XmlReader reader)
     {
         long? left = Emu(reader, "lIns", "bodyPr/@lIns");
@@ -1337,7 +1318,7 @@ internal sealed partial class DrawingMlReader
             _where);
 
         TextAutofit? autofit = null;
-        string? warp = null;
+        ShapeGeometry.Preset? warp = null;
         bool threeD = false;
         XmlSubtree.Children(reader, () =>
         {
@@ -1348,14 +1329,13 @@ internal sealed partial class DrawingMlReader
 
             switch (reader.LocalName)
             {
-                // FS-19's scope table: WordArt's warp is not applied and §7's approximated covers
-                // it, so the preset is carried for the front that grades. @prst is required; a warp
-                // element stating none states a warp of no known shape, which is not textNoShape.
+                // @prst is required; a warp element stating none states a warp of no known shape, which is not
+                // textNoShape.
                 case PresetTextWarpElement when warp is null:
-                    warp = reader.GetAttribute("prst") ?? string.Empty;
-                    return false;
+                    warp = ReadPresetGeometry(reader);
+                    return true;
 
-                // 3-D text, graded with the warp (FS-19 §7.6).
+                // 3-D text, which is not drawn (FS-19 §7.7).
                 case Scene3DElement:
                 case Shape3DElement:
                     threeD = true;
@@ -1499,8 +1479,9 @@ internal sealed partial class DrawingMlReader
             face.TypefaceScheme)
         {
             NonSolidFill = fill.NonSolidFill,
-            HasOutline = own.HasOutline || from.HasOutline,
-            HasEffects = own.HasEffects || from.HasEffects,
+            Fill = fill.Fill,
+            Outline = own.Outline ?? from.Outline,
+            Effects = own.Effects ?? from.Effects,
             HasHighlight = own.HasHighlight || from.HasHighlight,
             HasUnderlineStyle = own.HasUnderlineStyle || from.HasUnderlineStyle,
             Capitals = own.Capitals ?? from.Capitals,
@@ -1831,8 +1812,9 @@ internal sealed partial class DrawingMlReader
         string? nonSolidFill = null;
         string? typeface = null;
         FontScheme? scheme = null;
-        bool outline = false;
-        bool effects = false;
+        ShapeFill? fill = null;
+        ShapeLine? outline = null;
+        StatedEffects effects = default;
         bool highlight = false;
         bool underlineStyle = false;
         bool? rightToLeft = null;
@@ -1852,8 +1834,12 @@ internal sealed partial class DrawingMlReader
                     return true;
 
                 // EG_FillProperties is a choice, so the first fill element is the run's fill.
-                case NoFillElement or GradientFillElement or BlipFillElement or PatternFillElement or GroupFillElement
-                    when color is null && nonSolidFill is null:
+                case GradientFillElement or PatternFillElement when color is null && nonSolidFill is null:
+                    nonSolidFill = reader.LocalName;
+                    fill = ReadFill(reader);
+                    return true;
+
+                case NoFillElement or BlipFillElement or GroupFillElement when color is null && nonSolidFill is null:
                     nonSolidFill = reader.LocalName;
                     return false;
 
@@ -1861,13 +1847,13 @@ internal sealed partial class DrawingMlReader
                     (typeface, scheme) = Typeface(reader.GetAttribute("typeface"));
                     return false;
 
-                case LineElement:
-                    outline |= LinePaints(reader);
+                case LineElement when outline is null:
+                    outline = ReadLine(reader);
                     return true;
 
-                case EffectListElement or EffectDagElement:
-                    effects |= HasElementChild(reader);
-                    return true;
+                case EffectListElement or EffectDagElement when !effects.Listed:
+                    (effects, bool consumed) = Effects(reader, effects);
+                    return consumed;
 
                 case HighlightElement:
                     highlight = true;
@@ -1907,8 +1893,9 @@ internal sealed partial class DrawingMlReader
             scheme)
         {
             NonSolidFill = nonSolidFill,
-            HasOutline = outline,
-            HasEffects = effects,
+            Fill = fill,
+            Outline = outline,
+            Effects = effects.Listed ? effects.Value : null,
             HasHighlight = highlight,
             HasUnderlineStyle = underlineStyle,
             Capitals = capitals,
@@ -1920,32 +1907,6 @@ internal sealed partial class DrawingMlReader
         };
 
         return properties == TextRunProperties.Inherited ? null : properties;
-    }
-
-    /// <summary>
-    /// Whether the <c>a:ln</c> the reader is on states a paint — a fill child other than
-    /// <c>a:noFill</c> — leaving the reader on its end tag.
-    /// </summary>
-    /// <remarks>
-    /// An <c>a:ln</c> stating no fill child, or <c>a:noFill</c>, paints nothing: FS-19 §5's measured
-    /// reading for an outline (OPEN-12), which OPEN-52 takes for a text outline. So a run whose
-    /// outline element says nothing is not reported as an outline that was not drawn.
-    /// </remarks>
-    private static bool LinePaints(XmlReader reader)
-    {
-        bool paints = false;
-
-        XmlSubtree.Children(reader, () =>
-        {
-            if (IsDrawingMl(reader) && reader.LocalName is SolidFillElement or GradientFillElement or PatternFillElement)
-            {
-                paints = true;
-            }
-
-            return false;
-        });
-
-        return paints;
     }
 
     /// <summary>

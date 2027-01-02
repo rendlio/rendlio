@@ -1,4 +1,4 @@
-# `spec/drawing/` — the DrawingML preset geometry table
+# `spec/drawing/` — the DrawingML preset geometry and text warp tables
 
 `preset-geometries.json` is the asset FS-19 §2.1 declares normative: the preset shape definitions of
 `ST_ShapeType` — adjust defaults, derived guides, text rectangle and creation paths — for all
@@ -9,6 +9,11 @@ resolve.
 Reader: `src/Rendlio.Layout/PresetGeometryAsset.cs` (shape and strict parse),
 `PresetGeometryTable.cs` (the embedded copy), `GeometryGuideEvaluator.cs` (the guide language),
 `ShapeOutline.cs` (definition → `IrPathSeg`). Held to FS-19 §2 by `tests/Rendlio.Layout.Tests`.
+
+`text-warps.json` is the same for the **40 warps** of `ST_TextShapeType` (FS-19 §7.7): the curves that the letters of
+WordArt are laid between or stand on. It has the same source, the same rule and the same document shape, its entry is
+`presetTextWarpDefinitions.xml`, SHA-256 `89640bd4…36acada`, and it was made on 2027-01-01. Its reader is the same, its embedded copy
+`src/Rendlio.Layout/TextWarps.cs`, and `TextWarpTests` holds its own SHA-256.
 
 ## Provenance — a transcription, not original artwork
 

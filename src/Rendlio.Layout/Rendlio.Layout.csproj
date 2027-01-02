@@ -124,6 +124,9 @@
          the standard it claims to transcribe. -->
     <EmbeddedResource Include="..\..\spec\drawing\preset-geometries.json"
                       LogicalName="Rendlio.Layout.preset-geometries.json" />
+    <!-- The text warps of the same attachment (FS-19 §7.7), on the same terms. -->
+    <EmbeddedResource Include="..\..\spec\drawing\text-warps.json"
+                      LogicalName="Rendlio.Layout.text-warps.json" />
 
     <!-- FS-03 §2.1's font measures, on the terms of the two assets above. Written from Excel's own
          readings by tools/oracle-probe/fs03-printed-grid.py and never edited by hand. -->

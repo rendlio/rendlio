@@ -569,8 +569,18 @@ internal sealed partial class ShapeFramePainter
     }
 
     /// <summary>Draws one line in the ink <see cref="LineInk"/> found for it.</summary>
-    private void Draw(ShapeStrokeOp line, uint? rgba, InkSource? source)
+    private void Draw(ShapeStrokeOp line, uint? rgba, InkSource? source, ReportLocation where)
     {
+        if (!line.Style.Bands.IsEmpty && _pictures?.Images.Edits.Cut(StrokeOutline.Pieces(line.Segments, line.Style.DashPt)) == false)
+        {
+            line = line with { Style = line.Style with { Bands = [] } };
+            Note(Rule.ManyStrips, FeatureStatus.Approximated);
+            Warn(
+                ShapeWarnings.LineApproximated,
+                [where.ObjectId ?? string.Empty, "@cmpd drawn as one line, as the workbook has more corners and dashes of such lines than are drawn"],
+                where);
+        }
+
         if (source is not null)
         {
             _ops.Add(new ShapeSampledOp(line.Segments, source) { Line = line });

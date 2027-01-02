@@ -456,46 +456,76 @@ public sealed class ShapeTextRulesTests
     }
 
     /// <summary>
-    /// FS-19's scope table: WordArt's text effects — a warp, a run's effects, the body's 3-D — are not
-    /// applied and §7's <c>approximated</c> covers them; <c>textNoShape</c> states no warp at all.
+    /// §7.7: every warp of the standard is followed and owes no entry, and neither do the effects of a run that have a
+    /// rule. What is left is a name the standard does not have, a vertical text along a path, the body's 3-D, and a run's
+    /// other effects.
     /// </summary>
     [Fact]
-    public void WordArt_text_effects_fire_their_rule_and_textNoShape_does_not()
+    public void Looks_of_a_text_fire_their_rule_where_they_have_none()
     {
-        Rules(Body(BodyProperties.Default with { Warp = "textWave1" }, Paragraph(null, Run("x"))))
-            .ShouldBe([ShapeTextRule.TextEffects]);
-        Rules(Body(BodyProperties.Default with { Warp = "textPlain" }, Paragraph(null, Run("x"))))
-            .ShouldBe([ShapeTextRule.TextEffects], "textPlain fits the text to a shape, which is a warp too");
-        Rules(Body(BodyProperties.Default with { Warp = ShapeTextRules.NoWarp }, Paragraph(null, Run("x"))))
-            .ShouldBeEmpty("textNoShape: the text should not be warped (ECMA-376 §20.1.10.76)");
+        static BodyProperties Warped(string name, TextVertical? vertical = null) =>
+            BodyProperties.Default with { Warp = new ShapeGeometry.Preset(name, []), Vertical = vertical };
+        static IEnumerable<ShapeTextRule> Of(BodyProperties body, TextRunProperties? run = null) =>
+            Rules(Body(body, Paragraph(null, Run("x", run))));
 
-        Rules(Body(BodyProperties.Default with { HasThreeD = true }, Paragraph(null, Run("x"))))
-            .ShouldBe([ShapeTextRule.TextEffects]);
-        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { HasEffects = true }))))
+        Of(Warped("textWave1")).ShouldBeEmpty();
+        Of(Warped("textPlain")).ShouldBeEmpty();
+        Of(Warped(ShapeTextRules.NoWarp)).ShouldBeEmpty("textNoShape: the text should not be warped (ECMA-376 §20.1.10.76)");
+        Of(Warped("textOfMyOwn")).ShouldBe([ShapeTextRule.TextEffects]);
+        Of(Warped("textArchUp")).ShouldBeEmpty();
+        Of(Warped("textArchUp", TextVertical.Vertical)).ShouldBe([ShapeTextRule.TextEffects]);
+        Of(BodyProperties.Default with { HasThreeD = true }).ShouldBe([ShapeTextRule.TextEffects]);
+
+        TextRunProperties plain = TextRunProperties.Inherited;
+        Of(BodyProperties.Default, plain with { Effects = ShapeEffects.None with { SoftEdge = 1 } }).ShouldBeEmpty();
+        Of(BodyProperties.Default, plain with { Effects = ShapeEffects.None with { HasOtherEffect = true } })
             .ShouldBe([ShapeTextRule.TextEffects]);
     }
 
     /// <summary>
-    /// OPEN-52's paint: a fill other than solid and none, a painted outline, a highlight, an
-    /// underline's own style on a run that draws one, and a hyperlink — each beside the control that
-    /// does not fire.
+    /// §7.7: in an envelope a vertical text is a level one, as Excel prints it, and nothing is cut: §7.5's and §7.4's
+    /// entries would say what is not so. A stacked text is one stack all the same. Along a path there is no bullet and no
+    /// line is left out.
+    /// </summary>
+    [Fact]
+    public void A_warped_text_owes_no_entry_for_what_its_warp_does_not_do()
+    {
+        static BodyProperties Warped(string name, TextVertical? vertical = null) => BodyProperties.Default with
+        {
+            Warp = new ShapeGeometry.Preset(name, []),
+            Vertical = vertical,
+            VerticalOverflow = TextOverflow.Ellipsis,
+            HorizontalOverflow = TextOverflow.Clip,
+        };
+        static IEnumerable<ShapeTextRule> Of(BodyProperties body) => ShapeTextRules.Rules(
+            Body(body, Paragraph(ParagraphProperties.Inherited with { Bullet = new TextBullet.AutoNumber("none", null) }, Run("x"))),
+            exactClip: false,
+            fontColour: null);
+
+        Of(Warped("textWave1", TextVertical.EastAsianVertical)).ShouldBe([ShapeTextRule.BulletUnnumbered, ShapeTextRule.Ellipsis]);
+        Of(Warped("textWave1", TextVertical.WordArtVerticalRightToLeft))
+            .ShouldBe([ShapeTextRule.BulletUnnumbered, ShapeTextRule.Ellipsis, ShapeTextRule.Stacked]);
+        Of(Warped("textCircle")).ShouldBeEmpty();
+        Of(Warped(ShapeTextRules.NoWarp, TextVertical.EastAsianVertical)).ShouldBe(
+            [ShapeTextRule.BulletUnnumbered, ShapeTextRule.Ellipsis, ShapeTextRule.TurnedClip, ShapeTextRule.VerticalScript]);
+    }
+
+    /// <summary>
+    /// OPEN-52's paint: a picture as the fill, a highlight, an underline's own style on a run that draws one, and a
+    /// hyperlink — each beside the control that does not fire. A gradient, a pattern and a line around the letters are
+    /// drawn (§7.7), and the two fills that print nothing in Excel are drawn as nothing.
     /// </summary>
     [Fact]
     public void A_run_paint_the_colour_ladder_does_not_draw_fires_its_rule()
     {
-        foreach (string fill in new[] { "gradFill", "blipFill", "pattFill", "grpFill" })
-        {
-            Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { NonSolidFill = fill }))))
-                .ShouldBe([ShapeTextRule.RunPaint], fill);
-        }
+        static IEnumerable<ShapeTextRule> Of(TextRunProperties run) => Rules(Body(Paragraph(null, Run("x", run))));
+        TextRunProperties plain = TextRunProperties.Inherited;
 
-        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { NonSolidFill = "noFill" }))))
-            .ShouldBeEmpty("a:noFill is drawn as the standard states it, as no ink");
-
-        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { HasOutline = true }))))
-            .ShouldBe([ShapeTextRule.RunPaint]);
-        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { NonSolidFill = "noFill", HasOutline = true }))))
-            .ShouldBe([ShapeTextRule.RunPaint], "an unfilled run's outline is still ink the file asks for");
+        Of(plain with { NonSolidFill = "blipFill" }).ShouldBe([ShapeTextRule.RunPaint]);
+        Of(plain with { NonSolidFill = "pattFill", Fill = new Model.ShapeFill.Pattern("pct5", null, null) }).ShouldBeEmpty();
+        Of(plain with { NonSolidFill = "noFill" }).ShouldBeEmpty("a:noFill is drawn as the standard states it, as no ink");
+        Of(plain with { NonSolidFill = "grpFill" }).ShouldBeEmpty("a:grpFill prints no ink in Excel (measured)");
+        Of(plain with { Outline = Model.ShapeLine.Empty with { Fill = new Model.ShapeFill.Solid(ShapeColor.Of(Rgba.Black)) } }).ShouldBeEmpty();
         Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { HasHighlight = true }))))
             .ShouldBe([ShapeTextRule.RunPaint]);
 

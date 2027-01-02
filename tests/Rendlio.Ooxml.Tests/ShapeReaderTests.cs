@@ -645,23 +645,77 @@ public sealed class ShapeReaderTests
     }
 
     /// <summary>
-    /// FS-19 §6's flags are set by what an effect block states and not by its presence: Excel writes the camera
-    /// that looks straight on beside every bevel, and a shape under it alone loses nothing.
+    /// FS-19 §6.1's flags are set by what has no rule and not by a block's presence: Excel writes the camera
+    /// that looks straight on beside every bevel, and a shape under it alone loses nothing. Without an
+    /// <c>a:scene3d</c> there is no light, and an <c>a:sp3d</c> shows nothing that could be missing.
     /// </summary>
     /// <param name="markup">The blocks.</param>
     /// <param name="scene">Whether the frame is turned in space.</param>
-    /// <param name="depth">Whether it has a depth.</param>
+    /// <param name="depth">Whether its body has a contour, or a material that is drawn as another.</param>
     [Theory]
     [InlineData("""<a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></a:scene3d><a:sp3d/>""", false, false)]
-    [InlineData("""<a:scene3d><a:camera prst="orthographicFront"/></a:scene3d><a:sp3d><a:bevelT w="1" h="1"/></a:sp3d>""", false, true)]
+    [InlineData("""<a:scene3d><a:camera prst="orthographicFront"/></a:scene3d><a:sp3d><a:bevelT w="1" h="1"/></a:sp3d>""", false, false)]
+    [InlineData("""<a:scene3d><a:camera prst="orthographicFront"/></a:scene3d><a:sp3d z="12700" extrusionH="12700" prstMaterial="plastic"><a:bevelB/></a:sp3d>""", false, false)]
+    [InlineData("""<a:scene3d><a:camera prst="orthographicFront"/></a:scene3d><a:sp3d contourW="12700"/>""", false, true)]
+    [InlineData("""<a:scene3d><a:camera prst="orthographicFront"/></a:scene3d><a:sp3d prstMaterial="metal"/>""", false, true)]
     [InlineData("""<a:scene3d><a:camera prst="perspectiveRelaxed"/></a:scene3d>""", true, false)]
     [InlineData("""<a:scene3d><a:camera prst="orthographicFront"><a:rot lat="60000" lon="0" rev="0"/></a:camera></a:scene3d>""", true, false)]
-    [InlineData("""<a:sp3d extrusionH="12700"/>""", false, true)]
+    [InlineData("""<a:sp3d extrusionH="12700" contourW="12700" prstMaterial="metal"/>""", false, false)]
     public void The_effect_flags_are_set_by_content_and_not_by_presence(string markup, bool scene, bool depth)
     {
         ReadResult read = Read(Root(Anchor(Shape("Effects", spPr: markup))));
 
-        Content<ShapeContent>(read).Effects.ShouldBe(new ShapeEffects(false, scene, depth));
+        ShapeEffects effects = Content<ShapeContent>(read).Effects;
+        (effects.HasOtherEffect, effects.HasScene3D, effects.HasShape3D).ShouldBe((false, scene, depth));
+        (effects.Light is null).ShouldBe(!markup.Contains("scene3d", StringComparison.Ordinal));
+        read.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// The light of an <c>a:scene3d</c> and the body of an <c>a:sp3d</c> as FS-19 §6.1 takes them: what each leaves out,
+    /// an <c>a:rot</c> in the place of <c>@dir</c>, and the three that make a body.
+    /// </summary>
+    [Fact]
+    public void A_light_and_a_body_are_read_with_what_they_leave_out()
+    {
+        Look("").ShouldBe((null, null));
+        Look("<a:scene3d/><a:sp3d/>").ShouldBe((new ShapeLight(LightRig.ThreePoint), new ShapeDepth()));
+        Look("""<a:scene3d><a:lightRig rig="sunset" dir="bl"/></a:scene3d>""").Light
+            .ShouldBe(new ShapeLight(LightRig.Sunset, Direction: 13_500_000));
+        Look("""<a:scene3d><a:lightRig rig="soft" dir="bl"><a:rot lat="0" lon="0" rev="0"/></a:lightRig></a:scene3d>""").Light
+            .ShouldBe(new ShapeLight(LightRig.Soft), "a stated turn of the lights takes the place of their direction (measured)");
+        Look("""<a:scene3d><a:lightRig rig="soft" dir="t"><a:rot lat="1" lon="2" rev="3"/></a:lightRig></a:scene3d>""").Light
+            .ShouldBe(new ShapeLight(LightRig.Soft, 0, 1, 2, 3));
+
+        Body("""<a:sp3d><a:bevelT/></a:sp3d>""")
+            .ShouldBe(new ShapeDepth(Bevel: new ShapeBevel(76_200, 76_200, BevelPreset.Circle), Solid: true));
+        Body("""<a:sp3d prstMaterial="legacyMatte"><a:bevelT w="2" h="3" prst="coolSlant"/></a:sp3d>""")
+            .ShouldBe(new ShapeDepth(ShapeMaterial.Matte, new ShapeBevel(2, 3, BevelPreset.CoolSlant), Solid: true));
+        Body("""<a:sp3d><a:bevelT w="0"/></a:sp3d>""").ShouldBe(new ShapeDepth());
+        Body("""<a:sp3d><a:bevelB/></a:sp3d>""").ShouldBe(new ShapeDepth(Solid: true));
+        Body("""<a:sp3d extrusionH="1"/>""").ShouldBe(new ShapeDepth(Solid: true));
+        Body("""<a:sp3d prstMaterial="metal"/>""").ShouldBe(new ShapeDepth(), "another material is drawn as warm matte");
+
+        static ShapeDepth? Body(string markup) => Look("<a:scene3d/>" + markup).Depth;
+
+        static (ShapeLight? Light, ShapeDepth? Depth) Look(string markup)
+        {
+            ShapeEffects effects = Content<ShapeContent>(Read(Root(Anchor(Shape("Body", spPr: markup))))).Effects;
+            return (effects.Light, effects.Depth);
+        }
+    }
+
+    /// <summary>What a light or a bevel names that the standard does not is the default, and a warning says so.</summary>
+    [Fact]
+    public void A_light_and_a_bevel_outside_the_standard_are_the_defaults()
+    {
+        ReadResult read = Read(Root(Anchor(Shape("Body", spPr:
+            """<a:scene3d><a:lightRig rig="candle" dir="up"/></a:scene3d><a:sp3d><a:bevelT prst="round"/></a:sp3d>"""))));
+
+        ShapeEffects effects = Content<ShapeContent>(read).Effects;
+        effects.Light.ShouldBe(new ShapeLight(LightRig.ThreePoint));
+        effects.Depth.ShouldNotBeNull().Bevel.ShouldNotBeNull().Preset.ShouldBe(BevelPreset.Circle);
+        read.Warnings.Count.ShouldBe(3);
     }
 
     /// <summary>
@@ -773,7 +827,7 @@ public sealed class ShapeReaderTests
         ReadResult read = Read(Root(
             Anchor(Shape("Warped", text:
                 """<a:bodyPr numCol="2" compatLnSpc="1" spcFirstLastPara="1">"""
-                + """<a:prstTxWarp prst="textWave1"><a:avLst/></a:prstTxWarp>"""
+                + """<a:prstTxWarp prst="textWave1"><a:avLst><a:gd name="adj1" fmla="val 20000"/></a:avLst></a:prstTxWarp>"""
                 + """<a:normAutofit fontScale="90000"/>"""
                 + """<a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></a:scene3d>"""
                 + "</a:bodyPr><a:p/>")) +
@@ -782,7 +836,9 @@ public sealed class ShapeReaderTests
             Anchor(Shape("Extruded", text: """<a:bodyPr><a:sp3d extrusionH="57150"/></a:bodyPr><a:p/>"""))));
 
         BodyProperties warped = Content<ShapeContent>(read, 0).Text.ShouldNotBeNull().Properties;
-        warped.Warp.ShouldBe("textWave1");
+        ShapeGeometry.Preset warp = warped.Warp.ShouldNotBeNull();
+        warp.Name.ShouldBe("textWave1");
+        warp.Adjustments.ShouldHaveSingleItem().ShouldBe(new GeometryGuide("adj1", "val 20000"));
         warped.HasThreeD.ShouldBeTrue();
         warped.Columns.ShouldBe(2);
         warped.CompatibleLineSpacing.ShouldBe(true);
@@ -790,7 +846,7 @@ public sealed class ShapeReaderTests
         warped.Autofit.ShouldBe(new TextAutofit(TextAutofitKind.Normal, 90_000, null));
 
         BodyProperties flat = Content<ShapeContent>(read, 1).Text.ShouldNotBeNull().Properties;
-        flat.Warp.ShouldBe("textNoShape");
+        flat.Warp.ShouldNotBeNull().Name.ShouldBe("textNoShape");
         flat.HasThreeD.ShouldBeFalse();
         flat.Columns.ShouldBeNull();
         flat.CompatibleLineSpacing.ShouldBeNull();
@@ -938,7 +994,11 @@ public sealed class ShapeReaderTests
         styled.NonSolidFill.ShouldBe("noFill");
         styled.Color.ShouldBeNull();
         styled.HasOutline.ShouldBeTrue();
+        ShapeLine outline = styled.Outline.ShouldNotBeNull();
+        outline.Width.ShouldBe(9525);
+        outline.Fill.ShouldBe(new ShapeFill.Solid(ShapeColor.Of(Rgba.FromRgb(0xFF_0000u))));
         styled.HasEffects.ShouldBeTrue();
+        styled.Effects.ShouldNotBeNull().Shadow.ShouldBe(new ShapeShadow(ShapeColor.Of(Rgba.Black), 38_100, 0, 0));
         styled.HasHighlight.ShouldBeTrue();
         styled.HasUnderlineStyle.ShouldBeTrue();
         styled.Capitals.ShouldBe("small");
@@ -948,10 +1008,18 @@ public sealed class ShapeReaderTests
         styled.HasHyperlink.ShouldBeTrue();
         styled.RightToLeft.ShouldBe(true);
 
-        paragraph.Runs[1].RunProperties.ShouldBeNull();
+        // An a:ln and a list of effects that state nothing are still there: they take a list style's away.
+        TextRunProperties bare = paragraph.Runs[1].RunProperties.ShouldNotBeNull();
+        bare.ShouldBe(TextRunProperties.Inherited with
+        {
+            Outline = ShapeLine.Empty with { Fill = ShapeFill.Nothing },
+            Effects = ShapeEffects.None,
+        });
+        (bare.HasOutline, bare.HasEffects).ShouldBe((false, false));
 
         TextRunProperties graded = paragraph.Runs[2].RunProperties.ShouldNotBeNull();
         graded.NonSolidFill.ShouldBe("gradFill");
+        graded.Fill.ShouldBeOfType<ShapeFill.Gradient>().Stops.ShouldHaveSingleItem();
         graded.Color.ShouldBeNull();
         graded.HasOutline.ShouldBeFalse();
         graded.HasHyperlink.ShouldBeFalse();

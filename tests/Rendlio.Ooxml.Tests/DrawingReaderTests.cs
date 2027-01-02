@@ -382,6 +382,8 @@ public sealed class DrawingReaderTests
         look.Effects.ShouldBe(ShapeEffects.None with
         {
             Shadow = new ShapeShadow(ShapeColor.Of(Rgba.Black), BlurRadius: 40_000, Distance: 0, Direction: 0),
+            Light = new ShapeLight(LightRig.ThreePoint),
+            Depth = new ShapeDepth(),
         });
         look.FillRect.ShouldBe(new PictureCrop(1_000, 0, 0, 0));
         look.Tile.ShouldBeNull();
@@ -445,11 +447,21 @@ public sealed class DrawingReaderTests
         effects.Glow.ShouldNotBeNull().Color.ShouldBe(red);
         DrawingMlReader.ResolveEffects(new StyleReference(2, red), scheme).ShouldBe(ShapeEffects.None);
 
-        // A list of the frame's own stands in the place of the style's. A bevel of the style is no part of the list, and
-        // stays to be reported.
-        new StatedEffects(ShapeEffects.None, Listed: true)
-            .Over(effects with { HasShape3D = true })
-            .ShouldBe(ShapeEffects.None with { HasShape3D = true });
+        // A list of the frame's own stands in the place of the style's. The light and the body of the style are no part of
+        // the list and stay, each until the frame states one of its own; a body without a light shows nothing (measured).
+        var lit = new ShapeLight(LightRig.Soft);
+        var raised = new ShapeDepth(Bevel: new ShapeBevel(1, 2, BevelPreset.Angle), Solid: true);
+        ShapeEffects style = effects with { Light = lit, Depth = raised, HasScene3D = true, HasShape3D = true };
+        new StatedEffects(ShapeEffects.None, Listed: true).Over(style)
+            .ShouldBe(ShapeEffects.None with { Light = lit, Depth = raised, HasScene3D = true, HasShape3D = true });
+        var flood = new ShapeLight(LightRig.Flood);
+        default(StatedEffects).Over(style).ShouldBe(style);
+        new StatedEffects(ShapeEffects.None with { Light = flood }, Listed: false).Over(style)
+            .ShouldBe(style with { Light = flood, HasScene3D = false });
+        new StatedEffects(ShapeEffects.None with { Depth = new ShapeDepth() }, Listed: false).Over(style)
+            .ShouldBe(style with { Depth = new ShapeDepth(), HasShape3D = false });
+        new StatedEffects(ShapeEffects.None with { Depth = raised, HasShape3D = true }, Listed: false).Over(ShapeEffects.None)
+            .ShouldBe(ShapeEffects.None);
         DrawingMlReader.ResolveEffects(new StyleReference(0, red), scheme).ShouldBe(ShapeEffects.None);
     }
 

@@ -68,9 +68,9 @@ declares it *informative*.
 | SmartArt without one | — | FS-03 §14's frame pass, `unsupported` | FS-03 |
 | a chart (`xdr:graphicFrame` over ChartML), anchored or standing in a group (§9.3) | M1S | FS-05's; a member's box is §9.1's | FS-05 |
 | a slicer or a timeline (an `mc:Choice` over slicer `graphicData`) | M1 | FS-03 §14.2 draws it; the text box beside it in the file is not drawn. In a group it is not drawn (§9.3) | `F-LAY-slicer` (FS-03) |
-| shadow, glow, soft edge and reflection of a shape or a picture | — | drawn (§6) | **this module**, counted against the frame's id |
-| WordArt text effects (`a:prstTxWarp` other than `textNoShape`, a run's `a:effectLst` or `a:effectDag`, a text body's own `a:scene3d` or `a:sp3d`) | OUT of this module | §7's `approximated` covers the frame (§7.6); no warp, effect or 3-D is applied | not registered here |
-| 3-D (`a:scene3d`, `a:sp3d`) and the effects §6 has no rule for | OUT of this module | §6: not drawn, `approximated` | not registered here |
+| shadow, glow, soft edge and reflection of a shape or a picture, the light of its `a:scene3d` and the bevel of its `a:sp3d` | — | drawn (§6, §6.1) | **this module**, counted against the frame's id |
+| WordArt: a text warp (`a:prstTxWarp`), and a fill, an outline and effects of a run | — | drawn (§7.7) | **this module**, `F-LAY-textbox` |
+| a text's own `a:scene3d` or `a:sp3d`, a camera that does not look straight at a shape, the contour of a body, and the effects §6 has no rule for | OUT of this module | §6.1, §7.7: not drawn, `approximated` | not registered here |
 | `xdr:contentPart` — an ISF/ink part | OUT of this module | not drawn; FS-03 §14 reports it | `F-LAY-shape`, `unsupported` |
 | a picture *frame* — the anchor → rectangle maths | — | FS-03 §14 | FS-03 |
 
@@ -750,7 +750,8 @@ many and what they count against.
 | `a:custDash` | exact: `ds/@d` and `@sp` are thousandths of a percent of the width | `rendered` | — |
 | `@cap` `flat` / `rnd` / `sq` | IR `butt` / `round` / `square` | `rendered` | — |
 | `a:round` / `a:bevel` / `a:miter`, or none of them | IR `round` / `bevel` / `miter`, and `round` for a line that names none — measured, and see rule 4 | `rendered` | — |
-| `@cmpd` ≠ `sng`, or `@algn="in"` | **one centred stroke** at the stated width | `approximated` | **W4215** (info) |
+| `@cmpd` `dbl`, `thickThin`, `thinThick` or `tri` | two or three strips along the line, rule 5 — measured | `rendered` | — |
+| `@algn="in"` | the stroke on the outline, half of its width on either side, where Excel draws it inside | `approximated` | **W4215** (info) |
 | `a:headEnd` / `a:tailEnd` | an arrowhead path from `@type` × `@w` × `@len`, sized by §5.2's **measured** rule | `approximated` | **W4207** (info) |
 | `lnRef/@idx` 1–3 with no `a:ln` | `a:fmtScheme/a:lnStyleLst[idx − 1]`, `phClr` = the reference's colour, then read by this table | as resolved | as resolved |
 
@@ -790,6 +791,23 @@ Four rules the table cannot carry:
    Read on 2026-12-31 over all presets of the attachment, each with a thick line that names no join and with one that names `a:round`
    (Excel 16.0 build 20625, `tools/oracle-probe/fs19-looks.py`, book "pointed" and sheet "Joins" of `LAY/shape-looks`).
 
+5. **A compound line is two or three strips.** They lie, in parts of the line's width and counted from its left edge as
+   seen along its way:
+
+   | `@cmpd` | strips |
+   |---|---|
+   | `dbl` | 0 to 1/3, 2/3 to 1 |
+   | `thickThin` | 0 to 0.6, 0.8 to 1 |
+   | `thinThick` | 0 to 0.2, 0.4 to 1 |
+   | `tri` | 0 to 1/6, 1/3 to 2/3, 5/6 to 1 |
+
+   Most outlines run clockwise, so the first strip is the outer one. A mirrored shape has its strips mirrored with it. A dash
+   is cut out of the whole line and then divided, so its strips begin and end together. A round end is one half disc over
+   all of them; a square one makes each longer. At a round corner the strips meet in one point on the inner side where its two
+   sides stand 39° apart or more, and run past each other at a sharper one; at a cut corner they always run past each other; and a
+   pointed corner is a point down to 14.4° and cut below. Read on 2027-01-01 (Excel 16.0 build 20625,
+   `tools/oracle-probe/fs19-wordart.py`, sheet "Strips" of `LAY/shape-relief`).
+
 **What is implemented.** RE-1162 phase 4a implements every row above in
 `ShapeFramePainter.Stroke`, emitting one `strokePath` per stroked `a:path` at
 `widthPt = @w / 12700 × ScaleFactor` — rule 3's page scale, applied at emission by
@@ -797,7 +815,10 @@ Four rules the table cannot carry:
 in multiples of the width and scale with it automatically, which is what makes rule 3's
 `@scale="50"` reading come out as `[6 4.5]` on a halved 3 pt `dash` without a second rule. A line
 with a gradient or a pattern is no `strokePath`, which takes one `rgba` (FS-08 §3.1): it is painted as
-pixels inside its own outline and goes to the page as an `image` op, as §6's effects do.
+pixels inside its own outline and goes to the page as an `image` op, as §6's effects do. The strips of a compound line are
+`fillPath`s: `StrokeOutline.Strips` cuts them out of the outline of the line, anew for each page and only what the page shows. A
+workbook has at most 100,000 corners and dashes of such lines together; those that come after are drawn as one line, `approximated`
+with **W4215**.
 
 **A `@val` outside `ST_PresetLineDashVal` is drawn continuous** and raises W4206, because §5.1 measured
 the eleven the type admits and states no array for a twelfth.
@@ -863,11 +884,6 @@ at all three caps (2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-
 shadow, the glow and the soft edge of any line. Where along the outline they begin is another matter. Excel's pixels begin
 elsewhere than its plain line does, by up to half a pattern and by no rule found so far; ours begin where the plain line
 does (2026-12-31, 16.0 build 20625, `fs19-looks.py`, sheet "Parts" of `IMG/picture-looks`).
-
-**Its pointed corners are cut, half the line's width beyond the outline,** where Excel prints them whole. The tips of a star,
-a triangle, a chevron or an arrow are flat on a line with a gradient or a pattern and under a soft edge, and a shadow or a
-reflection lacks them. On a line of 6 pt a `star5` misses up to 8 pt of a tip and a `triangle` 2.6 pt, on one of 3 pt half of
-that. A plain line without an effect has them whole. The report has no entry for it yet (2027-01-01, 16.0 build 20625).
 
 ### 5.2 `ST_LineEndType` sizes
 
@@ -988,6 +1004,14 @@ outline: a shape without a fill throws the shadow of its line, a transparent pix
   shadow, too.
 - **`rotWithShape`** absent or `1` turns and mirrors the direction, the scale and the lean with the shape; `0` keeps
   them those of the sheet, over the upright bounds of the turned shape.
+- **The text of a shape is in its shadow and in its reflection,** and in none of the others. The shadow is that of the fill,
+  the line, the glow and the letters together, the letters with the effects they have themselves (§7.7): a shape
+  without a fill throws the shadow of its text, and letters that reach over the edge of a full one throw theirs beyond it. The
+  reflection shows the shape with its shadow, its glow and its text, mirrored about the lower edge of the frame's own ink, or
+  of its box where it prints none. It fades along the frame and the lines of the text together: a line counts from a quarter of
+  its height above it to 0.48 of it below. Where `@dist` moves it down, it begins to fade halfway between the edge it
+  is mirrored about and its own, or where the text ends if that is before (2027-01-01, 16.0 build 20625,
+  `tools/oracle-probe/fs19-wordart.py`, sheet "Thrown" of `LAY/wordart`).
 - **A group's own effects** are not its members': see below.
 
 **What is not drawn,** and records `approximated` with **W4205** (info), **once per frame** — not once per effect, because one
@@ -996,25 +1020,61 @@ shape losing two of them is one deviation with two causes:
 - `a:blur`, `a:fillOverlay`, `a:effectDag`, a preset shadow other than `shdw1`, a second effect of one kind, and one whose
   colour is missing;
 - a reflection that is not flipped, is scaled across or leans, or fades along another way than down;
-- `a:scene3d` whose camera does not look straight on, and `a:sp3d` with a bevel, a depth, a contour or a material. The camera that
-  looks straight on and an empty `a:sp3d` change nothing in print and are no deviation;
-- the effects of a whole group (`xdr:grpSpPr`);
-- what an effect makes of a **text**: Excel mirrors the text of a shape in its reflection, and a shape without fill and
-  line gives its shadow or its glow to its text. Ours has neither.
+- an `a:scene3d` whose camera does not look straight on or is turned, and an `a:sp3d` with a contour or with a material §6.1 has
+  no rule for;
+- the effects of a whole group (`xdr:grpSpPr`).
 
-`a:prstTxWarp` — WordArt's text warp — is in the same position and is named in the scope table rather
-than here: it is a property of a text body, no warp is applied, and §7's own `approximated` covers
-every preset but `textNoShape`, the one that states no warp (§7.6).
+What of a text's looks is not drawn stands in §7.7.
 
 **How it is drawn.** The display list knows no blur and no transparency but a colour's and a pixel's, so
 `ShapeFramePainter.Looks` paints an effect as pixels (`InkCanvas`) and gives it to the page as an `image` op, a PNG with
 an alpha channel: between 72 and 200 pixels to the inch, fewer the wider the blur, because a blurred edge has no detail.
 A shadow without a blur, thrown by one plain colour, stays a path. Pixels count against `RENDLIO_MAX_EDITED_PIXELS` (FS-12 §5,
-W8115) before they are painted. The arithmetic is this engine's own and the same on
+W8115) before they are painted, and four times more where they are effects of letters that the shadow or the reflection of the shape
+shows, which have to be kept until that is painted. The arithmetic is this engine's own and the same on
 every platform (FS-00 §3 R4).
 
 **The page an effect reaches.** Excel counts an effect to the ink that decides how many pages a sheet has. Ours does
 not yet: FS-03 OPEN-49 (c), and **W4214** names a frame whose effect is cut at the edge of the print area.
+
+### 6.1 Light and bevel
+
+`a:scene3d` lights a shape or a picture, and `a:sp3d` says what body it has. Each of the two is the frame's own or, where it
+states none, that of the `a:effectStyleLst` entry its `effectRef` names. Excel prints the face as seen from straight above, in the
+colours the light leaves it. The standard names the parameters and says nothing of what a light does. Everything here is read
+off Excel's own export (2027-01-01, 16.0 build 20625, `tools/oracle-probe/fs19-wordart.py`): `LAY/shape-relief`, whose Excel pages
+lie beside the workbook, and which a test holds ours against.
+
+- **Without an `a:scene3d` nothing shows**, whatever the `a:sp3d` states. With one the whole face is lit, without a bevel
+  too: a shape in the accent colour prints a little lighter or darker than the colour.
+- **The colour of a face** is its own colour times the light that falls on it, and added to that the light it throws back as a
+  mirror does. Each rig is one light from everywhere and some from a direction; `LightRigs.cs` holds the numbers of the
+  twenty-seven, under which a grey and a black face come out as Excel prints them in five steepnesses and 24 directions. The
+  mirrored light falls off with the eighth power of the cosine.
+- **Where the light comes from:** `@dir` turns the lights of the rig in steps of 45° from the top; an `a:rot` in the `a:lightRig`
+  takes its place, one that turns nothing too. The light turns with the shape and its groups, and is not mirrored with them.
+- **Materials:** `warmMatte`, which an absent `@prstMaterial` means; `matte` and `legacyMatte`, without the mirrored light;
+  `plastic` and `softEdge`, with more of it in a smaller spot.
+- **The bevel** is `a:bevelT`: 6 pt by 6 pt and `circle` where it leaves that out. The face falls away over the last `@w` before its edge,
+  and the edge is the outer one of the line. How steep it is at a place is `@h / @w` times the slope of its `@prst`: a quarter
+  of a circle, a plain slope for `angle`, and for the ten others the slopes in `BevelProfiles.cs`, read off a bevel of 24 by 8 pt. At a
+  corner the slopes of the two sides meet on the line between them, and those of a bevel wider than half the shape meet in a ridge.
+- **The body** is what the paths of the geometry enclose that do not state `extrusionOk="0"`; what lies outside of it is not
+  drawn. Its line has pointed corners, no gaps and no strips. A shape without a fill is its line: that has a bevel along
+  both edges, and keeps its strips. The line of a picture lies on the edge of the picture under a bevel, and outside of it
+  without (FS-03 §14.5).
+- **A body has no soft edge and no inner shadow.** It is one where a light falls on it and its `@extrusionH` is above nought or a
+  bevel, `a:bevelB` among them, has a width and a height. A light alone leaves both effects as they are. The height, `a:bevelB`
+  and `@z` show nothing else from straight above.
+- **The reflection** (§6) shows the shape without its light and its bevel.
+
+**What is not drawn** is §6's **W4205**: another camera than `orthographicFront`, or one that is turned; a contour; and every other
+material, for which the shape is drawn as `warmMatte`. A picture names them in **W3023** (FS-03 §14.5).
+
+**How it is drawn.** `ShapeFramePainter.Lit`. Under a light alone a colour stays a colour. With a bevel the frame is painted as
+pixels, 200 to the inch, and every pixel is lit by the slope it lies on (`EdgeDistances` says how far in it lies and which way
+is out); it goes to the page as an `image` op, as an effect does, and counts against the same limit. Lights and slopes are
+worked out with the engine's own sines and with products and square roots, which every platform rounds alike (FS-00 §3 R4).
 
 ## 7. Text bodies
 
@@ -1130,7 +1190,8 @@ edge and 3.57 pt further down than the same frame with all four insets at zero, 
   **`FF000000`** — measured (record §3.7, §4.11; **OPEN-13** resolved). A run with no fill under a
   frame with no `xdr:style` at all printed black over a navy fill, and the rungs above it were
   measured on the same sheet: a `fontRef` of `lt1` printed white, `dk1` black, `accent2` the theme's
-  `#E97132` and a literal `srgbClr` its own value.
+  `#E97132` and a literal `srgbClr` its own value. A gradient or a pattern in its place, an outline of the letters and
+  their effects are §7.7's.
 - **`@u` and `@strike`** are FS-06 §8's geometry. **`@baseline`** draws the run at FS-06 §7's size, as far above the
   line as it states, or below it where it is negative: `30000` is 30 % of the run's size, not the half a cell's
   superscript takes. In Excel's PDF (31 December 2026) a run of 10 pt stands 3.00 pt higher at `30000` and 2.40 pt lower
@@ -1254,6 +1315,7 @@ with three of its five lines gone. It did not re-grow.
   other side. `@vert` still turns its lines (~~OPEN-42~~, measured).
 - **A body turned by its own `@rot` turns with its box**, about the box's centre and out of the shape: its
   lines are as long as the box is wide, at a quarter turn as at 30° (~~OPEN-48~~, measured).
+- **Under a text warp** the letters of a vertical text stand as §7.7 says.
 - **The outline route.** A rotated body's text is emitted as **`fillPath` glyph outlines** via FS-06
   §13, exactly as FS-03 §8.6 step 5 does for a rotated cell — the IR carries no transform (FS-08
   §3.2), so this is the only route the frozen IR allows. This module counts those runs with its own
@@ -1395,12 +1457,11 @@ of its own outline.
   characters and `@anchorCtr`; always `approximated`, because Excel begins another stack where the body ends
   (**OPEN-47**).
   `eaVert`, `mongolianVert` and `wordArtVertRtl` turn as `vert`.
-- **Graded, not drawn.** WordArt text effects — an `a:prstTxWarp` other than `textNoShape`, a run's
-  `a:effectLst` or `a:effectDag` with an element child, the body's own `a:scene3d` or `a:sp3d` — are
-  not applied, as the scope table states. A run's other paints and typography are drawn as if they
-  were absent (**OPEN-52**): a fill other than solid or none, an `a:ln` that paints, `a:highlight`,
-  an underline's own `a:uLn` or `a:uFill`, `a:hlinkClick`, `@cap` `small` or `all`, `@spc`,
-  `@normalizeH` and `a:rtl`. So are the layouts §7.2 does
+- **WordArt** is §7.7's. While a body is laid out, a colour stands for each look a run has, so that the shaper keeps the
+  letters of two looks apart and every op says whose it is; `ShapeTextLetters` then makes outlines of those that have one.
+- **Reported, not drawn.** What §7.7 names at its end, and a run's other paints and typography, which are drawn as if they
+  were absent (**OPEN-52**): a picture as its fill, `a:highlight`, an underline's own `a:uLn` or `a:uFill`, `a:hlinkClick`,
+  `@cap` `small` or `all`, `@spc`, `@normalizeH` and `a:rtl`. So are the layouts §7.2 does
   not name (**OPEN-53**): `@numCol` above 1, `@compatLnSpc`, a paragraph's `@fontAlgn` of `t`, `ctr`
   or `b`, its `@rtl`, and an `@eaLnBrk` of 0 or an `@hangingPunct` of 1. Each is read off the markup
   alone; the two rows say which other attributes are read for nothing, and why.
@@ -1408,7 +1469,7 @@ of its own outline.
 **What the report says.** One `F-LAY-textbox` per frame whose subtree holds a body that draws (§11),
 at the worst grade its bodies earn and with the sentence of the first rule, in a fixed order, that
 any of them fired — §11's convention for the frame's own occurrence. `rendered`
-unless one does; `approximated` for WordArt text effects, a layout OPEN-53 lists, `just`/`dist`, a
+unless one does; `approximated` for a look of WordArt that is not drawn (§7.7), a layout OPEN-53 lists, `just`/`dist`, a
 bullet with a font, a colour or a size of its own, an autonumber this module does not write, `ellipsis`, the clip of a
 body turned by no quarter, lines that do not fit where nobody can count them, a line that ends between two
 syllables of Korean (OPEN-53), the three script-specific
@@ -1424,6 +1485,73 @@ holds it is not drawn, takes the group's `unsupported` where the frame's own gro
 `skipped` where only a member is not. FS-06's own entries for a body — its
 resolutions, its missing glyphs, W5005 — are written by the shaping once per body, the unit FS-06 §6
 calls a cell.
+
+### 7.7 WordArt: the looks of letters, and text warps
+
+A run can have a gradient or a pattern in the place of its colour, an outline and effects, and `a:bodyPr/a:prstTxWarp`
+(ECMA-376 Part 1 §20.1.9.19) bends the letters of a body. The standard has the curves and no word of how letters stand on them.
+Everything here is read off Excel's own export (2027-01-01, 16.0 build 20625, `tools/oracle-probe/fs19-wordart.py`):
+`LAY/wordart`, whose Excel pages lie beside the workbook, and which a test holds ours against.
+
+**Letters with a look.**
+
+| what a run states | what is drawn |
+|---|---|
+| `a:gradFill` | §4's gradient over its letters, from one end of its line to the other and as high as the line; under a warp over all that the letters of the body cover. It turns with the letters whatever `@rotWithShape` says |
+| `a:pattFill` | §4.1's pattern |
+| `a:grpFill` | no fill, whatever the group has: an outline stays |
+| `a:ln` | §5's line around every letter, over the fill |
+| `a:effectLst` | §6's effects, of all letters of the run on one line together. They turn and are mirrored with the letters whatever `@rotWithShape` says |
+
+**The effects of a level line are smaller than they are stated.** Distance, blur and radius are multiplied by the height of the
+line above its baseline, in inches, to the power 0.7: by a half at 30 pt of Arial. Those of an inner shadow are multiplied
+by 0.68 of the square of that. A reflection is mirrored about the baseline and fades along the height above it, and for
+every 4 pt of `@dist` it moves by as much as the line reaches below its baseline. Under a warp every effect is as large as stated.
+Measured on four effects at five sizes (sheet "Sizes").
+
+**Two kinds of warp.** The forty names of `ST_TextShapeType` that are a warp are in `spec/drawing/text-warps.json`, transcribed
+from the attachment of §2.1 (ADR-021) and evaluated as a shape's outline is, over the text rectangle of §7.1, with the adjust
+values of the warp's own `a:avLst`. The angles of its eight round ones are the parameter of the ellipse, which stands about the middle
+of the rectangle, and not angles on the page. `textNoShape` is no warp.
+
+**Between two curves** stand the letters of thirty-six of them. The insets, `@anchor` and the size of the letters have no part in it.
+
+- The box of the ink of the whole text is laid between the two curves of the pair, from the beginning of both to their end. A place
+  is as far along the one curve as along the other, by their lengths; the sides of a letter become curves.
+- Blanks at the ends of a line count with its letters. A line without letters is as high as its font, at the place its `@algn`
+  gives it.
+- `@wrap="square"` divides the text first, at the width it has without a warp.
+- Where a warp has two or three pairs, the lines are dealt to them in their order, each pair taking its share of what is left, rounded up.
+  Every pair then has the height of the highest share, and all lines are as much wider or narrower as the share with the least room
+  asks for; what room is left lies where the `@algn` of the first line of the share says.
+- A vertical text is laid out level, `vert270` upside down; a stacked one lies on its side.
+
+**Along a curve** stand those of `textArchUp`, `textArchDown`, `textCircle` and `textButton`. A letter is not bent: it is
+turned as the curve is where its middle stands.
+
+- The curve runs through a line at 0.352 of its height from the bottom. Under `textArchUp` and `textCircle` it is the last line that
+  stands on it, under `textArchDown` the first, and the others stand beside it. `textButton` has three curves, for the lines above,
+  in the middle and below.
+- A line that is longer than its curve makes all letters of the body smaller, never larger. Its margins and its indent count with
+  it, and `@algn` places it along the curve.
+- No line is divided but at a hard break, and no paragraph has a bullet.
+
+**In both** nothing is cut at the text rectangle, and a body with `@upright="1"` is not turned with its shape and is mirrored with it.
+
+**Excel stops short on some curves.** It walks a curve in fifty steps and loses the last one on some, 76 of the 696 read, so that
+its letters there end a fiftieth before the end. Which curves these are was not found, and ours reach the end of every one.
+
+**What is not drawn** is reported `approximated` with **W4209**, and the text keeps its other looks: the `a:scene3d` and the
+`a:sp3d` of the text itself; a warp along a curve under a vertical text, one the standard does not have and one whose curves
+cannot be evaluated or have no length, for which the text stands level; a blur, a fill overlay, a preset shadow and an
+`a:effectDag` of a run. A text of more than 5,000 letters has no look at all: it stands level in its plain colour, and the shadow
+and the reflection of its shape leave it out.
+
+**How it is drawn.** `ShapeTextLetters` makes outlines of the letters (FS-06 §13) and bends or places them, and
+`ShapeFramePainter.Letters` paints them with the fills, the lines and the effects a shape has; a gradient of letters is
+`approximated` with **W4202** as a shape's is. The text itself is there as well, with an opacity of nought, where it would stand
+without a warp: so it can be found and copied, and Excel's PDF has it so too. A turned or a stacked text has outlines alone
+(§7.5, **W4208**).
 
 ## 8. Connectors
 
@@ -1638,14 +1766,17 @@ block. Layer 7 sits **inside** FS-03 §12's body clip, so a frame never draws in
 **A page has the texts whose letters reach it, and no others.** A shape with its text at the top that a break cuts below
 it has the text on the first page alone, whether the shape stands by itself, in a group or in a diagram, and whether it is
 filled or not. A text that itself runs over the break is on both: the first page has its lines down to the one that the
-foot of the page cuts, the second all of them, those before the break behind the clip. Beside a page a text is near enough
-to be written on it at 0.7 of its size: at 28 pt one that begins, or ends, 15 pt beside the page is written and one 22 pt
-beside it is not, at 11 pt one at 7.3 pt is (`LAY/textbox-rich`), and at 9 pt one at 5 pt and not one at 9 pt. A turned text
+foot of the page cuts, the second all of them, those before the break behind the clip. Beside a page and above it a text is
+near enough to be written on it at half the height of its line, 0.57 to 0.61 of its size in the faces asked: at 28 pt of
+Arial one that begins 16.8 pt to the right of the page is written and one at 17.5 pt is not, and on the right of a page it is a point
+more than on the left. **A body that cuts its text at its frame** (`@horzOverflow="clip"`) has it only on the pages that the
+frame itself reaches, however near the text begins, and whatever shadow or glow falls on the page (measured, 2027-01-01, Excel
+16.0 build 20625, with five faces at eight sizes, and with frames that had a shadow, a glow, a line or effects of their letters, by
+themselves and in a group; the sheets "Texts near a page", "Texts above a page" and "Frames near a page" of the same script). A turned text
 is outlines (§7.5) and stands on every page its frame reaches (measured, 2026-12-31, Excel 16.0 build 20625, the same script,
-sheets "Texts in a group", "Texts over a break", "Texts over columns" and "Texts beside columns"). What is written behind the
-clip nobody sees, and there three cases are not Excel's: Excel writes the text on a page that the shape touches with its edge
-alone, and on a page whose top the text ends above, by up to 15 pt at 9 pt and 22 pt at 20 pt, and Rendlio does not;
-Rendlio writes a text that is near enough also on a page that only the shadow of its shape reaches, and Excel does not.
+sheets "Texts in a group", "Texts over a break" and "Texts over columns"). What is written behind the clip nobody sees, and there
+one case is not Excel's: Excel writes a text that is near enough also on a page that nothing of its shape reaches, and Rendlio,
+which has no part of the shape there, does not.
 
 **A frame without height or width has an outline.** That is how Excel stores a level or an upright line:
 two corners in one row at one offset, or an `xdr:ext` side of zero. Its line is drawn, at its width and
@@ -1761,7 +1892,7 @@ unchanged, and RE-1162 phase 4a raises it in that wording (§10.3).
   `ref`. A cell anchor whose corner the file omitted states no cell and contributes none, rather than
   being given `A1` — FS-03 §14's existing rule.
 - **`detail` names the rule that fired, not the occurrence** (FS-09 §6). A deviation's `detail` is the
-  section and the reading — "§5: `@cmpd` drawn as one centred stroke" — so that an aggregated entry's
+  reading — "An a:ln with @algn="in" is drawn on the outline …" — so that an aggregated entry's
   first detail describes every occurrence under it.
 - **`rendered` entries appear in `diagnose` mode only** (FS-09 §3). The `detail` on a `rendered`
   occurrence — `@fPrintsWithSheet="0"` above is the one this module states — is read there and
@@ -1842,11 +1973,11 @@ FS-01 W4101–W4199). That row is edited in the same change as this table.
 | W4202 | info | `Gradient fill banded into strips; strips: {count}` | §4, per frame |
 | W4203 | info | `Pattern '{pattern}' is none of the format; its foreground colour is painted flat` | §4.1, per frame |
 | W4204 | warn | `Picture fill not rendered; shape drawn without it` | §4, per frame |
-| W4205 | info | `Shape effects or 3-D not rendered in full` | §6, per frame |
+| W4205 | info | `Shape effects or 3-D not rendered in full` | §6, §6.1, per frame |
 | W4206 | info | `Dash preset '{preset}' is not a known one; line drawn continuous` | §5, per frame |
 | W4207 | info | `Arrowhead '{type}' approximated: {detail}` | §5.2, per frame |
 | W4208 | info | `Text of shapes emitted as outlines; not text-extractable; runs: {count}` | §7.5, once per sheet |
-| W4209 | info | `Text in '{objectId}' approximated: {detail}` | §7.1, §7.2, §7.3, §7.4, §7.5 |
+| W4209 | info | `Text in '{objectId}' approximated: {detail}` | §7.1, §7.2, §7.3, §7.4, §7.5, §7.7 |
 | W4210 | warn | `Custom geometry in '{objectId}' could not be evaluated: {detail}` | §2.3 rule 7 |
 | W4211 | warn | `Drawing frame '{objectId}' skipped: {detail}` | §9.1 |
 | W4212 | info | `Drawing frames cut by a page break; drawn clipped per page; frames: {count}` | §10.1, once per sheet |
@@ -1857,7 +1988,7 @@ FS-01 W4101–W4199). That row is edited in the same change as this table.
 
 **The *When* column says how often a row may be raised, and a frame is not a shape.** A row marked
 **per frame** is raised **once for the anchored frame**, however many shapes under it fire the rule:
-a group holding two bevelled members is one W4205, and a group holding two unknown presets is one
+a group holding two members with a blur is one W4205, and a group holding two unknown presets is one
 W4201 naming the first. That is §6's "once per frame — not once per effect" applied to the other
 axis, and it is the axis that matters for a group, because §9.1 makes a frame a whole subtree. Where
 two firings differ in their arguments the **first** is the one reported, which is FS-09 §6's own rule
@@ -1880,8 +2011,7 @@ holds the second paragraph's own premise, that every cadence-less row does carry
 **The four `approximated: {detail}` codes are split by *what* they are about, not by convenience.**
 W4207 is a line-end deviation, W4209 a text-body one, W4215 a stroke one and W4216 a transform one,
 and each says so in its own first word. A frame can take any of the four without taking the others —
-a compound-line rectangle need carry no text at all, and the census counts 280 `@cmpd` attributes
-against 713 text bodies — so one shared template would put a sentence about text in the report for a
+a rectangle with an inset line need carry no text at all — so one shared template would put a sentence about text in the report for a
 shape that has none. FS-00 §3 R2 makes the report the place a deviation is stated; a true code with
 a vague detail is a smaller failure than a precise detail under a false sentence, and here neither
 is necessary.
@@ -1968,6 +2098,8 @@ same ops it emitted before §7 drew any.
 | smartart *(assertions)* | §9.4, §2.3 rule 3 | five diagrams that Excel laid out, saved and printed: a row with a background and an outline of the whole, a tree whose lines are freeforms in EMU, shapes a quarter turn round with upright texts, a diagram in a group that is narrower than its child space, ellipses filled with a picture. Boxes, lines and first letters stand where Excel's page has them; with the frame made 3 to 5 % larger, too |
 | grouped-chart *(assertions)* | §9.3 | a chart in a group that is stretched, turned by a quarter or mirrored, and one with a turn of its own: four boxes, each where Excel has it, and columns that rise from left to right in all four |
 | shape-looks *(assertions)* | §6, §2.3 rule 4, §3, §5 rule 4 | six sheets, each frame held to Excel's page of the same workbook: shadows, glows, soft edges and inner shadows alone and together, reflections, arcs in boxes that are not square, corners of lines on pointed and other presets, and arrows mirrored and turned. `IMG/picture-looks` (FS-01) asks the same of pictures, and §4.2 |
+| shape-relief *(assertions)* | §5 rule 5, §6.1 | four sheets, each frame held to Excel's page of the same workbook: the strips of compound lines around shapes, along arcs, at corners and ends, dashed and translucent; the twelve bevels and where they begin; the twenty-seven light rigs, eight directions, turned and mirrored shapes; what a body takes of a shape's effects |
+| wordart *(assertions)* | §7.7, §6 | seven sheets, each frame held to Excel's page of the same workbook: the forty warps, blocks of lines under them, letters along a curve, letters with outlines, gradients, patterns and effects, level and bent, effects at five sizes, and shapes whose shadow and reflection show their text |
 | shape-outlines *(assertions)* | §2.1, §2.2, §2.3, §7.1 | four sheets, each frame held to Excel's page of the same workbook: sixty-six presets with a text, at their defaults and with every adjust smaller and larger; guides with a value too many; the place of a text where a geometry states no text rectangle |
 | shape-fills *(assertions)* | §4, §4.1, §5, §9.1 | five sheets, each frame held to Excel's page of the same workbook: the fifty-four patterns, without a name, a colour or an opaque one; patterns on a sheet at 60 %, turned, mirrored, in a group, along a line and in a shadow; gradients about a point, in circles and along the shape, in tiles, still and turned; the same with translucent colours and along lines; and fills that a whole group shares |
 | unknown-preset *(assertions)* | §2.1 | a shape of a name that is no preset, beside a rectangle: the text is printed, the outline is not, **W4201** and exit 2. Excel does not open the workbook |
@@ -1997,7 +2129,7 @@ nothing about shapes. **88 of 95 regions are at 0.97 or above.** The other seven
 | `shapes-basic` `Alpha Rect` | 0.77 | it lies half transparent over that pattern |
 | `shapes-basic` `Cube Tier Two` | 0.78 | the outline was not drawn; it is since RE-1945, and `LAY/shape-outlines` holds a `cube` to Excel's page |
 | `connectors` `Inset Alignment` | 0.83 | `algn="in"`, drawn centred (§5, **W4215**) |
-| `connectors` `Compound Double` | 0.94 | `cmpd="dbl"`, drawn as one line (§5, **W4215**) |
+| `connectors` `Compound Double` | 0.94 | `cmpd="dbl"` was one line; its strips are drawn since RE-1964 (§5), and `LAY/shape-relief` holds all four kinds to Excel's page |
 | `textbox-rich` `Wrap None` | 0.9699 | Excel sets 11 pt text at 11.04, so a letter is up to half a point further right at the end of a line |
 
 ## Traceability
@@ -2094,5 +2226,5 @@ build.
 | OPEN-49 | §7.1, §9.1: **a text body inside a group whose child space scales its members.** §9.1 maps a member's `a:off`/`a:ext` onto the group box, and record §3.12 measured that the mapping scales a member's geometry and not its `a:ln/@w` (OPEN-4). Neither says what it does to the member's text — its runs' `@sz` and its body's four insets. | **Neither is scaled**: the body is laid out in the box the mapping gives the member, at the sizes its runs state and with the insets its `a:bodyPr` states — the answer OPEN-4 measured for a line width, the other absolute length a member's markup carries. A scaled group therefore re-wraps its members' text in the larger or smaller box rather than enlarging or shrinking it. Implemented in `ShapeFramePainter`, which hands the layout the member's mapped box, and in `ShapeTextLayout`, which reads the sizes and the insets as stated. `LAY/group-shapes`' `Scaled Text`, at a scale of exactly 2 | Probe: record §3.12's `group-2x` and `group-2x-1y` arrangements with a one-line body at 11 pt in the member, beside the same body ungrouped; read the printed size, the first glyph's x and the baseline against the member's box. |
 | OPEN-50 | §7.2: **the height of a line that holds no text.** ECMA-376 §21.1.2.2.5 sizes a line by "the point size of the largest piece of text within a line", which a line with none does not have: the line an empty paragraph is, the empty line a trailing `a:br` opens, and the line between two adjacent `a:br`s. What the markup carries there is a size for text inserted at that point — a break's `a:rPr` "sets the formatting of text for the line break so that if text is later inserted there" (§21.1.2.2.1), and `a:endParaRPr` holds "the text run properties that are to be used if another run is inserted after the last run" (§21.1.2.2.3). | **That size**: a paragraph's last line takes its `a:endParaRPr`, any other line a break ends takes that break's `a:rPr`, and 11 pt (§7.3) where neither the element nor the level states an `@sz`. Where the file states no `a:endParaRPr`, the last line takes the `a:br` before it, and the level of a paragraph that has none. A line that a line feed ends takes the run the line feed stands in. A line behind a line feed is the rest of that run: it has its size whatever the end or the break behind it states, in the font of that end or break, and in the run's own where there is none. An `a:r` without a letter counts for nothing, whatever it states; an `a:fld` without a text gives the line its size as such a rest does. The size of a break never raises a line that holds text; its font does, at the size of the text before it (§7.6). **Measured** (2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, sheet "Spacing") for the break, the two breaks and the empty paragraph, and (2026-12-31, the same build, book "faces", sheet "Last lines") for everything else said here, on 53 bodies. Implemented in `ShapeTextLayout`; driven by `ShapeTextLayoutTests`. `LAY/textbox-rich`'s `Wrap None` ends a line with an `a:br` whose `a:rPr` states no size, so no committed body separates the readings | Probe: a line of 11 pt runs ended by an `a:br` whose `a:rPr` states `sz="2400"`; a paragraph holding only such a break; and an empty paragraph whose `a:endParaRPr` states `sz="2400"` between two of 11 pt. Read every baseline. |
 | OPEN-51 | §7.2, §7.3: **a paragraph that states no `@marL` or `@indent`.** ECMA-376 §21.1.2.2.7 states both defaults — "If this attribute is omitted, then a value of 347663 is implied" for `@marL`, and −342900 for `@indent` — which would put a paragraph's first line 4763 EMU (0.375 pt) inside the body rect and every later line 27.37 pt inside it. Record §3.7 measured a paragraph stating neither (`<a:pPr algn="l"/>`, row 10, all four insets zero) printing its first line at 79.22 pt against a frame edge of 79.2 — at the edge, not 0.375 pt in. | **Both zero**: every line of a paragraph that states neither starts at the body rect's left edge — the measured first line, and the same edge for every line a wrap adds, which §3.7's single-line bodies under `wrap="none"` could not show. Implemented in `ShapeTextLayout`; driven by `ShapeTextLayoutTests`. `LAY/textbox-rich`'s `Wrap Square` and `Norm Autofit` wrap with no `a:pPr` at all | Probe: one paragraph long enough to take three lines under `wrap="square"`, stating no `a:pPr` attribute, beside the same paragraph with `marL="0" indent="0"` as the control; read each line's x. |
-| OPEN-52 | §7.3: **a run's properties §7.3 does not name.** §7.3 states a run's face, size, colour ladder, `@u`/`@strike`, `@baseline`, `a:fld`, `a:br`, `a:tab` and bullets. `CT_TextCharacterProperties` (ECMA-376 Part 1 §21.1.2.3.9) holds more that changes the ink — a fill other than `a:solidFill` (`a:noFill`, `a:gradFill`, `a:blipFill`, `a:pattFill`, `a:grpFill`), a text outline `a:ln`, `a:highlight` (§21.1.2.3.4), an underline's own `a:uLn` or `a:uFill` (§21.1.2.3.14, §21.1.2.3.12), `a:hlinkClick` (§21.1.2.3.5), `a:rtl` (§21.1.2.2.8), `@cap`, `@spc`, `@kern` and `@normalizeH` — and neither document says how any of it is drawn. | **`a:noFill` draws no ink**: it "specifies that no fill is applied to the parent element" (§20.1.8.44), so the run's text and its rules put nothing on the page, and the run keeps its advance in the line as a run of spaces keeps its; `rendered`. **The rest are drawn as if absent and reported**, `approximated` + W4209, in two classes. *Paint*: a gradient, picture, pattern or group fill takes §7.3's ladder; an `a:ln` stating a paint is not stroked, while one stating none, or `a:noFill`, paints nothing — §5's measured reading of an outline (OPEN-12), taken here for a text outline — and is not reported; a highlight is not painted; an underline's own line or fill, on a run that draws an underline, is drawn as FS-06 §8's rule in the run's colour; and a hyperlink, whose colour §21.1.2.3.5 leaves to "the generating application", is drawn in the ladder's. *Typography*: `@cap` `small` or `all` leaves the characters as stored; an `@spc` other than 0 adds no spacing; `@normalizeH` equalises nothing; and an `a:rtl` whose `@val` is true neither takes the `a:cs` face nor turns its neutral characters, `@val` being false where omitted. **Read for nothing**: `a:ea`, `a:cs` and `a:sym`, because §7.3's face is `a:latin` and FS-06 §6.4's chain chooses the face for a character it lacks; `a:hlinkMouseOver`, a pointer's hover, which prints nothing; `a:uLnTx` and `a:uFillTx`, which say the underline follows the text, as it is drawn; `@lang` and `@altLang`, because FS-06 §6 takes the language from its own itemization; `@kumimoji`, numbers in east-asian vertical text, which §7.5 draws as `vert` and reports; and `@noProof`, `@dirty`, `@err`, `@smtClean`, `@smtId` and `@bmk`, which are editing state. Implemented in `DrawingMlReader`, `ShapeTextRules` and `ShapeTextLayout`; driven by `ShapeReaderTests`, `ShapeTextRulesTests` and `ShapeTextLayoutTests`. No committed body states any of them | Probe: one text box per property, each run beside a plain control — the four fills other than solid and `a:noFill`, an `a:ln` with a solid fill at 1 pt, a yellow `a:highlight`, `u="sng"` under a red `a:uLn w="38100"`, an `a:hlinkClick`, `a:rtl val="1"` over Latin text and over Arabic, `cap="small"`, `cap="all"`, `spc="500"` and `normalizeH="1"`; read each glyph's position and colour and every other path in the export. |
+| OPEN-52 | §7.3: **a run's properties §7.3 does not name.** §7.3 states a run's face, size, colour ladder, `@u`/`@strike`, `@baseline`, `a:fld`, `a:br`, `a:tab` and bullets. `CT_TextCharacterProperties` (ECMA-376 Part 1 §21.1.2.3.9) holds more that changes the ink — a fill other than a colour (`a:noFill`, `a:blipFill`), `a:highlight` (§21.1.2.3.4), an underline's own `a:uLn` or `a:uFill` (§21.1.2.3.14, §21.1.2.3.12), `a:hlinkClick` (§21.1.2.3.5), `a:rtl` (§21.1.2.2.8), `@cap`, `@spc`, `@kern` and `@normalizeH` — and neither document says how any of it is drawn. Gradients, patterns, `a:grpFill`, outlines and effects of letters are measured and drawn since 2027-01-01 (§7.7). | **`a:noFill` draws no ink**: it "specifies that no fill is applied to the parent element" (§20.1.8.44), so the run's text and its rules put nothing on the page, and the run keeps its advance in the line as a run of spaces keeps its; `rendered`. **The rest are drawn as if absent and reported**, `approximated` + W4209, in two classes. *Paint*: a picture as the fill takes §7.3's ladder; a highlight is not painted; an underline's own line or fill, on a run that draws an underline, is drawn as FS-06 §8's rule in the run's colour; and a hyperlink, whose colour §21.1.2.3.5 leaves to "the generating application", is drawn in the ladder's. *Typography*: `@cap` `small` or `all` leaves the characters as stored; an `@spc` other than 0 adds no spacing; `@normalizeH` equalises nothing; and an `a:rtl` whose `@val` is true neither takes the `a:cs` face nor turns its neutral characters, `@val` being false where omitted. **Read for nothing**: `a:ea`, `a:cs` and `a:sym`, because §7.3's face is `a:latin` and FS-06 §6.4's chain chooses the face for a character it lacks; `a:hlinkMouseOver`, a pointer's hover, which prints nothing; `a:uLnTx` and `a:uFillTx`, which say the underline follows the text, as it is drawn; `@lang` and `@altLang`, because FS-06 §6 takes the language from its own itemization; `@kumimoji`, numbers in east-asian vertical text, which §7.5 draws as `vert` and reports; and `@noProof`, `@dirty`, `@err`, `@smtClean`, `@smtId` and `@bmk`, which are editing state. Implemented in `DrawingMlReader`, `ShapeTextRules` and `ShapeTextLayout`; driven by `ShapeReaderTests`, `ShapeTextRulesTests` and `ShapeTextLayoutTests`. No committed body states any of them | Probe: one text box per property, each run beside a plain control — a picture as the fill, a yellow `a:highlight`, `u="sng"` under a red `a:uLn w="38100"`, an `a:hlinkClick`, `a:rtl val="1"` over Latin text and over Arabic, `cap="small"`, `cap="all"`, `spc="500"` and `normalizeH="1"`; read each glyph's position and colour and every other path in the export. |
 | OPEN-53 | §7.2: **body and paragraph attributes §7.2 does not name.** `a:bodyPr` (ECMA-376 Part 1 §21.1.2.1.1) holds `@numCol`, `@spcCol`, `@rtlCol`, `@compatLnSpc`, `@spcFirstLastPara`, `@forceAA`, `@fromWordArt` and an `a:flatTx` child; `a:pPr` (§21.1.2.2.7) holds `@marR`, `@fontAlgn`, `@rtl`, `@latinLnBrk`, `@eaLnBrk`, `@hangingPunct`, `@defTabSz` and an `a:tabLst` child. §7.2 names none of them. | **Two the standard states in full are laid out as stated**, `rendered`: `@marR` — "the text body inset and the marR attributes are additive", 0 where omitted — ends every line of its paragraph that far inside the body rect's right edge, and `@spcFirstLastPara`, false where omitted, lets the body's first `a:spcBef` and last `a:spcAft` count only where it is true. **Six are laid out as if absent and reported**, `approximated` + W4209: `@numCol` above 1 (one column is drawn); `@compatLnSpc="1"`, a spacing "decided in a simplistic manner" with no arithmetic stated (§7.2's pitch is drawn); a `@fontAlgn` of `t`, `ctr` or `b` (every run of a line sits on one baseline, which is `base`, what an absent `@fontAlgn` states — `auto` is drawn as `base` and not reported); `@rtl="1"` (the paragraph is laid out left to right); and `@eaLnBrk="0"` and `@hangingPunct="1"`, because FS-03 §8.5's breaker — UAX #14, by FS-06 §12 — reads neither: it breaks between ideographs and, by its LB13, never before a closing mark or a full stop, which are the two attributes' defaults and are not reported. **Read for nothing**: `@spcCol` and `@rtlCol`, which space and order columns that are not drawn; `@forceAA`, an anti-aliasing hint; `@fromWordArt`, a record of where the text came from; `a:flatTx`, which keeps the text out of a 3-D scene that is not drawn; `@defTabSz` and `a:tabLst`, because a tab is drawn as U+0020 (FS-06 OPEN-6), where Excel goes to a stop; and `@latinLnBrk`, because Excel divides a word wider than the box whether it is 1 or 0 (§7.2). It has a part in **Korean** (Excel 16.0.20625, 31 December 2026; one paragraph in seven widths): with `@lang` `ko-KR` a line ends at the spaces only, whatever `@eaLnBrk` says, and with `@latinLnBrk` 1, with `@lang` `en-US` or without one between any two syllables. Here it always may end between two syllables, because `@lang` is not read; a body with such a line is `approximated` + W4209. Implemented in `DrawingMlReader`, `ShapeTextRules` and `ShapeTextLayout`; driven by `ShapeReaderTests`, `ShapeTextRulesTests` and `ShapeTextLayoutTests`. No committed body states any of them | Probe: two paragraphs each with 12 pt `a:spcBef` and `a:spcAft`, under `spcFirstLastPara` 0 and 1 and under `@anchor` `t` and `b`; a right-aligned paragraph at `marR="254000"`; a body at `numCol="2"`; one at `compatLnSpc="1"` beside the same at 0; a line of 9 pt and 24 pt runs under each `@fontAlgn`; an `rtl="1"` paragraph of Latin text; a line of ideographs and one ending in a full stop that does not fit, under `eaLnBrk="0"` and `hangingPunct="1"`. Read every baseline and glyph x. |

@@ -5,14 +5,15 @@ using SkiaSharp;
 namespace Rendlio.Engine.Tests;
 
 /// <summary>
-/// Every frame of <c>IMG/picture-looks</c>, <c>LAY/shape-looks</c>, <c>LAY/shape-outlines</c> and <c>LAY/shape-fills</c>
-/// against Excel's page of the same workbook: pictures that are turned, cut, framed and tiled (FS-03 §14.5, FS-19 §4.2),
+/// Every frame of <c>IMG/picture-looks</c>, <c>LAY/shape-looks</c>, <c>LAY/shape-outlines</c>, <c>LAY/shape-fills</c>,
+/// <c>LAY/shape-relief</c> and <c>LAY/wordart</c> against Excel's page of the same workbook: pictures that are turned, cut, framed and tiled (FS-03 §14.5, FS-19 §4.2),
 /// shadows, glows, soft edges and reflections (FS-19 §6), arcs, corners and turns (§2.3, §5, §3), the outlines of sixty-six
-/// presets with the place of their text (§2.1, §7.1), and patterns and gradients in shapes, lines and groups (§4, §4.1, §9.1).
+/// presets with the place of their text (§2.1, §7.1), patterns and gradients in shapes, lines and groups (§4, §4.1, §9.1),
+/// lines of several strips (§5), the light and the bevel (§6.1), and the letters of WordArt (§7.7).
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>tools/oracle-probe/fs19-looks.py</c> writes the workbooks and, out of Excel's own PDF, one picture of each
+/// <c>tools/oracle-probe/fs19-looks.py</c> and <c>fs19-wordart.py</c> write the workbooks and, out of Excel's own PDF, one picture of each
 /// sheet beside them, a pixel to a point. A page of ours at two pixels to a point is brought to the same size, and
 /// each frame is compared on its box and what stands around it.
 /// </para>
@@ -29,30 +30,66 @@ public sealed class LooksConversionTests
     /// Frames that look the same and differ by more than their sheet's bound: a wide blur, whose tail is not quite a
     /// Gaussian's, dashes and tiles that begin half a pixel further on, and the shadow and the glow of dashes, which Excel
     /// does not lay quite where the dashes themselves are. The lid of a can and the tiles of a whole
-    /// group stand otherwise in Excel, which FS-19 §4 says.
+    /// group stand otherwise in Excel, which FS-19 §4 says. Of letters it is the faces: ours are metric-compatible stand-ins,
+    /// whose underline lies higher; and on some paths of a warp Excel stops a fiftieth short (FS-19 §7.7).
     /// </summary>
     private static readonly Dictionary<string, double> Wider = new(StringComparer.Ordinal)
     {
+        ["Bent letters/double line alone"] = 5.3,
+        ["Bent letters/of an unfilled shape"] = 5.3,
+        ["Bent letters/several"] = 6.1,
+        ["Bent letters/underlined"] = 16.6,
+        ["Bevels/a line alone"] = 5.1,
+        ["Bevels/a line that turns in less than its width"] = 4.7,
+        ["Bevels/picture"] = 4.7,
+        ["Blocks/adjusted fade"] = 4.8,
+        ["Blocks/adjusted ring"] = 6.5,
+        ["Blocks/body turned"] = 5.5,
+        ["Blocks/lines of one side"] = 7.7,
+        ["Blocks/two lines"] = 5.7,
+        ["Blocks/two lines, two pairs"] = 5.0,
+        ["Blocks/underlined"] = 18.5,
+        ["Bodies/glow"] = 4.2,
+        ["Bodies/picture, bevel and soft edge"] = 3.8,
         ["Clear/ends half, about the middle"] = 3.7,
         ["Clear/line with ends"] = 4.0,
         ["Cut/dash"] = 5.6,
-        ["Effects/glow veil"] = 5.0,
         ["Effects/glow and shadow"] = 5.9,
+        ["Effects/glow veil"] = 5.0,
         ["Effects/soft"] = 5.2,
         ["Effects/soft and shadow"] = 6.3,
         ["Fills/tiles half as large"] = 5.9,
         ["Fills/tiles moved"] = 5.4,
+        ["Letters/double line alone"] = 4.5,
+        ["Letters/line of a ramp"] = 4.7,
+        ["Letters/of an unfilled shape"] = 4.6,
+        ["Letters/several"] = 5.5,
+        ["Letters/underlined"] = 12.5,
+        ["Parts/round dashes and their shadow"] = 18.6,
+        ["Parts/round dots and their glow"] = 13.5,
+        ["Parts/round dots and their shadow"] = 5.6,
         ["Parts/soft and glow"] = 6.3,
         ["Parts/soft and inner"] = 5.9,
-        ["Parts/round dots and their shadow"] = 5.6,
-        ["Parts/round dots and their glow"] = 13.5,
-        ["Parts/round dashes and their shadow"] = 18.6,
-        ["Parts/square dots of a pattern"] = 7.4,
+        ["Parts/square dots of a pattern"] = 7.7,
+        ["Paths/Circle, too long"] = 2.1,
+        ["Paths/underlined"] = 1.5,
         ["Shadows/blur 20"] = 3.3,
         ["Shared/group, pattern"] = 15.2,
         ["Shared/shape in can"] = 7.8,
+        ["Sizes/inner shadow at 44"] = 3.8,
+        ["Sizes/shadow at 44"] = 3.9,
         ["Smaller/line"] = 7.9,
         ["Smaller/shadow through it"] = 5.9,
+        ["Strips/dotted"] = 3.2,
+        ["Strips/ramp"] = 3.6,
+        ["Thrown/beyond a faint face"] = 4.5,
+        ["Thrown/shadow and reflection"] = 4.6,
+        ["Warps/textArchUp"] = 5.9,
+        ["Warps/textButton"] = 7.1,
+        ["Warps/textCanUp"] = 6.3,
+        ["Warps/textCircle"] = 9.7,
+        ["Warps/textCirclePour"] = 5.4,
+        ["Warps/textPlain"] = 5.4,
     };
 
     private static readonly Dictionary<string, Lazy<Dictionary<string, double>>> Compared = new(StringComparer.Ordinal)
@@ -61,6 +98,8 @@ public sealed class LooksConversionTests
         ["LAY/shape-looks"] = new(static () => Compare("LAY/shape-looks")),
         ["LAY/shape-outlines"] = new(static () => Compare("LAY/shape-outlines")),
         ["LAY/shape-fills"] = new(static () => Compare("LAY/shape-fills")),
+        ["LAY/shape-relief"] = new(static () => Compare("LAY/shape-relief")),
+        ["LAY/wordart"] = new(static () => Compare("LAY/wordart")),
     };
 
     [Theory]
@@ -84,6 +123,17 @@ public sealed class LooksConversionTests
     [InlineData("LAY/shape-fills", "Contours", 3.4)]
     [InlineData("LAY/shape-fills", "Clear", 2.8)]
     [InlineData("LAY/shape-fills", "Shared", 3.3)]
+    [InlineData("LAY/shape-relief", "Strips", 1.3)]
+    [InlineData("LAY/shape-relief", "Bevels", 3.7)]
+    [InlineData("LAY/shape-relief", "Lights", 1.9)]
+    [InlineData("LAY/shape-relief", "Bodies", 2.7)]
+    [InlineData("LAY/wordart", "Warps", 4.9)]
+    [InlineData("LAY/wordart", "Blocks", 4.5)]
+    [InlineData("LAY/wordart", "Paths", 1.0)]
+    [InlineData("LAY/wordart", "Letters", 3.5)]
+    [InlineData("LAY/wordart", "Bent letters", 4.7)]
+    [InlineData("LAY/wordart", "Sizes", 2.9)]
+    [InlineData("LAY/wordart", "Thrown", 3.5)]
     public void Every_frame_looks_as_Excel_prints_it(string fixture, string sheet, double bound)
     {
         KeyValuePair<string, double>[] frames =

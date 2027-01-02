@@ -42,7 +42,11 @@ internal sealed record ShapeStrokeStyle(
     IrLineCap Cap,
     IrLineJoin Join,
     ShapeArrowhead? Head,
-    ShapeArrowhead? Tail);
+    ShapeArrowhead? Tail)
+{
+    /// <summary>§5's <c>@cmpd</c>: the strips the line has side by side, or none for a single line.</summary>
+    internal ImmutableArray<StrokeBand> Bands { get; init; } = [];
+}
 
 /// <summary>One thing a frame paints, laid out in sheet points and emitted once per page.</summary>
 /// <remarks>
@@ -92,7 +96,11 @@ internal sealed record ShapeStrokeOp(
 /// a run "black over a navy fill" (FS-19 §7.3, record §3.7), which is ink a fill painted afterwards
 /// would have covered.
 /// </remarks>
-internal sealed record ShapeTextOp(IReadOnlyList<IrOp> Ops, ShapeTextClip? Clip) : ShapePaintOp;
+internal sealed record ShapeTextOp(IReadOnlyList<IrOp> Ops, ShapeTextClip? Clip) : ShapePaintOp
+{
+    /// <summary>What its letters draw as outlines, beneath the ops and inside the same clip (§7.7).</summary>
+    internal ImmutableArray<ShapePaintOp> Letters { get; init; } = [];
+}
 
 /// <summary>
 /// A picture or a chart standing in the group, between the shapes it was written between (FS-19 §9.2).
@@ -203,10 +211,15 @@ internal sealed class ShapeFramePlan : IChartFramePlan
                 case ShapeTextOp text:
                     foreach (IrOp drawn in text.Ops)
                     {
-                        if (Bounds(drawn) is IrRect glyphs && Within(glyphs, text.Clip) is IrRect seen)
+                        if (!IsUnseen(drawn) && Bounds(drawn) is IrRect glyphs && Within(glyphs, text.Clip) is IrRect seen)
                         {
                             Add(seen);
                         }
+                    }
+
+                    if (InkOf(text.Letters) is IrRect outlines && Within(outlines, text.Clip) is IrRect shown)
+                    {
+                        Add(shown);
                     }
 
                     break;
@@ -241,6 +254,9 @@ internal sealed class ShapeFramePlan : IChartFramePlan
         return right > left && bottom > top ? new IrRect(left, top, right - left, bottom - top) : null;
     }
 
+    /// <summary>Whether an op is a text that is there to be found, and drawn as outlines beside it.</summary>
+    private static bool IsUnseen(IrOp op) => op is IrTextOp text && (text.Rgba & 0xFFu) == 0;
+
     private static IrRect? Bounds(IrOp op) => op switch
     {
         // The size above the baseline and a third of it below: every face's letters are inside that.
@@ -263,7 +279,13 @@ internal sealed class ShapeFramePlan : IChartFramePlan
         }
 
         List<IrOp> emitted = [];
-        foreach (ShapePaintOp op in _ops)
+        Paint(emitted, _ops, transform, clip);
+        return emitted;
+    }
+
+    private static void Paint(List<IrOp> emitted, ImmutableArray<ShapePaintOp> ops, FrameTransform transform, IrRect clip)
+    {
+        foreach (ShapePaintOp op in ops)
         {
             switch (op)
             {
@@ -275,11 +297,11 @@ internal sealed class ShapeFramePlan : IChartFramePlan
                     break;
 
                 case ShapeStrokeOp stroke:
-                    Stroke(emitted, stroke, transform);
+                    Stroke(emitted, stroke, transform, clip);
                     break;
 
-                case ShapeTextOp text when Reaches(text, transform, clip):
-                    Text(emitted, text, transform, clip);
+                case ShapeTextOp text:
+                    Text(emitted, Reaches(text, transform, clip) ? text : text with { Ops = [] }, transform, clip);
                     break;
 
                 case ShapePictureOp picture:
@@ -290,14 +312,13 @@ internal sealed class ShapeFramePlan : IChartFramePlan
                     break;
             }
         }
-
-        return emitted;
     }
 
     /// <summary>
     /// Whether a body has a line on a part of a page. Measured (FS-19 §10.1): a shape that a page break cuts has its
-    /// text on the pages that its letters reach, and not on the others. Behind the clip nobody would see it there, and a
-    /// search would find it all the same. No search finds a turned text, which is outlines: it stays as it is.
+    /// text on the pages that its letters reach or nearly reach, and not on the others; one that cuts its text at its frame has
+    /// it only where the frame itself reaches. Behind the clip nobody would see it there, and a search would find it all the
+    /// same. No search finds a turned text, which is outlines: it stays as it is.
     /// </summary>
     private static bool Reaches(ShapeTextOp text, FrameTransform transform, IrRect region)
     {
@@ -314,10 +335,16 @@ internal sealed class ShapeFramePlan : IChartFramePlan
                 return true;
             }
 
-            // Letters that lean or have a tail reach out of their line.
-            double beside = Beside * run.SizePt;
-            IrRect at = transform.Map(line with { X = line.X - beside, W = line.W + (2.0 * beside) });
-            if (at.X < region.X + region.W && region.X < at.X + at.W && at.Y < region.Y + region.H && region.Y < at.Y + at.H)
+            double beside = HalfLine * run.SizePt;
+            IrRect near = new(
+                line.X - beside,
+                run.YBaselinePt - (TallestLetter * run.SizePt),
+                line.W + (2.0 * beside),
+                (TallestLetter + Descent + HalfLine) * run.SizePt);
+            if (Within(near, text.Clip) is { } seen
+                && transform.Map(seen) is var at
+                && at.X < region.X + region.W + RightEdgePt && region.X < at.X + at.W
+                && at.Y < region.Y + region.H && region.Y < at.Y + at.H)
             {
                 return true;
             }
@@ -327,10 +354,16 @@ internal sealed class ShapeFramePlan : IChartFramePlan
     }
 
     /// <summary>
-    /// How far beside a page a text may begin or end and still be written on it, as a share of the size. Measured: 15 pt
-    /// are near enough at 28 pt and 22 are not, at 11 pt 7.3 are, and at 9 pt 5 are and 9 are not.
+    /// How far beside a page, or above it, a text may end and still be written on it, as a share of the size. Measured
+    /// with five faces at eight sizes: half the height of its line, which is 0.57 to 0.61 of the size.
     /// </summary>
-    private const double Beside = 0.7;
+    private const double HalfLine = 0.59;
+
+    /// <summary>How much farther than that on the right of the page, in points: measured 0.8 to 1.1.</summary>
+    private const double RightEdgePt = 1.0;
+
+    /// <summary>How far a line reaches under its baseline, as a share of the size.</summary>
+    private const double Descent = 0.25;
 
     /// <summary>How far a letter with a mark on its mark stands over the line, as a share of the size.</summary>
     private const double TallestLetter = 1.25;
@@ -359,7 +392,7 @@ internal sealed class ShapeFramePlan : IChartFramePlan
     /// </remarks>
     private static void Text(List<IrOp> emitted, ShapeTextOp text, FrameTransform transform, IrRect region)
     {
-        if (text.Ops.Count == 0)
+        if (text.Ops.Count == 0 && text.Letters.IsEmpty)
         {
             return;
         }
@@ -375,6 +408,7 @@ internal sealed class ShapeFramePlan : IChartFramePlan
                 clip.Vertical ? body.H : region.H)));
         }
 
+        Paint(emitted, OnPage(text.Letters, transform, region), transform, region);
         foreach (IrOp op in text.Ops)
         {
             // A page ends with the line that its foot cuts; those behind it are the next page's (§10.1).
@@ -391,6 +425,67 @@ internal sealed class ShapeFramePlan : IChartFramePlan
         }
     }
 
+    /// <summary>
+    /// The letters that a page shows: the outlines of a word across twenty pages are long, and most of those pages show one letter
+    /// or none. An outline that stays clear of the page covers nothing there under either fill rule.
+    /// </summary>
+    private static ImmutableArray<ShapePaintOp> OnPage(ImmutableArray<ShapePaintOp> letters, FrameTransform transform, IrRect region)
+    {
+        ImmutableArray<ShapePaintOp>.Builder shown = ImmutableArray.CreateBuilder<ShapePaintOp>(letters.Length);
+        foreach (ShapePaintOp op in letters)
+        {
+            switch (op)
+            {
+                case ShapeFillOp fill when Near(fill.Segments, 0.0) is var segments:
+                    if (!segments.IsEmpty)
+                    {
+                        shown.Add(fill with { Segments = segments });
+                    }
+
+                    break;
+
+                // A pointed corner stands out by ten half widths at the most.
+                case ShapeStrokeOp stroke when Near(stroke.Segments, 5.0 * stroke.Style.WidthPt) is var segments:
+                    if (!segments.IsEmpty)
+                    {
+                        shown.Add(stroke with { Segments = segments });
+                    }
+
+                    break;
+
+                default:
+                    shown.Add(op);
+                    break;
+            }
+        }
+
+        return shown.ToImmutable();
+
+        ImmutableArray<IrPathSeg> Near(ImmutableArray<IrPathSeg> path, double by)
+        {
+            ImmutableArray<IrPathSeg>.Builder near = ImmutableArray.CreateBuilder<IrPathSeg>();
+            for (int from = 0, next; from < path.Length; from = next)
+            {
+                next = from + 1;
+                while (next < path.Length && path[next].Cmd != 'M')
+                {
+                    next++;
+                }
+
+                ImmutableArray<IrPathSeg> run = path[from..next];
+                if (!PathBounds.TryMeasure(run, out IrRect bounds)
+                    || (transform.Map(new IrRect(bounds.X - by, bounds.Y - by, bounds.W + (2.0 * by), bounds.H + (2.0 * by))) is var at
+                        && at.X <= region.X + region.W && region.X <= at.X + at.W
+                        && at.Y <= region.Y + region.H && region.Y <= at.Y + at.H))
+                {
+                    near.AddRange(run);
+                }
+            }
+
+            return near.Count == path.Length ? path : near.ToImmutable();
+        }
+    }
+
     /// <summary>One sheet-space subpath as a page-space one.</summary>
     private static ImmutableArray<IrPathSeg> Map(ImmutableArray<IrPathSeg> segments, FrameTransform transform) =>
         PathTransform.Apply(
@@ -403,7 +498,7 @@ internal sealed class ShapeFramePlan : IChartFramePlan
     internal static List<IrOp> Drawn(ShapeStrokeOp stroke)
     {
         List<IrOp> drawn = [];
-        Stroke(drawn, stroke, new FrameTransform(0.0, 0.0, 1.0));
+        Stroke(drawn, stroke, new FrameTransform(0.0, 0.0, 1.0), region: null);
         return drawn;
     }
 
@@ -411,7 +506,7 @@ internal sealed class ShapeFramePlan : IChartFramePlan
     /// One stroked subpath on one page: FS-19 §5's stroke at the drawn width, with §5.2's line ends
     /// built at that width and the shaft stopped where each head begins.
     /// </summary>
-    private static void Stroke(List<IrOp> emitted, ShapeStrokeOp op, FrameTransform transform)
+    private static void Stroke(List<IrOp> emitted, ShapeStrokeOp op, FrameTransform transform, IrRect? region)
     {
         ImmutableArray<IrPathSeg> path = Map(op.Segments, transform);
         double widthPt = transform.Scaled(op.Style.WidthPt);
@@ -427,13 +522,21 @@ internal sealed class ShapeFramePlan : IChartFramePlan
             path = WithHead(op.Style.Tail, path, atStart: false, widthPt, op.Style, ref heads);
         }
 
-        emitted.Add(new IrStrokePathOp(
-            [.. path],
+        var shaft = new IrStrokePathOp(
+            op.Style.DashPt is { IsDefaultOrEmpty: false } && op.Style.Bands.IsEmpty ? [.. FromBelow(path)] : [.. path],
             op.Style.Rgba,
             widthPt,
             Dash(op.Style.DashPt, transform),
             op.Style.Cap,
-            op.Style.Join));
+            op.Style.Join);
+        if (op.Style.Bands.IsEmpty)
+        {
+            emitted.Add(shaft);
+        }
+        else if (StrokeOutline.Strips(shaft, op.Style.Bands, region) is { IsEmpty: false } strips)
+        {
+            emitted.Add(new IrFillPathOp([.. strips], op.Style.Rgba, ShapeOutline.FillRule));
+        }
 
         // After the shaft, so a filled head covers the stroke's own end rather than being covered
         // by it — §5.2's insets leave the two overlapping by design ("no cap shows behind the head").
@@ -441,6 +544,36 @@ internal sealed class ShapeFramePlan : IChartFramePlan
         {
             emitted.AddRange(heads);
         }
+    }
+
+    /// <summary>
+    /// An upright rectangle as Excel's page has it: from its lower left corner along its bottom (measured). It shows in
+    /// where the dashes of the line fall, and nowhere else. Any other path is left as it is.
+    /// </summary>
+    private static ImmutableArray<IrPathSeg> FromBelow(ImmutableArray<IrPathSeg> path)
+    {
+        if (path is not [{ Cmd: 'M' } one, { Cmd: 'L' } two, { Cmd: 'L' } three, { Cmd: 'L' } four, { Cmd: 'Z' } end]
+            || !(Level(one, two) && Plumb(two, three) && Level(three, four) && Plumb(four, one)
+                || (Plumb(one, two) && Level(two, three) && Plumb(three, four) && Level(four, one))))
+        {
+            return path;
+        }
+
+        double left = Math.Min(one.Args[0], three.Args[0]);
+        double right = Math.Max(one.Args[0], three.Args[0]);
+        double top = Math.Min(one.Args[1], three.Args[1]);
+        double bottom = Math.Max(one.Args[1], three.Args[1]);
+        return
+        [
+            new IrPathSeg('M', [left, bottom]),
+            new IrPathSeg('L', [right, bottom]),
+            new IrPathSeg('L', [right, top]),
+            new IrPathSeg('L', [left, top]),
+            end,
+        ];
+
+        static bool Level(IrPathSeg from, IrPathSeg to) => Math.Abs(from.Args[1] - to.Args[1]) < 1e-6;
+        static bool Plumb(IrPathSeg from, IrPathSeg to) => Math.Abs(from.Args[0] - to.Args[0]) < 1e-6;
     }
 
     /// <summary>

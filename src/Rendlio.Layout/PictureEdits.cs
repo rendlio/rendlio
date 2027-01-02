@@ -202,6 +202,15 @@ internal sealed class PictureEdits
     /// </summary>
     private const long HeldShare = 8;
 
+    /// <summary>
+    /// The most corners and dashes the compound lines of a workbook have together: each is some fifty points of a path on
+    /// every page that shows it.
+    /// </summary>
+    internal const long MostPieces = 100_000;
+
+    /// <summary>How often the pixels of an effect count besides, that are held until another is painted of them.</summary>
+    private const long KeptShare = 4;
+
     private readonly Dictionary<string, EditedPicture?> _made = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly HashSet<string> _refused = new(StringComparer.OrdinalIgnoreCase);
@@ -220,6 +229,8 @@ internal sealed class PictureEdits
     private readonly HashSet<string> _photographs = new(StringComparer.OrdinalIgnoreCase);
 
     private EditBudget? _budget;
+
+    private long _pieces;
 
     /// <summary>The payload that holds only what a page shows of a part.</summary>
     /// <param name="source">A <c>jpeg</c> or <c>png</c> payload.</param>
@@ -448,6 +459,35 @@ internal sealed class PictureEdits
         Registration working = new(governor, pixels * PaintedPixelBytes, 0L);
         governor.Checkpoint(PipelineStage.Layout);
         return working;
+    }
+
+    /// <summary>
+    /// Counts the pixels of effects that are held until the effect of another frame is painted of them. They were counted when
+    /// they were painted, and then given back; those that stay are memory, and a file of a few kilobytes can ask for many.
+    /// </summary>
+    /// <param name="pixels">How many they are.</param>
+    /// <param name="governor">The run's governor.</param>
+    /// <exception cref="ResourceLimitException">As in <see cref="Make"/>.</exception>
+    internal void Keeping(long pixels, ResourceGovernor governor)
+    {
+        if (pixels > 0)
+        {
+            Budget(governor).Charge(pixels * KeptShare);
+        }
+    }
+
+    /// <summary>Counts what a compound line is cut into, before it is.</summary>
+    /// <param name="pieces">How many corners and dashes it has.</param>
+    /// <returns>Whether the workbook still has room for them. If not, they are not counted.</returns>
+    internal bool Cut(double pieces)
+    {
+        if (!(pieces <= MostPieces - _pieces))
+        {
+            return false;
+        }
+
+        _pieces += (long)pieces;
+        return true;
     }
 
     private EditedPicture? Edit(

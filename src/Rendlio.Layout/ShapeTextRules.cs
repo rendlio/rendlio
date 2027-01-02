@@ -45,6 +45,12 @@ namespace Rendlio.Layout;
 /// </remarks>
 internal readonly record struct TextOrientation(long Angle, bool Mirrored)
 {
+    /// <summary>Whether an odd number of the levels are mirrored from top to bottom.</summary>
+    internal bool UpsideDown { get; init; }
+
+    /// <summary>What the chain turns with every mirror of it left aside: a light turns with that alone (FS-19 §6.1).</summary>
+    internal long Turned => UpsideDown ? Normalised(Angle + HalfTurn) : Angle;
+
     /// <summary>A full turn in <c>ST_Angle</c>'s units — <see cref="DegreeTrig.FullTurn"/>, as an integer.</summary>
     internal const long FullTurn = 21_600_000;
 
@@ -69,7 +75,7 @@ internal readonly record struct TextOrientation(long Angle, bool Mirrored)
     /// and toggles the mirror, and a horizontal one toggles the mirror alone.
     /// </remarks>
     internal static TextOrientation Of(bool flipH, bool flipV, long rotation) => flipV
-        ? new TextOrientation(Normalised(rotation + HalfTurn), !flipH)
+        ? new TextOrientation(Normalised(rotation + HalfTurn), !flipH) { UpsideDown = true }
         : new TextOrientation(Normalised(rotation), flipH);
 
     /// <summary>This orientation applied after <paramref name="inner"/> — the outer level first in the chain.</summary>
@@ -77,7 +83,10 @@ internal readonly record struct TextOrientation(long Angle, bool Mirrored)
     /// <returns><c>this ∘ inner</c>.</returns>
     internal TextOrientation Then(TextOrientation inner) => new(
         Normalised(Angle + (Mirrored ? -inner.Angle : inner.Angle)),
-        Mirrored != inner.Mirrored);
+        Mirrored != inner.Mirrored)
+    {
+        UpsideDown = UpsideDown != inner.UpsideDown,
+    };
 
     /// <summary>An angle normalised into <c>[0, FullTurn)</c>.</summary>
     /// <param name="angle">Any angle, in 60000ths of a degree.</param>
@@ -112,6 +121,9 @@ internal enum ShapeTextRule
     /// not applied.
     /// </summary>
     TextEffects,
+
+    /// <summary>§7.7: more letters than are drawn as outlines.</summary>
+    ManyLetters,
 
     /// <summary>§7.2: a body or paragraph layout property this module does not lay out — OPEN-53.</summary>
     LayoutProperty,
@@ -239,12 +251,12 @@ internal static class ShapeTextRules
 
     /// <summary>
     /// Whether a run draws no ink: its fill is <c>a:noFill</c> — ECMA-376 §20.1.8.44, "no fill is
-    /// applied to the parent element" — FS-19 OPEN-52's reading.
+    /// applied to the parent element" — FS-19 OPEN-52's reading, or <c>a:grpFill</c>, for which Excel
+    /// draws none either, whatever the group around it is filled with (measured).
     /// </summary>
     /// <param name="properties">The run's properties, or <see langword="null"/>.</param>
-    /// <returns>True for a run stating <c>a:noFill</c>.</returns>
-    internal static bool DrawsNoInk(TextRunProperties? properties) =>
-        string.Equals(properties?.NonSolidFill, "noFill", StringComparison.Ordinal);
+    /// <returns>True for a run stating one of the two.</returns>
+    internal static bool DrawsNoInk(TextRunProperties? properties) => properties?.NonSolidFill is "noFill" or "grpFill";
 
     /// <summary>
     /// The <c>ST_TextUnderlineType</c> tokens FS-06 §8 has no row for, which are drawn as its single
@@ -644,12 +656,12 @@ internal static class ShapeTextRules
         ArgumentNullException.ThrowIfNull(body);
 
         BodyProperties properties = body.Properties;
-        IReadOnlyList<ParagraphBullet?> bullets = Bullets(body, count);
 
-        // FS-19's scope table: a warp other than textNoShape, and the body's 3-D, are WordArt text
-        // effects §7 does not apply.
-        if ((properties.Warp is { } warp && !string.Equals(warp, NoWarp, StringComparison.Ordinal))
-            || properties.HasThreeD)
+        // §7.7: a warp that is not followed, and the body's 3-D, are not drawn. Along a path no paragraph has a bullet.
+        TextWarpKind warp = TextWarps.KindOf(properties);
+        bool along = warp > TextWarpKind.Envelope;
+        IReadOnlyList<ParagraphBullet?> bullets = along ? new ParagraphBullet?[body.Paragraphs.Count] : Bullets(body, count);
+        if ((warp == TextWarpKind.None && TextWarps.IsStated(properties)) || properties.HasThreeD)
         {
             yield return ShapeTextRule.TextEffects;
         }
@@ -718,7 +730,7 @@ internal static class ShapeTextRules
                     yield return ShapeTextRule.Formula;
                 }
 
-                if (runProperties?.HasEffects == true)
+                if (runProperties?.Effects is { HasOtherEffect: true })
                 {
                     yield return ShapeTextRule.TextEffects;
                 }
@@ -741,25 +753,27 @@ internal static class ShapeTextRules
             }
         }
 
-        if (properties.VerticalOverflow == TextOverflow.Ellipsis)
+        if (properties.VerticalOverflow == TextOverflow.Ellipsis && !along)
         {
             yield return ShapeTextRule.Ellipsis;
         }
 
-        if (AsksForClip(properties) && !exactClip)
+        // §7.7: a warp is never cut, and a vertical text in it is a level one unless it is stacked (measured).
+        bool warped = warp != TextWarpKind.None;
+        if (AsksForClip(properties) && !exactClip && !warped)
         {
             yield return ShapeTextRule.TurnedClip;
         }
 
         TextVertical vertical = VerticalOf(properties);
-        if (vertical is TextVertical.EastAsianVertical
-            or TextVertical.MongolianVertical
-            or TextVertical.WordArtVerticalRightToLeft)
+        if (!warped && vertical is TextVertical.EastAsianVertical
+                or TextVertical.MongolianVertical
+                or TextVertical.WordArtVerticalRightToLeft)
         {
             yield return ShapeTextRule.VerticalScript;
         }
 
-        if (vertical == TextVertical.WordArtVertical)
+        if (vertical == TextVertical.WordArtVertical || (warped && vertical == TextVertical.WordArtVerticalRightToLeft))
         {
             yield return ShapeTextRule.Stacked;
         }
@@ -778,8 +792,7 @@ internal static class ShapeTextRules
     /// nothing, so it is not reported either.
     /// </remarks>
     private static bool PaintsUnread(TextRunProperties run) =>
-        (run.NonSolidFill is not null && !DrawsNoInk(run))
-        || run.HasOutline
+        (run.NonSolidFill is not null && run.Fill is null && !DrawsNoInk(run))
         || run.HasHighlight
         || (run.HasUnderlineStyle && Underline(run.Underline, out _) != UnderlineKind.None)
         || run.HasHyperlink;
@@ -830,9 +843,14 @@ internal static class ShapeTextRules
             "The shape's text rectangle (a:rect) cannot be evaluated or lies out of reach of any page, so the "
             + "text is laid out in the whole box of the shape, which is the standard's default.",
         ShapeTextRule.TextEffects =>
-            "WordArt text effects are not applied (an a:prstTxWarp other than textNoShape, a run's a:effectLst "
-            + "or a:effectDag, or the body's a:scene3d or a:sp3d), so the text is drawn flat, unbent and without "
-            + "them.",
+            "A look of the text is not drawn: the a:scene3d or the a:sp3d of its body; an a:prstTxWarp that leads "
+            + "vertical text along a path, that the format does not have or that cannot be evaluated; or a blur, a "
+            + "fill overlay, a preset shadow or an a:effectDag of a run. Its other looks are drawn.",
+        ShapeTextRule.ManyLetters =>
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"A text of more than {ShapeTextLayout.MostLetters:#,0} letters is drawn in its plain colour and without its warp, ")
+            + "and the shadow and the reflection of its shape leave it out.",
         ShapeTextRule.LayoutProperty =>
             "The body or a paragraph asks for a layout that is not done: @numCol columns, the line spacing of "
             + "@compatLnSpc, a paragraph's @fontAlgn of t, ctr or b, its right-to-left @rtl, an @eaLnBrk of 0 or "
@@ -866,9 +884,9 @@ internal static class ShapeTextRules
         ShapeTextRule.Decoration =>
             "An @u other than sng or dbl, or @strike=\"dblStrike\", is drawn as a single line.",
         ShapeTextRule.RunPaint =>
-            "A run states a paint that is not drawn: a gradient, picture, pattern or group fill, an a:ln text "
-            + "outline, an a:highlight or an underline's own a:uLn or a:uFill, or an a:hlinkClick, whose colour "
-            + "the standard leaves to the application. The run is drawn in its plain colour alone.",
+            "A run states a paint that is not drawn: a picture as its fill, an a:highlight or an underline's own "
+            + "a:uLn or a:uFill, or an a:hlinkClick, whose colour the standard leaves to the application. The run is "
+            + "drawn in its plain colour.",
         ShapeTextRule.RunTypography =>
             "A run's @cap, @spc or @normalizeH, or its right-to-left a:rtl, is not applied, so its characters "
             + "are drawn as stored, in the a:latin face at its own spacing and from left to right.",
@@ -897,14 +915,19 @@ internal static class ShapeTextRules
             "the text rectangle (a:rect) cannot be evaluated or lies out of reach of any page; the whole box of "
             + "the shape is used",
         ShapeTextRule.TextEffects =>
-            "WordArt text effects (a:prstTxWarp, a run's a:effectLst or a:effectDag, 3-D) not applied; the text "
-            + "is drawn flat",
+            "the 3-D of the text, a warp that leads vertical text along a path or that is not known, or a blur, a fill "
+            + "overlay, a preset shadow or an a:effectDag of a run is not applied",
+        ShapeTextRule.ManyLetters =>
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"more than {ShapeTextLayout.MostLetters:#,0} letters, drawn in their plain colour and without a warp; ")
+            + "the shadow and the reflection of the shape leave them out",
         ShapeTextRule.LayoutProperty =>
             "@numCol, @compatLnSpc, @fontAlgn or a paragraph's @rtl, @eaLnBrk or @hangingPunct not applied; the "
             + "text is laid out as if it were absent",
         ShapeTextRule.RunPaint =>
-            "a run's fill, text outline, highlight or underline style is not drawn, or its hyperlink is drawn as "
-            + "plain text; the run is drawn in its plain colour",
+            "a run's picture fill, highlight or underline style is not drawn, or its hyperlink is drawn as plain "
+            + "text; the run is drawn in its plain colour",
         ShapeTextRule.RunTypography =>
             "a run's @cap, @spc, @normalizeH or a:rtl not applied",
         ShapeTextRule.Justified => "@algn just or dist drawn left",

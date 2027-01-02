@@ -46,10 +46,14 @@ public sealed class ShapeGeometryCensusTests
     private static readonly string[] GeometryFiles =
     [
         "src/Rendlio.Layout/ArrowheadGeometry.cs",
+        "src/Rendlio.Layout/BevelProfiles.cs",
         "src/Rendlio.Layout/BezierFlattening.Subpaths.cs",
         "src/Rendlio.Layout/BezierFlattening.cs",
+        "src/Rendlio.Layout/CompoundStroke.cs",
         "src/Rendlio.Layout/CustomGeometry.cs",
         "src/Rendlio.Layout/DegreeTrig.cs",
+        "src/Rendlio.Layout/EdgeDistances.cs",
+        "src/Rendlio.Layout/FaceLighting.cs",
         "src/Rendlio.Layout/GeometryGuideEvaluator.cs",
         "src/Rendlio.Layout/GeometryRefusal.cs",
         "src/Rendlio.Layout/GradientBands.cs",
@@ -57,20 +61,27 @@ public sealed class ShapeGeometryCensusTests
         "src/Rendlio.Layout/InkCanvas.cs",
         "src/Rendlio.Layout/InkOutline.cs",
         "src/Rendlio.Layout/InkSource.cs",
+        "src/Rendlio.Layout/LightRigs.cs",
         "src/Rendlio.Layout/PathBounds.cs",
         "src/Rendlio.Layout/PathTransform.cs",
         "src/Rendlio.Layout/PolygonClip.cs",
         "src/Rendlio.Layout/PresetGeometryAsset.cs",
         "src/Rendlio.Layout/PresetGeometryTable.cs",
         "src/Rendlio.Layout/ShapeFrameFills.cs",
+        "src/Rendlio.Layout/ShapeFrameLetters.cs",
         "src/Rendlio.Layout/ShapeFrameLooks.cs",
         "src/Rendlio.Layout/ShapeFramePaint.cs",
         "src/Rendlio.Layout/ShapeFramePainter.cs",
+        "src/Rendlio.Layout/ShapeFrameRelief.cs",
         "src/Rendlio.Layout/ShapeOutline.cs",
         "src/Rendlio.Layout/ShapeStyleTables.cs",
         "src/Rendlio.Layout/ShapeTextLayout.cs",
+        "src/Rendlio.Layout/ShapeTextLetters.cs",
         "src/Rendlio.Layout/ShapeTextRules.cs",
         "src/Rendlio.Layout/ShapeTransform.cs",
+        "src/Rendlio.Layout/TextEnvelope.cs",
+        "src/Rendlio.Layout/TextWarps.cs",
+        "src/Rendlio.Layout/WarpPath.cs",
     ];
 
     /// <summary>
@@ -130,8 +141,8 @@ public sealed class ShapeGeometryCensusTests
         }
 
         // Every Rendlio.Layout source whose name marks it as this front's. A file called
-        // `…Geometry…`, `Shape…`, `Path…`, `Bezier…`, `Arrowhead…`, `Preset…`, `Gradient…`, `Ink…` or
-        // `PolygonClip…` is one of ours by construction, and FS-03's own files (Cf*, Sheet*, Page*,
+        // `…Geometry…`, `Shape…`, `Path…`, `Bezier…`, `Arrowhead…`, `Preset…`, `Gradient…`, `Ink…`,
+        // `PolygonClip…`, or one named for a light, a bevel, a line of several strips or a warp is one of ours by construction, and FS-03's own files (Cf*, Sheet*, Page*,
         // Grid*, Border*, …) are not — `Gradient` is not a prefix of `Grid`.
         string[] discovered =
         [
@@ -149,7 +160,14 @@ public sealed class ShapeGeometryCensusTests
                     || name.StartsWith("DegreeTrig", StringComparison.Ordinal)
                     || name.StartsWith("Gradient", StringComparison.Ordinal)
                     || name.StartsWith("Ink", StringComparison.Ordinal)
-                    || name.StartsWith("PolygonClip", StringComparison.Ordinal))
+                    || name.StartsWith("PolygonClip", StringComparison.Ordinal)
+                    || name.StartsWith("Bevel", StringComparison.Ordinal)
+                    || name.StartsWith("CompoundStroke", StringComparison.Ordinal)
+                    || name.StartsWith("EdgeDistances", StringComparison.Ordinal)
+                    || name.StartsWith("FaceLighting", StringComparison.Ordinal)
+                    || name.StartsWith("Light", StringComparison.Ordinal)
+                    || name.StartsWith("TextEnvelope", StringComparison.Ordinal)
+                    || name.Contains("Warp", StringComparison.Ordinal))
                 .Select(static name => "src/Rendlio.Layout/" + name),
         ];
 

@@ -194,7 +194,7 @@ public sealed class ShapeFrameTextReportTests
             Body(),
             Body(Paragraph(null)),
             Body(Paragraph(ParagraphProperties.Inherited with { Alignment = TextAlignment.Justify }, new TextRun.Break(null))),
-            Body(BodyProperties.Default with { Warp = "textWave1", Columns = 2 }, Paragraph(null, new TextRun.Break(null))),
+            Body(BodyProperties.Default with { Warp = new ShapeGeometry.Preset("textWave1", []), Columns = 2 }, Paragraph(null, new TextRun.Break(null))),
         })
         {
             var report = new ReportBuilder(LayoutStageMessages.Messages);

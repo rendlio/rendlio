@@ -121,7 +121,7 @@ internal sealed partial class ShapeFramePainter
 
             // Its own pixels, as they are in the file. A shadow and a glow need no more than where it has ink.
             ShapePaintOp ink = new ShapeFillOp(Rectangle(plan.SheetRect), Rgba.Black.Value);
-            if (look.Effects is { SoftEdge: not null } or { Reflection: not null }
+            if (look.Effects is { SoftEdge: not null } or { Reflection: not null } or { Light: not null }
                 || (look.Effects.HasDrawn && (image.HasAlpha || recolour is { Alpha: not null } or { Key: not null })))
             {
                 if (Sampler(image, crop, recolour, tile: null, fillRect: null, own, box.Place) is not { } seen)
@@ -144,28 +144,29 @@ internal sealed partial class ShapeFramePainter
             Sampled(placed, sampler);
         }
 
-        if (Stroke(look.Line is null ? null : look.Line with { Alignment = null }, look.Geometry, _where) is { } stroke)
+        if (Stroke(look.Line is null ? null : look.Line with { Alignment = null }, look.Geometry, box.Place, _where) is { } stroke)
         {
             // Excel draws a picture's line outside of it: as far out as half its width, so that it covers nothing. Only
-            // along a path that says it is not extruded, a crease or a pointer, the line lies as a shape's does.
+            // along a path that says it is not extruded, a crease or a pointer, and on a bevel the line lies as a shape's does.
+            bool raised = look.Effects is { Light: not null, Depth.Bevel: not null };
             List<ImmutableArray<IrPathSeg>> around = Around(placed);
             (uint? rgba, InkSource? source) = LineInk(
                 look.Line!.Fill, stroke, Around(local), around, box.Place, look.Geometry ?? WholeFrame, _where);
             foreach (ImmutableArray<IrPathSeg> segments in around)
             {
-                Draw(new ShapeStrokeOp(segments, stroke, Ends: false), rgba, source);
+                Draw(new ShapeStrokeOp(segments, stroke, Ends: false), rgba, source, _where);
             }
 
             List<ImmutableArray<IrPathSeg>> Around(ImmutableArray<ShapeSubpath> outline) =>
             [
                 .. outline.Where(static subpath => subpath.Stroke)
-                    .Select(subpath => subpath.Extruded ? Outset(subpath.Segments, stroke.WidthPt / 2.0) : subpath.Segments),
+                    .Select(subpath => subpath.Extruded && !raised ? Outset(subpath.Segments, stroke.WidthPt / 2.0) : subpath.Segments),
             ];
         }
 
         // An effect without a rule is one of W3023's names here, and no second warning.
         ShapeEffects effects = look.Effects with { HasOtherEffect = false, HasScene3D = false, HasShape3D = false };
-        Looks(0, effects, box.Place, own, texted: false, _where);
+        Looks(0, effects, EffectInks(effects, _ops.Count > 0, _where), box.Place, own, new FrameBody(placed, box.Turned, Filled: true));
         return true;
     }
 
@@ -444,67 +445,90 @@ internal sealed partial class ShapeFramePainter
     /// <summary>Two corners no farther apart than this are one, in points.</summary>
     private const double SamePlacePt = 0.01;
 
-    /// <summary>
-    /// §6 for what a shape or a picture has just added: its reflection, its shadow and its glow under it, its edges
-    /// softened, its inner shadow between its fill and its line; and every picture in an outline as pixels.
-    /// </summary>
-    /// <param name="first">The first op that is the shape's.</param>
-    /// <param name="effects">Its effects.</param>
-    /// <param name="place">What takes its box to the sheet.</param>
-    /// <param name="box">The box, before its own flip and rotation.</param>
-    /// <param name="texted">Whether it has a text.</param>
+    /// <summary>The colours of a frame's effects, each null where there is no such effect or no such colour.</summary>
+    private readonly record struct EffectInk(uint? Shadow, uint? Inner, uint? Glow);
+
+    /// <summary>What the report owes for the effects of a frame, and their colours.</summary>
+    /// <param name="effects">The effects.</param>
+    /// <param name="inked">Whether the frame draws anything that could have them.</param>
     /// <param name="where">Its location.</param>
-    private void Looks(int first, ShapeEffects effects, ShapeTransform place, IrRect box, bool texted, ReportLocation where)
+    private EffectInk EffectInks(ShapeEffects effects, bool inked, ReportLocation where)
     {
-        bool inked = _ops.Count > first;
-        if (effects.HasUndrawn || (texted && (inked ? effects.Reflection is not null : effects.HasDrawn)))
+        if (effects.HasUndrawn)
         {
             Note(Rule.Effects, FeatureStatus.Approximated);
             Warn(ShapeWarnings.EffectsNotRendered, [], where);
         }
 
-        if (!inked)
+        return inked
+            ? new EffectInk(
+                effects.Shadow is null ? null : Colour(effects.Shadow.Color, where),
+                effects.InnerShadow is null ? null : Colour(effects.InnerShadow.Color, where),
+                effects.Glow is null ? null : Colour(effects.Glow.Color, where))
+            : default;
+    }
+
+    /// <summary>
+    /// §6 for what a shape, a picture or letters have just added: their reflection, their shadow and their glow under them,
+    /// their edges softened, their inner shadow between fill and line; and every picture in an outline as pixels.
+    /// </summary>
+    /// <param name="first">The first op that is the shape's.</param>
+    /// <param name="effects">Its effects.</param>
+    /// <param name="inks">Their colours.</param>
+    /// <param name="place">What takes its box to the sheet.</param>
+    /// <param name="box">The box, before its own flip and rotation.</param>
+    /// <param name="body">What it was drawn from.</param>
+    /// <param name="mirror">What of its box a reflection is turned down from, or null for the bounds of its ink.</param>
+    /// <param name="text">What its shadow and its reflection show of the text on it, or null for nothing.</param>
+    /// <param name="again">Whether what is returned is painted once more, for the shadow of another.</param>
+    /// <returns>What is drawn, with what each picture was made from where that is asked for.</returns>
+    private List<ShapePaintOp> Looks(
+        int first,
+        ShapeEffects effects,
+        EffectInk inks,
+        ShapeTransform place,
+        IrRect box,
+        FrameBody body,
+        IrRect? mirror = null,
+        ShownText? text = null,
+        bool again = false)
+    {
+        List<ShapePaintOp> framed = [.. _ops.Skip(first)];
+        List<ShapePaintOp> letters = text?.Letters ?? [];
+        if (framed.Count == 0 && letters.Count == 0)
         {
-            return;
+            return framed;
         }
 
-        uint? shadow = effects.Shadow is null ? null : Colour(effects.Shadow.Color, where);
-        uint? inner = effects.InnerShadow is null ? null : Colour(effects.InnerShadow.Color, where);
-        uint? glow = effects.Glow is null ? null : Colour(effects.Glow.Color, where);
-        List<ShapePaintOp> framed = [.. _ops.Skip(first)];
         _ops.RemoveRange(first, framed.Count);
-
         bool paints = effects.HasDrawn || framed.Exists(static op => op is ShapeSampledOp);
-        FrameLook? look = paints && FrameLook.DigestOf(framed) is { } ink
-            ? new FrameLook(ink, FrameLook.Colourless(effects), shadow, inner, glow, place, box, Scale)
+        FrameLook? look = paints && !again && FrameLook.DigestOf(framed, effects.Light is null ? [] : body.Outline, text is null ? [] : [text.Band, .. letters]) is { } ink
+            ? new FrameLook(ink, FrameLook.Colourless(effects), inks.Shadow, inks.Inner, inks.Glow, place, box, mirror, Scale)
             : null;
         if (look is { } asked && Pictures.Images.Looks.TryGetValue(asked, out ImmutableArray<ShapePaintOp> before))
         {
             _ops.AddRange(before);
-            return;
+            return [.. before];
         }
 
-        // The soft edge comes before all others (measured): it takes the inner shadow back with the fill it lies on, and
-        // the glow and the shadow are those of what it leaves.
-        bool softens = effects.SoftEdge is > 0;
-        List<ShapePaintOp> drawn =
-            softens && Softened(Shaded(framed), effects.SoftEdge!.Value / EmuPerPoint) is { } softened ? [softened] : framed;
-        ShapePictureOp? around =
-            glow is { } light && effects.Glow!.Radius > 0 ? Glow(drawn, light, effects.Glow.Radius / EmuPerPoint) : null;
-
-        // The glow throws a shadow, too (measured).
-        List<ShapePaintOp> painted = shadow is { } dark
-            ? [.. Shadow(effects.Shadow!, dark, around is null ? drawn : [around, .. drawn], place, box)]
-            : [];
-        if (around is not null)
+        // A body that a light falls on has no soft edge and no inner shadow any more (measured).
+        if (effects is { Light: not null, Depth.Solid: true })
         {
-            painted.Add(around);
+            effects = effects with { SoftEdge = null };
+            inks = inks with { Inner = null };
         }
 
-        painted.AddRange(softens ? drawn : Shaded(drawn));
-        if (effects.Reflection is { } reflection && Reflected(reflection, painted, framed, place) is { } reflected)
+        List<ShapePaintOp> painted = Dressed(framed, effects, inks, place, box, body, letters);
+        if (effects.Reflection is { } reflection)
         {
-            painted.Insert(0, reflected);
+            // What is mirrored has no light and no bevel (measured).
+            List<ShapePaintOp> seen =
+                effects.Light is null ? painted : Dressed(framed, effects with { Light = null }, inks, place, box, body, letters);
+            List<ShapePaintOp> edge = mirror is { } of ? [Area(of)] : framed.Count > 0 ? framed : [Area(box)];
+            if (Reflected(reflection, [.. seen, .. letters], edge, place, text?.Band) is { } reflected)
+            {
+                painted.Insert(0, reflected);
+            }
         }
 
         foreach (ShapePaintOp op in painted)
@@ -522,10 +546,44 @@ internal sealed partial class ShapeFramePainter
             Pictures.Images.Looks.Add(made, [.. _ops.Skip(first)]);
         }
 
+        return painted;
+
+        // A part of the box as a fill, for what asks how far something reaches.
+        ShapeFillOp Area(IrRect of) => new(
+            PathTransform.Apply(Rectangle(of with { X = of.X - box.X, Y = of.Y - box.Y }), place), Rgba.Black.Value);
+    }
+
+    /// <summary>A frame with its light and all its effects but the reflection.</summary>
+    private List<ShapePaintOp> Dressed(
+        List<ShapePaintOp> framed,
+        ShapeEffects effects,
+        EffectInk inks,
+        ShapeTransform place,
+        IrRect box,
+        FrameBody body,
+        List<ShapePaintOp> text)
+    {
+        // The light comes first. The soft edge comes before all others (measured): it takes the inner shadow back with the
+        // fill it lies on, and the glow and the shadow are those of what it leaves.
+        List<ShapePaintOp> drawn = effects.Light is { } shines ? Lit(framed, shines, effects.Depth, body) : framed;
+        bool softens = effects.SoftEdge is > 0;
+        drawn = softens && Softened(Shaded(drawn), effects.SoftEdge!.Value / EmuPerPoint) is { } softened ? [softened] : drawn;
+        ShapePictureOp? around =
+            inks.Glow is { } light && effects.Glow!.Radius > 0 ? Glow(drawn, light, effects.Glow.Radius / EmuPerPoint) : null;
+
+        // The glow and the text throw a shadow, too (measured).
+        List<ShapePaintOp> glowing = around is null ? [] : [around];
+        List<ShapePaintOp> painted =
+            inks.Shadow is { } dark ? [.. Shadow(effects.Shadow!, dark, [.. glowing, .. drawn, .. text], place, box)] : [];
+        painted.AddRange(glowing);
+
+        painted.AddRange(softens ? drawn : Shaded(drawn));
+        return painted;
+
         // An inner shadow lies between the fill and the line.
         List<ShapePaintOp> Shaded(List<ShapePaintOp> of)
         {
-            if (inner is not { } within || InnerShadow(effects.InnerShadow!, within, of, place, box) is not { } inside)
+            if (inks.Inner is not { } within || InnerShadow(effects.InnerShadow!, within, of, place, box) is not { } inside)
             {
                 return of;
             }
@@ -554,7 +612,7 @@ internal sealed partial class ShapeFramePainter
     /// </remarks>
     private ShapePictureOp? Baked(ShapeSampledOp op)
     {
-        if (ShapeFramePlan.InkOf([op]) is not { } ink)
+        if (Reach([op]) is not { } ink)
         {
             return null;
         }
@@ -577,7 +635,7 @@ internal sealed partial class ShapeFramePainter
 
     private ShapePictureOp? Softened(List<ShapePaintOp> drawn, double radius)
     {
-        if (ShapeFramePlan.InkOf([.. drawn]) is not { } ink)
+        if (Reach([.. drawn]) is not { } ink)
         {
             return null;
         }
@@ -633,7 +691,7 @@ internal sealed partial class ShapeFramePainter
             }).ToArray();
         }
 
-        if (ShapeFramePlan.InkOf([.. drawn]) is not { } ink)
+        if (Reach([.. drawn]) is not { } ink)
         {
             return [];
         }
@@ -656,7 +714,7 @@ internal sealed partial class ShapeFramePainter
 
     private ShapePictureOp? Glow(List<ShapePaintOp> drawn, uint rgba, double radius)
     {
-        if (ShapeFramePlan.InkOf([.. drawn]) is not { } ink)
+        if (Reach([.. drawn]) is not { } ink)
         {
             return null;
         }
@@ -680,7 +738,7 @@ internal sealed partial class ShapeFramePainter
         IrRect box)
     {
         List<ShapePaintOp> filled = [.. drawn.Where(static op => !IsLine(op))];
-        if (ShapeFramePlan.InkOf([.. filled]) is not { } ink)
+        if (Reach([.. filled]) is not { } ink)
         {
             return null;
         }
@@ -709,15 +767,16 @@ internal sealed partial class ShapeFramePainter
     /// <param name="painted">What it prints, its shadow and its glow with it.</param>
     /// <param name="framed">What of that is the frame itself: its bounds are where the mirror stands.</param>
     /// <param name="place">What takes its box to the sheet.</param>
+    /// <param name="band">How far a text on it reaches: what is mirrored fades along the two together (measured).</param>
     private ShapePictureOp? Reflected(
         ShapeReflection reflection,
         List<ShapePaintOp> painted,
         List<ShapePaintOp> framed,
-        ShapeTransform place)
+        ShapeTransform place,
+        ShapeFillOp? band)
     {
         ShapeTransform? back = reflection.RotatesWithShape ? place.Inverse() : null;
-        if (ShapeFramePlan.InkOf(painted) is not { } ink
-            || ShapeFramePlan.InkOf(back is { } home ? [.. framed.Select(op => Sent(op, home))] : framed) is not { } bounds)
+        if (Reach(painted) is not { } ink || Own(framed) is not { } bounds)
         {
             return null;
         }
@@ -731,13 +790,19 @@ internal sealed partial class ShapeFramePainter
                 ScaleY: reflection.ScaleY,
                 Alignment: reflection.Alignment),
             bounds);
-        double height = bounds.H * Math.Abs(own.D);
-        double top = Math.Min((own.D * bounds.Y) + own.F, (own.D * (bounds.Y + bounds.H)) + own.F);
+        IrRect fades = band is null ? bounds : Own([.. framed, band]) ?? bounds;
+        double height = fades.H * Math.Abs(own.D);
+        double top = Math.Min((own.D * fades.Y) + own.F, (own.D * (fades.Y + fades.H)) + own.F);
         if (!(height > 0.0))
         {
             return null;
         }
 
+        // It begins to fade halfway between the edge that it is turned down from and its own (measured), or where the text on
+        // it ends, if that is before.
+        double below = fades.Y + fades.H - bounds.Y - bounds.H;
+        double risen = Math.Max(0.0, (reflection.Distance / EmuPerPoint * DegreeTrig.Sin((double)reflection.Direction) / 2.0) - below);
+        (top, height) = (top - risen, height + risen);
         ShapeTransform move = back is null ? own : ShapeTransform.Compose(place, ShapeTransform.Compose(own, back.Value));
         double blur = reflection.BlurRadius / EmuPerPoint;
         IrRect reach = Grown(Bounds(ink, move), blur);
@@ -760,6 +825,8 @@ internal sealed partial class ShapeFramePainter
         }
 
         return Painted(copy, grid, reach);
+
+        IrRect? Own(List<ShapePaintOp> of) => Reach(back is { } home ? [.. of.Select(op => Sent(op, home))] : of);
     }
 
     /// <summary>What a shape draws, taken elsewhere as a whole.</summary>
@@ -807,6 +874,38 @@ internal sealed partial class ShapeFramePainter
 
     /// <summary>The tangent of a lean, which has none at a right angle: there it is as good as one beside it.</summary>
     private static double Lean(int angle) => angle == 0 ? 0.0 : DegreeTrig.Tan(Math.Clamp(angle, -5_340_000.0, 5_340_000.0));
+
+    /// <summary>How far the ink of ops reaches: a pointed corner of a line stands out farther than half its width.</summary>
+    /// <param name="ops">What is drawn.</param>
+    private static IrRect? Reach(IReadOnlyList<ShapePaintOp> ops)
+    {
+        IrRect? ink = ShapeFramePlan.InkOf(ops);
+        foreach (ShapePaintOp op in ops)
+        {
+            if ((op is ShapeSampledOp { Line: { } along } ? along : op) is not ShapeStrokeOp stroke)
+            {
+                continue;
+            }
+
+            foreach (IrStrokePathOp line in ShapeFramePlan.Drawn(stroke).OfType<IrStrokePathOp>())
+            {
+                var outline = new InkOutline(measures: true);
+                StrokeOutline.Add(outline, line, ShapeTransform.Identity);
+                if (outline.Bounds is { } drawn && ink is { } before)
+                {
+                    double left = Math.Min(before.X, drawn.X);
+                    double top = Math.Min(before.Y, drawn.Y);
+                    ink = new IrRect(
+                        left,
+                        top,
+                        Math.Max(before.X + before.W, drawn.X + drawn.W) - left,
+                        Math.Max(before.Y + before.H, drawn.Y + drawn.H) - top);
+                }
+            }
+        }
+
+        return ink;
+    }
 
     private static IrRect Grown(IrRect rect, double by) => new(rect.X - by, rect.Y - by, rect.W + (2.0 * by), rect.H + (2.0 * by));
 

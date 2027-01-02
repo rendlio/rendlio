@@ -112,14 +112,21 @@ internal static class PresetGeometryTable
     /// <summary>Reads the embedded asset's bytes.</summary>
     /// <returns>A fresh array holding the whole resource.</returns>
     /// <exception cref="InvalidOperationException">The resource is not embedded in this assembly.</exception>
-    internal static byte[] ReadResource()
+    internal static byte[] ReadResource() => ReadResource(ResourceName, SourcePath);
+
+    /// <summary>Reads the bytes of an asset that is embedded in this assembly.</summary>
+    /// <param name="name">Its resource name.</param>
+    /// <param name="path">The path it is committed at.</param>
+    /// <returns>A fresh array holding the whole resource.</returns>
+    /// <exception cref="InvalidOperationException">The resource is not embedded in this assembly.</exception>
+    internal static byte[] ReadResource(string name, string path)
     {
         Assembly self = typeof(PresetGeometryTable).Assembly;
 
-        using Stream stream = self.GetManifestResourceStream(ResourceName)
+        using Stream stream = self.GetManifestResourceStream(name)
             ?? throw new InvalidOperationException(
-                $"Rendlio.Layout is missing the embedded resource '{ResourceName}'. "
-                + $"It is '{SourcePath}', pulled in by an EmbeddedResource item in the project file "
+                $"Rendlio.Layout is missing the embedded resource '{name}'. "
+                + $"It is '{path}', pulled in by an EmbeddedResource item in the project file "
                 + "that the build must have dropped.");
 
         // Manifest-resource streams are backed by the loaded image and always report their length,
