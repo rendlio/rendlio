@@ -212,9 +212,10 @@ internal static class FormControlPainter
             rules.Add(ShapeTextRule.Korean);
         }
 
-        ShapeTextOp? words = control.Kind == FormControlKind.Label ? new ShapeTextOp(InSight(laid.Ops, box.H), new ShapeTextClip(box, true, true))
-            : new ShapeTextOp(laid.Ops, laid.Clip);
-        words = words.Ops.Count == 0 ? null : words;
+        if (control.Kind == FormControlKind.Label)
+        {
+            laid = laid with { Ops = InSight(laid.Ops, box.H), Clip = new ShapeTextClip(box, true, true) };
+        }
 
         foreach (ShapeTextRule rule in rules.Order())
         {
@@ -229,7 +230,7 @@ internal static class FormControlPainter
             }
         }
 
-        return words;
+        return laid.Drawn;
     }
 
     /// <summary>What a box shows some of: a line that is above it or below it would be in the document and on no page.</summary>

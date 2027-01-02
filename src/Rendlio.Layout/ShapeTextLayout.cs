@@ -81,6 +81,12 @@ internal sealed record ShapeTextResult(
 
     /// <summary>Whether the body's warp could not be followed, and the text stands level.</summary>
     internal bool Unwarped { get; init; }
+
+    /// <summary>
+    /// The body as it is drawn, level or turned, or <see langword="null"/> where nothing of it is. A shape and a form control
+    /// take it from here: who reads <see cref="Ops"/> alone finds none of a turned one.
+    /// </summary>
+    internal ShapeTextOp? Drawn => Ops.Count > 0 || Turned is not null ? new ShapeTextOp(Ops, Clip) { Turned = Turned } : null;
 }
 
 /// <summary>

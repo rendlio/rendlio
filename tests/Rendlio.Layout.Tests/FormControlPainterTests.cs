@@ -334,6 +334,58 @@ public sealed class FormControlPainterTests
         static double Round(double value) => Math.Round(value, 6);
     }
 
+    /// <summary>
+    /// Words that are turned are outlines in the place of a text (FS-19 §7.5). Excel's Orientation turns those of a button; a
+    /// file may turn those of every kind, and none loses them.
+    /// </summary>
+    [Theory]
+    [InlineData(FormControlKind.Button)]
+    [InlineData(FormControlKind.CheckBox)]
+    [InlineData(FormControlKind.OptionButton)]
+    [InlineData(FormControlKind.Label)]
+    [InlineData(FormControlKind.GroupBox)]
+    public void Words_that_are_turned_are_there_as_outlines(FormControlKind kind)
+    {
+        double[] upward = Letters(Turned(kind, 8), 1.0);
+        (upward[3] - upward[1]).ShouldBeGreaterThan(upward[2] - upward[0]);
+        upward.ShouldAllBe(static edge => edge > 0.0);
+        upward[2].ShouldBeLessThan(200.0);
+        upward[3].ShouldBeLessThan(72.0);
+
+        // The title of a group box goes by the square of the scale, turned as well; the words of the others by the scale.
+        (double right, double down) = kind == FormControlKind.GroupBox ? (7.2 * 0.5, -5.16 * 0.5) : (0.0, 0.0);
+        double[] half = Letters(Turned(kind, 8), 0.5);
+        half[0].ShouldBe((upward[0] - right) * 0.5, 1e-9);
+        half[1].ShouldBe((upward[1] - down) * 0.5, 1e-9);
+
+        static double[] Letters(FormControl control, double scale)
+        {
+            IReadOnlyList<IrOp> ops = Drawn(control, scale: scale);
+            Words(ops).ShouldBeEmpty();
+            return Edges(ops.OfType<IrFillPathOp>().Where(static path => Begun(path).Length == 8).ShouldHaveSingleItem());
+        }
+    }
+
+    /// <summary>A long line of turned words costs what the page shows of it, and where it shows none there is no clip with nothing in it.</summary>
+    [Theory]
+    [InlineData(FormControlKind.Button)]
+    [InlineData(FormControlKind.GroupBox)]
+    public void A_page_has_the_turned_letters_of_a_control_that_it_shows(FormControlKind kind)
+    {
+        const int letters = 2_000;
+        FormControl control = Turned(kind, letters);
+        (double X, double Y)[] whole = Given(new IrRect(-1e4, -1e4, 2e4, 2e4));
+        (double X, double Y)[] shown = Given(new IrRect(0.0, 0.0, 600.0, 40.0));
+
+        whole.Length.ShouldBe(letters);
+        whole.Where(static begun => begun.Y is > 0.0 and < 40.0).Except(shown).ShouldBeEmpty();
+        shown.Length.ShouldBeInRange(10, 20, "a letter takes up 2.5 points and more of the line");
+        Drawn(control, clip: new IrRect(190.0, 0.0, 10.0, 10.0)).Where(static op => op is IrSaveOp or IrClipRectOp).ShouldBeEmpty();
+
+        (double X, double Y)[] Given(IrRect clip) =>
+            [.. Drawn(control, clip: clip).OfType<IrFillPathOp>().Select(Begun).MaxBy(static path => path.Length)!];
+    }
+
     /// <summary>The thumb stands where the value does, never outside; without anything to scroll there is none.</summary>
     [Theory]
     [InlineData(0, 100, 0, 0.0)]
@@ -672,17 +724,30 @@ public sealed class FormControlPainterTests
     }
 
     private static (IReadOnlyList<IrOp> Ops, FormControlPlan Plan, FeatureEntry Entry) Laid(
-        FormControl control, double width = 200.0, double height = 72.0, double scale = 1.0)
+        FormControl control, double width = 200.0, double height = 72.0, double scale = 1.0, IrRect? clip = null)
     {
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var stage = ShapeTextStage.Create(report);
         FormControlPlan plan = FormControlPainter.Plan(
             Frame(control), new IrRect(0.0, 0.0, width, height), Where, Sheet(stage), stage.Layout, report).ShouldBeOfType<FormControlPlan>();
-        return (plan.Paint(new FrameTransform(0.0, 0.0, scale), new IrRect(0.0, 0.0, 600.0, 800.0)), plan, Entry(report));
+        return (plan.Paint(new FrameTransform(0.0, 0.0, scale), clip ?? new IrRect(0.0, 0.0, 600.0, 800.0)), plan, Entry(report));
     }
 
-    private static IReadOnlyList<IrOp> Drawn(FormControl control, double width = 200.0, double height = 72.0, double scale = 1.0) =>
-        Laid(control, width, height, scale).Ops;
+    private static IReadOnlyList<IrOp> Drawn(
+        FormControl control, double width = 200.0, double height = 72.0, double scale = 1.0, IrRect? clip = null) =>
+        Laid(control, width, height, scale, clip).Ops;
+
+    /// <summary>A control whose words run upward in one line: the letter l, which is one contour in the bundled face.</summary>
+    private static FormControl Turned(FormControlKind kind, int letters) => new(kind)
+    {
+        Text = Body(
+            BodyProperties.Default with { Vertical = TextVertical.Vertical270, Wrap = TextWrap.None },
+            Paragraph(null, Run(new string('l', letters)))),
+    };
+
+    /// <summary>Where the contours of a path begin.</summary>
+    private static (double X, double Y)[] Begun(IrFillPathOp path) =>
+        [.. path.Path.Where(static seg => seg.Cmd == 'M').Select(static seg => (seg.Args[0], seg.Args[1]))];
 
     private static FeatureEntry Entry(ReportBuilder report) =>
         LayoutReport.Seal(report).Features.Where(static entry => entry.Id == Features.F_LAY_FormControl).ShouldHaveSingleItem();

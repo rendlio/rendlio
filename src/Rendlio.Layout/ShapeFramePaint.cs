@@ -105,6 +105,11 @@ internal sealed record ShapeTextOp(IReadOnlyList<IrOp> Ops, ShapeTextClip? Clip)
 
     /// <summary>What its letters draw as outlines, beneath the ops and inside the same clip (§7.7).</summary>
     internal ImmutableArray<ShapePaintOp> Letters { get; init; } = [];
+
+    /// <summary>What a part of a page is given of the body, in the body's own points: a level one whole, of a turned one what the part shows.</summary>
+    /// <param name="page">The body's points → the page's points.</param>
+    /// <param name="region">The part, in the page's points.</param>
+    internal IReadOnlyList<IrOp> On(FrameTransform page, IrRect region) => Turned?.On(page, region) ?? Ops;
 }
 
 /// <summary>
@@ -415,7 +420,7 @@ internal sealed class ShapeFramePlan : IChartFramePlan
     /// </remarks>
     private static void Text(List<IrOp> emitted, ShapeTextOp text, FrameTransform transform, IrRect region)
     {
-        IReadOnlyList<IrOp> ops = text.Turned?.On(transform, region) ?? text.Ops;
+        IReadOnlyList<IrOp> ops = text.On(transform, region);
         if (ops.Count == 0 && text.Letters.IsEmpty)
         {
             return;

@@ -195,10 +195,7 @@ internal sealed class FormControlPlan(IrRect rect, FormControlKind kind, LegacyB
         drawing.Fill(0.0, 0.0, BoldLinePt, rect.H, Black);
         drawing.Fill(rect.W - BoldLinePt, 0.0, BoldLinePt, rect.H, Black);
         drawing.Fill(0.0, rect.H - BoldLinePt, rect.W, BoldLinePt, Black);
-        if (words is not null)
-        {
-            drawing.Text(words.Ops, 7.2 * scale, -5.16 * scale);
-        }
+        drawing.Text(words, 7.2 * scale, -5.16 * scale);
     }
 
     private void Button(Drawing drawing)
@@ -437,10 +434,18 @@ internal sealed class FormControlPlan(IrRect rect, FormControlKind kind, LegacyB
                 IrFillRule.Nonzero));
         }
 
-        internal void Text(ShapeTextOp? text)
+        /// <summary>A text in its clip, moved by so much.</summary>
+        internal void Text(ShapeTextOp? text, double right = 0.0, double down = 0.0)
         {
             if (text is null)
             {
+                return;
+            }
+
+            IReadOnlyList<IrOp> ops = text.On(new FrameTransform(right, down, 1.0), Region);
+            if (text.Turned is not null && ops.Count == 0)
+            {
+                // The page shows the control and none of its letters.
                 return;
             }
 
@@ -454,14 +459,11 @@ internal sealed class FormControlPlan(IrRect rect, FormControlKind kind, LegacyB
                     clip.Vertical ? clip.Rect.H : Region.H)));
             }
 
-            Ops.AddRange(text.Ops);
+            Ops.AddRange(ops.Select(op => PageContent.Place(op, right, down, 1.0)));
             if (text.Clip is not null)
             {
                 Ops.Add(new IrRestoreOp());
             }
         }
-
-        internal void Text(IReadOnlyList<IrOp> ops, double right, double down) =>
-            Ops.AddRange(ops.Select(op => PageContent.Place(op, right, down, 1.0)));
     }
 }
