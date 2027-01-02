@@ -1316,7 +1316,8 @@ with three of its five lines gone. It did not re-grow.
 - **`@vert="eaVert"` / `"mongolianVert"` / `"wordArtVertRtl"`** are drawn **as `vert`**,
   `approximated`, **W4209** — each states a script-specific arrangement this engine does not
   implement, and the census observed none of them.
-- **Between the curves of a warp** all of them stand as in Excel, and are not reported (§7.7).
+- **Between the curves of a warp** `vert`, `vert270` and the stacked ones stand as in Excel, and are not reported but for the
+  underline of a stacked text; `eaVert` and `mongolianVert` are reported there too (§7.7).
 - **`a:bodyPr/@rot` adds to the shape's rotation**; **`@upright="1"` cancels it**, so an upright body
   in a turned shape is drawn level. "It" is both rotations: ECMA-376 Part 1 §21.1.2.1.1 keeps upright
   text upright "regardless of the transform applied to it and the accompanying shape transform", and
@@ -1332,6 +1333,13 @@ with three of its five lines gone. It did not re-grow.
   §3.2), so this is the only route the frozen IR allows. This module counts those runs with its own
   per-sheet code, **W4208**, which mirrors FS-03's **W3017** rather than sharing it: the two are
   different populations and a reader must be able to tell a turned *cell* from a turned *shape*.
+- **Slanted letters of a face without an italic** lean in an outline as well, each about its own origin (FS-06 §14.2): in a
+  turned body, and where letters have a look or a warp (§7.7). The lean is 0.34 of the height, Excel's own, where the face is
+  the file's, or one that has letters which the file's lacks; it is FS-06 §14.2's 12° where the face stands for another family,
+  which has an italic in Excel. Measured on 2027-01-01 (Excel 16.0 build 20625): Impact, Arial Black, Wingdings, and Chinese,
+  Japanese, Korean and Thai letters under Arial lean by 0.34, level, turned and bent; Segoe UI leans by its italic, which is
+  12°. Letters that are written as text lean by 12° (FS-06 OPEN-21), and the shadow that a shape throws of them with them. A
+  bold that the face lacks is not made in an outline.
 - **Text is never mirrored by a flip** — measured, and the general form of it. Observed on Excel
   16.0.20326.20144, 2026-12-03
   (the unpublished oracle-probe record FS-19-open-rows
@@ -1538,7 +1546,9 @@ of the rectangle, and not angles on the page. `textNoShape` is no warp.
   Every pair then has the height of the highest share, and all lines are as much wider or narrower as the share with the least room
   asks for; what room is left lies where the `@algn` of the first line of the share says. Each share stands by its own ink, whatever
   margins it has.
-- A vertical text is laid out level, `vert270` upside down; a stacked one lies on its side.
+- A vertical text is laid out level, `vert270` upside down; a stacked one lies on its side. `eaVert` and `mongolianVert` are laid
+  out as `vert` and reported as §7.5 has it: Excel lays Chinese and Japanese letters on their side there, and the lines of
+  `mongolianVert` in the opposite order.
 
 **The columns of a stacked text** (`wordArtVert`, and `wordArtVertRtl`, whose columns go to the left) between two curves. Measured in
 Arial, Calibri and Times New Roman at 16 and 32 pt, some two hundred texts (2027-01-01):

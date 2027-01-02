@@ -178,9 +178,16 @@ internal sealed partial class ShapeTextLayout
     /// <param name="textRect">The text rectangle in the layout box.</param>
     /// <param name="toSheet">What takes the layout box to the sheet.</param>
     /// <param name="asked">What is wanted.</param>
+    /// <param name="written">Whether letters without a look are written as text.</param>
     /// <returns>The letters, or null where the ops show them all.</returns>
     private LaidLetters? Flat(
-        List<IrOp> laid, List<LetterLine> lines, LetterLooks looks, IrRect textRect, ShapeTransform toSheet, LettersAsked asked)
+        List<IrOp> laid,
+        List<LetterLine> lines,
+        LetterLooks looks,
+        IrRect textRect,
+        ShapeTransform toSheet,
+        LettersAsked asked,
+        bool written)
     {
         List<IrRect> boxes = [.. lines.Select(line => WithMarks(laid, line))];
         bool thrown = IsThrown(asked, textRect, boxes);
@@ -192,7 +199,9 @@ internal sealed partial class ShapeTextLayout
             // The mark of a list has the look of the letters behind it, and their gradient begins at the mark (measured).
             foreach ((LetterLook look, List<IrOp> ops) in ByLook(laid, line.Bullets, line.End, looks))
             {
-                if ((thrown || !look.IsPlain) && Outline(ops) is { IsEmpty: false } outline)
+                // The shadow of a written text leans as that text does.
+                Func<ResolvedFont, double> slant = written && look.IsPlain ? ShapeTextRules.SlantOfText : ShapeTextRules.Slant;
+                if ((thrown || !look.IsPlain) && Outline(ops, ShapeTransform.Identity, slant) is { IsEmpty: false } outline)
                 {
                     groups.Add(new LetterGroup(
                         look with { Effects = Drawn(look.Effects, line) },
@@ -614,7 +623,8 @@ internal sealed partial class ShapeTextLayout
                     outline.AddRange(Outline(
                         [text with { XPt = pen, Glyphs = letter }],
                         new ShapeTransform(
-                            cos, sin, -sin, cos, x - (cos * middle) + (sin * level), y - (sin * middle) - (cos * level))));
+                            cos, sin, -sin, cos, x - (cos * middle) + (sin * level), y - (sin * middle) - (cos * level)),
+                        ShapeTextRules.Slant));
                     pen += width;
                     if (++letters % LettersBetweenLooks == 0)
                     {
@@ -684,10 +694,10 @@ internal sealed partial class ShapeTextLayout
             .GroupBy(LetterLooks.TagOf)
             .Select(group => (looks[group.First()], group.ToList()));
 
-    private ImmutableArray<IrPathSeg> Outline(IReadOnlyList<IrOp> ops) => Outline(ops, ShapeTransform.Identity);
+    private ImmutableArray<IrPathSeg> Outline(IReadOnlyList<IrOp> ops) => Outline(ops, ShapeTransform.Identity, ShapeTextRules.Slant);
 
-    private ImmutableArray<IrPathSeg> Outline(IReadOnlyList<IrOp> ops, ShapeTransform to) =>
-        [.. RotatedRuns.Flatten(ops, new ShapeTextFrame(to), _fonts).Ops.Cast<IrFillPathOp>().SelectMany(static op => op.Path)];
+    private ImmutableArray<IrPathSeg> Outline(IReadOnlyList<IrOp> ops, ShapeTransform to, Func<ResolvedFont, double> slant) =>
+        [.. RotatedRuns.Flatten(ops, new ShapeTextFrame(to), _fonts, checkpoint: _shaper.Checkpoint, slant: slant).Ops.Cast<IrFillPathOp>().SelectMany(static op => op.Path)];
 
     /// <summary>One line of a body: its ops, and where it stands in the layout box.</summary>
     /// <param name="Bullets">Its first op; the bullet's stand before the letters'.</param>

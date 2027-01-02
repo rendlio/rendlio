@@ -97,7 +97,7 @@ internal readonly record struct ShapeTextFrame(ShapeTransform Transform) : IOutl
 /// FS-03 §8.6 step 5: an angled cell's ops with step 3's transform baked into their coordinates —
 /// glyph outlines as <c>fillPath</c>, because the IR carries no transform (FS-08 §3.2). FS-19 §7.5
 /// takes the same route for a turned shape's text body, through
-/// <see cref="Flatten{TFrame}(IReadOnlyList{IrOp}, TFrame, CellFonts, IrRect?, Action)"/>.
+/// <see cref="Flatten{TFrame}(IReadOnlyList{IrOp}, TFrame, CellFonts, IrRect?, Action, Func{ResolvedFont, double})"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -168,6 +168,12 @@ internal static class RotatedRuns
     /// <param name="fonts">The pass's font seam, for FS-06 §13's outline service per font id.</param>
     /// <param name="shown">What the page shows; letters far outside it are left out. <see langword="null"/> for all of them.</param>
     /// <param name="checkpoint">Called every so many letters (FS-12 §6), or <see langword="null"/>.</param>
+    /// <param name="slant">
+    /// How far the letters of a face lean, as a share of their height, or null where they stand as the face has them. An
+    /// outline does not get the slant that the back-ends give a text whose face has no italic (FS-06 §14.2), so whoever
+    /// turns a text into outlines says it. An angled cell does not: Excel leans those letters too, but sets them further
+    /// back, and with the one without the other a cell is farther from Excel's than upright (measured).
+    /// </param>
     /// <returns>The flattened ops.</returns>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">
@@ -178,7 +184,8 @@ internal static class RotatedRuns
         TFrame frame,
         CellFonts fonts,
         IrRect? shown = null,
-        Action? checkpoint = null)
+        Action? checkpoint = null,
+        Func<ResolvedFont, double>? slant = null)
         where TFrame : struct, IOutlineFrame
     {
         ArgumentNullException.ThrowIfNull(ops);
@@ -200,7 +207,8 @@ internal static class RotatedRuns
                         checkpoint?.Invoke();
                     }
 
-                    List<IrPathSeg> path = Run(text, fonts.OutlinesOf(text.FontId), frame, shown, out bool beside);
+                    double lean = slant?.Invoke(fonts.FaceOf(text.FontId)) ?? 0.0;
+                    List<IrPathSeg> path = Run(text, fonts.OutlinesOf(text.FontId), frame, lean, shown, out bool beside);
                     if (path.Count > 0)
                     {
                         // Nonzero because the contours come back in the record's own order and
@@ -237,6 +245,7 @@ internal static class RotatedRuns
     /// <param name="text">The run, in the frame's own coordinates.</param>
     /// <param name="outlines">FS-06 §13's service for the run's face.</param>
     /// <param name="frame">Where its points go.</param>
+    /// <param name="lean">How far its letters lean, as a share of their height.</param>
     /// <param name="shown">What the page shows, or <see langword="null"/>.</param>
     /// <param name="beside">Whether letters with ink were left out.</param>
     /// <returns>The run's segments, in paint order; empty for a run with no ink on the page.</returns>
@@ -248,7 +257,7 @@ internal static class RotatedRuns
     /// one goes wrong.
     /// </remarks>
     private static List<IrPathSeg> Run<TFrame>(
-        IrTextOp text, GlyphOutlineSource outlines, TFrame frame, IrRect? shown, out bool beside)
+        IrTextOp text, GlyphOutlineSource outlines, TFrame frame, double lean, IrRect? shown, out bool beside)
         where TFrame : struct, IOutlineFrame
     {
         List<IrPathSeg> path = [];
@@ -275,7 +284,7 @@ internal static class RotatedRuns
 
             foreach (IrPathSeg segment in glyph)
             {
-                path.Add(Mapped(segment, frame, dxPt, dyPt));
+                path.Add(Mapped(segment, frame, dxPt, dyPt, lean));
             }
         }
 
@@ -300,6 +309,7 @@ internal static class RotatedRuns
     /// <param name="frame">Where its points go.</param>
     /// <param name="dxPt">The glyph's offset x.</param>
     /// <param name="dyPt">Its offset y.</param>
+    /// <param name="lean">How far the glyph leans, as a share of its height: about its origin, which stays.</param>
     /// <returns>The segment in the frame the ops are emitted in.</returns>
     /// <remarks>
     /// The arguments are walked in pairs, which is FS-08 §3.1's whole path language: <c>M</c> and
@@ -308,7 +318,7 @@ internal static class RotatedRuns
     /// A fresh array per segment because <see cref="IrPathSeg.Args"/> is mutable and
     /// <see cref="GlyphOutlineSource"/> promises a fresh one per call for exactly this consumer.
     /// </remarks>
-    private static IrPathSeg Mapped<TFrame>(IrPathSeg segment, TFrame frame, double dxPt, double dyPt)
+    private static IrPathSeg Mapped<TFrame>(IrPathSeg segment, TFrame frame, double dxPt, double dyPt, double lean)
         where TFrame : struct, IOutlineFrame
     {
         double[] source = segment.Args;
@@ -316,7 +326,7 @@ internal static class RotatedRuns
 
         for (int at = 0; at + 1 < source.Length; at += 2)
         {
-            (double xPt, double yPt) = frame.Map(source[at] + dxPt, source[at + 1] + dyPt);
+            (double xPt, double yPt) = frame.Map(source[at] - (lean * source[at + 1]) + dxPt, source[at + 1] + dyPt);
             args[at] = Canonical(xPt);
             args[at + 1] = Canonical(yPt);
         }

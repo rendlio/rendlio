@@ -483,9 +483,9 @@ public sealed class ShapeTextRulesTests
     }
 
     /// <summary>
-    /// §7.7: in an envelope a vertical text is a level one, as Excel prints it, and nothing is cut: §7.5's and §7.4's
-    /// entries would say what is not so. A stacked text is one stack all the same. Along a path there is no bullet and no
-    /// line is left out.
+    /// §7.7: in an envelope a turned text is a level one and a stacked one stands in columns, as Excel prints them, and nothing
+    /// is cut: §7.5's and §7.4's entries would say what is not so. East Asian and Mongolian text keeps its entry, as Excel
+    /// lays its letters on their side there too. Along a path there is no bullet and no line is left out.
     /// </summary>
     [Fact]
     public void A_warped_text_owes_no_entry_for_what_its_warp_does_not_do()
@@ -502,7 +502,11 @@ public sealed class ShapeTextRulesTests
             exactClip: false,
             fontColour: null);
 
-        Of(Warped("textWave1", TextVertical.EastAsianVertical)).ShouldBe([ShapeTextRule.BulletUnnumbered, ShapeTextRule.Ellipsis]);
+        Of(Warped("textWave1", TextVertical.Vertical)).ShouldBe([ShapeTextRule.BulletUnnumbered, ShapeTextRule.Ellipsis]);
+        Of(Warped("textWave1", TextVertical.EastAsianVertical)).ShouldBe(
+            [ShapeTextRule.BulletUnnumbered, ShapeTextRule.Ellipsis, ShapeTextRule.VerticalScript]);
+        Of(Warped("textWave1", TextVertical.MongolianVertical)).ShouldBe(
+            [ShapeTextRule.BulletUnnumbered, ShapeTextRule.Ellipsis, ShapeTextRule.VerticalScript]);
         Of(Warped("textWave1", TextVertical.WordArtVerticalRightToLeft)).ShouldBe([ShapeTextRule.BulletUnnumbered, ShapeTextRule.Ellipsis]);
         Of(Warped("textCircle")).ShouldBeEmpty();
         Of(Warped(ShapeTextRules.NoWarp, TextVertical.EastAsianVertical)).ShouldBe(

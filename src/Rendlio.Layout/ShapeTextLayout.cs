@@ -255,7 +255,7 @@ internal sealed partial class ShapeTextLayout
         LaidLetters? letters = null;
         if (looks is not null)
         {
-            letters = Flat(laid, band!, looks, textRect, turn, site.Letters!);
+            letters = Flat(laid, band!, looks, textRect, turn, site.Letters!, written: net == 0);
             laid = Coloured(laid, looks, unseen: net == 0, allUnseen: false);
         }
 
@@ -267,7 +267,8 @@ internal sealed partial class ShapeTextLayout
         }
         else
         {
-            RotatedContent turned = RotatedRuns.Flatten(laid, new ShapeTextFrame(turn), _fonts, checkpoint: _shaper.Checkpoint);
+            RotatedContent turned = RotatedRuns.Flatten(
+                laid, new ShapeTextFrame(turn), _fonts, checkpoint: _shaper.Checkpoint, slant: ShapeTextRules.Slant);
             ops = turned.Ops;
             outlined = turned.Runs;
         }

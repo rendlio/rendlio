@@ -272,6 +272,30 @@ public sealed class LooksReportTests
     }
 
     /// <summary>
+    /// Vertical text that a warp bends and that Excel arranges by its script: two lines of <c>mongolianVert</c>, whose last one
+    /// Excel prints first, and Chinese letters of <c>eaVert</c>, which it lays on their side. Ours are level ones, and the report
+    /// says so. Of <c>vert</c> it has nothing to say: that one is level in Excel too.
+    /// </summary>
+    /// <param name="vertical">How the text stands.</param>
+    /// <param name="lines">Its lines.</param>
+    /// <param name="reported">Whether the report names it.</param>
+    [Theory]
+    [InlineData("mongolianVert", "First|Second", true)]
+    [InlineData("eaVert", "\u5E74\u5EA6", true)]
+    [InlineData("vert", "First|Second", false)]
+    public void Bent_text_that_is_arranged_by_its_script_in_Excel_is_reported(string vertical, string lines, bool reported)
+    {
+        string body = $"""<xdr:txBody><a:bodyPr wrap="none" vert="{vertical}"><a:prstTxWarp prst="textPlain"/></a:bodyPr>{string.Concat(lines.Split('|').Select(static line => $"""<a:p><a:r><a:rPr lang="en-US"/><a:t>{line}</a:t></a:r></a:p>"""))}</xdr:txBody>""";
+        using ConversionRunResult run = Convert(Shape(NoFill, body));
+
+        run.Outcome.Failure.ShouldBeNull();
+        string[] said = [.. run.Report.Warnings.Where(static warning => warning.Code == ShapeWarnings.TextApproximated).Select(static warning => warning.Message)];
+        said.Length.ShouldBe(reported ? 1 : 0);
+        said.ShouldAllBe(static message => message.Contains("@vert drawn as vert", StringComparison.Ordinal));
+        Approximated(run, Features.F_LAY_Textbox).ShouldBe(reported ? 1 : 0);
+    }
+
+    /// <summary>
     /// The letters of a workbook are counted together, by their looks: of three texts of 4,000 letters with a gradient, which
     /// counts ten for each, two are drawn with it, and the third is plain and reported.
     /// </summary>

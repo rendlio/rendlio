@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Text;
+using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Report;
+using Rendlio.Text;
 
 namespace Rendlio.Layout;
 
@@ -218,6 +220,9 @@ internal static class ShapeTextRules
 
     /// <summary>The unit of <c>a:spcPct</c>, <c>@fontScale</c> and <c>@lnSpcReduction</c>: thousandths of a percent.</summary>
     internal const double PercentScale = 100000.0;
+
+    /// <summary>How far Excel leans the letters of a face without an italic, as a share of their height (§7.5, measured).</summary>
+    private const double OwnSlant = 0.34;
 
     /// <summary>
     /// The <c>ST_TextShapeType</c> token that states no warp — ECMA-376 §20.1.10.76: "the text
@@ -761,21 +766,21 @@ internal static class ShapeTextRules
             yield return ShapeTextRule.Ellipsis;
         }
 
-        // §7.7: a warp is never cut, and a vertical text in it is a level one unless it is stacked (measured).
+        // §7.7: a warp is never cut (measured).
         bool warped = warp != TextWarpKind.None;
         if (AsksForClip(properties) && !exactClip && !warped)
         {
             yield return ShapeTextRule.TurnedClip;
         }
 
-        if (warp != TextWarpKind.Envelope)
+        if (warp != TextWarpKind.Envelope || !IsStacked(properties))
         {
             if (Unbent(properties) is { } unbent)
             {
                 yield return unbent;
             }
         }
-        else if (IsStacked(properties) && body.Paragraphs.Any(static paragraph => paragraph.Runs.Any(static run =>
+        else if (body.Paragraphs.Any(static paragraph => paragraph.Runs.Any(static run =>
             HasCharacters(run) && Underline(run.RunProperties?.Underline, out _) != UnderlineKind.None)))
         {
             yield return ShapeTextRule.StackedUnderline;
@@ -788,7 +793,9 @@ internal static class ShapeTextRules
         VerticalOf(properties) is TextVertical.WordArtVertical or TextVertical.WordArtVerticalRightToLeft;
 
     /// <summary>
-    /// The rule of a vertical text that no envelope bends, or null where it stands as Excel prints it. In an envelope it does.
+    /// The rule of a vertical text that no envelope bends, or null where it stands as Excel prints it. An envelope changes
+    /// that for a stacked text alone: there too Excel lays the letters of <c>eaVert</c> and <c>mongolianVert</c> on their
+    /// side, and begins with the last line of <c>mongolianVert</c> (measured).
     /// </summary>
     /// <param name="properties">The body's properties.</param>
     internal static ShapeTextRule? Unbent(BodyProperties properties) => VerticalOf(properties) switch
@@ -798,6 +805,26 @@ internal static class ShapeTextRules
         TextVertical.WordArtVertical => ShapeTextRule.Stacked,
         _ => null,
     };
+
+    /// <summary>
+    /// How far the letters of a face lean where they are drawn as outlines, as a share of their height (§7.5, measured):
+    /// nothing where the face is the slanted one. Without a slanted one Excel leans the letters by 0.34, and so do we where
+    /// the face is the one that Excel has too, or one that has letters the face of the text lacks. A face that stands for
+    /// another family leans as in every other text, by about as much as the italic of that family.
+    /// </summary>
+    /// <param name="face">The face.</param>
+    internal static double Slant(ResolvedFont face)
+    {
+        double text = SlantOfText(face);
+        return text > 0.0 && face.Source is FontSource.UserDir or FontSource.System or FontSource.Bundled or FontSource.ScriptFallback
+            ? OwnSlant
+            : text;
+    }
+
+    /// <summary>How far the letters of a face lean where the back-ends write them as text (FS-06 §14.2).</summary>
+    /// <param name="face">The face.</param>
+    internal static double SlantOfText(ResolvedFont face) =>
+        face.Synthetic.HasFlag(SyntheticStyle.Oblique) ? SyntheticStyleGeometry.ObliqueShear : 0.0;
 
     /// <summary>
     /// Whether a run states a paint §7.3's colour ladder does not draw — FS-19 OPEN-52: a fill other

@@ -329,8 +329,9 @@ public sealed partial class ShapeLettersTests
     }
 
     /// <summary>
-    /// A vertical text in an envelope stands as Excel prints it, and is nothing to report but for an underline of a stacked one. One
-    /// that has too many letters for it, or a path in the place of the envelope, stands without its warp, and as it always did.
+    /// A turned or a stacked text in an envelope stands as Excel prints it, and is nothing to report but for an underline of the
+    /// stacked one. East Asian and Mongolian text does not: Excel lays Chinese letters on their side there too. A text that has too
+    /// many letters for its envelope, or a path in the place of it, stands without its warp, and as it always did.
     /// </summary>
     /// <param name="vertical">How the text stands.</param>
     /// <param name="warp">Its warp.</param>
@@ -338,13 +339,15 @@ public sealed partial class ShapeLettersTests
     /// <param name="underlined">Whether it has a line under it.</param>
     /// <param name="named">What each warning of it has in its sentence.</param>
     [Theory]
-    [InlineData(TextVertical.EastAsianVertical, "textPlain", 3, true)]
+    [InlineData(TextVertical.Vertical, "textPlain", 3, true)]
+    [InlineData(TextVertical.EastAsianVertical, "textPlain", 3, true, "@vert drawn as vert")]
+    [InlineData(TextVertical.MongolianVertical, "textPlain", 3, false, "@vert drawn as vert")]
     [InlineData(TextVertical.WordArtVertical, "textPlain", 3, false)]
     [InlineData(TextVertical.WordArtVertical, "textPlain", 3, true, "an underline drawn under each letter of a stacked text")]
     [InlineData(TextVertical.WordArtVerticalRightToLeft, "textPlain", 3, true, "an underline drawn under each letter of a stacked text")]
     [InlineData(TextVertical.WordArtVertical, "textArchUp", 3, false, "a warp that leads vertical text along a path", "drawn as one stack")]
     [InlineData(TextVertical.WordArtVertical, "textPlain", 5_001, false, "more than 5,000 letters", "drawn as one stack")]
-    [InlineData(TextVertical.EastAsianVertical, "textPlain", 5_001, false, "more than 5,000 letters", "@vert drawn as vert")]
+    [InlineData(TextVertical.EastAsianVertical, "textPlain", 5_001, false, "@vert drawn as vert", "more than 5,000 letters")]
     [InlineData(TextVertical.Vertical, "textPlain", 5_001, false, "more than 5,000 letters")]
     public void A_vertical_text_in_an_envelope_is_reported_only_where_it_differs(
         TextVertical vertical, string warp, int letters, bool underlined, params string[] named)
