@@ -1,8 +1,11 @@
+using System.Collections.Immutable;
+using System.Security.Cryptography;
 using Rendlio.Ir;
 using Rendlio.Model;
 using static Rendlio.Layout.Tests.PaintedShape;
 using ModelShapeFill = Rendlio.Model.ShapeFill;
 using ModelShapeLine = Rendlio.Model.ShapeLine;
+using ModelShapeTransform = Rendlio.Model.ShapeTransform;
 
 namespace Rendlio.Layout.Tests;
 
@@ -64,6 +67,113 @@ public sealed class ShapeLettersTests
             .Max(static run => run.Max() - run.Min());
     }
 
+    /// <summary>Two lines between two pairs of paths: the one with the least room is as wide as its paths, the other stands where it is aligned.</summary>
+    /// <param name="alignment">The alignment of both.</param>
+    /// <param name="share">How much of the room that is left lies before the short one.</param>
+    [Theory]
+    [InlineData(TextAlignment.Left, 0.0)]
+    [InlineData(TextAlignment.Center, 0.5)]
+    [InlineData(TextAlignment.Right, 1.0)]
+    public void A_short_line_between_its_own_paths_stands_where_it_is_aligned(TextAlignment alignment, double share)
+    {
+        IrRect[] ink = InkOfEach(Lined(Body("Hop", warp: "textDeflateInflate"), alignment, "Hop Hop Hop", "HopH"));
+        TextBody three = Lined(Body("Hop"), alignment, "Hop Hop Hop", "Hop Hop Hop", "Hop Hop Hop");
+        var curved = new ShapeGeometry.Preset("textDeflateInflateDeflate", [new GeometryGuide("adj", "val 3000")]);
+        IrRect longer = InkOfEach(three with { Properties = three.Properties with { Warp = curved } })[1];
+
+        ink.Length.ShouldBe(2);
+        ink[0].X.ShouldBe(Frame.X, 0.1);
+        ink[0].W.ShouldBe(Frame.W, 0.2);
+        ink[1].W.ShouldBeInRange(30.0, 60.0);
+        ((ink[1].X - Frame.X) / (Frame.W - ink[1].W)).ShouldBe(share, 0.03);
+
+        // The two paths in the middle are longer than those around them, and leave room to a line that is as wide as the others.
+        longer.W.ShouldBeLessThan(Frame.W - 2.0);
+        ((longer.X - Frame.X) / (Frame.W - longer.W)).ShouldBe(share, 0.1);
+    }
+
+    /// <summary>The lines in the middle of <c>textButton</c> stand about its level path together, and a single one stands on it.</summary>
+    [Fact]
+    public void The_middle_lines_of_a_button_stand_about_their_path()
+    {
+        double middle = Frame.Y + (Frame.H / 2.0);
+
+        IrRect[] two = InkOfEach(Lined(Body("H", size: 8, warp: "textButton"), TextAlignment.Center, "H", "H", "H", "H", "H", "H"));
+        two.Length.ShouldBe(6);
+        ((two[2].Y + two[3].Y + two[3].H) / 2.0).ShouldBe(middle, 0.2);
+
+        IrRect[] one = InkOfEach(Lined(Body("H", size: 8, warp: "textButton"), TextAlignment.Center, "H", "H", "H"));
+        (one[1].Y + (one[1].H / 2.0)).ShouldBeInRange(middle - 2.0, middle - 0.8);
+    }
+
+    /// <summary>A stacked text lies on its side between its paths: what was the left side of a letter is below.</summary>
+    [Fact]
+    public void A_stacked_text_lies_on_its_side_between_its_paths()
+    {
+        EmptyCorner(vertical: null).ShouldBe((true, false), "an L has nothing at the top on the right");
+        EmptyCorner(TextVertical.WordArtVertical).ShouldBe((false, false), "and one that lies, nothing at the top on the left");
+
+        static (bool Right, bool Below) EmptyCorner(TextVertical? vertical)
+        {
+            TextBody body = Body("L", warp: "textPlain");
+            (double X, double Y)[] corners = Points(body with { Properties = body.Properties with { Vertical = vertical } });
+            (bool Right, bool Below)[] all = [(false, false), (true, false), (false, true), (true, true)];
+            return all.Where(at => !corners.Any(corner =>
+                    Math.Abs(corner.X - (at.Right ? Frame.X + Frame.W : Frame.X)) < 0.5
+                    && Math.Abs(corner.Y - (at.Below ? Frame.Y + Frame.H : Frame.Y)) < 0.5))
+                .ShouldHaveSingleItem();
+        }
+    }
+
+    /// <summary>A mark without a width stands on a path with the letter before it, and turns with it.</summary>
+    [Fact]
+    public void A_mark_stands_on_a_path_with_its_letter()
+    {
+        ModelShapeLine thin = ModelShapeLine.Empty with { Width = 12_700, Fill = Red };
+        (double X, double Y)[] level = Marked(warp: null);
+        (double X, double Y)[] top = Marked(warp: "textArchUp");
+
+        // At the top of an arch a letter stands upright: letter and mark are where they were to each other.
+        top.Length.ShouldBe(level.Length);
+        (double dx, double dy) = (top[0].X - level[0].X, top[0].Y - level[0].Y);
+        for (int at = 0; at < top.Length; at++)
+        {
+            (top[at].X - level[at].X).ShouldBe(dx, 0.1);
+            (top[at].Y - level[at].Y).ShouldBe(dy, 0.1);
+        }
+
+        (double X, double Y)[] Marked(string? warp) =>
+            Points(Lined(Body("x", size: 40, warp, run => run with { Outline = thin }), TextAlignment.Center, "x\u0301"));
+    }
+
+    /// <summary>The line under a text on a path is bent as the path is: no side of it is longer than a few points.</summary>
+    [Fact]
+    public void An_underline_follows_the_path()
+    {
+        ImmutableArray<IrPathSeg> path = Written(Body("ooo ooo", warp: "textArchUp", look: static run => run with { Underline = "sng" })).Letters
+            .OfType<ShapeFillOp>().ShouldHaveSingleItem().Segments;
+        List<List<IrPathSeg>> runs = [];
+        foreach (IrPathSeg segment in path)
+        {
+            if (segment.Cmd == 'M')
+            {
+                runs.Add([]);
+            }
+
+            runs[^1].Add(segment);
+        }
+
+        // The letters are round, and the rule has straight sides alone.
+        double[][] rule =
+        [
+            .. runs.Where(static run => run.TrueForAll(static segment => segment.Cmd is 'M' or 'L' or 'Z')).ShouldHaveSingleItem()
+                .Where(static segment => segment.Cmd != 'Z').Select(static segment => segment.Args),
+        ];
+        rule.Length.ShouldBeGreaterThan(40);
+        rule.Zip(rule.Skip(1), static (from, to) => Math.Sqrt(Math.Pow(to[0] - from[0], 2.0) + Math.Pow(to[1] - from[1], 2.0)))
+            .ShouldAllBe(static side => side < 3.0);
+    }
+
     /// <summary>Letters with a line around them, and without a fill, are that line.</summary>
     [Fact]
     public void Letters_have_the_fill_and_the_line_of_their_run()
@@ -105,6 +215,44 @@ public sealed class ShapeLettersTests
             text.Letters.Length.ShouldBe(2);
             double[] left = [.. text.Letters.Select(static op => ShapeFramePlan.InkOf([op]).ShouldNotBeNull().X)];
             return left[0] - left[1];
+        }
+    }
+
+    /// <summary>The gradients and the effects of letters turn with them, also where they state that they do not (measured).</summary>
+    [Fact]
+    public void What_letters_look_like_turns_with_them()
+    {
+        Turned(rotates: false).ShouldBe(Turned(rotates: true));
+        Turned(rotates: true).Distinct().Count().ShouldBeGreaterThan(3);
+
+        static string[] Turned(bool rotates)
+        {
+            var fading = new ModelShapeFill.Gradient(
+                [new GradientStopEntry(0, ShapeColor.Of(Rgba.Black)), new GradientStopEntry(100_000, ShapeColor.Of(Rgba.White))],
+                new GradientShading.Linear(0, Scaled: false),
+                rotates,
+                TileRect: null);
+            ShapeEffects looks = ShapeEffects.None with
+            {
+                Shadow = new ShapeShadow(Black, 0, 127_000, 0) { RotatesWithShape = rotates },
+                Reflection = new ShapeReflection(
+                    0, 100_000, 0, 0, 100_000, 127_000, 0, -100_000, RectangleAlignment.Bottom, RotatesWithShape: rotates),
+            };
+            TextBody body = Body("Hop", look: run => run with { Fill = fading, Outline = ModelShapeLine.Empty with { Width = 25_400, Fill = fading }, Effects = looks });
+            ShapeTextOp text = Painted(
+                    ShapeEffects.None,
+                    lined: false,
+                    content => content with { Text = body, Transform = ModelShapeTransform.Empty with { Rotation = 3_600_000 } })
+                .OfType<ShapeTextOp>().ShouldHaveSingleItem();
+            return
+            [
+                .. text.Letters.Select(static op => $"{op.GetType().Name} {ShapeFramePlan.InkOf([op])} " + op switch
+                {
+                    ShapeFillOp fill => $"{fill.Rgba:X8}",
+                    ShapePictureOp { Picture: PictureFramePlan plan } => Convert.ToHexString(SHA256.HashData(plan.Image.Bytes.ToArray())),
+                    _ => string.Empty,
+                }),
+            ];
         }
     }
 
@@ -164,6 +312,32 @@ public sealed class ShapeLettersTests
 
     private static ShapeTextOp Written(TextBody body) =>
         Painted(ShapeEffects.None, lined: false, content => content with { Text = body }).OfType<ShapeTextOp>().ShouldHaveSingleItem();
+
+    /// <summary>The same body with these lines, each a paragraph of its own.</summary>
+    private static TextBody Lined(TextBody body, TextAlignment alignment, params string[] lines)
+    {
+        var run = (TextRun.Text)body.Paragraphs[0].Runs[0];
+        return body with
+        {
+            Paragraphs =
+            [
+                .. lines.Select(line => new TextParagraph(
+                    ParagraphProperties.Inherited with { Alignment = alignment }, [run with { Characters = line }], EndProperties: null)),
+            ],
+        };
+    }
+
+    /// <summary>What the letters of each line cover.</summary>
+    private static IrRect[] InkOfEach(TextBody body) =>
+        [.. Written(body).Letters.Select(static op => ShapeFramePlan.InkOf([op]).ShouldNotBeNull())];
+
+    /// <summary>The corners of the letters of a body, in their order.</summary>
+    private static (double X, double Y)[] Points(TextBody body) =>
+    [
+        .. Written(body).Letters.OfType<ShapeFillOp>().ShouldHaveSingleItem().Segments
+            .Where(static segment => segment.Args.Length >= 2)
+            .Select(static segment => (segment.Args[^2], segment.Args[^1])),
+    ];
 
     private static TextBody Body(
         string text, int size = 20, string? warp = null, Func<TextRunProperties, TextRunProperties>? look = null)

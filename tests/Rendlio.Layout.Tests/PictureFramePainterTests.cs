@@ -977,6 +977,50 @@ public sealed class PictureFramePainterTests : IDisposable
         }
     }
 
+    /// <summary>FS-19 §6.1: the light on a bevelled picture turns with the picture: what is light above is light below when it stands on its head.</summary>
+    [Fact]
+    public void The_light_on_a_picture_turns_with_it()
+    {
+        byte[] half = new byte[80 * 40 * 3];
+        Array.Fill(half, (byte)128);
+        var grey = new MediaImage(PngPart, "png", PngEncoder.Encode(new DecodedImage(80, 40, half, Alpha: null)), 80, 40, HasAlpha: false);
+        Above(rotation: 0).ShouldBeGreaterThan(20);
+        Above(rotation: 10_800_000).ShouldBeLessThan(-20);
+
+        // How much lighter the bevel is at the upper edge of the frame than at the lower one.
+        int Above(int rotation)
+        {
+            var look = new PictureLook
+            {
+                Effects = ShapeEffects.None with
+                {
+                    Light = new ShapeLight(LightRig.ThreePoint),
+                    Depth = new ShapeDepth(Bevel: new ShapeBevel(101_600, 101_600, BevelPreset.Circle), Solid: true),
+                },
+            };
+            ShapePictureOp lit = PictureFramePainter.Plan(
+                    Picture() with
+                    {
+                        Constructs = new PictureConstructs([]) { Look = look },
+                        Transform = new PictureTransform(rotation, FlipHorizontal: false, FlipVertical: false),
+                    },
+                    SheetRect,
+                    Where,
+                    Sources(new ImageTable(new Dictionary<string, MediaImage> { [PngPart] = grey })),
+                    LayoutReport.Builder())
+                .ShouldBeOfType<ShapeFramePlan>().Ops.ShouldHaveSingleItem().ShouldBeOfType<ShapePictureOp>();
+            DecodedImage image = Decoded(((PictureFramePlan)lit.Picture).Image.Bytes.ToArray());
+            return Light(2.0) - Light(SheetRect.H - 2.0);
+
+            int Light(double down)
+            {
+                int row = (int)((SheetRect.Y + down - lit.Box.Y) * image.Height / lit.Box.H);
+                int at = ((row * image.Width) + (image.Width / 2)) * 3;
+                return image.Rgb[at + 2];
+            }
+        }
+    }
+
     /// <summary>
     /// The three cases <see cref="DrawingLayer"/> decides before it asks for a plan, each graded as
     /// itself — with a picture that does not print graded as one whatever its anchor says, and a

@@ -75,9 +75,8 @@ internal sealed partial class ShapeFramePainter
         ImmutableArray<ShapeSubpath> placed = PathTransform.Apply(local, toSheet);
         if (look.Fill is ShapeFill.Gradient gradient)
         {
-            // A gradient turns with the letters, also where it states that it does not (measured).
-            Gradient(
-                gradient with { RotateWithShape = true }, new FillGround(local, group.Box, toSheet), geometry: null, placed, where);
+            // A gradient turns with the letters, whatever its @rotWithShape says, and that of their line does too (measured).
+            Gradient(gradient, new FillGround(local, group.Box, toSheet), geometry: null, placed, where);
         }
         else if (look.Fill is ShapeFill.Pattern pattern && Patterned(pattern, where) is { } tiles)
         {
@@ -96,7 +95,13 @@ internal sealed partial class ShapeFramePainter
         // Letters have no ends for an arrow to sit on.
         stroke = stroke with { Head = null, Tail = null };
         (uint? ink, InkSource? source) = LineInk(
-            line.Fill, stroke, [local[0].Segments], [placed[0].Segments], toSheet, geometry: null, where);
+            line.Fill is ShapeFill.Gradient along ? along with { RotateWithShape = true } : line.Fill,
+            stroke,
+            [local[0].Segments],
+            [placed[0].Segments],
+            toSheet,
+            geometry: null,
+            where);
         Draw(new ShapeStrokeOp(placed[0].Segments, stroke, Ends: false), ink, source, where);
     }
 }

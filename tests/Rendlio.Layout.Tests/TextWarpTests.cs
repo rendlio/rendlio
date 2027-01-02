@@ -107,10 +107,10 @@ public sealed class TextWarpTests
     {
         ImmutableArray<IrPathSeg> across = [new('M', [0.0, 0.0]), new('L', [1.0, 0.0])];
 
-        ImmutableArray<IrPathSeg> bent = new TextEnvelope(Path((0.0, 20.0), (50.0, 0.0), (100.0, 20.0)), Path((0.0, 60.0), (100.0, 60.0)))
+        ImmutableArray<IrPathSeg> bent = new TextEnvelope(Path((0.0, 20.0), (30.0, 0.0), (100.0, 20.0)), Path((0.0, 60.0), (100.0, 60.0)))
             .Bend(across, EngineTransform.Identity, governor: null);
         bent.Select(static segment => segment.Cmd).ShouldBe(['M', 'C', 'C']);
-        bent[1].Args[4..].ShouldBe([50.0, 0.0], 1e-6);
+        bent[1].Args[4..].ShouldBe([30.0, 0.0], 1e-6);
         bent[2].Args[4..].ShouldBe([100.0, 20.0], 1e-6);
 
         new TextEnvelope(Path((0.0, 0.0), (100.0, 20.0)), Path((0.0, 40.0), (100.0, 60.0)))

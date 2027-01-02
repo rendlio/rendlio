@@ -349,6 +349,22 @@ public sealed class ShapeFramePainterTests
         LayoutReport.Seal(report).Warnings.ShouldHaveSingleItem().Code.ShouldBe(ShapeWarnings.DashPresetUnknown);
     }
 
+    /// <summary>FS-19 §5.1: the first dash of an upright rectangle stands at its lower left corner, and goes to the right.</summary>
+    [Fact]
+    public void The_dashes_of_a_rectangle_begin_below_on_the_left()
+    {
+        Around(new LineDash.Preset("dash")).ShouldBe([(Frame.X, Frame.Y + Frame.H), (Frame.X + Frame.W, Frame.Y + Frame.H)]);
+
+        // A line without dashes looks alike from everywhere, and stays as its geometry has it.
+        Around(dash: null).ShouldBe([(Frame.X, Frame.Y), (Frame.X + Frame.W, Frame.Y)]);
+
+        static (double X, double Y)[] Around(LineDash? dash) =>
+        [
+            .. Painted(Plan(LineFrame(Line(widthEmu: 12_700, dash)), new ReportBuilder(LayoutStageMessages.Messages)))
+                .OfType<IrStrokePathOp>().ShouldHaveSingleItem().Path.Take(2).Select(static segment => (segment.Args[0], segment.Args[1])),
+        ];
+    }
+
     /// <summary>FS-19 §5: a line that states no join is joined round, whatever its cap.</summary>
     [Fact]
     public void A_line_that_states_no_join_is_joined_round() =>

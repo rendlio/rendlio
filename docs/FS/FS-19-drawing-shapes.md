@@ -880,6 +880,9 @@ length: `sysDash` at 3 pt is `[9 3]` with flat caps and `[6 6]` with round or sq
 dash as long as the line is wide, is `[0 12]`, a row of dots. Eleven patterns, the custom one among them,
 at all three caps (2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, sheet "Dashes").
 
+**The first dash of an upright rectangle** stands at its lower left corner and goes to the right: Excel writes
+such a line as the rectangle of a PDF, which begins there (2027-01-01, the same build).
+
 **A line that is painted as pixels has the same dashes and the same dots**: one with a gradient or a pattern, and the
 shadow, the glow and the soft edge of any line. Where along the outline they begin is another matter. Excel's pixels begin
 elsewhere than its plain line does, by up to half a pattern and by no rule found so far; ours begin where the plain line
@@ -1500,7 +1503,7 @@ Everything here is read off Excel's own export (2027-01-01, 16.0 build 20625, `t
 | `a:gradFill` | §4's gradient over its letters, from one end of its line to the other and as high as the line; under a warp over all that the letters of the body cover. It turns with the letters whatever `@rotWithShape` says |
 | `a:pattFill` | §4.1's pattern |
 | `a:grpFill` | no fill, whatever the group has: an outline stays |
-| `a:ln` | §5's line around every letter, over the fill |
+| `a:ln` | §5's line around every letter, over the fill. A gradient of it turns with the letters, too, whatever `@rotWithShape` says (2027-01-01) |
 | `a:effectLst` | §6's effects, of all letters of the run on one line together. They turn and are mirrored with the letters whatever `@rotWithShape` says |
 
 **The effects of a level line are smaller than they are stated.** Distance, blur and radius are multiplied by the height of the

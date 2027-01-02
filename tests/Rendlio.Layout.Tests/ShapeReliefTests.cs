@@ -1,6 +1,7 @@
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using static Rendlio.Layout.Tests.PaintedShape;
+using ModelGeometryPath = Rendlio.Model.GeometryPath;
 using ModelShapeFill = Rendlio.Model.ShapeFill;
 using ModelShapeLine = Rendlio.Model.ShapeLine;
 
@@ -145,6 +146,71 @@ public sealed class ShapeReliefTests
         Bright(lit, 60.0, 13.0).ShouldBeGreaterThan(crest + 30);
         Bright(lit, 60.0, 28.5).ShouldBeLessThan(crest - 30);
         Pixel(lit, 60.0, 45.0).A.ShouldBe((byte)0);
+    }
+
+    /// <summary>A path that does not end where it began is a part of the body, but what it encloses is not painted: its line is.</summary>
+    /// <param name="sampled">Whether the fill is a pattern, which is laid as pixels, and not one colour.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_open_path_of_a_body_has_no_fill(bool sampled)
+    {
+        var bent = new ShapeGeometry.Custom(
+            [],
+            [],
+            null,
+            [
+                new ModelGeometryPath(
+                    Width: null,
+                    Height: null,
+                    PathFillMode.Normal,
+                    Stroke: true,
+                    ExtrusionOk: true,
+                    [
+                        new PathCommand(PathCommandKind.MoveTo, "moveTo", ["l", "t"]),
+                        new PathCommand(PathCommandKind.LineTo, "lnTo", ["hc", "b"]),
+                        new PathCommand(PathCommandKind.LineTo, "lnTo", ["r", "t"]),
+                    ]),
+            ]);
+        ModelShapeFill fill = sampled ? new ModelShapeFill.Pattern("pct50", ShapeColor.Of(Rgba.Black), ShapeColor.Of(Rgba.White)) : Blue;
+        ShapeContent Bent(ShapeContent content) => content with { Geometry = bent, Fill = fill };
+
+        ShapePaintOp lit = Painted(ShapeEffects.None with { Light = FromTheTop, Depth = Bevelled }, change: Bent).ShouldHaveSingleItem();
+        Pixel(lit, 60.0, 35.0).A.ShouldBe((byte)0);
+        Pixel(lit, 35.0, 45.0).A.ShouldBe((byte)255);
+
+        // Under a light alone, without a bevel, it is filled as ever.
+        Painted(ShapeEffects.None with { Light = FromTheTop }, change: Bent).Length.ShouldBe(sampled ? 1 : 2);
+    }
+
+    /// <summary>The body is what its paths enclose together: where two of them lie on each other is no body, and nothing is drawn.</summary>
+    [Fact]
+    public void Where_two_paths_of_a_body_lie_on_each_other_is_nothing()
+    {
+        var two = new ShapeGeometry.Custom([], [], null, [Box(0, 70), Box(40, 100)]);
+
+        ShapePaintOp lit = Painted(
+            ShapeEffects.None with { Light = FromTheTop, Depth = new ShapeDepth(Bevel: new ShapeBevel(50_800, 50_800, BevelPreset.Circle), Solid: true) },
+            lined: false,
+            content => content with { Geometry = two }).ShouldHaveSingleItem();
+
+        Pixel(lit, 30.0, 45.0).A.ShouldBe((byte)255);
+        Pixel(lit, 65.0, 45.0).A.ShouldBe((byte)0);
+        Pixel(lit, 95.0, 45.0).A.ShouldBe((byte)255);
+
+        static ModelGeometryPath Box(int left, int right) => new(
+            100,
+            100,
+            PathFillMode.Normal,
+            Stroke: true,
+            ExtrusionOk: true,
+            [
+                new PathCommand(PathCommandKind.MoveTo, "moveTo", [$"{left}", "0"]),
+                new PathCommand(PathCommandKind.LineTo, "lnTo", [$"{right}", "0"]),
+                new PathCommand(PathCommandKind.LineTo, "lnTo", [$"{right}", "100"]),
+                new PathCommand(PathCommandKind.LineTo, "lnTo", [$"{left}", "100"]),
+                new PathCommand(PathCommandKind.Close, "close", []),
+            ]);
     }
 
     /// <summary>How far in a bevel each form still rises, and that none does where it ends.</summary>
