@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
+using System.Text.Json;
 
 namespace Rendlio.Sheets.Tests;
 
@@ -159,6 +161,49 @@ public sealed class SheetsConverterTests
         report.ToJson().ShouldContain("Supply a covering font with --fonts-dir");
     }
 
+    /// <summary>A program reads the properties and a person reads the JSON. Both are told the same.</summary>
+    [Fact]
+    public void Every_property_of_the_report_is_what_its_JSON_says()
+    {
+        // Between them: a feature and a warning of each kind, a font without a stand-in, a list of places that is cut, a limit,
+        // and a file that is no workbook.
+        string[] fixtures =
+        [
+            "IMG/embedded-objects/input.xlsx", "REC/format-eval-rules/input.xlsx", "CF/cellis-cellref/row-wrap.xlsx", "PARSE/encrypted-cfb/input.xlsx",
+        ];
+        SheetsCompatibilityReport[] reports =
+            [.. fixtures.Select(static fixture => ReportOf(Path.Combine(Programs.Root, "spec", "fixtures", fixture)))];
+
+        foreach (SheetsCompatibilityReport report in reports)
+        {
+            using var json = JsonDocument.Parse(report.ToJson());
+            // The JSON is the command's, and names an option by its flag.
+            string[] written =
+            [
+                .. InWords(json.RootElement).Select(static line => line
+                    .Replace("--fonts-dir", "FontDirectories", StringComparison.Ordinal)
+                    .Replace("--use-system-fonts", "UseSystemFonts", StringComparison.Ordinal)),
+            ];
+            InWords(report).Except(written).ShouldBeEmpty();
+            InWords(report).ShouldBe(written);
+            report.Warnings.Select(static warning => warning.Severity).ShouldBeInOrder(SortDirection.Descending);
+        }
+
+        reports.Select(static report => (report.Status, report.PageCount > 0)).ShouldBe(
+        [
+            (SheetsConversionStatus.UnsupportedContent, true), (SheetsConversionStatus.UnsupportedContent, true),
+            (SheetsConversionStatus.ResourceLimit, false), (SheetsConversionStatus.InvalidInput, false),
+        ]);
+        SheetsReportFeature[] features = [.. reports.SelectMany(static report => report.Features)];
+        features.Select(static feature => feature.Status).Distinct().Count().ShouldBe(3);
+        features.ShouldContain(static feature => feature.LocationsTruncated && feature.Count > feature.Locations.Count);
+        features.SelectMany(static feature => feature.Locations).ShouldContain(static place => place.Reference != null);
+        features.SelectMany(static feature => feature.Locations).ShouldContain(static place => place.ObjectId != null);
+        reports.SelectMany(static report => report.Warnings).Select(static warning => warning.Severity).Distinct().Count().ShouldBe(3);
+        reports[0].MissingFonts.ShouldNotBeEmpty();
+        reports[0].FontSubstitutions.ShouldNotBeEmpty();
+    }
+
     [Fact]
     public void A_set_of_files_goes_into_a_folder()
     {
@@ -192,6 +237,82 @@ public sealed class SheetsConverterTests
         Parallel.For(0, together.Length, new ParallelOptions { MaxDegreeOfParallelism = 8 }, at => together[at] = One());
 
         together.Count(one => one.AsSpan().SequenceEqual(alone)).ShouldBe(together.Length);
+    }
+
+    /// <summary>What one conversion was asked for never shows in another beside it, as in a server with many users.</summary>
+    [Fact]
+    public void Conversions_with_other_options_at_once_do_not_touch_each_other()
+    {
+        byte[] workbook = TestWorkbook.Bytes();
+        SheetsConversionOptions[] asked =
+        [
+            Repeatable,
+            Repeatable with { Title = "Other", DefaultPaper = SheetsPaperSize.A4 },
+            Repeatable with { Format = SheetsOutputFormat.PdfA2b },
+            Repeatable with { RegionalProfile = "de-CH" },
+            Repeatable with { Sheets = ["Hidden"], Recalculate = SheetsRecalculation.Strict },
+            Repeatable with { PrintAreas = ["First!A1:B5"], Pages = "1" },
+        ];
+        string One(SheetsConversionOptions options)
+        {
+            using var output = new MemoryStream();
+            SheetsConversionResult result = SheetsConverter.Convert(new MemoryStream(workbook), output, options);
+            return $"{result.PageCount} {result.Status} {Convert.ToBase64String(output.ToArray())}";
+        }
+
+        string[] alone = [.. asked.Select(One)];
+        string[] together = new string[6 * asked.Length];
+        Parallel.For(0, together.Length, new ParallelOptions { MaxDegreeOfParallelism = 8 }, at => together[at] = One(asked[at % asked.Length]));
+
+        alone.Distinct(StringComparer.Ordinal).Count().ShouldBe(asked.Length);
+        together.Select((one, at) => one == alone[at % asked.Length]).ShouldAllBe(static same => same);
+    }
+
+    /// <summary>
+    /// The tests here run under Turkish settings, whose calendar is the usual one. These count other years, or write a minus sign
+    /// that is not the one on the keyboard.
+    /// </summary>
+    [Theory]
+    [InlineData("th-TH")]
+    [InlineData("ar-SA")]
+    [InlineData("fa-IR")]
+    [InlineData("sv-SE")]
+    public void The_settings_of_the_computer_do_not_reach_the_document(string name)
+    {
+        using var folder = new Folder();
+        string workbook = folder.Workbook();
+        var page = new SheetsConversionOptions { Format = SheetsOutputFormat.Png, Dpi = 96, Pages = "1", ReferenceDate = new DateOnly(2026, 12, 29) };
+        (byte[] Pdf, byte[] Png) Both()
+        {
+            using var output = new MemoryStream();
+            SheetsConverter.Convert(workbook, output, Repeatable);
+            return (output.ToArray(), File.ReadAllBytes(SheetsConverter.Convert(workbook, folder.Path, page).Files[0]));
+        }
+
+        (byte[] pdf, byte[] png) = Both();
+        CultureInfo usual = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(name);
+            $"{DateTime.UtcNow:yyyy} {-1}".ShouldNotBe(FormattableString.Invariant($"{DateTime.UtcNow:yyyy} {-1}"));
+
+            (byte[] Pdf, byte[] Png) here = Both();
+            here.Pdf.AsSpan().SequenceEqual(pdf).ShouldBeTrue();
+            here.Png.AsSpan().SequenceEqual(png).ShouldBeTrue();
+
+            // The two places a document has for the time it was made, which Repeatable leaves out of it.
+            using var output = new MemoryStream();
+            DateTime from = DateTime.UtcNow;
+            SheetsConverter.Convert(workbook, output, new() { Format = SheetsOutputFormat.PdfA2b });
+            DateTime[] days = [from, DateTime.UtcNow];
+            string text = Encoding.Latin1.GetString(output.ToArray());
+            days.ShouldContain(day => text.Contains(FormattableString.Invariant($"/CreationDate(D:{day:yyyyMMdd}"), StringComparison.Ordinal));
+            days.ShouldContain(day => text.Contains(FormattableString.Invariant($"<xmp:CreateDate>{day:yyyy-MM-dd}T"), StringComparison.Ordinal));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = usual;
+        }
     }
 
     [Theory]
@@ -520,6 +641,32 @@ public sealed class SheetsConverterTests
     }
 
     [Fact]
+    public void A_token_that_was_cancelled_before_ends_each_call_before_the_workbook_is_read()
+    {
+        using var folder = new Folder();
+        using var output = new MemoryStream();
+        using var input = new ForwardOnly(TestWorkbook.Bytes());
+        string workbook = folder.Workbook();
+        var token = new CancellationToken(canceled: true);
+        Action[] calls =
+        [
+            () => SheetsConverter.Convert(workbook, folder.At("out.pdf"), null, token),
+            () => SheetsConverter.Convert(workbook, output, null, token),
+            () => SheetsConverter.Convert(input, folder.At("out.pdf"), null, token),
+            () => SheetsConverter.Convert(input, output, null, token),
+        ];
+
+        foreach (Action call in calls)
+        {
+            Should.Throw<OperationCanceledException>(call).CancellationToken.ShouldBe(token);
+        }
+
+        input.WasRead.ShouldBeFalse();
+        output.Length.ShouldBe(0);
+        folder.FileNames.ShouldBe(["book.xlsx"]);
+    }
+
+    [Fact]
     public void A_large_file_is_left_when_the_token_says_so_and_not_when_it_has_been_read()
     {
         // As large as a workbook may be, and nothing but zeros.
@@ -536,6 +683,56 @@ public sealed class SheetsConverterTests
         CancelledAfter(50, token => SheetsConverter.Convert(folder.At("large.xlsx"), folder.At("out.pdf"), null, token))
             .InnerException.ShouldBeNull();
     }
+
+    private static SheetsCompatibilityReport ReportOf(string workbook)
+    {
+        try
+        {
+            return SheetsConverter.Convert(workbook, new MemoryStream()).Report;
+        }
+        catch (SheetsConversionException refused)
+        {
+            return refused.Report;
+        }
+    }
+
+    private static string[] InWords(SheetsCompatibilityReport report) =>
+    [
+        $"{report.EngineVersion} {(int)report.Status} {report.PageCount}",
+        .. report.Sheets.Select(static sheet => $"{sheet.Name} {sheet.Index} {sheet.Printed} {sheet.Hidden} {sheet.PageCount} {sheet.FileName}"),
+        .. report.Features.Select(static feature =>
+            $"{feature.Id} {feature.Status} {feature.Count} {feature.LocationsTruncated} {string.Concat(feature.Locations.Select(Place))} {feature.Detail}"),
+        .. report.FontSubstitutions.Select(static font => $"{font.Requested} {font.Used}"),
+        .. report.MissingFonts,
+        .. report.Warnings.Select(static warning => $"{warning.Code} {warning.Severity} {Place(warning.Location)} {warning.Message}"),
+    ];
+
+    private static string[] InWords(JsonElement report) =>
+    [
+        $"{report.GetProperty("engine").GetProperty("version")} {report.GetProperty("result").GetProperty("exitCode")} "
+            + $"{report.GetProperty("pages").GetProperty("count")}",
+        .. report.GetProperty("sheets").EnumerateArray().Select(static sheet =>
+            $"{Text(sheet, "name")} {Text(sheet, "index")} {Text(sheet, "printed")} {Text(sheet, "hidden")} {Text(sheet, "pages")} {Text(sheet, "output")}"),
+        .. report.GetProperty("features").EnumerateArray().Select(static feature =>
+            $"{Text(feature, "id")} {Named(Text(feature, "status"))} {Text(feature, "count")} {Text(feature, "locationsTruncated")} "
+            + $"{string.Concat(feature.GetProperty("locations").EnumerateArray().Select(Place))} {Text(feature, "detail")}"),
+        .. report.GetProperty("fonts").GetProperty("substitutions").EnumerateArray().Select(static font => $"{Text(font, "requested")} {Text(font, "used")}"),
+        .. report.GetProperty("fonts").GetProperty("missing").EnumerateArray().Select(static font => font.GetString()!),
+        .. report.GetProperty("warnings").EnumerateArray().Select(static warning =>
+            $"{Text(warning, "code")} {Named(Text(warning, "severity"))} "
+            + $"{(warning.TryGetProperty("location", out JsonElement place) ? Place(place) : "[||]")} {Text(warning, "message")}"),
+    ];
+
+    private static string Place(SheetsReportLocation? place) => $"[{place?.Sheet}|{place?.Reference}|{place?.ObjectId}]";
+
+    private static string Place(JsonElement place) => $"[{Text(place, "sheet")}|{Text(place, "ref")}|{Text(place, "objectId")}]";
+
+    // True and False as .NET writes them, and nothing for what is null or not there.
+    private static string Text(JsonElement element, string name) =>
+        element.TryGetProperty(name, out JsonElement value) ? value.ToString() : string.Empty;
+
+    // A word of the JSON as the value of the enumeration is called.
+    private static string Named(string word) => word == "warn" ? "Warning" : char.ToUpperInvariant(word[0]) + word[1..];
 
     // From a thread of its own. CancelAfter waits for one of the pool, and the tests that run beside these hold them while
     // they wait for the command line: the token then came after the work it was to end.
