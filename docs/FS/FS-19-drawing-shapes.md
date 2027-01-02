@@ -1852,10 +1852,11 @@ more than on the left. **A body that cuts its text at its frame** (`@horzOverflo
 frame itself reaches, however near the text begins, and whatever shadow or glow falls on the page (measured, 2027-01-01, Excel
 16.0 build 20625, with five faces at eight sizes, and with frames that had a shadow, a glow, a line or effects of their letters, by
 themselves and in a group; the sheets "Texts near a page", "Texts above a page" and "Frames near a page" of the same script). A turned text
-is outlines (§7.5) and stands on every page its frame reaches (measured, 2026-12-31, Excel 16.0 build 20625, the same script,
-sheets "Texts in a group", "Texts over a break" and "Texts over columns"). What is written behind the clip nobody sees, and there
-one case is not Excel's: Excel writes a text that is near enough also on a page that nothing of its shape reaches, and Rendlio,
-which has no part of the shape there, does not.
+is outlines (§7.5). In Excel it stands on every page its frame reaches (measured, 2026-12-31, Excel 16.0 build 20625, the same
+script, sheets "Texts in a group", "Texts over a break" and "Texts over columns"); Rendlio gives each page those of its letters
+that the page shows (§7.5). What is written behind the clip nobody sees, and there one more case is not Excel's: Excel writes a
+text that is near enough also on a page that nothing of its shape reaches, and Rendlio, which has no part of the shape there,
+does not.
 
 **A frame without height or width has an outline.** That is how Excel stores a level or an upright line:
 two corners in one row at one offset, or an `xdr:ext` side of zero. Its line is drawn, at its width and
