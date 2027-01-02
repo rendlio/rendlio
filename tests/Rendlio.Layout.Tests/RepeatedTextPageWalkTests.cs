@@ -443,6 +443,71 @@ public sealed class RepeatedTextPageWalkTests
         static string[] Seen(IrPage page) => [.. page.Ops.OfType<IrTextOp>().Select(static text => text.Unicode).Where(static text => text.Length > 20)];
     }
 
+    /// <summary>A hidden column is no part of the columns a text is centred across, on a later page as on its own (measured 2027-01-02).</summary>
+    /// <param name="hidden">The hidden column: B on the first page, or E on the second.</param>
+    /// <param name="what">What stands in it.</param>
+    [Theory]
+    [InlineData(2, "a value")]
+    [InlineData(2, "no cell")]
+    [InlineData(5, "a value")]
+    [InlineData(5, "no cell")]
+    public void A_centred_text_goes_on_in_its_place_over_a_hidden_column_whatever_that_holds(int hidden, string what)
+    {
+        double[] places = PlacesWith(what);
+
+        places.Length.ShouldBe(2, "one piece on each page");
+        places.ShouldBe(PlacesWith("the alignment"));
+        (places[0] - places[1]).ShouldBe((hidden == 2 ? 2 : 3) * ColumnPt, 0.01, "the same place on the sheet");
+
+        double[] PlacesWith(string cell)
+        {
+            Cell[] run = Run(2, 7, "A heading over all of the columns from the first to the last", Centred);
+            Cell[] own = cell switch
+            {
+                "a value" => [.. run.Where(each => each.Ref.Col1 < hidden), Mark(new CellRef(2, hidden).ToA1()), .. run.Where(each => each.Ref.Col1 > hidden)],
+                "no cell" => [.. run.Where(each => each.Ref.Col1 != hidden)],
+                _ => run,
+            };
+            Sheet sheet = With(own, [PlainRow(4, Mark("D4"))]) with
+            {
+                Columns = [ColumnsOfWidth(1, hidden - 1, 10.0), HiddenColumns(hidden, hidden), ColumnsOfWidth(hidden + 1, 9, 10.0)],
+            };
+            return [.. Pages(sheet).SelectMany(static page => page.Ops.OfType<IrTextOp>()).Where(static text => text.Unicode.Length > 1).Select(static text => text.XPt)];
+        }
+    }
+
+    /// <summary>
+    /// None of the lines of a heading that wraps is seen behind its columns, although one that fills them ends a fraction of a
+    /// point after them. So where these columns end with the page, the next one holds nothing of it, not even behind a clip,
+    /// where only a search would find it.
+    /// </summary>
+    /// <param name="last">The last column of the run; the second page begins with D, the fourth.</param>
+    /// <param name="style">Its style.</param>
+    /// <param name="goesOn">Whether the next page holds something of it.</param>
+    [Theory]
+    [InlineData(3, Wrapped, false)]
+    [InlineData(4, Wrapped, true)]
+    [InlineData(3, Centred, true)]
+    public void A_heading_that_wraps_leaves_nothing_on_a_page_behind_its_columns(int last, int style, bool goesOn)
+    {
+        // Forty texts without a blank, whose first lines end in steps of a fraction of a pixel.
+        Row[] rows =
+        [
+            .. Enumerable.Range(1, 40).Select(row => PlainRow(
+                row, Run(row, last, new string('i', row) + new string('1', 200), style)) with { HeightPt = 15.0, CustomHeight = true }),
+            PlainRow(41, Mark("D41")),
+        ];
+        Sheet sheet = Of(rows, columns: [ColumnsOfWidth(1, 9, 10.0)]) with
+        {
+            Print = Broken(gridlines: false) with { PageSetup = PageSetupRun.EmptyPageSetup with { Scale = 40 } },
+        };
+
+        IrTextOp[] next = [.. Pages(sheet)[1].Ops.OfType<IrTextOp>()];
+
+        next.Count(static text => text.Unicode == "m").ShouldBe(1);
+        next.Any(static text => text.Unicode != "m").ShouldBe(goesOn);
+    }
+
     /// <summary>One copy is drawn whatever the run has room for, and that one may reach a value behind the run (measured).</summary>
     /// <param name="text">What is repeated over A to D.</param>
     /// <param name="mark">The only value of the second page.</param>

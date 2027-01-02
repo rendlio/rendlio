@@ -369,6 +369,18 @@ public sealed class TextReachTests
     }
 
     [Fact]
+    public void A_text_centred_over_columns_passes_over_a_hidden_one()
+    {
+        // The hidden column need not have the alignment. Excel prints as many columns as without it (measured 2027-01-02).
+        CellAlignment over = CellAlignment.Default with { Horizontal = HorizontalAlignment.CenterContinuous };
+
+        LastColumn(Of([PlainRow(1, TestSheets.Text("A1", Long), Blank("B1", 0), Blank("C1", 0))]), over).ShouldBe(4);
+        LastColumn(
+            Of([PlainRow(1, TestSheets.Text("A1", Long), Blank("B1", BesideXf), Blank("C1", 0), Blank("D1", 0))]) with { Columns = [HiddenColumns(2, 2)] },
+            over).ShouldBe(5);
+    }
+
+    [Fact]
     public void Two_hundred_texts_cost_no_more_beside_columns_that_are_hidden_up_to_the_last()
     {
         Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", Long))]);
