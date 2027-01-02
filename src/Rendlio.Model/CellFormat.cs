@@ -71,6 +71,17 @@ public sealed record CellFormat(
 
     /// <summary>Whether a cell of this format shows TRUE and FALSE as a check box (FS-01 §6.11).</summary>
     public bool CheckBox { get; init; }
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => KeyHash.Of(
+        NumberFormatId,
+        FontId,
+        FillId,
+        BorderId,
+        Alignment.GetHashCode(),
+        Protection.GetHashCode(),
+        StyleXfId ?? -1,
+        CheckBox ? 1 : 0);
 }
 
 /// <summary>

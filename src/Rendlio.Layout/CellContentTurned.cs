@@ -560,7 +560,7 @@ internal sealed partial class CellContentLayout
             runs = [.. runs.Select(static run => run with { Text = run.Text.Replace(CellLines.HardBreak, ' ') })];
         }
 
-        var fonts = new Dictionary<(FontKey Font, double SizePt), StackedPart>();
+        var fonts = new Dictionary<(FontKey Font, NumberKey SizePt), StackedPart>();
         LineFill? fill = wraps
             ? new LineFill(
                 roomPx,

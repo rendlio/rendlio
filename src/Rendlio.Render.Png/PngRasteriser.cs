@@ -921,7 +921,7 @@ public static class PngRasteriser
 
         private Dictionary<int, TrueTypeFace>? _read;
 
-        private Dictionary<(int FontId, double SizePt, ushort Gid), SKPath?>? _outlines;
+        private Dictionary<(int FontId, NumberKey SizePt, ushort Gid), SKPath?>? _outlines;
 
         private Dictionary<int, SyntheticStyle>? _synthetic;
 

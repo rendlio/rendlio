@@ -290,7 +290,7 @@ internal static class DateOrder
     /// <summary>A series with everything that names a point by its index naming it by its place in the order instead.</summary>
     /// <param name="one">The series.</param>
     /// <param name="places">Each point's place; one that is not in it has no date and is no point of the axis.</param>
-    internal static ChartSeries Apply(ChartSeries one, IReadOnlyDictionary<int, int> places) => one with
+    internal static ChartSeries Apply(ChartSeries one, IReadOnlyDictionary<NumberKey, int> places) => one with
     {
         Categories = Apply(one.Categories, places),
         Values = Apply(one.Values, places),
@@ -310,7 +310,7 @@ internal static class DateOrder
         },
     };
 
-    private static DataRef? Apply(DataRef? data, IReadOnlyDictionary<int, int> places) => data is null ? null : data with
+    private static DataRef? Apply(DataRef? data, IReadOnlyDictionary<NumberKey, int> places) => data is null ? null : data with
     {
         PtCount = places.Count,
         Points =

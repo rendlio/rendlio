@@ -151,7 +151,7 @@ internal sealed partial class ChartPlanBuilder
             return null;
         }
 
-        HashSet<int> deleted = [.. legend.DeletedEntries];
+        HashSet<NumberKey> deleted = [.. legend.DeletedEntries];
         List<LegendItem> items = [.. all.Where((_, index) => !deleted.Contains(index))];
         if (items.Count == 0)
         {

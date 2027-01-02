@@ -136,15 +136,15 @@ internal static class CfTwinKey
 
         public int GetHashCode(string obj)
         {
-            // A function of the characters alone, so that nothing about a run depends on the
-            // process's own string hash seed (FS-00 §3 R4).
-            int hash = obj.Length;
-            foreach (char character in obj)
+            // The hash of a text, which whoever writes the ids cannot aim at, and no sum of our own over the
+            // letters: "a~" and "b_" had one, and so had 60,000 ids made of the two (FS-12 §2, T19).
+            return string.Create(obj.Length, obj, static (folded, id) =>
             {
-                hash = unchecked((hash * 31) + Fold(character));
-            }
-
-            return hash;
+                for (int at = 0; at < folded.Length; at++)
+                {
+                    folded[at] = Fold(id[at]);
+                }
+            }).GetHashCode(StringComparison.Ordinal);
         }
     }
 }

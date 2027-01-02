@@ -56,6 +56,9 @@ public readonly record struct CellRef(int Row1, int Col1)
 
         return string.Concat(letters[at..], Row1.ToString(CultureInfo.InvariantCulture));
     }
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => KeyHash.Of(Row1, Col1);
 }
 
 /// <summary>A rectangular block of cells (FS-01 §4.1), inclusive at both corners.</summary>

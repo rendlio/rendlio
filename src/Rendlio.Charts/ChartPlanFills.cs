@@ -140,8 +140,8 @@ internal sealed partial class ChartPlanBuilder
     /// </remarks>
     private static IEnumerable<GradientStop> Told(IReadOnlyList<GradientStop> stops) =>
         stops
-            .GroupBy(static stop => stop.Position)
-            .Select(static place => place.Key switch
+            .GroupBy(static stop => new NumberKey(stop.Position))
+            .Select(static place => place.Key.Number switch
             {
                 <= 0.0 => place.Last(),
                 >= 1.0 when place.Count() > 1 => place.SkipLast(1).Last(),

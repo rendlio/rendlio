@@ -293,8 +293,11 @@ internal sealed class CfIntervalIndex
     /// <param name="ColLo">The range's first column, and <paramref name="ColHi"/> its last.</param>
     /// <param name="ColHi">The range's last column.</param>
     /// <param name="List">Which list of ranges it is from: a rule's block, or a merged range by itself.</param>
-    private readonly record struct Span(int RowLo, int RowHi, int ColLo, int ColHi, int List)
+    internal readonly record struct Span(int RowLo, int RowHi, int ColLo, int ColHi, int List)
     {
+        /// <inheritdoc/>
+        public override int GetHashCode() => KeyHash.Of(RowLo, RowHi, ColLo, ColHi, List);
+
         /// <summary>
         /// A range as a span, corners ordered — the same either-way-round reading
         /// <see cref="CfRanges.Contains(CellRange, CellRef)"/> takes, and for its reason:

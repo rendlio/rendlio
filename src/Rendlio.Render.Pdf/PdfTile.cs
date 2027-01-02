@@ -24,6 +24,17 @@ internal readonly record struct PdfTile(uint Front, IrTile Tile, double PageHeig
 
     private const int Dots = Side * Side;
 
+    /// <inheritdoc/>
+    public override int GetHashCode() => KeyHash.Of(
+        (int)Front,
+        (int)Tile.Rgba,
+        (int)Tile.Dots,
+        (int)(Tile.Dots >> 32),
+        KeyHash.Of(Tile.SizePt),
+        KeyHash.Of(Tile.X),
+        KeyHash.Of(Tile.Y),
+        KeyHash.Of(PageHeightPt));
+
     /// <summary>The pattern's matrix, <c>[s 0 0 s x y]</c>: from dots to points, and to the picture's corner.</summary>
     internal string Matrix
     {

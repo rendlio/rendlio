@@ -37,7 +37,7 @@ internal sealed class TableTexts
     private readonly Dictionary<(int Own, DxfFont Table, PivotLabelKind Label), int> _dressed = [];
     private readonly Dictionary<FontRecord, int> _newFonts = [];
     private readonly Dictionary<CellFormat, int> _newFormats = [];
-    private readonly Dictionary<int, bool> _coloring = [];
+    private readonly Dictionary<NumberKey, bool> _coloring = [];
     private readonly NumberFormatEngine _numbers = new();
     private readonly CheckpointCounter? _checkpoints;
 

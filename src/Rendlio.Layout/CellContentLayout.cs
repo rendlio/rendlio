@@ -2589,7 +2589,7 @@ internal sealed partial class CellContentLayout
         private readonly PrintedText _text;
         private readonly CellFont _font;
         private readonly uint? _colorOverride;
-        private readonly Dictionary<(char Character, double SizePt), double> _measured = [];
+        private readonly Dictionary<(char Character, NumberKey SizePt), double> _measured = [];
 
         internal CellAdvances(PrintedText text, CellFont font, uint? colorOverride)
         {

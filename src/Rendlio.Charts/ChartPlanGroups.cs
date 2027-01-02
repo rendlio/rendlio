@@ -280,7 +280,7 @@ internal sealed partial class ChartPlanBuilder
             }
             else
             {
-                var places = new Dictionary<int, int>(order.Count);
+                var places = new Dictionary<NumberKey, int>(order.Count);
                 foreach ((int idx, _) in order)
                 {
                     places[idx] = places.Count;
@@ -734,7 +734,7 @@ internal sealed record PlotGroup(IReadOnlyList<PlannedPlot> Members, bool Transp
 
     /// <summary>The same plots with the points of those that stand on categories in the order of a date axis.</summary>
     /// <param name="places">Each point's place in that order.</param>
-    internal PlotGroup InOrder(IReadOnlyDictionary<int, int> places) => this with
+    internal PlotGroup InOrder(IReadOnlyDictionary<NumberKey, int> places) => this with
     {
         Members =
         [

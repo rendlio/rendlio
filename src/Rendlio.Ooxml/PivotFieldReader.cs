@@ -224,7 +224,7 @@ public sealed class PivotFieldReader(GuardedPackage package, OpcPartGraph graph,
 
         internal List<(string? Name, int Field)> Values { get; } = [];
 
-        internal HashSet<int> Filtered { get; } = [];
+        internal HashSet<NumberKey> Filtered { get; } = [];
 
         internal static void Take(List<int> fields, string? index)
         {

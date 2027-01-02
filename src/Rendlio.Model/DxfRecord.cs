@@ -75,6 +75,15 @@ public sealed record DxfFont(
 
     /// <summary>Whether the element claimed no member at all.</summary>
     public bool ClaimsNothing => this == None;
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => KeyHash.Of(
+        Name?.GetHashCode(StringComparison.Ordinal) ?? 0,
+        SizePt is { } size ? KeyHash.Of(size) : 0,
+        (int)(Color?.Value ?? 0),
+        Family ?? -1,
+        Charset ?? -1,
+        HashCode.Combine(Bold, Italic, Underline, Strike, VertAlign, Scheme));
 }
 
 /// <summary>

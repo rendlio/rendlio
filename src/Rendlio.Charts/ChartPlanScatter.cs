@@ -89,7 +89,7 @@ internal sealed partial class ChartPlanBuilder
             {
                 // A point of a scatter is named by its x.
                 int count = (int)Math.Min(values.Count, int.MaxValue);
-                var xs = values.Points.ToDictionary(static point => point.Idx, static point => point.X);
+                var xs = values.Points.ToDictionary(static point => new NumberKey(point.Idx), static point => point.X);
                 items.AddRange(PointItems(
                     count,
                     slot => FormatNumber(xs.TryGetValue(slot, out double x) ? x : slot + 1.0, null),

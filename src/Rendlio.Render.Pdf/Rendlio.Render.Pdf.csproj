@@ -39,6 +39,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- FS-12 §2, T19: the hash of a key that holds numbers of the file. One file and no reference: nothing of
+         the model reaches an emitter by it. -->
+    <Compile Include="..\Rendlio.Model\KeyHash.cs" Link="KeyHash.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- FS-07 §7 row 3's bundled sRGB profile and the CC0 1.0 text that licenses it. Provenance,
          hashes and the licence verification are Assets/manifest.json and
          docs/adr/016-bundled-srgb-icc-profile.md; the directory's own rules are Assets/README.md.

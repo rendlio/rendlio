@@ -813,7 +813,7 @@ internal sealed partial class ChartPlanBuilder
             Simplified(turned);
         }
 
-        Dictionary<int, PointLook>? points = PointLooks(one, index);
+        Dictionary<NumberKey, PointLook>? points = PointLooks(one, index);
         return new PlottedSeries(
             index,
             one.Name ?? PlottedData.FallbackName(index),
@@ -863,9 +863,9 @@ internal sealed partial class ChartPlanBuilder
     private bool HasOwnPoints(ChartSeries one) => SeriesCount == 1 && ChartUnstated.GivesAPointALook(one);
 
     /// <summary>What each <c>c:dPt</c> of a bar series states for its own bar.</summary>
-    private Dictionary<int, PointLook>? PointLooks(ChartSeries one, int index)
+    private Dictionary<NumberKey, PointLook>? PointLooks(ChartSeries one, int index)
     {
-        Dictionary<int, PointLook>? looks = null;
+        Dictionary<NumberKey, PointLook>? looks = null;
         foreach (DataPoint point in one.Points)
         {
             if (point.Idx is not { } at)

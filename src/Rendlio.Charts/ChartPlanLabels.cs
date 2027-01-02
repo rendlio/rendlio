@@ -639,14 +639,14 @@ internal sealed partial class ChartPlanBuilder
 
         // What a scatter's label calls a category is the point's x (measured).
         DataRef? names = one.Stated?.XValues;
-        Dictionary<int, string> texts = names is { HasCache: true, IsNumeric: false }
+        Dictionary<NumberKey, string> texts = names is { HasCache: true, IsNumeric: false }
             ? names.Points.Where(static point => point is { Idx: not null, Text: not null })
-                .DistinctBy(static point => point.Idx)
-                .ToDictionary(static point => point.Idx!.Value, static point => point.Text!)
+                .DistinctBy(static point => new NumberKey(point.Idx!.Value))
+                .ToDictionary(static point => new NumberKey(point.Idx!.Value), static point => point.Text!)
             : [];
         // As many labels as the plot has room for can stand on each other; past that, one in one place is what is seen.
         bool dense = values.Points.Count > plotRect.W + plotRect.H;
-        var taken = new HashSet<(double, double)>();
+        var taken = new HashSet<(NumberKey, NumberKey)>();
         foreach ((int idx, double x, double y) in values.Points)
         {
             if (dense && labels.At(idx) is not null && !taken.Add((Math.Round(across(x)), Math.Round(up(y)))))
@@ -1079,10 +1079,10 @@ internal sealed partial class ChartPlanBuilder
 /// <summary>The labels one series asks for: its own, or its plot's, and what single points say instead (FS-05 §4.8).</summary>
 internal sealed class SeriesLabels
 {
-    private readonly Dictionary<int, DataLabels> _points = [];
-    private readonly Dictionary<int, string> _formats = [];
-    private readonly Dictionary<int, string> _cells = [];
-    private readonly Dictionary<int, Marker> _markers = [];
+    private readonly Dictionary<NumberKey, DataLabels> _points = [];
+    private readonly Dictionary<NumberKey, string> _formats = [];
+    private readonly Dictionary<NumberKey, string> _cells = [];
+    private readonly Dictionary<NumberKey, Marker> _markers = [];
     private readonly string? _format;
 
     internal SeriesLabels(DataLabels stated, PlottedSeries series)

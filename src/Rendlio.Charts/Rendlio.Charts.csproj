@@ -59,6 +59,9 @@
     <Compile Include="..\Rendlio.Layout\PolygonClip.cs" Link="PolygonClip.cs" />
     <Compile Include="..\Rendlio.Layout\DegreeTrig.cs" Link="DegreeTrig.cs" />
     <Compile Include="..\Rendlio.Layout\BezierFlattening.cs" Link="BezierFlattening.cs" />
+
+    <!-- FS-12 §2, T19: the hash of a key that holds numbers of the file. -->
+    <Compile Include="..\Rendlio.Model\KeyHash.cs" Link="KeyHash.cs" />
   </ItemGroup>
 
   <ItemGroup>

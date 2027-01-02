@@ -158,6 +158,17 @@ public sealed record CellAlignment(
         > NegativeRotationThreshold => NegativeRotationThreshold - TextRotation,
         _ => TextRotation,
     };
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => KeyHash.Of(
+        (int)Horizontal,
+        (int)Vertical,
+        WrapText ? 1 : 0,
+        ShrinkToFit ? 1 : 0,
+        Indent,
+        (int)ReadingOrder,
+        TextRotation,
+        (int)PivotLabel);
 }
 
 /// <summary>

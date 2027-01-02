@@ -87,6 +87,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- FS-12 §2, T19: the hash of a key that holds numbers of the file. -->
+    <Compile Include="..\Rendlio.Model\KeyHash.cs" Link="KeyHash.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- FS-04 §5.10's normative glyph asset. Embedded rather than copied beside the assembly for
          the reason FS-00 §3 R3 gives: no stage between PARSE and EMIT performs I/O, so an asset the
          paint side reads at render time cannot be a file. Embedding also removes path resolution

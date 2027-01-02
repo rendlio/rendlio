@@ -34,7 +34,7 @@ internal sealed class CfPivotGroups
     private readonly CfCaps? _caps;
     private readonly int _first;
     private readonly Lazy<int[]> _items;
-    private readonly Lazy<Dictionary<long, double>> _bounds;
+    private readonly Lazy<Dictionary<(int Line, int Item), double>> _bounds;
 
     /// <summary>Binds a rule to its pivot table. Nothing is read until a cell asks.</summary>
     /// <param name="sheet">The sheet.</param>
@@ -51,7 +51,7 @@ internal sealed class CfPivotGroups
         _caps = caps;
         _first = byColumns ? pivot.FirstValue.Col1 : pivot.FirstValue.Row1;
         _items = items;
-        _bounds = new Lazy<Dictionary<long, double>>(() => Bounds(CfRangeCells.In(sheet, rule.Ranges, caps)));
+        _bounds = new Lazy<Dictionary<(int Line, int Item), double>>(() => Bounds(CfRangeCells.In(sheet, rule.Ranges, caps)));
     }
 
     /// <summary>
@@ -118,22 +118,22 @@ internal sealed class CfPivotGroups
     /// <summary>An average, not one with deviations, is none where a cell of the group has no number (measured).</summary>
     private bool NeedsEveryNumber => _rule is { Type: CfRuleType.AboveAverage, StdDev: null };
 
-    private long KeyOf(int row, int column)
+    private (int Line, int Item) KeyOf(int row, int column)
     {
         int line = (_byColumns ? column : row) - _first;
         int item = line >= 0 && line < _items.Value.Length ? _items.Value[line] : -1;
-        return ((long)(_byColumns ? row : column) << 32) | (uint)item;
+        return (_byColumns ? row : column, item);
     }
 
-    private Dictionary<long, double> Bounds(IEnumerable<Cell> cells)
+    private Dictionary<(int Line, int Item), double> Bounds(IEnumerable<Cell> cells)
     {
         // First the cells with the number of their group, then the cells of each group behind each other as they came.
-        var groups = new Dictionary<long, int>();
+        var groups = new Dictionary<(int Line, int Item), int>();
         var members = new List<(int Group, Cell Cell)>();
         var ends = new List<int>();
         foreach (Cell cell in cells)
         {
-            long key = KeyOf(cell.Ref.Row1, cell.Ref.Col1);
+            (int Line, int Item) key = KeyOf(cell.Ref.Row1, cell.Ref.Col1);
             if (!groups.TryGetValue(key, out int group))
             {
                 if (_caps?.MayLookUp(LookUpsPerGroup) == false)
@@ -163,8 +163,8 @@ internal sealed class CfPivotGroups
         }
 
         int[] sizes = NeedsEveryNumber ? SizesOf(groups) : new int[groups.Count];
-        var bounds = new Dictionary<long, double>(groups.Count);
-        foreach ((long key, int group) in groups)
+        var bounds = new Dictionary<(int Line, int Item), double>(groups.Count);
+        foreach (((int Line, int Item) key, int group) in groups)
         {
             int start = group == 0 ? 0 : ends[group - 1];
             int count = ends[group] - start;
@@ -182,7 +182,7 @@ internal sealed class CfPivotGroups
     }
 
     /// <summary>How many cells each group has, the empty ones too: those of the table in the ranges of the rule.</summary>
-    private int[] SizesOf(Dictionary<long, int> groups)
+    private int[] SizesOf(Dictionary<(int Line, int Item), int> groups)
     {
         int[] sizes = new int[groups.Count];
         CellRange table = _pivot.Range;

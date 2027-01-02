@@ -1197,7 +1197,7 @@ public static class ChartReader
 
         private static bool EveryPointStatesALook(IEnumerable<DataPoint> points, int? count) => count is > 0
             && points.Where(point => (point.Fill is not null || point.Line is not null) && point.Idx >= 0 && point.Idx < count)
-                .Select(static point => point.Idx).Distinct().Count() == count;
+                .Select(static point => new NumberKey(point.Idx!.Value)).Distinct().Count() == count;
 
         /// <summary>
         /// What a series' extensions state: the texts its labels take from cells — the <c>c15:datalabelsRange</c> —

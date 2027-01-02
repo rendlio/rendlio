@@ -66,6 +66,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- FS-12 §2, T19: the hash of a key that holds numbers of the file. One file and no reference: nothing of
+         the model reaches an emitter by it. -->
+    <Compile Include="..\Rendlio.Model\KeyHash.cs" Link="KeyHash.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- FS-07 §11's TextRun row shows one thing and hides the rest on purpose: RasterisePage and
          IFontFaceSource are the seam and are public, while TrueTypeFace — the glyf reader that takes
          each glyph's outline out of the face's own record instead of from the platform's scaler,

@@ -25,7 +25,7 @@ internal sealed class CfValueKeys(CfReading reading)
     /// <summary>What a blank cell has instead of a key.</summary>
     internal const int None = -1;
 
-    private readonly Dictionary<double, int> _numbers = [];
+    private readonly Dictionary<NumberKey, int> _numbers = [];
     private readonly Dictionary<RichText, int> _texts = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, int> _strings = new(CfTextFold.Comparer);
     private readonly Dictionary<string, int> _others = new(StringComparer.Ordinal);

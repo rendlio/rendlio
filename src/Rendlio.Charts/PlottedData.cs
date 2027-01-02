@@ -86,7 +86,7 @@ internal sealed class SeriesValues
 /// <param name="at">Which they are, in any order.</param>
 internal sealed class PassedPoints(IEnumerable<int> at)
 {
-    private readonly int[] _at = [.. at.Distinct().Order()];
+    private readonly int[] _at = [.. new SortedSet<int>(at)];
 
     /// <summary>A line without one.</summary>
     internal static PassedPoints None { get; } = new([]);
@@ -407,7 +407,7 @@ internal sealed record PlottedSeries(
     internal Func<int, LegendItem>? Varied { get; init; }
 
     /// <summary>What a <c>c:dPt</c> states for its own bar, by point, or <see langword="null"/> for no such point.</summary>
-    internal IReadOnlyDictionary<int, PointLook>? PointLooks { get; init; }
+    internal IReadOnlyDictionary<NumberKey, PointLook>? PointLooks { get; init; }
 
     /// <summary>Where the series stands in its plot's stack, or <see langword="null"/> for one that stacks nothing (<see cref="Stacks"/>).</summary>
     internal SeriesStack? Stack { get; init; }

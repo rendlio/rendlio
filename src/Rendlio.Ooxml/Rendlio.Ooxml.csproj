@@ -40,6 +40,9 @@
          writes. One source file in two assemblies: a reference to Rendlio.Ir would put the
          display list within reach of the parser for the sake of one function. -->
     <Compile Include="..\Rendlio.Ir\Crc32.cs" Link="Crc32.cs" />
+
+    <!-- FS-12 §2, T19: the hash of a key that holds numbers of the file. -->
+    <Compile Include="..\Rendlio.Model\KeyHash.cs" Link="KeyHash.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -50,4 +50,8 @@ public sealed record TableDateFilter(
     int? Day = null,
     int? Hour = null,
     int? Minute = null,
-    int? Second = null);
+    int? Second = null)
+{
+    /// <inheritdoc/>
+    public override int GetHashCode() => KeyHash.Of(Year, Month ?? -1, Day ?? -1, Hour ?? -1, Minute ?? -1, Second ?? -1);
+}

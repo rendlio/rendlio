@@ -445,7 +445,7 @@ internal sealed class SvgPictureTranslations
     private readonly ResolvedTheme? _theme;
     private readonly ResourceGovernor? _governor;
     private readonly SvgLimits _limits;
-    private readonly Dictionary<(string Part, double Width, double Height), SvgTranslation> _translated = [];
+    private readonly Dictionary<(string Part, NumberKey Width, NumberKey Height), SvgTranslation> _translated = [];
 
     /// <summary>Starts an empty set of translations for one sheet.</summary>
     /// <param name="theme">The workbook's resolved theme, or <see langword="null"/>.</param>

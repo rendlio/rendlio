@@ -235,7 +235,7 @@ internal static class CfRuleCollection
         // one list" — document order, block by block, which is what step 2's tie-break is defined
         // over. The range union is already on each rule (FS-04 §2), so nothing is attached here.
         var collected = new List<CfRule>();
-        var groups = new Dictionary<int, (SheetPivotTable Pivot, bool ByColumns, Lazy<int[]> Items)>();
+        var groups = new Dictionary<NumberKey, (SheetPivotTable Pivot, bool ByColumns, Lazy<int[]> Items)>();
         foreach (SheetPivotTable pivot in sheet.PivotTables)
         {
             var rows = new Lazy<int[]>(() => CfPivotGroups.ItemsOf(pivot.Rows));
