@@ -1010,7 +1010,9 @@ outline: a shape without a fill throws the shadow of its line, a transparent pix
 - **The text of a shape is in its shadow and in its reflection,** and in none of the others. The shadow is that of the fill,
   the line, the glow and the letters together, the letters with the effects they have themselves (§7.7): a shape
   without a fill throws the shadow of its text, and letters that reach over the edge of a full one throw theirs beyond it. What
-  the frame cuts of the letters (§7.4) is in neither: they are cut where they stand, and what is left of them is moved or mirrored. The
+  the frame cuts of the letters (§7.4) is in neither: they are cut where they stand, and what is left of them is moved or mirrored.
+  Excel lays the shadow of the letters over that of the shape as a second one, so that it is darker where both fall on one
+  place; ours are one, and alike all over (2027-01-01, 16.0 build 20625). The
   reflection shows the shape with its shadow, its glow and its text, mirrored about the lower edge of the frame's own ink, or
   of its box where it prints none. It fades along the frame and the lines of the text together: a line counts from a quarter of
   its height above it to 0.48 of it below. Where `@dist` moves it down, it begins to fade halfway between the edge it
