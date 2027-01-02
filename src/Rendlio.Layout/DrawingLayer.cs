@@ -206,7 +206,10 @@ public sealed class DrawingLayer
             (sheet.Setup?.ScalePercent ?? 100) / 100.0,
             sheet.Pages.FirstOrDefault()?.ForDrawings is { } page
                 ? (-page.OriginXPt / page.ScaleFactor, -page.OriginYPt / page.ScaleFactor)
-                : default);
+                : default)
+        {
+            Windows = new Lazy<SheetWindows>(() => SheetWindows.Of(sheet, metrics ??= Metrics(sheet, normalFace, normalSizePt))),
+        };
         GroupedCharts? charts = chartPainter is null ? null : new GroupedCharts(sheet.Sheet, chartPainter, new ChartPictures(pictures, report, sheet.Sheet.InBlackAndWhite).Picture);
         FormControlSheet? controls = cells is null ? null : new FormControlSheet(sheet.Sheet, cells);
 
@@ -510,7 +513,7 @@ public sealed class DrawingLayer
     /// repeat — <see cref="PaginationAxis.LastTitleIndex"/> is zero where there is none — and the
     /// rectangle then has no extent, which intersects nothing.
     /// </remarks>
-    private static IrRect Bounds(SheetAxisMetrics metrics, int c1, int c2, int r1, int r2)
+    internal static IrRect Bounds(SheetAxisMetrics metrics, int c1, int c2, int r1, int r2)
     {
         double x = metrics.ColumnOffsetPt(c1);
         double y = metrics.RowOffsetPt(r1);

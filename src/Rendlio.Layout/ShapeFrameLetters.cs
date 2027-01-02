@@ -9,15 +9,17 @@ namespace Rendlio.Layout;
 internal sealed partial class ShapeFramePainter
 {
     /// <summary>What the shadow and the reflection of a shape show of its text.</summary>
-    /// <param name="Letters">Every letter of it, with the effects of its run (measured).</param>
+    /// <param name="Letters">What prints of its letters, with the effects of their runs (measured).</param>
     /// <param name="Band">How far the text reaches where the reflection fades.</param>
     private sealed record ShownText(List<ShapePaintOp> Letters, ShapeFillOp Band);
 
     /// <summary>What the letters of a body draw, beneath the text that is written there.</summary>
     /// <param name="letters">The letters.</param>
+    /// <param name="clip">Where the frame cuts them (§7.4), or null.</param>
     /// <param name="where">The location the shape's own entries are written at.</param>
     /// <returns>What is drawn, and what the shadow and the reflection of the shape show, or null where they show no letter.</returns>
-    private (ImmutableArray<ShapePaintOp> Drawn, ShownText? Shown) Lettered(LaidLetters letters, ReportLocation where)
+    private (ImmutableArray<ShapePaintOp> Drawn, ShownText? Shown) Lettered(
+        LaidLetters letters, ShapeTextClip? clip, ReportLocation where)
     {
         int first = _ops.Count;
         List<ShapePaintOp> thrown = [];
@@ -63,8 +65,101 @@ internal sealed partial class ShapeFramePainter
 
         ImmutableArray<ShapePaintOp> drawn = [.. _ops.Skip(first)];
         _ops.RemoveRange(first, drawn.Length);
+        if (!letters.Thrown)
+        {
+            return (drawn, null);
+        }
+
+        // Measured: the letters are cut at the frame first, and what is left of them is moved or mirrored. A reflection fades
+        // along the whole text all the same.
         var band = new ShapeFillOp(PathTransform.Apply(Rectangle(letters.Band), letters.ToSheet), Rgba.Black.Value);
-        return (drawn, letters.Thrown ? new ShownText(thrown, band) : null);
+        List<ShapePaintOp> shown = [.. thrown.Select(op => Cut(op, clip)).OfType<ShapePaintOp>().Select(static op => op with { OfLetters = true })];
+        return (drawn, shown.Count > 0 ? new ShownText(shown, band) : null);
+    }
+
+    /// <summary>What the frame of a text leaves of something that is drawn for it, or null where it leaves nothing.</summary>
+    private static ShapePaintOp? Cut(ShapePaintOp op, ShapeTextClip? clip)
+    {
+        if (clip is not { } at)
+        {
+            return op;
+        }
+
+        IrRect? ink = ShapeFramePlan.InkOf([op]);
+        IrRect? left = ink is { } all ? ShapeFramePlan.Within(all, at) : null;
+        if (left is null || left == ink)
+        {
+            return left is null ? null : op;
+        }
+
+        return op switch
+        {
+            ShapePictureOp { Ink: { } shown } => Cut(shown, clip),
+            ShapeFillOp fill => Filled(fill.Segments, fill.Rgba),
+            ShapeStrokeOp stroke => Filled(Covered(stroke), stroke.Style.Rgba),
+            ShapeSampledOp { Line: { } line } along => Kept(Covered(line), at) is { IsEmpty: false } rest ? along with { Cut = rest, Line = null } : null,
+            ShapeSampledOp sampled => Kept(sampled.Cut, at) is { IsEmpty: false } rest ? sampled with { Cut = rest } : null,
+            _ => op,
+        };
+
+        ShapeFillOp? Filled(ImmutableArray<IrPathSeg> path, uint rgba) => Kept(path, at) is { IsEmpty: false } rest ? new ShapeFillOp(rest, rgba) : null;
+
+        // A line as what it covers.
+        static ImmutableArray<IrPathSeg> Covered(ShapeStrokeOp stroke) =>
+        [
+            .. ShapeFramePlan.Drawn(stroke).SelectMany(static drawn => drawn switch
+            {
+                IrStrokePathOp line => StrokeOutline.Strips(line, [new StrokeBand(0.0, 1.0)]),
+                IrFillPathOp fill => fill.Path,
+                _ => (IEnumerable<IrPathSeg>)[],
+            }),
+        ];
+    }
+
+    /// <summary>The part of a path that lies within a text's clip. A letter that the clip leaves whole keeps its curves.</summary>
+    private static ImmutableArray<IrPathSeg> Kept(ImmutableArray<IrPathSeg> path, ShapeTextClip clip)
+    {
+        ImmutableArray<HalfPlane>.Builder sides = ImmutableArray.CreateBuilder<HalfPlane>();
+        if (clip.Horizontal)
+        {
+            sides.Add(new HalfPlane(1.0, 0.0, clip.Rect.X));
+            sides.Add(new HalfPlane(-1.0, 0.0, -(clip.Rect.X + clip.Rect.W)));
+        }
+
+        if (clip.Vertical)
+        {
+            sides.Add(new HalfPlane(0.0, 1.0, clip.Rect.Y));
+            sides.Add(new HalfPlane(0.0, -1.0, -(clip.Rect.Y + clip.Rect.H)));
+        }
+
+        ImmutableArray<HalfPlane> region = sides.ToImmutable();
+        ImmutableArray<IrPathSeg>.Builder kept = ImmutableArray.CreateBuilder<IrPathSeg>();
+        for (int from = 0, next; from < path.Length; from = next)
+        {
+            next = from + 1;
+            while (next < path.Length && path[next].Cmd != 'M')
+            {
+                next++;
+            }
+
+            ImmutableArray<IrPathSeg> run = path[from..next];
+            if (!PathBounds.TryMeasure(run, out IrRect bounds) || ShapeFramePlan.Within(bounds, clip) is not { } left)
+            {
+                continue;
+            }
+
+            kept.AddRange(left == bounds
+                ? run
+                : Segments(
+                    [
+                        .. BezierFlattening.Flatten(run, BezierFlattening.TolerancePt)
+                            .Select(polygon => PolygonClip.Clip(polygon, region))
+                            .Where(static polygon => !polygon.IsEmpty),
+                    ],
+                    ShapeTransform.Identity));
+        }
+
+        return kept.ToImmutable();
     }
 
     /// <summary>The fill and the line of letters of one look.</summary>

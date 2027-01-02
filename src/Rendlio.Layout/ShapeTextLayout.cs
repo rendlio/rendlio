@@ -38,6 +38,9 @@ internal sealed record ShapeTextSite(
     /// text then stands as it would without its warp and its looks.
     /// </summary>
     internal LettersAsked? Letters { get; init; }
+
+    /// <summary>Whether the body has been laid out before, and what it owes the report is written there.</summary>
+    internal bool Again { get; init; }
 }
 
 /// <summary>§7.4's clip, in sheet points, and which of the sheet's two axes it binds.</summary>
@@ -98,7 +101,8 @@ internal sealed record ShapeTextResult(
 /// plan, which <see cref="ShapeFramePainter"/> makes once per (sheet, frame); so every entry the
 /// shaping writes — FS-06 §6.7's per-body W5004, §6.3's W5005, §8's two decoration ids — is written
 /// once for the body, which is the unit FS-06 §6 calls a cell, and FS-06's
-/// <see cref="CellOccasion.First"/> is the only occasion a body is ever shaped on.
+/// <see cref="CellOccasion.First"/> is the occasion it is shaped on. A body that is laid out a second time, because its
+/// letters are drawn in one colour after all (§7.7), writes nothing again (<see cref="ShapeTextSite.Again"/>).
 /// </para>
 /// <para>
 /// <b>Not thread-safe, and not shared</b>: one instance per conversion, over that conversion's
@@ -153,6 +157,9 @@ internal sealed partial class ShapeTextLayout
     private readonly Dictionary<FontKey, LineHeight> _drawn = [];
     private readonly Dictionary<FontKey, LineHeight> _undrawn = [];
 
+    // Of the body that is laid out now.
+    private CellOccasion _occasion;
+
     /// <summary>Binds the layout to one conversion's text services.</summary>
     /// <param name="shaper">FS-06 §6's shaper — the conversion's own, so the body's glyphs reach §11.1's union.</param>
     /// <param name="fonts">The font seam: FS-06 §1's resolution, §5's metrics and §13's outlines, memoised.</param>
@@ -198,6 +205,7 @@ internal sealed partial class ShapeTextLayout
 
         TextBody body = site.Body;
         BodyProperties properties = body.Properties;
+        _occasion = site.Again ? CellOccasion.Repeat : CellOccasion.First;
         TextWarpKind warp = site.Letters is null ? TextWarpKind.None : TextWarps.KindOf(properties);
         if (warp != TextWarpKind.None && Warped(site, site.Letters!, warp) is { } warped)
         {
@@ -252,10 +260,17 @@ internal sealed partial class ShapeTextLayout
             turn = ShapeTransform.Compose(turn, ShapeTransform.Rotate(net, new IrRect(centreX, centreY, 0.0, 0.0)));
         }
 
+        // Without a width and a height there is nothing to cut at, and Excel prints the whole text (§7.1, measured).
+        bool cuts = ShapeTextRules.AsksForClip(properties)
+            && ShapeTextRules.ClipsExactly(properties, site.Chain)
+            && (textRect.W > 0.0 || textRect.H > 0.0);
+        bool ends = cuts && properties.HorizontalOverflow == TextOverflow.Clip;
+        bool lines = cuts && ShapeTextRules.LeavesLinesOut(properties);
+
         LaidLetters? letters = null;
         if (looks is not null)
         {
-            letters = Flat(laid, band!, looks, textRect, turn, site.Letters!, written: net == 0);
+            letters = Flat(laid, band!, looks, textRect, (ends, lines), turn, site.Letters!, written: net == 0);
             laid = Coloured(laid, looks, unseen: net == 0, allUnseen: false);
         }
 
@@ -273,11 +288,8 @@ internal sealed partial class ShapeTextLayout
             outlined = turned.Runs;
         }
 
-        // Without a width and a height there is nothing to cut at, and Excel prints the whole text (§7.1, measured).
         ShapeTextClip? clip = null;
-        if (ShapeTextRules.AsksForClip(properties)
-            && ShapeTextRules.ClipsExactly(properties, site.Chain)
-            && (textRect.W > 0.0 || textRect.H > 0.0))
+        if (cuts)
         {
             // The rect turns with the shape and with the body's own @rot, which turns it about the body's centre.
             IrRect cut = upright
@@ -289,8 +301,6 @@ internal sealed partial class ShapeTextLayout
                         : place);
 
             bool level = net % TextOrientation.HalfTurn == 0;
-            bool ends = properties.HorizontalOverflow == TextOverflow.Clip;
-            bool lines = ShapeTextRules.LeavesLinesOut(properties);
             clip = new ShapeTextClip(cut, level ? ends : lines, level ? lines : ends);
         }
 
@@ -619,7 +629,7 @@ internal sealed partial class ShapeTextLayout
 
         // FS-06 §6 once for the body: §6.7's missing-glyph count, §6.3's W5005 and §10's CJK entry are
         // the body's and are written once, over exactly what is drawn — the bullets included.
-        ShapedCell shaped = _shaper.ShapeCell(shapedSegments, location);
+        ShapedCell shaped = _shaper.ShapeCell(shapedSegments, location, _occasion);
 
         double[] starts = new double[lines.Count];
         double[] widths = new double[lines.Count];
@@ -657,7 +667,7 @@ internal sealed partial class ShapeTextLayout
                 decorated.Add(new DecoratedSegment(shaped.Lines[at], decorations[at]));
             }
 
-            painted = _decorator.DecorateCell(decorated, location);
+            painted = _decorator.DecorateCell(decorated, location, _occasion);
         }
 
         List<IrOp> ops = [];
@@ -846,11 +856,12 @@ internal sealed partial class ShapeTextLayout
             run.SizePt,
             run.Rgba,
             new VerticalStackOrigin(0.0, 0.0),
-            location);
+            location,
+            _occasion);
 
         RunDecoration decoration = style.Decoration(first);
         IReadOnlyList<IrOp> ops = decoration.Draws
-            ? _decorator.DecorateStack(stack, decoration, location)
+            ? _decorator.DecorateStack(stack, decoration, location, _occasion)
             : stack.Ops;
 
         double height = stack.Clusters.Count * stack.PitchPt;

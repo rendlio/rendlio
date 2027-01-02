@@ -398,7 +398,7 @@ public sealed partial class ShapeLettersTests
         PictureSources workbook = TestPictures.None;
 
         Of(4_000, workbook).ShouldBeEmpty();
-        Of(4_000, workbook).ShouldHaveSingleItem().ShouldContain("more than 100,000 looks together");
+        Of(4_000, workbook).ShouldHaveSingleItem().ShouldContain("more than 100,000 looks on all pages together");
         Of(200, workbook).ShouldBeEmpty();
         Of(4_000, TestPictures.None).ShouldBeEmpty();
 

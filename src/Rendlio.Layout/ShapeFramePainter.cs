@@ -706,17 +706,29 @@ internal sealed partial class ShapeFramePainter
 
         // Asked before the outlines are made: a few kilobytes of text can ask for gigabytes of them.
         long looks = ShapeTextLayout.LooksOf(body, thrown);
-        bool tooMany = looks > 0 && (ShapeTextLayout.HasTooManyLetters(body) || _pictures?.Images.Edits.Dress(looks) == false);
+        bool tooMany = looks > 0 && (ShapeTextLayout.HasTooManyLetters(body) || _pictures?.Images.Edits.HasRoomFor(looks) == false);
+        Dictionary<string, double>? adjusts = body.Properties.Warp is { } warp ? Adjusts(warp.Adjustments) : null;
+        var site = new ShapeTextSite(body, textRect, place, turn, fontColour, where)
+        {
+            Letters = tooMany ? null : new LettersAsked(adjusts, thrown, _pictures?.Governor),
+        };
+        ShapeTextResult laid = layout.Lay(site);
+        if (laid.Letters is { } standing && _pictures is { } sources)
+        {
+            // And again when it is known where they stand, before they are painted: each page that shows a letter has it whole.
+            double spread = sources.Windows is { } windows ? ShapeTextLayout.Spread(standing, windows.Value, sources.Governor) : 1.0;
+            if (!sources.Images.Edits.Dress(looks * spread))
+            {
+                tooMany = true;
+                laid = layout.Lay(site with { Letters = null, Again = true });
+            }
+        }
+
         if (tooMany)
         {
             NoteText(ShapeTextRule.ManyLetters, where);
         }
 
-        Dictionary<string, double>? adjusts = body.Properties.Warp is { } warp ? Adjusts(warp.Adjustments) : null;
-        ShapeTextResult laid = layout.Lay(new ShapeTextSite(body, textRect, place, turn, fontColour, where)
-        {
-            Letters = tooMany ? null : new LettersAsked(adjusts, thrown, _pictures?.Governor),
-        });
         _outlinedRuns += laid.OutlinedRuns;
         if (laid.Unwarped)
         {
@@ -741,7 +753,7 @@ internal sealed partial class ShapeFramePainter
             NoteText(ShapeTextRule.Korean, where);
         }
 
-        (ImmutableArray<ShapePaintOp> letters, ShownText? shown) = laid.Letters is { } outlined ? Lettered(outlined, where) : ([], null);
+        (ImmutableArray<ShapePaintOp> letters, ShownText? shown) = laid.Letters is { } outlined ? Lettered(outlined, laid.Clip, where) : ([], null);
         return (laid.Ops.Count > 0 || !letters.IsEmpty ? new ShapeTextOp(laid.Ops, laid.Clip) { Letters = letters } : null, shown);
     }
 

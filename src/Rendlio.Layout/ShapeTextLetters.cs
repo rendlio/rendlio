@@ -113,6 +113,12 @@ internal sealed partial class ShapeTextLayout
     /// </summary>
     private const int GradientLooks = 10;
 
+    /// <summary>
+    /// The largest side of a letter, in points, whose looks count once on a page: ten inches. The sides that a curve is cut
+    /// into grow as the root of its size.
+    /// </summary>
+    private const double LargeLetterPt = 720.0;
+
     /// <summary>Whether a body has more letters than are drawn as outlines.</summary>
     /// <param name="body">The body.</param>
     internal static bool HasTooManyLetters(TextBody body) =>
@@ -131,30 +137,93 @@ internal sealed partial class ShapeTextLayout
         long looks = 0;
         foreach (TextRun run in body.Paragraphs.SelectMany(static paragraph => paragraph.Runs))
         {
-            bool dressed = HasLook(run);
-            if (around == 0 && !dressed)
+            if (around > 0 || HasLook(run))
             {
-                continue;
+                TextRunProperties? look = run.RunProperties;
+                looks += Letters(run) * (around + LooksOfEach(look?.Fill, look?.HasOutline == true, look?.Effects));
             }
-
-            int ink = run.RunProperties?.Fill is ShapeFill.Gradient ? GradientLooks : 1;
-            int each = around + ink;
-            if (dressed && run.RunProperties is { } look)
-            {
-                int line = look.HasOutline ? 1 : 0;
-                ShapeEffects effects = look.Effects ?? ShapeEffects.None;
-                each += line
-                    + (effects.Shadow is null ? 0 : 1)
-                    + (effects.InnerShadow is null ? 0 : 1)
-                    + (effects.Glow is null ? 0 : 1)
-                    + (effects.SoftEdge is null ? 0 : 1)
-                    + (effects.Reflection is null ? 0 : ink + line);
-            }
-
-            looks += Letters(run) * each;
         }
 
         return looks;
+    }
+
+    private static int LooksOfEach(ShapeFill? fill, bool lined, ShapeEffects? stated)
+    {
+        int ink = fill is ShapeFill.Gradient ? GradientLooks : 1;
+        int line = lined ? 1 : 0;
+        ShapeEffects effects = stated ?? ShapeEffects.None;
+        return ink
+            + line
+            + (effects.Shadow is null ? 0 : 1)
+            + (effects.InnerShadow is null ? 0 : 1)
+            + (effects.Glow is null ? 0 : 1)
+            + (effects.SoftEdge is null ? 0 : 1)
+            + (effects.Reflection is null ? 0 : ink + line);
+    }
+
+    /// <summary>
+    /// How often the looks of a body's letters count: once for every page that shows the letter, because each has it whole,
+    /// and a letter of more than ten inches as often again as the root of its size says. A warp makes one as high as its
+    /// frame, and that may be a hundred pages.
+    /// </summary>
+    /// <param name="laid">The letters.</param>
+    /// <param name="windows">What the pages of the sheet show of it.</param>
+    /// <param name="governor">The run's governor, whose clock runs on.</param>
+    /// <returns>The average over all looks: one where every letter stands on one page.</returns>
+    internal static double Spread(LaidLetters laid, SheetWindows windows, ResourceGovernor? governor)
+    {
+        double looks = 0.0;
+        double spread = 0.0;
+        foreach (LetterGroup group in laid.Groups)
+        {
+            governor?.Checkpoint(PipelineStage.Layout);
+            (int runs, IrRect part, double width, double height) = Runs(group.Outline, laid.ToSheet);
+            double each = runs * (1.0 + LooksOfEach(group.Look.Fill, group.Look.Line is not null, group.Look.Effects));
+            looks += each;
+            spread += each
+                * Math.Max(1.0, windows.Showing(part, width, height))
+                * Math.Sqrt(Math.Max(1.0, Math.Max(width, height) / LargeLetterPt));
+        }
+
+        return looks > 0.0 ? spread / looks : 1.0;
+    }
+
+    /// <summary>
+    /// The runs of an outline on the sheet: how many they are, what they cover together, and how wide and how high one is on
+    /// the average.
+    /// </summary>
+    private static (int Count, IrRect Part, double Width, double Height) Runs(ImmutableArray<IrPathSeg> outline, ShapeTransform toSheet)
+    {
+        int count = 0;
+        (double width, double height) = (0.0, 0.0);
+        (double left, double top) = (double.PositiveInfinity, double.PositiveInfinity);
+        (double right, double bottom) = (double.NegativeInfinity, double.NegativeInfinity);
+        for (int from = 0, next; from < outline.Length; from = next)
+        {
+            (double x, double y) = (double.PositiveInfinity, double.PositiveInfinity);
+            (double endX, double endY) = (double.NegativeInfinity, double.NegativeInfinity);
+            for (next = from; next < outline.Length && (next == from || outline[next].Cmd != 'M'); next++)
+            {
+                double[] args = outline[next].Args;
+                for (int at = 0; at + 1 < args.Length; at += 2)
+                {
+                    (double onX, double onY) = toSheet.Apply(args[at], args[at + 1]);
+                    (x, endX) = (Math.Min(x, onX), Math.Max(endX, onX));
+                    (y, endY) = (Math.Min(y, onY), Math.Max(endY, onY));
+                }
+            }
+
+            if (endX >= x && endY >= y)
+            {
+                count++;
+                width += endX - x;
+                height += endY - y;
+                (left, right) = (Math.Min(left, x), Math.Max(right, endX));
+                (top, bottom) = (Math.Min(top, y), Math.Max(bottom, endY));
+            }
+        }
+
+        return count > 0 ? (count, new IrRect(left, top, right - left, bottom - top), width / count, height / count) : default;
     }
 
     private static long Letters(TextRun run) => run switch
@@ -176,6 +245,7 @@ internal sealed partial class ShapeTextLayout
     /// <param name="lines">The lines they make.</param>
     /// <param name="looks">The looks.</param>
     /// <param name="textRect">The text rectangle in the layout box.</param>
+    /// <param name="cut">Whether it cuts the lines at their ends, and whether it cuts those that are too many for it.</param>
     /// <param name="toSheet">What takes the layout box to the sheet.</param>
     /// <param name="asked">What is wanted.</param>
     /// <param name="written">Whether letters without a look are written as text.</param>
@@ -185,12 +255,13 @@ internal sealed partial class ShapeTextLayout
         List<LetterLine> lines,
         LetterLooks looks,
         IrRect textRect,
+        (bool Ends, bool Lines) cut,
         ShapeTransform toSheet,
         LettersAsked asked,
         bool written)
     {
         List<IrRect> boxes = [.. lines.Select(line => WithMarks(laid, line))];
-        bool thrown = IsThrown(asked, textRect, boxes);
+        bool thrown = IsThrown(asked, textRect, cut, boxes);
         List<LetterGroup> groups = [];
         foreach ((LetterLine line, IrRect box) in lines.Zip(boxes))
         {
@@ -218,13 +289,12 @@ internal sealed partial class ShapeTextLayout
             return null;
         }
 
+        // Measured: under @vertOverflow="clip" a reflection fades as far as the letters themselves reach, cut away or not.
         double left = boxes.Min(static box => box.X);
-        double top = boxes.Min(static box => box.Y - (FadesAbove * box.H));
-        var band = new IrRect(
-            left,
-            top,
-            boxes.Max(static box => box.X + box.W) - left,
-            boxes.Max(static box => box.Y + ((1.0 + FadesBelow) * box.H)) - top);
+        IrRect? ink = cut.Lines ? Covered(groups.Select(static group => group.Outline)) : null;
+        double top = ink?.Y ?? boxes.Min(static box => box.Y - (FadesAbove * box.H));
+        double bottom = ink is { } reached ? reached.Y + reached.H : boxes.Max(static box => box.Y + ((1.0 + FadesBelow) * box.H));
+        var band = new IrRect(left, top, boxes.Max(static box => box.X + box.W) - left, bottom - top);
         return new LaidLetters(groups, toSheet, thrown, band);
     }
 
@@ -242,14 +312,16 @@ internal sealed partial class ShapeTextLayout
         return new IrRect(left, line.BaselinePt - line.AbovePt, right - left, line.AbovePt + line.BelowPt);
     }
 
-    private static bool IsThrown(LettersAsked asked, IrRect textRect, IEnumerable<IrRect> letters) => asked.Thrown switch
-    {
-        ThrownLetters.All => true,
-        ThrownLetters.Beyond => letters.Any(box =>
-            box.X < textRect.X - BeyondPt || box.Y < textRect.Y - BeyondPt
-            || box.X + box.W > textRect.X + textRect.W + BeyondPt || box.Y + box.H > textRect.Y + textRect.H + BeyondPt),
-        _ => false,
-    };
+    // What the rectangle cuts away does not stand beyond it: nothing of it prints.
+    private static bool IsThrown(
+        LettersAsked asked, IrRect textRect, (bool Ends, bool Lines) cut, IEnumerable<IrRect> letters) => asked.Thrown switch
+        {
+            ThrownLetters.All => true,
+            ThrownLetters.Beyond => letters.Any(box =>
+                (!cut.Ends && (box.X < textRect.X - BeyondPt || box.X + box.W > textRect.X + textRect.W + BeyondPt))
+                || (!cut.Lines && (box.Y < textRect.Y - BeyondPt || box.Y + box.H > textRect.Y + textRect.H + BeyondPt))),
+            _ => false,
+        };
 
     /// <summary>
     /// The effects of a run on a line that no warp bends: smaller than they are stated, the smaller the lower the line is
@@ -412,6 +484,7 @@ internal sealed partial class ShapeTextLayout
             && IsThrown(
                 properties.Rotation is null or 0 ? asked : asked with { Thrown = asked.Thrown == ThrownLetters.None ? ThrownLetters.None : ThrownLetters.All },
                 new IrRect(0.0, 0.0, textRect.W, textRect.H),
+                cut: default,
                 [groups[0].Box]);
 
         // The text itself is written where it would stand without the warp, and unseen.

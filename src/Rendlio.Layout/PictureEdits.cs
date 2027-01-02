@@ -504,17 +504,21 @@ internal sealed class PictureEdits
         return true;
     }
 
-    /// <summary>Counts the looks of the letters of a text, before their outlines are made.</summary>
+    /// <summary>Whether the workbook still has room for the looks of the letters of a text: asked before their outlines are made.</summary>
     /// <param name="looks">How many they are.</param>
+    internal bool HasRoomFor(long looks) => looks <= MostLooks - _looks;
+
+    /// <summary>Counts the looks of the letters of a text, before they are painted.</summary>
+    /// <param name="looks">How many they are on all pages together.</param>
     /// <returns>Whether the workbook still has room for them. If not, they are not counted.</returns>
-    internal bool Dress(long looks)
+    internal bool Dress(double looks)
     {
-        if (looks > MostLooks - _looks)
+        if (!(looks <= MostLooks - _looks))
         {
             return false;
         }
 
-        _looks += looks;
+        _looks += (long)Math.Ceiling(looks);
         return true;
     }
 

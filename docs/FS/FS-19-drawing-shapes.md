@@ -1009,12 +1009,15 @@ outline: a shape without a fill throws the shadow of its line, a transparent pix
   them those of the sheet, over the upright bounds of the turned shape.
 - **The text of a shape is in its shadow and in its reflection,** and in none of the others. The shadow is that of the fill,
   the line, the glow and the letters together, the letters with the effects they have themselves (§7.7): a shape
-  without a fill throws the shadow of its text, and letters that reach over the edge of a full one throw theirs beyond it. The
+  without a fill throws the shadow of its text, and letters that reach over the edge of a full one throw theirs beyond it. What
+  the frame cuts of the letters (§7.4) is in neither: they are cut where they stand, and what is left of them is moved or mirrored. The
   reflection shows the shape with its shadow, its glow and its text, mirrored about the lower edge of the frame's own ink, or
   of its box where it prints none. It fades along the frame and the lines of the text together: a line counts from a quarter of
   its height above it to 0.48 of it below. Where `@dist` moves it down, it begins to fade halfway between the edge it
   is mirrored about and its own, or where the text ends if that is before (2027-01-01, 16.0 build 20625,
-  `tools/oracle-probe/fs19-wordart.py`, sheet "Thrown" of `LAY/wordart`).
+  `tools/oracle-probe/fs19-wordart.py`, sheet "Thrown" of `LAY/wordart`). Under `@vertOverflow="clip"` the letters count in
+  place of the lines, from their highest ink to their lowest, and what the frame cuts away of them counts as well (the same day, an H
+  of four sizes from 28 to 90 pt at the top, in the middle and at the bottom of a frame 34 pt high).
 - **A group's own effects** are not its members': see below.
 
 **What is not drawn,** and records `approximated` with **W4205** (info), **once per frame** — not once per effect, because one
@@ -1592,10 +1595,13 @@ cannot be evaluated or have no length, for which the text stands level; a blur, 
 letter.
 
 **How many letters have a look.** A text of more than 5,000 letters has none at all: it stands level in its plain colour, and the shadow
-and the reflection of its shape leave it out. So is one that brings the letters of the workbook to more than 100,000 looks together,
-which are counted before an outline is made: for each letter one for its fill, its outline, each of its effects, the shadow or reflection
-of its shape and its warp, and ten for a gradient. That is a title of thirty letters with a gradient, an outline and a shadow on 277
-sheets. **W4209** says so, and a vertical text among them is reported as §7.5 has it.
+and the reflection of its shape leave it out. So is one that brings the letters of the workbook to more than 100,000 looks on all
+pages together. A letter has one for its fill, its outline, each of its effects, the shadow or reflection of its shape and its warp, and ten
+for a gradient. They count once for every page that shows the letter, in the rows and columns that the pages repeat as well, because each
+of these pages has it whole; and for a letter that is larger than ten inches as often again as the root of its size says, since
+its curves are cut finer. So 277 titles of thirty letters with a gradient, an outline and a shadow are drawn, or one in a row that 277
+pages repeat. They are counted twice: as if each letter stood on one page before an outline is made, and with their pages before one is
+painted. **W4209** says what is left out, and a vertical text among them is reported as §7.5 has it.
 
 **How it is drawn.** `ShapeTextLetters` makes outlines of the letters (FS-06 §13) and bends or places them, and
 `ShapeFramePainter.Letters` paints them with the fills, the lines and the effects a shape has; a gradient of letters is

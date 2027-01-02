@@ -309,9 +309,53 @@ public sealed class LooksReportTests
         run.Outcome.Failure.ShouldBeNull();
         Page(run).Ops.OfType<IrTextOp>().Where(static op => op.Unicode.Contains('a', StringComparison.Ordinal))
             .Select(static op => op.Rgba & 0xFFu).Distinct().Order().ShouldBe([0u, 0xFFu]);
-        run.Report.Warnings.ShouldHaveSingleItem(ShapeWarnings.TextApproximated).Message.ShouldContain("more than 100,000 looks together");
+        run.Report.Warnings.ShouldHaveSingleItem(ShapeWarnings.TextApproximated).Message.ShouldContain("more than 100,000 looks on all pages together");
         Approximated(run, Features.F_LAY_Textbox).ShouldBe(1);
         run.Outcome.ExitCode.ShouldBe(1);
+    }
+
+    /// <summary>
+    /// What is drawn over a page break stands in the document once for every page that shows it, and letters that a warp makes as
+    /// high as their frame have all their looks on each. So a line of letters that fits on one page may be too much for sixty of
+    /// them, or for the rows that every page repeats: then it is plain and reported, and what else the report says of the
+    /// text is there once. A title over a page break is drawn as ever.
+    /// </summary>
+    /// <param name="letters">How many letters it has, one of which is in no font.</param>
+    /// <param name="rows">How many rows of a tenth of a page its frame is high.</param>
+    /// <param name="repeated">Whether these rows are printed on every page.</param>
+    /// <param name="bent">Whether it is drawn as outlines.</param>
+    [Theory]
+    [InlineData(14, 15, false, true)]
+    [InlineData(500, 1, false, true)]
+    [InlineData(500, 600, false, false)]
+    [InlineData(500, 1, true, false)]
+    [InlineData(14, 1, true, true)]
+    public void Letters_count_for_every_page_that_they_stand_on(int letters, int rows, bool repeated, bool bent)
+    {
+        string body = $"""<xdr:txBody><a:bodyPr wrap="none"><a:prstTxWarp prst="textPlain"/></a:bodyPr><a:p><a:r><a:rPr lang="en-US"><a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill><a:latin typeface="Arial"/></a:rPr><a:t>{new string('a', letters - 1)}{'\uE000'}</a:t></a:r></a:p></xdr:txBody>""";
+        string cells = string.Concat(Enumerable.Range(1, 600).Select(static row => $"""<row r="{row}" ht="60" customHeight="1"><c r="A{row}"><v>1</v></c></row>"""));
+        using ConversionRunResult run = HostileWorkbookTests.Convert(
+            $"""<sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetData>{cells}</sheetData><drawing r:id="rId1"/>""",
+            Styles,
+            names: repeated ? """<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">S!$1:$1</definedName></definedNames>""" : string.Empty,
+            drawing: $"""<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="3810000" cy="{rows * 762_000}"/>{Shape(NoFill, body)}<xdr:clientData/></xdr:absoluteAnchor>""",
+            emitIr: true);
+
+        run.Outcome.Failure.ShouldBeNull();
+        DocumentIr document = IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)));
+        document.Pages.Count.ShouldBeGreaterThan(50);
+        document.Pages[0].Ops.OfType<IrFillPathOp>().Any().ShouldBe(bent);
+        if (bent)
+        {
+            run.Report.Warnings.ShouldNotContain(static warning => warning.Code == ShapeWarnings.TextApproximated);
+        }
+        else
+        {
+            run.Report.Warnings.ShouldHaveSingleItem(ShapeWarnings.TextApproximated).Message.ShouldContain("more than 100,000 looks on all pages together");
+        }
+
+        run.Report.Warnings.Count(static warning => warning.Message.Contains("glyph", StringComparison.Ordinal)).ShouldBe(1);
+        Approximated(run, Features.F_LAY_Textbox).ShouldBe(bent ? 0 : 1);
     }
 
     /// <summary>

@@ -900,7 +900,8 @@ internal static class ShapeTextRules
             + string.Create(
                 CultureInfo.InvariantCulture,
                 $"and the shadow and the reflection of its shape leave it out. So is a text that brings the letters of the workbook to more than {PictureEdits.MostLooks:#,0} looks ")
-            + "together: a fill, an outline, an effect and a warp are one each for every letter, a gradient is ten.",
+            + "on all pages together: on each page that shows a letter a fill, an outline, an effect and a warp are one each, and a gradient "
+            + "is ten. A letter larger than ten inches counts for more.",
         ShapeTextRule.LayoutProperty =>
             "The body or a paragraph asks for a layout that is not done: @numCol columns, the line spacing of "
             + "@compatLnSpc, a paragraph's @fontAlgn of t, ctr or b, its right-to-left @rtl, an @eaLnBrk of 0 or "
@@ -973,7 +974,7 @@ internal static class ShapeTextRules
         ShapeTextRule.ManyLetters =>
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"more than {ShapeTextLayout.MostLetters:#,0} letters, or a text that brings the letters of the workbook to more than {PictureEdits.MostLooks:#,0} looks together, ")
+                $"more than {ShapeTextLayout.MostLetters:#,0} letters, or a text that brings the letters of the workbook to more than {PictureEdits.MostLooks:#,0} looks on all pages together, ")
             + "drawn in their plain colour and without a warp; the shadow and the reflection of the shape leave them out",
         ShapeTextRule.LayoutProperty =>
             "@numCol, @compatLnSpc, @fontAlgn or a paragraph's @rtl, @eaLnBrk or @hangingPunct not applied; the "

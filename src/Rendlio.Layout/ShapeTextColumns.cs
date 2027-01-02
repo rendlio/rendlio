@@ -173,7 +173,7 @@ internal sealed partial class ShapeTextLayout
             ShapedVerticalText stack = _shaper.ShapeVertical(
                 run.Text, run.Font, size, run.Rgba, new VerticalStackOrigin(StackTopPt: 0.0, AxisXPt: axis + ((run.Raise ?? 0.0) * run.SizePt)), location);
             IReadOnlyList<IrOp> standing = decoration.Draws
-                ? _decorator.DecorateStack(stack, decoration, CellContentSpan.Unavailable, location)
+                ? _decorator.DecorateStack(stack, decoration, location)
                 : stack.Ops;
 
             // The stack is one of a cell, whose letters stand closer (FS-06 §9): each is moved to its own place here.

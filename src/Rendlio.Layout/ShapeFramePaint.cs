@@ -60,6 +60,9 @@ internal abstract record ShapePaintOp
     private protected ShapePaintOp()
     {
     }
+
+    /// <summary>Whether it is letters: a page is given those that it shows, and not all of them.</summary>
+    internal bool OfLetters { get; init; }
 }
 
 /// <summary>One <c>a:path</c>'s contribution to FS-19 §4's fill.</summary>
@@ -245,7 +248,7 @@ internal sealed class ShapeFramePlan : IChartFramePlan
     }
 
     /// <summary>What a text's clip leaves of one of its boxes, on the axes that it binds.</summary>
-    private static IrRect? Within(IrRect box, ShapeTextClip? clip)
+    internal static IrRect? Within(IrRect box, ShapeTextClip? clip)
     {
         double left = clip is { Horizontal: true } l ? Math.Max(box.X, l.Rect.X) : box.X;
         double right = clip is { Horizontal: true } r ? Math.Min(box.X + box.W, r.Rect.X + r.Rect.W) : box.X + box.W;
@@ -279,7 +282,11 @@ internal sealed class ShapeFramePlan : IChartFramePlan
         }
 
         List<IrOp> emitted = [];
-        Paint(emitted, _ops, transform, clip);
+        foreach (ShapePaintOp op in _ops)
+        {
+            Paint(emitted, op.OfLetters ? OnPage([op], transform, clip) : [op], transform, clip);
+        }
+
         return emitted;
     }
 

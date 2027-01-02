@@ -702,7 +702,7 @@ internal sealed partial class ShapeFramePainter
                         Segments = PathTransform.Apply(stroke.Segments, move),
                         Style = stroke.Style with { Rgba = colour },
                     })
-                    : new ShapeFillOp(PathTransform.Apply(((ShapeFillOp)op).Segments, move), colour);
+                    : (ShapeFillOp)op with { Segments = PathTransform.Apply(((ShapeFillOp)op).Segments, move), Rgba = colour };
             }).ToArray();
         }
 

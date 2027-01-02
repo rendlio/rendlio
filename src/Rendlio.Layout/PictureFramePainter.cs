@@ -453,7 +453,11 @@ internal sealed record PictureSources(
     SvgPictureTranslations Svgs,
     ResourceGovernor? Governor,
     double Scale = 1.0,
-    (double X, double Y) Paper = default);
+    (double X, double Y) Paper = default)
+{
+    /// <summary>What the pages of the sheet show of it, or <see langword="null"/> where nobody has said.</summary>
+    internal Lazy<SheetWindows>? Windows { get; init; }
+}
 
 /// <summary>
 /// Where one picture lies on the sheet: the box its markup sizes, unturned, and the transform that
