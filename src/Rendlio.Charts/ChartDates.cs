@@ -316,6 +316,7 @@ internal static class DateOrder
     private static DataRef? Apply(DataRef? data, IReadOnlyDictionary<NumberKey, int> places) => data is null ? null : data with
     {
         PtCount = places.Count,
+        FirstFormat = data.FirstFormat,
         Points =
         [
             .. data.Points.Where(point => point.Idx is { } idx && places.ContainsKey(idx))

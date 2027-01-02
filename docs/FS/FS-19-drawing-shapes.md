@@ -1224,8 +1224,10 @@ edge and 3.57 pt further down than the same frame with all four insets at zero, 
   field). A field with no cached text draws nothing. **One is made anew:** a shape that is linked
   to a cell (`xdr:sp/@textlink`) shows that cell, in every workbook, calculated or not (2027-01-01); where the cell
   is a formula without a result, the shape keeps its copy (FS-11 §3.6). Its first
-  paragraph has to begin with an `a:fld` of type `TxLink`; that field takes the cell's text in its number
-  format, and everything after it stays. A cell that shows nothing gives a space, and so does a day before
+  paragraph has to begin with an `a:fld` of type `TxLink`; that field takes a number in the
+  format of the cell, and a text, `TRUE` and an error as they are: the part of a format that is for texts, as in
+  `"pre "@` or `;;;`, does nothing here, where a chart's title takes it (2 January 2027, some 120 shapes). Everything
+  after the field stays. A cell that shows nothing gives a space, and so does a day before
   1900. The link is a cell, or a range or a name for one, whose first cell counts; the name of a sheet goes
   before that of the workbook, but for `[0]!Name`. A name can be a formula that gives cells (FS-01 §4.6), and so
   can the link itself: `OFFSET`, `INDEX`, `INDIRECT`, `CHOOSE`, `IF`, a part of a table. Any other link, a number,

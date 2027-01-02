@@ -82,6 +82,8 @@ public sealed record DataRef(
     string? FormatCode,
     IReadOnlyList<CachePoint> Points)
 {
+    private readonly string? _firstFormat;
+
     /// <summary>
     /// <c>c:f</c>, the cells the points were taken from, or <see langword="null"/> for points that stand in
     /// the chart itself.
@@ -93,6 +95,19 @@ public sealed record DataRef(
     /// innermost first. A name counts for every category from its own to the next name's.
     /// </summary>
     public IReadOnlyList<IReadOnlyList<CachePoint>> OuterLevels { get; init; } = [];
+
+    /// <summary>
+    /// The format of the first cell, be it empty: <see cref="FormatCode"/>, for a point states one of its own only where it
+    /// has another. Without one it is that of the first point that has one. Points that are put into the order of their dates
+    /// (FS-05 §5.2) keep what it was before, for the axis of values goes by the first cell and not by the first day.
+    /// </summary>
+    internal string? FirstFormat
+    {
+        get => _firstFormat ?? new[] { Points.FirstOrDefault(static point => point.Idx == 0)?.FormatCode, FormatCode }
+            .Concat(Points.Select(static point => point.FormatCode))
+            .FirstOrDefault(static code => code is { Length: > 0 });
+        init => _firstFormat = value;
+    }
 
     /// <summary>The texts of all the points, a blank between them: what a label shows that is linked to these cells (FS-05 §4.8).</summary>
     /// <param name="most">How many characters of it are wanted at most; the points behind them are not looked at.</param>

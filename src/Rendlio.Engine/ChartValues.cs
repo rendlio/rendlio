@@ -1,6 +1,7 @@
 using System.Text;
 using Rendlio.Charts;
 using Rendlio.Model;
+using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 using ModelValue = Rendlio.Model.CellValue;
@@ -19,9 +20,10 @@ namespace Rendlio.Engine;
 /// (<see cref="CellCopies.IsWithoutResult"/>).</para>
 /// <para>What Excel 16.0.20625 writes into the copy (2026-12-30 and 31): cells of hidden rows and columns are
 /// left out and the others move up, and so is the total row of a table; an empty cell is a point that is not
-/// there; among values a text and every error but <c>#N/A</c> is 0; categories are numbers where every cell is
-/// one, and texts where one is not. Such a text, a title and the name of a series are what the cell shows:
-/// <c>Jan 2026</c>, not <c>46023</c>. Categories in several columns and rows are names of several levels, one
+/// there; <c>TRUE</c> is 1, and every error but <c>#N/A</c> is 0, and so is a text among values. Among categories one
+/// text makes names of them all: what their cells show. Without one they are numbers, <c>TRUE</c> and the errors too
+/// (2027-01-02). A title and the name of a series are what the cell shows as well: <c>Jan 2026</c>, not <c>46023</c>.
+/// Categories in several columns and rows are names of several levels, one
 /// to a column beside values that go down and one to a row beside values that go across. The last of them is
 /// the innermost (FS-05 §2). There are as many of them as the longest series has points. Where they are texts, a
 /// column or a row in which no cell shows anything is no level, the last name of any level is the last category, and where
@@ -189,6 +191,7 @@ internal static class ChartValues
             // The longest series says how many categories there are, and names beyond that are not drawn.
             int longest = plots.SelectMany(static plot => plot.Series)
                 .Select(static one => one.Values is { } values ? values.PtCount ?? values.Points.Count : 0).DefaultIfEmpty().Max();
+            AxisKind? scale = ScaleOf(plots);
             return chart with
             {
                 Title = Title(chart.Title),
@@ -196,7 +199,7 @@ internal static class ChartValues
                 {
                     Plots = longest == 0 ? plots
                         : [.. plots.Select(plot => plot with { Series = [.. plot.Series.Select(one => one with { Categories = Cut(one.Categories, longest) })] })],
-                    Axes = [.. chart.PlotArea.Axes.Select(axis => Scaled(axis, plots) with { Title = Title(axis.Title) })],
+                    Axes = [.. Written(chart.PlotArea).Select(axis => Scaled(axis, scale) with { Title = Title(axis.Title) })],
                 },
             };
         }
@@ -290,27 +293,49 @@ internal static class ChartValues
                 : !values!.HasCache && target.Kind is NameTargetKind.Nowhere or NameTargetKind.NoReference);
 
         /// <summary>
-        /// An axis of categories on the scale that the file leaves to them (<c>c:auto</c>): that of time where the first series
-        /// of the chart stands over dates, and else none, whichever element the file wrote. A radar chart has none.
+        /// The axes, the first one of categories with the number format that Excel gives it where the file states none. It is
+        /// not that of the cells where the file holds a copy of them: of the series of the axis's first plot, the first one
+        /// with a copy of its values says so, if it has one of its categories too, and the format is the one in that copy.
+        /// Excel itself always states a format; NPOI writes such files (2027-01-02, some seventy charts).
         /// </summary>
-        private ChartAxis Scaled(ChartAxis axis, List<ChartPlot> plots)
+        private static IEnumerable<ChartAxis> Written(PlotArea area)
         {
-            if (axis.Kind == AxisKind.Value || axis.Auto == false || plots.Exists(static plot => plot.Element == "radarChart"))
+            ChartAxis? first = area.Axes.FirstOrDefault(static axis => axis.Kind != AxisKind.Value);
+            DataRef? copy = first is not { NumberFormat: null } ? null
+                : area.Plots.FirstOrDefault(plot => plot.AxisIds.Contains(first.Id)) is { Element: not "radarChart" } plot
+                    ? plot.Series.FirstOrDefault(static one => one.Values is { HasCache: true })?.Categories
+                    : null;
+            return copy is { HasCache: true, PtCount: > 0 }
+                ? area.Axes.Select(axis => ReferenceEquals(axis, first)
+                    ? axis with { NumberFormat = new NumberFormat(copy.FormatCode ?? BuiltInFormatCodes.General, SourceLinked: false) }
+                    : axis)
+                : area.Axes;
+        }
+
+        /// <summary>
+        /// The scale of the axes of categories that the file leaves to them (<c>c:auto</c>): that of time where the first series
+        /// of the chart stands over dates, and else none, whichever element the file wrote. <see langword="null"/> where the
+        /// element stays: over what is not read here, and in a radar chart, which has none.
+        /// </summary>
+        private AxisKind? ScaleOf(List<ChartPlot> plots)
+        {
+            if (plots.Exists(static plot => plot.Element == "radarChart"))
             {
-                return axis;
+                return null;
             }
 
             DataRef? first = plots.SelectMany(static plot => plot.Series).FirstOrDefault()?.Categories;
-            if (first is not null && Follow(first.Reference) is not { Areas: [_, ..] })
-            {
-                return axis;
-            }
-
-            // The names that an axis of categories passes over are days, months or years on that of time.
-            return first is null || !AreDates(first) ? axis with { Kind = AxisKind.Category }
-                : axis.Kind == AxisKind.Date ? axis
-                : axis with { Kind = AxisKind.Date, MajorUnit = axis.TickLabelSkip };
+            return first is null ? AxisKind.Category
+                : Follow(first.Reference) is not { Areas: [_, ..] } ? null
+                : AreDates(first) ? AxisKind.Date
+                : AxisKind.Category;
         }
+
+        /// <summary>An axis on that scale. The names that one of categories passes over are days, months or years on that of time.</summary>
+        private static ChartAxis Scaled(ChartAxis axis, AxisKind? scale) =>
+            axis.Kind == AxisKind.Value || axis.Auto == false || scale is not { } kind || axis.Kind == kind ? axis
+                : kind == AxisKind.Date ? axis with { Kind = kind, MajorUnit = axis.TickLabelSkip }
+                : axis with { Kind = kind };
 
         /// <summary>Whether categories are numbers that are all written as dates. An empty cell and <c>#N/A</c> are none of them.</summary>
         private bool AreDates(DataRef categories) =>
@@ -323,7 +348,7 @@ internal static class ChartValues
             Name = NameOf(series, hasNames),
             Categories = Categories(series.Categories, series.Values, hasCategories),
             Values = Values(series.Values),
-            XValues = Categories(series.XValues, series.YValues, hasCategories: true),
+            XValues = Places(Categories(series.XValues, series.YValues, hasCategories: true)),
             YValues = Values(series.YValues),
         };
 
@@ -442,8 +467,7 @@ internal static class ChartValues
                 return data;
             }
 
-            if (areas.TrueForAll(area => area.Levels(goAcross) <= 1)
-                && Array.TrueForAll(cells, static cell => cell?.Value is null or ModelValue.Blank or ModelValue.Number or ModelValue.Error { Value: CellError.NA }))
+            if (areas.TrueForAll(area => area.Levels(goAcross) <= 1) && !Array.Exists(cells, static cell => cell is { Value: ModelValue.Text }))
             {
                 return Numbers(data, areas, cells);
             }
@@ -465,6 +489,10 @@ internal static class ChartValues
 
             bool IsNamed(Cell? cell) => TextOf(cell, LongestCategory).Length > 0;
         }
+
+        /// <summary>The x values of a scatter, and none where all their cells are hidden: then its points stand at 1, 2, 3 and so on.</summary>
+        private static DataRef? Places(DataRef? values) =>
+            values is { PtCount: 0 } ? values with { HasCache = false } : values;
 
         /// <summary>Whether a list goes across the sheet, or <see langword="null"/> where it is as wide as high.</summary>
         private bool? GoesAcross(string? reference) =>

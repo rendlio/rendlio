@@ -50,9 +50,24 @@ internal sealed class CellTexts(WorkbookModel workbook, StyleTable styles, Regio
     /// <param name="cell">The cell.</param>
     /// <param name="noDay">What stands for a day that is none.</param>
     /// <returns>The text, empty for a cell that shows nothing.</returns>
-    internal string Of(Cell cell, string noDay = NoDay)
+    internal string Of(Cell cell, string noDay = NoDay) => Of(cell.Value, FormatOf(cell), noDay);
+
+    /// <summary>
+    /// What a cell shows in a shape that is linked to it: a number in the cell's format, and a text, a truth value and an
+    /// error as they are, whatever the format makes of texts (2027-01-02, some 120 shapes).
+    /// </summary>
+    /// <param name="cell">The cell.</param>
+    /// <param name="noDay">What stands for a day that is none.</param>
+    /// <returns>The text, empty for a cell that shows nothing.</returns>
+    internal string InAShape(Cell cell, string noDay) =>
+        Of(cell.Value, cell.Value is ModelValue.Number ? FormatOf(cell) : BuiltInFormatCodes.General, noDay);
+
+    private string Of(ModelValue value, string format, string noDay)
     {
-        FormatResult result = _engine.Format(Compose(cell.Value), Compiled(FormatOf(cell)));
+        // An error, which a cell shows whatever its format says, goes through the part for texts here (2027-01-02).
+        FormatResult result = _engine.Format(
+            value is ModelValue.Error ? FormatValue.ForText(Joined(_engine.Format(Compose(value), Compiled(format)))) : Compose(value),
+            Compiled(format));
         bool isNoDay = result.Segments is [OutFill { Ch: '#' }] || result.Diagnostics.Any(static one =>
             one.Kind is DiagnosticKind.NegativeDateUnder1900 or DiagnosticKind.DateSerialOutOfRange);
         return isNoDay ? noDay : Joined(result);

@@ -214,6 +214,8 @@ public sealed class ChartCellsTests
     [InlineData("catAx", "1", "General;General;d", "46054 46082 46113", true)]
     [InlineData("catAx", "1", "mmm yyyy h:mm", "46054 - #N/A 46113", true)]
     [InlineData("catAx", "1", "d mmm", "46054 - ~#N/A 46113", true)]
+    [InlineData("catAx", "1", "d mmm", "46054 #DIV/0! 46113", true)]
+    [InlineData("catAx", "1", "d mmm", "46054 ~#DIV/0! 46113", false)]
     [InlineData("catAx", "0", "d mmm", "46054 46082 46113", false)]
     [InlineData("catAx", "1", "h:mm", "46054 46082 46113", false)]
     [InlineData("catAx", "1", "[h]:mm:ss", "46054 46082 46113", false)]
@@ -243,6 +245,119 @@ public sealed class ChartCellsTests
         drawn[0].Kind.ShouldBe(isOfTime ? AxisKind.Date : AxisKind.Category);
         drawn[0].MajorUnit.ShouldBe(isOfTime && element == "catAx" ? 2 : null);
         drawn[1].Kind.ShouldBe(AxisKind.Value);
+    }
+
+    /// <summary>
+    /// A text among categories, or among the x values of a scatter, makes names of them all. Without one they are numbers: TRUE
+    /// is 1, and an error is 0 but for <c>#N/A</c>, which is none (2027-01-02, some sixty charts that Excel saved).
+    /// </summary>
+    [Theory]
+    [InlineData("46054 1b #DIV/0! #N/A - 0b", "#,##0.0", true, "0:46054 1:1 2:0 3: 5:0")]
+    [InlineData("1b 0b 1b", "General", true, "0:1 1:0 2:1")]
+    [InlineData("#REF! #NAME?", "General", true, "0:0 1:0")]
+    [InlineData("46054 1b #DIV/0! #N/A - x", "0.0", false, "0:46054.0 1:TRUE 2:#DIV/0! 3:#N/A 5:x")]
+    public void One_text_makes_names_of_all_categories(string cells, string format, bool areNumbers, string expected)
+    {
+        string rows = string.Concat(cells.Split(' ').Select(static (cell, at) =>
+            $"<row r=\"{at + 2}\">{(cell == "-" ? "" : $"<c r=\"A{at + 2}\" s=\"1\" t=\"{KindOf(cell)}\"><v>{cell.TrimEnd('b')}</v></c>")}<c r=\"B{at + 2}\"><v>{at + 1}</v></c></row>"));
+        string chart = Chart(Series(null, "S!$A$2:$A$7", "S!$B$2:$B$7", Nothing, Nothing));
+
+        DataRef categories = Load(Package(rows, Calculation, chart, format: format), RecalcMode.Auto)
+            .Loaded.Charts.Values.Single().PlotArea.Plots[0].Series.ShouldHaveSingleItem().Categories!;
+        DataRef places = Load(Package(rows, Calculation, Scatter(chart), format: format), RecalcMode.Auto)
+            .Loaded.Charts.Values.Single().PlotArea.Plots[0].Series.ShouldHaveSingleItem().XValues!;
+
+        (categories.IsNumeric, Points(categories), categories.FormatCode).ShouldBe((areNumbers, expected, areNumbers ? format : null));
+        (places.IsNumeric, Points(places)).ShouldBe((areNumbers, expected));
+
+        static string KindOf(string cell) => cell.EndsWith('b') ? "b" : cell[0] == '#' ? "e" : cell == "x" ? "str" : "n";
+    }
+
+    /// <summary>
+    /// Where the cells of the x values are all hidden, a scatter has its points at 1, 2 and 3 as it has over texts (W4009).
+    /// </summary>
+    [Fact]
+    public void A_scatter_over_hidden_numbers_counts_its_points()
+    {
+        string frame = ChartFrame.Replace("cx=\"900000\" cy=\"400000\"", "cx=\"3600000\" cy=\"2160000\"", StringComparison.Ordinal);
+        string chart = Scatter(Chart(
+            Series("S!$B$1", "S!$A$2:$A$4", "S!$B$2:$B$4", Old, Old),
+            "<c:valAx><c:axId val=\"1\"/><c:axPos val=\"b\"/><c:crossAx val=\"2\"/></c:valAx><c:valAx><c:axId val=\"2\"/><c:axPos val=\"l\"/><c:crossAx val=\"1\"/></c:valAx>"));
+        byte[] package = Package(Shares, Calculation, chart, hiddenColumn: 1, version: WorkbookCalculationTests.Version, drawing: frame);
+
+        ChartSeries series = Load(package, RecalcMode.Auto).Loaded.Charts.Values.Single().PlotArea.Plots[0].Series.ShouldHaveSingleItem();
+
+        series.XValues!.HasCache.ShouldBeFalse();
+        Points(series.YValues).ShouldBe("0:0.35 1:0.5 2:0.25");
+        using ConversionRunResult run = Convert(package, RecalcMode.Auto, Calculated);
+        run.Report.Warnings.ShouldContain(static one => one.Code == ChartWarnings.CategoriesCoercedToOrdinals);
+        run.Report.Warnings.ShouldNotContain(static one => one.Code == ChartWarnings.SeriesHasNoCache);
+    }
+
+    /// <summary>
+    /// An axis of categories that states no number format has that of the cells, unless the file holds a copy of them: then it has
+    /// the copy's. The first series with a copy of its values says so. A series is written here as what it has a copy of,
+    /// <c>c</c> its categories and <c>v</c> its values, and <c>-</c> is one without categories (2027-01-02, some seventy charts).
+    /// </summary>
+    [Theory]
+    [InlineData("cv", "yyyy")]
+    [InlineData("c", null)]
+    [InlineData("v", null)]
+    [InlineData("", null)]
+    [InlineData("cv|", "yyyy")]
+    [InlineData("|cv", "yyyy")]
+    [InlineData("c|cv", "yyyy")]
+    [InlineData("-|cv", "yyyy")]
+    [InlineData("cv|-v", "yyyy")]
+    [InlineData("v|cv", null)]
+    [InlineData("-v|cv", null)]
+    [InlineData("|-v|cv", null)]
+    [InlineData("c|v", null)]
+    [InlineData("gv|cv", "General")]
+    [InlineData("tv|cv", "General")]
+    [InlineData("ev|cv", null)]
+    [InlineData("nv", "yyyy")]
+    [InlineData("cw", "yyyy")]
+    [InlineData("cv", "yyyy", "dateAx")]
+    public void A_copy_of_the_categories_gives_an_axis_without_a_format_its_own(string series, string? expected, string axis = "catAx")
+    {
+        string axes = AxesWithoutFormat.Replace("catAx", axis, StringComparison.Ordinal);
+        PlotArea drawn = Load(Package(Shares, Calculation, Chart(Copies(series), axes)), RecalcMode.Auto).Loaded.Charts.Values.Single().PlotArea;
+
+        drawn.Axes[0].NumberFormat.ShouldBe(expected is null ? null : new NumberFormat(expected, SourceLinked: false));
+        drawn.Axes[1].NumberFormat.ShouldBeNull("an axis of values stays with its cells");
+        drawn.Axes[0].Kind.ShouldBe(series.StartsWith('-') ? AxisKind.Category : AxisKind.Date);
+    }
+
+    /// <summary>
+    /// It is so for the axis of categories that stands first in the file, and by the first plot on it; not for an axis that
+    /// states a format, and not in a radar chart.
+    /// </summary>
+    [Theory]
+    [InlineData("1 2 3 4", "1:cv 1:", true, false)]
+    [InlineData("1 2 3 4", "1: 1:cv", false, false)]
+    [InlineData("1 2 3 4", "1:cv 3:cv", true, false)]
+    [InlineData("1 2 3 4", "1: 3:cv", false, false)]
+    [InlineData("1 2 3 4", "3: 1:cv", true, false)]
+    [InlineData("3 4 1 2", "1:cv 3:", false, false)]
+    [InlineData("3 4 1 2", "1: 3:cv", false, true)]
+    [InlineData("1 2", "1:cv", false, false, "lineChart", "<c:numFmt formatCode=\"General\" sourceLinked=\"1\"/>")]
+    [InlineData("1 2", "1:cv", false, false, "radarChart")]
+    [InlineData("1 2", "1:cv", true, false, "areaChart")]
+    public void The_first_plot_on_the_first_axis_says_it(string axes, string plots, bool first, bool second, string element = "lineChart", string format = "")
+    {
+        string axisParts = string.Concat(axes.Split(' ').Chunk(2).Select(pair => AxesWithoutFormat
+            .Replace("\"1\"", $"\"_{pair[0]}\"", StringComparison.Ordinal).Replace("\"2\"", $"\"{pair[1]}\"", StringComparison.Ordinal).Replace("\"_", "\"", StringComparison.Ordinal)
+            .Replace("<c:majorTickMark", format + "<c:majorTickMark", StringComparison.Ordinal)));
+        string plotParts = string.Concat(plots.Split(' ').Select(one => $"<c:{element}>{Copies(one[2..])}<c:axId val=\"{one[0]}\"/><c:axId val=\"{(char)(one[0] + 1)}\"/></c:{element}>"));
+        string chart = $"<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart><c:plotArea>{plotParts}{axisParts}</c:plotArea><c:plotVisOnly val=\"1\"/></c:chart></c:chartSpace>";
+
+        IReadOnlyList<ChartAxis> drawn = Load(Package(Shares, Calculation, chart), RecalcMode.Auto).Loaded.Charts.Values.Single().PlotArea.Axes;
+
+        HasCopys(1).ShouldBe(first);
+        HasCopys(3).ShouldBe(second);
+
+        bool HasCopys(uint id) => drawn.SingleOrDefault(one => one.Id == id)?.NumberFormat is { SourceLinked: false, FormatCode: "yyyy" };
     }
 
     /// <summary>Of categories that lead to no cells the element says it, whatever their copy holds.</summary>
@@ -334,6 +449,36 @@ public sealed class ChartCellsTests
         series.Select(static one => one.Values!.HasCache).ShouldBe(Enumerable.Range(0, 600).Select(static at => at < 4_194_304 / 8_000));
         KeptCopies(report).Count.ShouldBe(1);
     }
+
+    private const string AxesWithoutFormat = """
+        <c:catAx><c:axId val="1"/><c:axPos val="b"/><c:majorTickMark val="out"/><c:crossAx val="2"/></c:catAx>
+        <c:valAx><c:axId val="2"/><c:axPos val="l"/><c:majorTickMark val="out"/><c:crossAx val="1"/></c:valAx>
+        """;
+
+    /// <summary>
+    /// Series over the months and the shares with the copies that are named: of the categories <c>c</c> in the format yyyy, <c>g</c> in
+    /// none, <c>t</c> of texts, <c>n</c> of nothing but how many there are, <c>e</c> an empty one; of the values <c>v</c>, and
+    /// <c>w</c> an empty one.
+    /// </summary>
+    private static string Copies(string series) => string.Concat(series.Split('|').Select(static one =>
+    {
+        string copy = one is [var kind and not ('v' or 'w' or '-'), ..]
+            ? kind switch
+            {
+                'c' => Old.Replace("General", "yyyy", StringComparison.Ordinal),
+                'g' => Old.Replace("<c:formatCode>General</c:formatCode>", "", StringComparison.Ordinal),
+                't' => OldText,
+                'n' => "<c:numCache><c:formatCode>yyyy</c:formatCode><c:ptCount val=\"3\"/></c:numCache>",
+                _ => "<c:numCache/>",
+            }
+            : Nothing;
+        return Series(null, one.StartsWith('-') ? null : "S!$A$2:$A$4", "S!$B$2:$B$4", one.EndsWith('v') ? Old : one.EndsWith('w') ? "<c:numCache/>" : Nothing, copy);
+    }));
+
+    /// <summary>The same chart as a scatter: what were its categories are its x values.</summary>
+    private static string Scatter(string chart) => chart
+        .Replace("c:barChart", "c:scatterChart", StringComparison.Ordinal).Replace("<c:barDir val=\"col\"/>", "", StringComparison.Ordinal)
+        .Replace("c:cat>", "c:xVal>", StringComparison.Ordinal).Replace("c:val>", "c:yVal>", StringComparison.Ordinal);
 
     private static IReadOnlyList<ChartSeries> Drawn(
         string rows, string series, string calculation, string version = WorkbookCalculationTests.Version, RecalcMode mode = RecalcMode.Off) =>

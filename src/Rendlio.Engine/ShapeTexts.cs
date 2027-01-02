@@ -116,7 +116,7 @@ internal sealed class ShapeTexts
 
         if (!_shown.TryGetValue(cell, out string? shown))
         {
-            shown = _texts.Of(cell, noDay: Nothing) is { Length: > 0 } text ? text : Nothing;
+            shown = _texts.InAShape(cell, noDay: Nothing) is { Length: > 0 } text ? text : Nothing;
             _shown[cell] = shown;
         }
 

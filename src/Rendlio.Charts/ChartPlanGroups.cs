@@ -288,7 +288,7 @@ internal sealed partial class ChartPlanBuilder
 
                 pairs = [.. pairs.Select(pair => (pair.Plots.InOrder(places), pair.Axes))];
                 _dateFormat = standing.Select(static one => one.Categories).FirstOrDefault(static one => one is { HasCache: true }) is { } cells
-                    ? FirstFormat(cells)
+                    ? cells.FirstFormat
                     : null;
                 standing = [.. Standing(pairs.Select(static pair => pair.Plots))];
             }

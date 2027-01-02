@@ -551,6 +551,10 @@ public sealed partial class WorkbookCalculationTests
     [InlineData(""" t="str"><v></v>""", "General", "")]
     [InlineData(""" t="b"><v>1</v>""", "General", "TRUE")]
     [InlineData(""" t="e"><v>#DIV/0!</v>""", "General", "#DIV/0!")]
+    [InlineData(""" t="e"><v>#DIV/0!</v>""", "0.0;;;", "")]
+    [InlineData(""" t="e"><v>#N/A</v>""", "\"pre \"@", "pre #N/A")]
+    [InlineData(""" t="b"><v>1</v>""", "0;0;0;\"t: \"@", "t: TRUE")]
+    [InlineData("><v>5</v>", "\"pre \"@", "5")]
     public void A_title_and_a_name_are_what_the_cell_shows(string cell, string format, string expected)
     {
         string rows = $"""<row r="1"><c r="A1" s="1"{cell}</c></row><row r="2">{Missing}</row>""";
@@ -629,17 +633,40 @@ public sealed partial class WorkbookCalculationTests
         // Without a calculation B2 has no result: its copy stays, and every other cell is read all the same.
         string left = expected.Replace("84.0 kg", "old", StringComparison.Ordinal);
         TextsOf(saved).ShouldBe([left, left]);
-
-        static string[] TextsOf(LoadedWorkbook loaded) =>
-        [
-            .. loaded.Workbook.Sheets[0].Drawings
-                .Select(static frame => frame.Content is GroupContent group ? group.Members[0].Content : frame.Content)
-                .Select(static content => string.Join(' ', ((ShapeContent)content!).Text!.Paragraphs
-                    .SelectMany(static paragraph => paragraph.Runs)
-                    .Select(static run => (run as TextRun.Field)?.Characters ?? (run as TextRun.Text)?.Characters)
-                    .Where(static text => text is not null))),
-        ];
     }
+
+    /// <summary>
+    /// A linked shape shows a number in the format of its cell, and a text, a truth value and an error as they are, whatever the
+    /// format makes of texts (Excel 16.0.20625, 2027-01-02, some 120 shapes). A title and a name do take that part.
+    /// </summary>
+    [Theory]
+    [InlineData("t=\"str\"><v>x</v>", "\"pre \"@", "x")]
+    [InlineData("t=\"str\"><v>x</v>", "_(* #,##0_);_(* (#,##0);_(* \"-\"_);_(@_)", "x")]
+    [InlineData("t=\"str\"><v>x</v>", ";;;", "x")]
+    [InlineData("t=\"str\"><v>x</v>", "0;0;0;\"t\"", "x")]
+    [InlineData("t=\"b\"><v>1</v>", "\"pre \"@", "TRUE")]
+    [InlineData("t=\"e\"><v>#N/A</v>", "0;;;\"t: \"@", "#N/A")]
+    [InlineData("><v>5</v>", "0.0;;;\"t: \"@", "5.0")]
+    [InlineData("><v>-5</v>", "0.0;\"neg \"0", "neg 5")]
+    [InlineData("><v>5</v>", "\"pre \"@", "5")]
+    [InlineData("><v>5</v>", ";;;", " ")]
+    public void A_shape_takes_from_a_format_what_is_for_numbers(string cell, string format, string expected)
+    {
+        string rows = $"<row r=\"2\"><c r=\"B2\" s=\"1\" {cell}</c></row>";
+
+        TextsOf(Load(Package(rows, drawing: Shapes("S!$B$2", "F"), format: format), RecalcMode.Auto).Loaded).ShouldBe([expected, expected]);
+    }
+
+    /// <summary>What the shapes of the first sheet say, those in a group too.</summary>
+    private static string[] TextsOf(LoadedWorkbook loaded) =>
+    [
+        .. loaded.Workbook.Sheets[0].Drawings
+            .Select(static frame => frame.Content is GroupContent group ? group.Members[0].Content : frame.Content)
+            .Select(static content => string.Join(' ', ((ShapeContent)content!).Text!.Paragraphs
+                .SelectMany(static paragraph => paragraph.Runs)
+                .Select(static run => (run as TextRun.Field)?.Characters ?? (run as TextRun.Text)?.Characters)
+                .Where(static text => text is not null))),
+    ];
 
     /// <summary>Excel keeps 255 characters of a name, and half a letter would be none.</summary>
     [Fact]

@@ -1114,17 +1114,8 @@ internal sealed partial class ChartPlanBuilder
             return stated;
         }
 
-        return caches.Where(static cache => cache is { HasCache: true }).Select(static cache => FirstFormat(cache!)).FirstOrDefault(static code => code is not null);
+        return caches.Where(static cache => cache is { HasCache: true }).Select(static cache => cache!.FirstFormat).FirstOrDefault(static code => code is not null);
     }
-
-    /// <summary>
-    /// The format of the first cell of a reference, be it empty: the cache's <c>c:formatCode</c>, for a point states one
-    /// of its own only where it has another. A cache without one gives that of its first point that has one.
-    /// </summary>
-    private static string? FirstFormat(DataRef cells) =>
-        new[] { cells.Points.FirstOrDefault(static point => point.Idx == 0)?.FormatCode, cells.FormatCode }
-            .Concat(cells.Points.Select(static point => point.FormatCode))
-            .FirstOrDefault(static code => code is { Length: > 0 });
 
     /// <summary>
     /// One number as a chart writes it: FS-02's engine, with what a chart makes of a cell's alignment (measured, FS-05

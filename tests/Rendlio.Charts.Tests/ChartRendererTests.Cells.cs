@@ -29,6 +29,28 @@ public sealed partial class ChartRendererTests
         Text(Paint(Chart(ColumnPlot() with { Series = [series] }, Axes())), label).ShouldNotBeNull();
     }
 
+    /// <summary>
+    /// §5.2: an axis of values has the format of the first cell over dates too, and not that of the earliest day (2027-01-02, seven
+    /// charts over dates that are listed newest first or mixed).
+    /// </summary>
+    [Theory]
+    [InlineData(new[] { 2, 1, 0 }, null, "40.0%")]
+    [InlineData(new[] { 1, 2, 0 }, null, "40.0%")]
+    [InlineData(new[] { 0, 1, 2 }, null, "40.0%")]
+    [InlineData(new[] { 2, 1, 0 }, "0.000", "0.400")]
+    public void The_first_cell_stays_the_first_over_dates(int[] days, string? first, string label)
+    {
+        ChartSpace chart = DatedChart(days, [0.1, 0.2, 0.4], "d mmm");
+        ChartPlot plot = chart.PlotArea.Plots[0];
+        DataRef values = plot.Series[0].Values!;
+        ChartSeries series = plot.Series[0] with
+        {
+            Values = values with { FormatCode = "0.0%", Points = [.. values.Points.Select((point, at) => point with { FormatCode = at == 0 ? first : "0.00" })] },
+        };
+
+        Text(Paint(chart with { PlotArea = chart.PlotArea with { Plots = [plot with { Series = [series] }] } }), label).ShouldNotBeNull();
+    }
+
     /// <summary>§5.2: on an axis of months a point is named by the first day of its month, and on one of days by its own.</summary>
     [Theory]
     [InlineData(new[] { 14, 50, 80 }, "1 Jan", "1 Feb", "1 Mar")]
