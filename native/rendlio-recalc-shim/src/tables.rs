@@ -742,13 +742,19 @@ mod tests {
         for text in ["SUM(:Sales[Amount])", "SUM(D4::Sales[Amount])"] {
             assert!(crate::parse_formula(text).is_err(), "{text}");
         }
-        // A cell without a sheet is one of the sheet its formula stands on.
-        let tree = crate::parse_formula("D4:Sales[Amount]").unwrap();
+        // A cell without a sheet is one of the sheet its formula stands on, and the block is one of the
+        // sheet its ends stand on.
         let (sheets, there) =
             (["Lines", "Other"].map(str::to_string), Place { sheet: 1, row: 5, column: 4 });
-        let tree =
-            write_out(&tree, &Tables::of(vec![sales()], &sheets), &sheets, there, there).unwrap();
-        assert_eq!(formualizer_parse::pretty::canonical_formula(&tree), "=#VALUE!");
+        for (text, expected) in [
+            ("D4:Sales[Amount]", "=#VALUE!"),
+            ("SUM(Lines!D$2:Sales[Amount])", "=SUM(Lines!$D$2:$D$8)"),
+        ] {
+            let tables = Tables::of(vec![sales()], &sheets);
+            let tree = crate::parse_formula(text).unwrap();
+            let tree = write_out(&tree, &tables, &sheets, there, there).unwrap();
+            assert_eq!(formualizer_parse::pretty::canonical_formula(&tree), expected, "{text}");
+        }
     }
 
     /// Somebody switches the total row off, and the formulas that name it stay in the cells.
