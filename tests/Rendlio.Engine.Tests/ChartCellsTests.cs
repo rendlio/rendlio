@@ -60,8 +60,8 @@ public sealed class ChartCellsTests
     }
 
     /// <summary>
-    /// The cells of most charts stand on another sheet than the chart. They are read there whether that sheet is printed or not,
-    /// because it is hidden or was not asked for.
+    /// The cells of a chart can stand on another sheet. They are read there whether that sheet is printed or not, because it is
+    /// hidden or was not asked for.
     /// </summary>
     [Theory]
     [InlineData("visible", null, 2)]
@@ -107,7 +107,7 @@ public sealed class ChartCellsTests
         run.Report.Warnings.ShouldNotContain(static one => one.Code == ChartWarnings.SeriesHasNoCache);
     }
 
-    /// <summary>The cells of a chart are found in a sheet whose rows and cells stand in no order, which no Excel writes.</summary>
+    /// <summary>The cells of a chart are found in a sheet whose rows and cells stand in no order (W1030).</summary>
     [Fact]
     public void Rows_and_cells_may_stand_in_any_order()
     {
