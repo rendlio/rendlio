@@ -659,7 +659,8 @@ public sealed partial class WorkbookCalculationTests
 
     /// <summary>
     /// What Excel 16.0.20625 writes for categories in several columns and rows (2026-12-31 and 2027-01-01): the direction of
-    /// the values says whether a column or a row is a level, and what is hidden is none.
+    /// the values says whether a column or a row is a level, and what is hidden is none. A level without one name is none
+    /// either, and the last name of any level is the last category that is counted.
     /// </summary>
     [Theory]
     [InlineData("S!$A$2:$B$6", "S!$D$2:$D$6", true, "one two four seven", "A A B ")]
@@ -674,6 +675,10 @@ public sealed partial class WorkbookCalculationTests
     [InlineData("S!$A$2:$C$2", "S!$A$7:$C$7", false, "A one i", "")]
     [InlineData("(S!$A$2:$B$3,S!$A$4:$B$6)", "S!$D$2:$D$6", true, "one two four seven", "A A B ")]
     [InlineData("(S!$A$2:$C$3,S!$B$4:$C$6)", "S!$D$2:$D$6", true, "i ii iii v", "one two four seven|A A  ")]
+    [InlineData("S!$A$2:$B$6", "S!$D$2:$D$3", true, "one two", "A A")]
+    [InlineData("S!$D$2:$F$6", "S!$D$2:$D$6", true, "A A B ", "10 20 40 70")]
+    [InlineData("S!$A$2:$E$6", "S!$D$2:$D$6", true, "10 20 40 70", "i ii iii v|one two four seven|A A B ")]
+    [InlineData("S!$A$2:$B$8", "S!$D$2:$D$8", true, "one two four seven 20", "A A B  10")]
     public void Categories_in_several_columns_and_rows_are_levels(string categories, string values, bool hasLevels, string names, string outer)
     {
         // Row 5 and column G are hidden, column E is empty, and column I holds months.
@@ -699,6 +704,7 @@ public sealed partial class WorkbookCalculationTests
         drawn.MultiLevel.ShouldBe(hasLevels);
         Joined(drawn.Points).ShouldBe(names);
         string.Join('|', drawn.OuterLevels.Select(Joined)).ShouldBe(outer);
+        drawn.OuterLevels.Append(drawn.Points).SelectMany(static level => level).ShouldAllBe(one => one.Idx < drawn.PtCount);
 
         string Joined(IReadOnlyList<CachePoint> level) =>
             string.Join(' ', Enumerable.Range(0, drawn.PtCount!.Value).Select(at => level.SingleOrDefault(one => one.Idx == at))
@@ -710,6 +716,27 @@ public sealed partial class WorkbookCalculationTests
             string attributes = !isNumber ? " t=\"str\"" : column == 8 ? " s=\"1\"" : string.Empty;
             return text.Length == 0 ? string.Empty : $"""<c r="{(char)('A' + column)}{row}"{attributes}><v>{text}</v></c>""";
         }
+    }
+
+    /// <summary>Names out of thirty-three columns are all drawn; of one column more the innermost alone is, and the report says so.</summary>
+    [Theory]
+    [InlineData(33, false)]
+    [InlineData(34, true)]
+    public void More_columns_of_names_than_a_chart_draws_are_told(int columns, bool isTold)
+    {
+        string values = new CellRef(2, columns + 1).ToA1();
+        IEnumerable<string> rows = Enumerable.Range(2, 2).Select(row =>
+            $"""<row r="{row}">{string.Concat(Enumerable.Range(1, columns).Select(column => $"""<c r="{new CellRef(row, column).ToA1()}" t="str"><v>n{column}</v></c>"""))}<c r="{new CellRef(row, columns + 1).ToA1()}"><v>{row}</v></c></row>""");
+        string chart = ChartOverB.Replace("S!$A$1:$A$6", $"S!A2:{new CellRef(3, columns).ToA1()}", StringComparison.Ordinal)
+            .Replace("S!$B$1:$B$6", $"S!{values}:{new CellRef(3, columns + 1).ToA1()}", StringComparison.Ordinal)
+            .Replace("</c:barChart>", """</c:barChart><c:catAx><c:axId val="1"/><c:delete val="0"/><c:crossAx val="2"/><c:noMultiLvlLbl val="0"/></c:catAx><c:valAx><c:axId val="2"/><c:crossAx val="1"/></c:valAx>""", StringComparison.Ordinal);
+
+        using ConversionRunResult run = Convert(
+            Package($"""<row r="1"><c r="A1"><f>1</f></c></row>{string.Concat(rows)}""", chart: chart, drawing: ChartFrame), RecalcMode.Auto, Calculated);
+
+        run.Report.Formulas.RecalcMode.ShouldBe(RecalcMode.StrictV1);
+        run.Report.Features.Where(static one => one.Id == Features.F_CHT_AxisCategory).Select(static one => one.Status)
+            .ShouldBe(isTold ? [FeatureStatus.Approximated] : []);
     }
 
     /// <summary>A scatter has two lists of numbers, and the title of an axis can be a cell as the one of the chart can.</summary>

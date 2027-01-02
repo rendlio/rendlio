@@ -20,8 +20,10 @@ public sealed class CategoryLevelsFixtureTests
 
     private static readonly Dictionary<string, Chart> Excels = ReadExcels();
 
+    private static readonly Lazy<ChartConversion> Conversion = new(static () => ChartConversionRun.Convert(Fixture));
+
     private static readonly Lazy<Dictionary<string, Chart>> Ours = new(static () =>
-        ChartConversionRun.Convert(Fixture).Document.Pages.Zip(Excels.Keys).ToDictionary(static one => one.Second, static one => ChartOf(one.First.Ops)));
+        Conversion.Value.Document.Pages.Zip(Excels.Keys).ToDictionary(static one => one.Second, static one => ChartOf(one.First.Ops)));
 
     /// <summary>The sheets of the workbook, each with one chart.</summary>
     public static TheoryData<string> Sheets => [.. Excels.Keys];
@@ -63,9 +65,22 @@ public sealed class CategoryLevelsFixtureTests
         Mark[] Of(Mark[] lines) => sheet == LowPlot ? [.. lines.Where(static line => line.X1 == line.X2)] : lines;
     }
 
+    /// <summary>
+    /// Excel ends a chart at its own frame: a row that has no room under a low plot, and a name that is wider than its
+    /// categories, are cut there and never stand over the cells beside or under the chart.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Sheets))]
+    public void Nothing_of_a_chart_is_seen_outside_its_frame(string sheet)
+    {
+        IReadOnlyList<IrOp> ops = Conversion.Value.Document.Pages[Excels.Keys.ToList().IndexOf(sheet)].Ops;
+
+        OutsideFrame(ops).ShouldBeEmpty();
+    }
+
     [Fact]
     public void The_report_says_nothing_of_the_names() =>
-        ChartConversionRun.Convert(Fixture).Reports(Report.Features.F_CHT_AxisCategory).ShouldBeFalse();
+        Conversion.Value.Reports(Report.Features.F_CHT_AxisCategory).ShouldBeFalse();
 
     /// <summary>Whether the two are the same, one by one, whatever order they are in.</summary>
     private static void Same(Mark[] ours, Mark[] excels)
@@ -88,6 +103,61 @@ public sealed class CategoryLevelsFixtureTests
         }
 
         $"{string.Join("; ", missing)} | {string.Join("; ", left)}".ShouldBe(" | ", "what Excel has, and what it has not");
+    }
+
+    /// <summary>What can be seen of a page's chart more than a point outside its frame, whatever cuts the rest.</summary>
+    private static List<string> OutsideFrame(IReadOnlyList<IrOp> ops)
+    {
+        IrFillRectOp area = ops.OfType<IrFillRectOp>().Where(static fill => fill.Rect.X > 0.0).MaxBy(static fill => fill.Rect.W * fill.Rect.H)!;
+        IrRect frame = area.Rect;
+        var clips = new Stack<IrRect>([new IrRect(0.0, 0.0, 10_000.0, 10_000.0)]);
+        List<string> outside = [];
+        bool inChart = false;
+        foreach (IrOp op in ops)
+        {
+            inChart |= ReferenceEquals(op, area);
+            (string what, IrRect? box) = op switch
+            {
+                IrTextOp text => (text.Unicode, new IrRect(text.XPt, text.YBaselinePt - (text.SizePt / 2.0), text.Glyphs.Sum(static glyph => glyph.AdvPt), text.SizePt / 2.0)),
+                IrLineOp line => ("a line", Between([line.X1, line.X2], [line.Y1, line.Y2])),
+                IrFillPathOp path => ("a turned text", Between(Args(path, 0), Args(path, 1))),
+                _ => (string.Empty, (IrRect?)null),
+            };
+
+            switch (op)
+            {
+                case IrSaveOp:
+                    clips.Push(clips.Peek());
+                    break;
+                case IrRestoreOp:
+                    clips.Pop();
+                    break;
+                case IrClipRectOp clip:
+                    clips.Push(Shared(clips.Pop(), clip.Rect));
+                    break;
+                case var _ when inChart && box is { } whole:
+                    IrRect seen = Shared(clips.Peek(), whole);
+                    if (seen is { W: >= 0.0, H: >= 0.0 }
+                        && (seen.X < frame.X - 1.0 || seen.Y < frame.Y - 1.0 || seen.X + seen.W > frame.X + frame.W + 1.0 || seen.Y + seen.H > frame.Y + frame.H + 1.0))
+                    {
+                        outside.Add(string.Create(CultureInfo.InvariantCulture, $"{what} {seen.X - frame.X:0.0} {seen.Y - frame.Y:0.0} {seen.X + seen.W - frame.X:0.0} {seen.Y + seen.H - frame.Y:0.0} of {frame.W:0.0} {frame.H:0.0}"));
+                    }
+
+                    break;
+            }
+        }
+
+        return outside;
+
+        static IrRect Between(double[] xs, double[] ys) => new(xs.Min(), ys.Min(), xs.Max() - xs.Min(), ys.Max() - ys.Min());
+
+        static double[] Args(IrFillPathOp path, int axis) => [.. path.Path.SelectMany(part => part.Args.Where((_, at) => at % 2 == axis))];
+
+        static IrRect Shared(IrRect one, IrRect other)
+        {
+            (double left, double top) = (Math.Max(one.X, other.X), Math.Max(one.Y, other.Y));
+            return new IrRect(left, top, Math.Min(one.X + one.W, other.X + other.W) - left, Math.Min(one.Y + one.H, other.Y + other.H) - top);
+        }
     }
 
     private static Chart ChartOf(IReadOnlyList<IrOp> ops)

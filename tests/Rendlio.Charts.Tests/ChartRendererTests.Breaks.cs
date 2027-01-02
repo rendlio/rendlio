@@ -171,6 +171,20 @@ public sealed partial class ChartRendererTests
         ops.OfType<IrFillPathOp>().Select(BoxOf).Count(box => box.X + box.W < plot.X && box.Y > plot.Y + (plot.H / 2.0)).ShouldBe(lines);
     }
 
+    /// <summary>A name of blanks alone is an empty line, also where a low chart has no room for as much as one blank.</summary>
+    [Theory]
+    [InlineData(0x0020)]
+    [InlineData(0x00A0)]
+    [InlineData(0x0009)]
+    [InlineData(0x2002)]
+    [InlineData(0x3000)]
+    public void A_name_of_a_blank_ends_nothing_in_a_low_chart(int blank)
+    {
+        string[] names = [.. Enumerable.Range(0, 31).Select(at => at == 15 ? ((char)blank).ToString() : $"N{at}")];
+
+        PaintIn(200.0, 20.0, Under(names)).ShouldNotBeEmpty();
+    }
+
     /// <summary>Columns over these names.</summary>
     private static ChartSpace Under(string[] names) =>
         Chart(ColumnPlot() with { Series = [Named(names, [.. Enumerable.Range(1, names.Length).Select(static at => (double)at)])] }, Axes());

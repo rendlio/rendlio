@@ -110,6 +110,7 @@ public sealed class ChartRenderCultureInvarianceTests
     [InlineData("CHT/doughnut-ofpie", null)]
     [InlineData("CHT/radar", null)]
     [InlineData("CHT/stock", null)]
+    [InlineData("CHT/category-levels", null)]
     public void A_chart_without_a_stored_page_is_the_same_under_a_comma_decimal_culture(string fixture, string? label)
     {
         ChartConversion ambient = ChartConversionRun.Cached(fixture);
