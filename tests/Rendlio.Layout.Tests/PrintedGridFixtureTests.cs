@@ -20,12 +20,19 @@ public sealed class PrintedGridFixtureTests
     [InlineData("input-arial-11.xlsx")]
     [InlineData("input-aptos-11.xlsx")]
     [InlineData("input-times-new-roman-12.xlsx")]
-    public void Every_edge_stands_on_Excels_pixel(string workbook)
-    {
-        using var answers = JsonDocument.Parse(File.ReadAllBytes(RepoPaths.File($"{Directory}/excel.json")));
-        JsonElement excel = answers.RootElement.GetProperty("workbooks").GetProperty(workbook);
+    public void Every_edge_stands_on_Excels_pixel(string workbook) => EveryEdgeStandsOnExcelsPixel(Directory, workbook, out _);
 
-        LayoutResult ours = Lay(File.ReadAllBytes(RepoPaths.File($"{Directory}/{workbook}")));
+    /// <summary>Holds the pages and the gridlines of a workbook against the answers beside it.</summary>
+    /// <param name="directory">The fixture, with Excel's answers in <c>excel.json</c>.</param>
+    /// <param name="workbook">The file's name.</param>
+    /// <param name="excel">What Excel said of it.</param>
+    /// <returns>Our pages.</returns>
+    internal static LayoutResult EveryEdgeStandsOnExcelsPixel(string directory, string workbook, out JsonElement excel)
+    {
+        using var answers = JsonDocument.Parse(File.ReadAllBytes(RepoPaths.File($"{directory}/excel.json")));
+        excel = answers.RootElement.GetProperty("workbooks").GetProperty(workbook).Clone();
+
+        LayoutResult ours = Lay(File.ReadAllBytes(RepoPaths.File($"{directory}/{workbook}")));
 
         ours.PageMaps.Select(static map => (map.SheetName, map.PageCount)).ShouldBe(
             excel.GetProperty("sheets").EnumerateObject().Select(static sheet => (sheet.Name, sheet.Value.GetInt32())));
@@ -52,6 +59,7 @@ public sealed class PrintedGridFixtureTests
         }
 
         page.ShouldBe(ours.Ir.Pages.Count);
+        return ours;
     }
 
     /// <summary>Lays a workbook out over its own grid font, resolved as a conversion resolves it.</summary>

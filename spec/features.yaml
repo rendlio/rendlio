@@ -102,7 +102,7 @@ features:
   - { id: F-LAY-cli-sheet-export, area: LAY, title: "sheet export modes: split, active sheet, range override", milestone: M1,  fs: FS-10, fixtures: [LAY/cli-split-sheets, LAY/cli-active-sheet, LAY/cli-range-override, LAY/hidden-sheet-selection] }
   - { id: F-LAY-col-default,     area: LAY, title: "default column width (defaultColWidth / baseColWidth)", milestone: M1,  fs: FS-03, fixtures: [LAY/col-default-base, LAY/col-default-explicit, LAY/printed-grid] }
   - { id: F-LAY-col-hidden,      area: LAY, title: "hidden columns & collapsed outline groups",         milestone: M1,  fs: FS-03, fixtures: [LAY/col-hidden-outline] }
-  - { id: F-LAY-col-width,       area: LAY, title: "per-column widths (cols/col)",                      milestone: M1,  fs: FS-03, fixtures: [LAY/col-width-mdw, LAY/col-hidden-outline, LAY/printed-grid] }
+  - { id: F-LAY-col-width,       area: LAY, title: "per-column widths (cols/col)",                      milestone: M1,  fs: FS-03, fixtures: [LAY/col-width-mdw, LAY/col-hidden-outline, LAY/printed-grid, LAY/template-fonts] }
   - { id: F-LAY-comments-print,  area: LAY, title: "notes at the end of the sheet and as displayed",    milestone: M1,  fs: FS-03, fixtures: [LAY/notes-at-end, LAY/notes-as-displayed] }
   - { id: F-LAY-connector,       area: LAY, title: "DrawingML connector (xdr:cxnSp) drawn in its anchor rectangle", milestone: M1,  fs: FS-19, fixtures: [LAY/shapes-flagged, LAY/connectors, LAY/group-shapes, LAY/shape-rules, LAY/shape-looks] }
   - { id: F-LAY-drawing-links,   area: LAY, title: "links of pictures and shapes in the PDF",           milestone: M4,  fs: FS-03 }
@@ -121,7 +121,7 @@ features:
   - { id: F-LAY-hf-variants,     area: LAY, title: "differentFirst / differentOddEven",                 milestone: M1,  fs: FS-03, fixtures: [LAY/hf-letterhead, LAY/hf-variants] }
   - { id: F-LAY-indent,          area: LAY, title: "indent",                                            milestone: M1,  fs: FS-03, fixtures: [LAY/indent-units, LAY/turned-cells, STY/pivot-style-built-in] }
   - { id: F-LAY-margins,         area: LAY, title: "page + header/footer margins",                      milestone: M1,  fs: FS-03 }
-  - { id: F-LAY-mdw,             area: LAY, title: "MDW measurement & px/pt conversion",                milestone: M1,  fs: FS-03, fixtures: [LAY/col-width-mdw, LAY/mdw-probes, LAY/printed-grid] }
+  - { id: F-LAY-mdw,             area: LAY, title: "MDW measurement & px/pt conversion",                milestone: M1,  fs: FS-03, fixtures: [LAY/col-width-mdw, LAY/mdw-probes, LAY/printed-grid, LAY/template-fonts] }
   - { id: F-LAY-merge,           area: LAY, title: "merged-cell layout",                                milestone: M1,  fs: FS-03, fixtures: [LAY/merged-layout, LAY/assembly-order] }
   - { id: F-LAY-page-order,      area: LAY, title: "downThenOver / overThenDown",                       milestone: M1,  fs: FS-03, fixtures: [LAY/page-order] }
   - { id: F-LAY-pagination,      area: LAY, title: "automatic pagination",                              milestone: M1,  fs: FS-03, fixtures: [LAY/oversize-column, LAY/pagination-basic, LAY/drawing-frame-pages, LAY/printed-pages] }
@@ -129,8 +129,8 @@ features:
   - { id: F-LAY-print-area,      area: LAY, title: "_xlnm.Print_Area incl. multi-range",                milestone: M1,  fs: FS-03, fixtures: [LAY/print-area-multi, LAY/print-area-whole-column, LAY/stray-cell, LAY/printed-pages] }
   - { id: F-LAY-print-errors,    area: LAY, title: "pageSetup/@errors display",                         milestone: M1,  fs: FS-03 }
   - { id: F-LAY-rotation,        area: LAY, title: "text rotation 1–180",                               milestone: M1,  fs: FS-03, fixtures: [LAY/rotation-45, LAY/rotation-wrap, LAY/assembly-order, LAY/turned-cells, LAY/turned-lines] }
-  - { id: F-LAY-row-auto,        area: LAY, title: "auto row height (wrap / LF / rotation / large fonts)", milestone: M1,  fs: FS-03, fixtures: [LAY/row-auto-metrics, LAY/printed-grid, LAY/printed-pages, LAY/marked-lines] }
-  - { id: F-LAY-row-height,      area: LAY, title: "explicit & default row heights, zeroHeight",        milestone: M1,  fs: FS-03, fixtures: [LAY/row-heights, LAY/printed-grid] }
+  - { id: F-LAY-row-auto,        area: LAY, title: "auto row height (wrap / LF / rotation / large fonts)", milestone: M1,  fs: FS-03, fixtures: [LAY/row-auto-metrics, LAY/printed-grid, LAY/printed-pages, LAY/marked-lines, LAY/template-fonts] }
+  - { id: F-LAY-row-height,      area: LAY, title: "explicit & default row heights, zeroHeight",        milestone: M1,  fs: FS-03, fixtures: [LAY/row-heights, LAY/printed-grid, LAY/template-fonts] }
   - { id: F-LAY-row-hidden,      area: LAY, title: "hidden rows",                                       milestone: M1,  fs: FS-03, fixtures: [LAY/row-heights] }
   - { id: F-LAY-scale,           area: LAY, title: "fixed scale 10–400",                                milestone: M1,  fs: FS-03, fixtures: [LAY/scale-clamp] }
   - { id: F-LAY-shape,           area: LAY, title: "DrawingML autoshape (xdr:sp) drawn in its anchor rectangle", milestone: M1,  fs: FS-19, fixtures: [LAY/drawing-extent, LAY/shapes-flagged, LAY/shapes-basic, LAY/connectors, LAY/shape-rotation, LAY/shape-rules, LAY/shape-looks, LAY/shape-outlines, LAY/shape-fills, IMG/picture-looks, LAY/shape-relief, LAY/wordart] }

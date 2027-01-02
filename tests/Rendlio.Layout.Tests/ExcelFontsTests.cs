@@ -15,6 +15,24 @@ public sealed class ExcelFontsTests
     [InlineData("Arial", 10.0, 13, 46, 29, 103, 5)]
     [InlineData("Times New Roman", 12.0, 14, 50, 36, 126, 7)]
     [InlineData("Verdana", 10.0, 15, 53, 29, 108, 5)]
+
+    // Stands higher than its em with half of its leading, and has that twice.
+    [InlineData("Yu Gothic", 11.0, 14, 51, 43, 154, 12)]
+
+    // What Microsoft's own templates and themes are written in. Gill Sans MT states its heights for every size by itself.
+    [InlineData("Gill Sans MT", 11.0, 13, 46, 37, 138, 9)]
+    [InlineData("Franklin Gothic Book", 11.0, 15, 54, 35, 124, 8)]
+    [InlineData("Franklin Gothic Demi", 11.0, 15, 54, 35, 124, 8)]
+    [InlineData("Tw Cen MT", 11.0, 14, 51, 33, 113, 6)]
+    [InlineData("Posterama", 9.0, 14, 50, 29, 101, 6)]
+    [InlineData("Avenir Next LT Pro", 11.0, 15, 53, 34, 120, 7)]
+    [InlineData("Univers", 11.0, 14, 51, 34, 122, 7)]
+    [InlineData("Tw Cen MT Condensed", 11.0, 10, 34, 33, 114, 6)]
+    [InlineData("Century Schoolbook", 11.0, 14, 51, 33, 119, 6)]
+    [InlineData("Seaford", 11.0, 14, 49, 33, 123, 6)]
+    [InlineData("Neue Haas Grotesk Text Pro", 11.0, 17, 61, 33, 121, 6)]
+    [InlineData("Arial Nova", 11.0, 14, 51, 33, 119, 6)]
+    [InlineData("Arial Nova Light", 11.0, 14, 51, 33, 119, 6)]
     public void The_grid_of_a_font_is_the_one_Excel_makes(
         string family, double sizePt, int digitPx, int printedDigitPx, int linePx, int printedLinePx, int descentPx) =>
         PrintedGrid.For(GridFonts.Font(family, "Carlito"), sizePt)
@@ -96,7 +114,8 @@ public sealed class ExcelFontsTests
 
     [Theory]
 
-    // The first baseline of a header in Excel's PDF, off the band's edge and in printer pixels (FS-03 §11.4).
+    // The first baseline of a header in Excel's PDF, off the band's edge and in printer pixels (FS-03 §11.4). That of a cell
+    // stands four pixels lower: the last two are read off texts at the top of their cells, in a font with a leading.
     [InlineData("Calibri", 11.0, 88)]
     [InlineData("Arial", 8.0, 62)]
     [InlineData("Arial", 12.0, 93)]
@@ -104,8 +123,23 @@ public sealed class ExcelFontsTests
     [InlineData("Times New Roman", 8.0, 63)]
     [InlineData("Times New Roman", 12.0, 94)]
     [InlineData("Times New Roman", 20.0, 157)]
-    public void A_printed_line_reaches_above_its_baseline_as_in_Excel_to_two_pixels(string family, double sizePt, int excelPx) =>
-        ExcelFonts.Of(new FontKey(family, Bold: false, Italic: false)).PrintedAscentPx(sizePt).ShouldBeInRange(excelPx - 2, excelPx + 2);
+    [InlineData("Yu Gothic", 8.0, 76)]
+    [InlineData("Yu Gothic", 11.0, 105)]
+    public void A_printed_line_reaches_above_its_baseline_as_in_Excel(string family, double sizePt, int excelPx) =>
+        ExcelFonts.Of(new FontKey(family, Bold: false, Italic: false)).PrintedAscentPx(sizePt).ShouldBe(excelPx);
+
+    [Theory]
+
+    // The height of an empty row, or the step from line to line of a text of three, in Excel's PDF. The design values of
+    // Gill Sans MT make 85 of the first.
+    [InlineData("Gill Sans MT", 8.0, 105)]
+    [InlineData("Gill Sans MT", 12.0, 150)]
+    [InlineData("Gill Sans MT", 16.0, 197)]
+    [InlineData("Franklin Gothic Book", 16.0, 176)]
+    [InlineData("MS Gothic", 11.0, 102)]
+    [InlineData("Yu Gothic", 16.0, 219)]
+    public void A_printed_line_is_as_high_as_in_Excel(string family, double sizePt, int excelPx) =>
+        ExcelFonts.Of(new FontKey(family, Bold: false, Italic: false)).PrintedLinePx(sizePt).ShouldBe(excelPx);
 
     [Fact]
     public void Letters_are_counted_in_whole_pixels_and_in_the_fonts_own_where_it_brings_them()

@@ -13,10 +13,10 @@ namespace Rendlio.Layout;
 /// <remarks>
 /// <para>
 /// The design values are ratios of the em, as GDI states them: the ascent and descent of the
-/// <c>OS/2</c> Windows pair, and the external leading. The two rules below turn them into whole pixels
-/// and were fitted to Excel's own readings. They are exact for every measured font whose file carries no
-/// <c>VDMX</c> table; the others (Arial, Times New Roman, Verdana, Segoe UI, Tahoma and their like) carry
-/// the readings themselves for the sizes that were measured, and those win.
+/// <c>OS/2</c> Windows pair, and the external leading. Rounded to whole pixels they are what Windows gives a program,
+/// but for a font whose file states them for every em by itself (Arial, Times New Roman, Verdana, Gill Sans MT and their
+/// like): there <see cref="Heights"/> says how far off they are. The two rules below make a line of them on the display
+/// and a row on the printer, and were fitted to Excel's own readings.
 /// </para>
 /// <para>
 /// Nothing here rounds to 96 dpi. Excel measured at the display it ran on, and every reading was taken on
@@ -27,9 +27,8 @@ namespace Rendlio.Layout;
 /// <param name="Ascent">The Windows ascent, in ems.</param>
 /// <param name="Descent">The Windows descent, in ems; positive.</param>
 /// <param name="Leading">The external leading GDI derives, in ems; never negative.</param>
-/// <param name="Lines">Measured line heights in display pixels, by <see cref="ExcelFonts.LineSizes"/>; empty when the rule is exact.</param>
+/// <param name="Lines">Excel's line heights in display pixels, by <see cref="ExcelFonts.LineSizes"/>; empty where the rule gives them, which it does in all but three fonts of East Asia.</param>
 /// <param name="Descents">Measured descents in display pixels, on the same terms.</param>
-/// <param name="Printed">Measured heights of an empty printed row, in printer pixels, by <see cref="ExcelFonts.PrintedSizes"/>; 0 where nothing was measured.</param>
 /// <param name="Digits">The widest digit in display pixels as the font's hinting makes it, by <see cref="ExcelFonts.LineSizes"/>; empty when rounding says the same.</param>
 /// <param name="PrintedDigits">The same in printer pixels.</param>
 /// <param name="Text">
@@ -47,7 +46,6 @@ internal sealed record ExcelFont(
     double Leading,
     ImmutableArray<int> Lines,
     ImmutableArray<int> Descents,
-    ImmutableArray<int> Printed,
     ImmutableArray<int> Digits,
     ImmutableArray<int> PrintedDigits,
     FrozenDictionary<double, string> Text,
@@ -58,6 +56,9 @@ internal sealed record ExcelFont(
 
     /// <summary>The underline of the font, and what raised, lowered and underlined text adds to a line.</summary>
     internal FontMarks Marks { get; init; } = FontMarks.Usual;
+
+    /// <summary>Where the font's own height tables say otherwise than its design; <see langword="null"/> where they never do.</summary>
+    internal FontHeights? Heights { get; init; }
 
     /// <summary>The advances of the characters beside ASCII; <see langword="null"/> where the table has none for the font.</summary>
     internal SignAdvances? Signs { get; init; }
@@ -173,15 +174,14 @@ internal sealed record ExcelFont(
         // that stands higher than its em (Segoe UI) or states a leading (SimSun) gets more, and gets it
         // twice: above, and below the baseline.
         int em = EmPx(sizePt, PrintedGrid.DisplayDpi);
-        int descent = Round(Descent * em);
+        (int ascent, int descent, int leading) = HeightsPx(em);
         if (sizePt <= SmallestRegularSizePt)
         {
             // A font this small is not measured but given a line: 7, 9 and 11 pixels for 1, 2 and 3 pt.
             return new ExcelLine(5 + Round(2.0 * sizePt), Math.Min(descent, 5));
         }
 
-        int leading = Round(Leading * em);
-        int extra = Math.Max(0, Math.Max(Round(Ascent * em) - em + (leading / 2), (leading - 1) / 2));
+        int extra = Math.Max(0, Math.Max(ascent - em + (leading / 2), (leading - 1) / 2));
         return new ExcelLine(em + descent + (2 * extra) + 1, descent + extra);
     }
 
@@ -272,33 +272,25 @@ internal sealed record ExcelFont(
 
     /// <summary>How far a printed line of this font reaches above its baseline, in whole printer pixels.</summary>
     /// <param name="sizePt">The font size in points.</param>
-    /// <returns>The ascent.</returns>
-    /// <remarks>
-    /// The design value, but for a font whose own height tables make the line higher than the design does. Of
-    /// such a line everything that <see cref="PrintedLinePx"/> puts below the baseline is taken off, the leading
-    /// by half: within two pixels of Excel's for the families and sizes that were read, four for Times New Roman
-    /// in bold.
-    /// </remarks>
-    internal int PrintedAscentPx(double sizePt)
-    {
-        int em = EmPx(sizePt, PrintedGrid.PrinterDpi);
-        int ascent = Round(Ascent * em);
-        return MeasuredPrintedLinePx(sizePt) is { } line
-            ? line - PrintedPaddingPx - Round((Descent + (Leading / 2.0)) * em) - Math.Max(0, ascent - em)
-            : ascent;
-    }
+    /// <returns>The ascent and the leading, as far as <see cref="PrintedLinePx"/> has room for them.</returns>
+    internal int PrintedAscentPx(double sizePt) => PrintedUpPx(sizePt) - (PrintedPaddingPx / 2);
 
     /// <summary>The height of an empty printed row of this font, in whole printer pixels.</summary>
     /// <param name="sizePt">The font size in points.</param>
-    /// <returns>The height; at least <see cref="PrintedPaddingPx"/>.</returns>
+    /// <returns>The height; more than <see cref="PrintedPaddingPx"/>.</returns>
+    /// <remarks>
+    /// Ascent, descent and leading, but not more than the em and the descent, and two pixels more than the em at the least.
+    /// A font that stands higher than its em with half of its leading (Segoe UI, Yu Gothic) gets what is over twice, above and
+    /// below. Excel's own row in every font that was asked (FS-03 §3.2).
+    /// </remarks>
     internal int PrintedLinePx(double sizePt)
     {
-        if (MeasuredPrintedLinePx(sizePt) is { } line)
-        {
-            return line;
-        }
-
-        return StatedPrintedLinePx(sizePt);
+        int em = EmPx(sizePt, PrintedGrid.PrinterDpi);
+        (int ascent, int descent, int leading) = HeightsPx(em);
+        int over = PrintedOverhangPx(sizePt);
+        return PrintedPaddingPx + (over > 0
+            ? em + descent + (2 * over)
+            : Math.Min(Math.Max(ascent + descent + leading, em + 2), em + descent));
     }
 
     /// <summary>The advance of a character of <see cref="Advances"/> in 1/2048 em.</summary>
@@ -309,35 +301,34 @@ internal sealed record ExcelFont(
     /// <summary>How much of <see cref="PrintedLinePx"/> lies above the baseline.</summary>
     /// <param name="sizePt">The font size in points.</param>
     /// <returns>
-    /// The font's ascent and leading and half of the padding, less half of what the printed line falls short of the
-    /// font's own numbers. Read off the first line of cells set at the top, in nine fonts and seven sizes: within a pixel.
+    /// Half of the padding, the ascent and the leading, less half of what the printed line falls short of the font's own
+    /// numbers; of a font that reaches its em with half of its leading (Yu Gothic, Seaford) that half alone.
     /// </returns>
     internal int PrintedUpPx(double sizePt)
     {
         int em = EmPx(sizePt, PrintedGrid.PrinterDpi);
-        int missing = StatedPrintedLinePx(sizePt) - PrintedLinePx(sizePt);
-        return Round(Ascent * em) + Round(Leading * em) + (PrintedPaddingPx / 2) - (int)Math.Ceiling(missing / 2.0);
+        (int ascent, int descent, int leading) = HeightsPx(em);
+        int up = ascent + (PrintedPaddingPx / 2);
+        return ascent + (leading / 2) >= em
+            ? up + (leading / 2)
+            : up + leading - (int)Math.Ceiling((ascent + descent + leading + PrintedPaddingPx - PrintedLinePx(sizePt)) / 2.0);
     }
 
-    private int StatedPrintedLinePx(double sizePt)
-    {
-        int em = EmPx(sizePt, PrintedGrid.PrinterDpi);
-        return Round(Ascent * em) + Round(Descent * em) + Round(Leading * em) + PrintedPaddingPx + PrintedOverhangPx(sizePt);
-    }
-
-    /// <summary>What a line gets below its text because the font stands higher than its em (Segoe UI).</summary>
+    /// <summary>What a line gets above and below its text because the font stands higher than its em with half of its leading (Segoe UI).</summary>
     /// <param name="sizePt">The font size in points.</param>
     /// <returns>The printer pixels; 0 for most fonts.</returns>
     internal int PrintedOverhangPx(double sizePt)
     {
         int em = EmPx(sizePt, PrintedGrid.PrinterDpi);
-        return Math.Max(0, Round(Ascent * em) - em);
+        (int ascent, _, int leading) = HeightsPx(em);
+        return Math.Max(0, ascent - em + (leading / 2));
     }
 
-    private int? MeasuredPrintedLinePx(double sizePt)
+    // As Windows gives them for an em in whole pixels: what Excel's lines are made of, on the display and on the printer.
+    private (int Ascent, int Descent, int Leading) HeightsPx(int em)
     {
-        int measured = Printed.IsEmpty ? -1 : IndexOf(ExcelFonts.PrintedSizes, sizePt);
-        return measured >= 0 && Printed[measured] > 0 ? Printed[measured] : null;
+        (int ascent, int descent, int leading) = Heights?.OffPx(em) ?? default;
+        return (Round(Ascent * em) + ascent, Round(Descent * em) + descent, Round(Leading * em) + leading);
     }
 
     /// <summary>The em in whole pixels, at least one.</summary>
@@ -447,9 +438,6 @@ internal static class ExcelFonts
     /// <summary>The sizes a font's measured lines are stated at, in points.</summary>
     internal static ImmutableArray<double> LineSizes => Table.Value.LineSizes;
 
-    /// <summary>The sizes a font's measured printed rows are stated at, in points.</summary>
-    internal static ImmutableArray<double> PrintedSizes => Table.Value.PrintedSizes;
-
     /// <summary>Every family of the table, without the aliases.</summary>
     internal static IEnumerable<string> Families => Table.Value.Fonts.Keys.Select(static key => key.Family).Distinct();
 
@@ -479,7 +467,7 @@ internal static class ExcelFonts
 
         WindowsFontMetrics own = FontMeasurement.ReadWindowsMetrics(face);
         FontMetrics drawn = FontMeasurement.ReadMetrics(face);
-        return new ExcelFont(own.MaxDigitAdvance, own.Ascent, own.Descent, own.ExternalLeading, [], [], [], [], [], NoText, [], Printer: null)
+        return new ExcelFont(own.MaxDigitAdvance, own.Ascent, own.Descent, own.ExternalLeading, [], [], [], [], NoText, [], Printer: null)
         {
             Marks = new FontMarks(Math.Abs(drawn.UnderlinePos), drawn.UnderlineThickness, [], [], [], []),
         };
@@ -531,7 +519,6 @@ internal static class ExcelFonts
         using var reader = new StreamReader(stream);
 
         ImmutableArray<double> lineSizes = [];
-        ImmutableArray<double> printedSizes = [];
         Dictionary<Style, ExcelFont> fonts = [];
         Dictionary<Style, Dictionary<double, string>> text = [];
         Dictionary<string, string> aliases = new(StringComparer.OrdinalIgnoreCase);
@@ -554,10 +541,6 @@ internal static class ExcelFonts
             else if (line.StartsWith("sizes ", StringComparison.Ordinal))
             {
                 lineSizes = Sizes(line["sizes ".Length..]);
-            }
-            else if (line.StartsWith("printed ", StringComparison.Ordinal))
-            {
-                printedSizes = Sizes(line["printed ".Length..]);
             }
             else if (line.StartsWith("printer;", StringComparison.Ordinal))
             {
@@ -596,6 +579,18 @@ internal static class ExcelFonts
                     {
                         Style style = StyleOf(cells[1], slope);
                         fonts[style] = fonts[style] with { Marks = marks };
+                    }
+
+                    continue;
+                }
+
+                if (cells[0] == "heights")
+                {
+                    FontHeights heights = new(cells[3], cells[4], cells[5]);
+                    foreach (string slope in cells[2].Split(' '))
+                    {
+                        Style style = StyleOf(cells[1], slope);
+                        fonts[style] = fonts[style] with { Heights = heights };
                     }
 
                     continue;
@@ -650,9 +645,8 @@ internal static class ExcelFonts
                     Whole(cells[5]) / DesignUnits,
                     Pixels(cells[6], lineSizes.Length),
                     Pixels(cells[7], lineSizes.Length),
-                    Pixels(cells[8], printedSizes.Length),
+                    Pixels(cells[8], lineSizes.Length),
                     Pixels(cells[9], lineSizes.Length),
-                    Pixels(cells[10], lineSizes.Length),
                     NoText,
                     [],
                     Printer: null);
@@ -668,7 +662,7 @@ internal static class ExcelFonts
             fonts[style] = fonts[style] with { Text = sizes.ToFrozenDictionary() };
         }
 
-        return new Data(fonts.ToFrozenDictionary(), aliases.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase), lineSizes, printedSizes);
+        return new Data(fonts.ToFrozenDictionary(), aliases.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase), lineSizes);
     }
 
     private static Style StyleOf(string family, string slope) => new(
@@ -699,6 +693,5 @@ internal static class ExcelFonts
     private sealed record Data(
         FrozenDictionary<Style, ExcelFont> Fonts,
         FrozenDictionary<string, string> Aliases,
-        ImmutableArray<double> LineSizes,
-        ImmutableArray<double> PrintedSizes);
+        ImmutableArray<double> LineSizes);
 }

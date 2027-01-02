@@ -8,13 +8,14 @@ with a width a FILE states, and an Excel-authored file only ever states widths E
     pwsh -File fs03-printed-grid.ps1 -Directory <dir>           # writes <name>.pdf and <name>.json
     python fs03-printed-grid.py read <dir> [<name-prefix>]   # prints the printed pitches
     python fs03-printed-grid.py fixture <dir>                # prints Excel's answers for LAY/printed-grid
+    python fs03-printed-grid.py template-fonts <dir>         # prints Excel's answers for LAY/template-fonts
     python fs03-printed-grid.py number-room <dir>            # prints Excel's answers for LAY/number-room
-    python fs03-printed-grid.py check <dir>                  # Excel's columns against GDI's digits
+    python fs03-printed-grid.py check <dir>                  # Excel's columns, rows and lines against Windows' pixels
     python fs03-printed-grid.py hash <dir>                   # which columns show a number, which print ####
     python fs03-printed-grid.py scales <dir>                 # the scale Excel fitted each sheet of fit-*.xlsx to
     python fs03-printed-grid.py table <dir>                  # writes spec/fonts/excel-line-metrics.txt
-    python fs03-printed-grid.py printer                      # writes anew what follows from the fonts alone: the printer's
-                                                             # advances, the marks and the signs beside ASCII
+    python fs03-printed-grid.py printer                      # the same table over the lines it has; a family that is new in
+                                                             # LINE_FAMILIES gets its own by Windows' pixels
     python fs03-printed-grid.py advances <dir>               # each letter Excel printed in advances.pdf against that rule
 
 Every sheet prints its gridlines, so a column edge is a painted line. Excel paints each of them on the
@@ -259,6 +260,15 @@ def author(directory, groups):
         for i, family in enumerate(OTHER_FAMILIES):
             for size in (8, 9, 10, 11, 12, 14):
                 write_book(directory, "x-%02d-%d" % (i, size), width_sheets()[:2], styles_xml([(family, size)]))
+    if want("faces"):
+        # The fonts that `sweep` leaves out: each of a template in every slope, and of the others the slopes that were never asked.
+        for family in LINE_FAMILIES:
+            asked = family in FAMILIES or family in OTHER_FAMILIES
+            whole = family in TEMPLATE_FAMILIES or family == "Gill Sans MT"
+            for slope in ("", "b", "i", "bi"):
+                sizes = (8, 9, 10, 11, 12, 14, 16) if whole and not slope else (11, 12) if whole else (11,)
+                for size in () if family in FAMILIES and slope != "bi" or asked and not slope else sizes:
+                    write_book(directory, book_name((family, size, slope)), width_sheets()[:1], styles_xml([(family, size, slope)]))
     if want("scale"):
         sheets = []
         for s in (100, 99, 97, 95, 92, 90, 87, 85, 83, 80, 77, 75, 72, 70, 67, 65, 62, 60, 57, 55, 52, 50, 47, 45,
@@ -311,6 +321,8 @@ def author(directory, groups):
         write_number_room(directory)
     if want("fixture"):
         write_fixture(directory)
+    if want("template-fonts"):
+        write_template_fonts(directory)
     if want("budget"):
         write_budget(directory)
     if want("fit"):
@@ -328,6 +340,9 @@ def author(directory, groups):
 WRAP = '<alignment wrapText="1"/>'
 
 
+TEMPLATE_FAMILIES = ["Franklin Gothic Book", "Franklin Gothic Demi", "Tw Cen MT", "Tw Cen MT Condensed", "Century Schoolbook",
+                     "Posterama", "Avenir Next LT Pro", "Univers", "Seaford", "Neue Haas Grotesk Text Pro", "Arial Nova",
+                     "Arial Nova Light"]
 LINE_FAMILIES = FAMILIES + [
     "Calibri Light", "Tahoma", "Georgia", "Courier New", "Trebuchet MS", "Garamond", "Arial Narrow", "Consolas",
     "Microsoft Sans Serif", "Book Antiqua", "Bookman Old Style", "Lucida Sans Unicode", "Palatino Linotype",
@@ -335,7 +350,10 @@ LINE_FAMILIES = FAMILIES + [
     "SimSun", "MS PGothic", "Malgun Gothic", "PMingLiU", "Microsoft YaHei", "Yu Gothic", "Meiryo", "Gulim",
     "Arial Black", "Impact", "Aptos Display", "No Such Face", "Dotum", "SimHei", "MS Gothic", "MS UI Gothic", "Batang",
     "MS Sans Serif", "Lucida Sans Typewriter", "Lucida Sans", "Lucida Console", "Webdings", "Wingdings", "Symbol",
-    "Gill Sans MT", "Century", "Rockwell", "Segoe UI Semibold"]
+    "Gill Sans MT", "Century", "Rockwell", "Segoe UI Semibold",
+    # What Microsoft's own templates and the themes of Office are written in besides. From Posterama on Office fetches them
+    # when a workbook asks for them, each face by itself.
+    *TEMPLATE_FAMILIES]
 LINE_SIZES = [6, 7, 8, 8.5, 9, 9.5, 10, 10.5, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 24, 26, 28, 32, 36, 48, 72]
 
 
@@ -347,7 +365,7 @@ def write_lines(directory):
     """
     for part in range(0, len(LINE_FAMILIES), 10):
         asked = [(f, s, slope) for f in LINE_FAMILIES[part:part + 10] for s in LINE_SIZES
-                 for slope in (("", "b", "i", "bi") if f in FAMILIES else ("", "b"))]
+                 for slope in (("", "b", "i", "bi") if f in (*FAMILIES, *TEMPLATE_FAMILIES) else ("", "b"))]
         fonts = [("Calibri", 2)] + asked
         xfs = [(0, ""), (0, WRAP)] + [(i + 1, "") for i in range(len(asked))]
         tall = LF.join(["x"] * 60)
@@ -438,11 +456,54 @@ def write_fixture(directory):
         write_book(directory, name, sheets, styles_xml(fonts, cell_xfs=xfs))
 
 
-def fixture_answers(directory):
+TEMPLATE_FONTS = [("input" if family == "Gill Sans MT" else "input-" + family.replace(" ", "-").lower(), (family, size)) for family, size in [
+    ("Gill Sans MT", 11), ("Franklin Gothic Book", 11), ("Franklin Gothic Demi", 11), ("Tw Cen MT", 11), ("Posterama", 9),
+    ("Avenir Next LT Pro", 11), ("Univers", 11), ("Tw Cen MT Condensed", 11), ("Century Schoolbook", 11), ("Seaford", 11),
+    ("Neue Haas Grotesk Text Pro", 11), ("Arial Nova", 11), ("Arial Nova Light", 11)]]
+TEMPLATE_WORDS = "Advertisement Advertisement"
+
+
+def write_template_fonts(directory):
+    """The workbooks of spec/fixtures/LAY/template-fonts, one per font of Microsoft's templates: all in that one font."""
+    widths = [10.7109375, 3.7109375, 12.5703125, 20.0, 0.5, 11.12, 7.85546875, 1.0, 9.0]
+    heights = [15, 14.4, 30.05, 7.5, 45.45, 12, 100]
+    sizes = [(size, slope) for slope in ("", "b", "i", "bi") for size in (8, 11, 16)] + [(s, "") for s in (7.5, 9, 10, 12, 14, 20, 24)]
+    for name, (family, size) in TEMPLATE_FONTS:
+        fonts = [(family, size)] + [(family, s, slope) for s, slope in sizes]
+        xfs = [(0, ""), (0, WRAP)] + [(i + 1, a) for i in range(len(sizes)) for a in ("", WRAP)]
+        words = {i + 1: ({}, {1: (TEMPLATE_WORDS, 2 + 2 * i)}) for i in range(len(sizes))}
+        words |= {len(sizes) + 1 + i // 2: ({}, {1: (LF.join([TEMPLATE_WORDS] * 3), 3 + 2 * i)}) for i in range(0, 12, 2)}
+        write_book(directory, name, [
+            Sheet("Columns", stated(widths), one_row(len(widths) + 1), None, {"paperSize": 1}),
+            Sheet("Rows", (), {i + 1: ({"ht": h, "customHeight": 1}, {1: (i, 0)}) for i, h in enumerate(heights)}, None, {"paperSize": 1}),
+            Sheet("Words", [(1, 1, {"width": 60, "customWidth": 1})], words, None, {"paperSize": 1}),
+            Sheet("Wrapped", stated([10.7109375, 15.5703125, 27]),
+                  {r + 1: ({}, {1 + r % 3: (text, 1 if r % 4 else 11)}) for r, text in enumerate(sentences()[:28])},
+                  None, {"paperSize": 1}),
+        ], styles_xml(fonts, cell_xfs=xfs))
+
+
+def template_font_answers(directory):
+    """The same of LAY/template-fonts, and of each line of its third sheet how far its second word begins from its first."""
+    import pymupdf
+    answer = fixture_answers(directory, TEMPLATE_FONTS)
+    for name, _ in TEMPLATE_FONTS:
+        book = answer["workbooks"][name + ".xlsx"]
+        first = book["sheets"]["Columns"] + book["sheets"]["Rows"]
+        with pymupdf.open(os.path.join(directory, name + ".pdf")) as document:
+            lines = [[c for span in line["spans"] for c in span["chars"]]
+                     for page in document.pages(first, first + book["sheets"]["Words"])
+                     for block in page.get_text("rawdict")["blocks"] for line in block.get("lines", [])]
+        starts = [[c["origin"][0] for c in line if c["c"] == TEMPLATE_WORDS[0]] for line in lines]
+        book["words"] = [round((at[1] - at[0]) / UNIT[0]) for at in starts if at]
+    return answer
+
+
+def fixture_answers(directory, books=FIXTURE):
     """What Excel printed of the fixture: every gridline of every page, in printer pixels from the paper's corner."""
     import pymupdf
     answer = {"build": None, "unitPt": 0.12, "workbooks": {}}
-    for name, _ in FIXTURE:
+    for name, _ in books:
         side = load(directory, name + ".json")
         answer["build"] = side["build"]
         pages = []
@@ -1137,7 +1198,7 @@ TEXT_FAMILIES = ["Arial", "Arial Narrow", "Bookman Old Style", "Century", "Centu
                  "Franklin Gothic Medium", "Georgia", "Liberation Sans", "Liberation Serif", "Lucida Sans Unicode",
                  "Microsoft Sans Serif", "Palatino Linotype", "Times New Roman", "Trebuchet MS", "Verdana",
                  "Aptos", "Aptos Narrow", "Calibri", "Cambria", "Candara", "Constantia", "Corbel", "Garamond",
-                 "Segoe UI", "Tahoma"]
+                 "Segoe UI", "Tahoma", "Gill Sans MT", *TEMPLATE_FAMILIES]
 TEXT_SIZES = [8, 9, 10, 11, 12, 13, 14, 16, 18]
 
 
@@ -1176,6 +1237,28 @@ def printer_advances(families):
                                for em, row in off.items() if any(row))
             if text or wider:
                 out.append("printer;%s;%s;%d;%s" % (family, slope or "r", wider, text))
+    return out
+
+
+def heights(families):
+    """Where the ascent, the descent and the leading of a font are not the design value rounded to a pixel.
+
+    That is so in a font with a VDMX table, which states them for every em by itself. Of them windows_line and
+    windows_printed make the line on the display and the row on the printer, at every size and at the scale of the page.
+    """
+    out = ["# heights;family;styles;how far the ascent is from the design value rounded to a pixel, a number for each em of"
+           " %d to %d px;the same of the descent;and of the leading; nothing where every number is 0" % (PRINTER_EMS[0], PRINTER_EMS[-1])]
+    for family in families:
+        rows = {}
+        for slope in ("", "b", "i", "bi"):
+            design = gdi_metrics(family, 2048, slope)
+            if design[4].lower() != family.lower():
+                continue
+            off = zip(*([v - rounded(d * em / 2048) for v, d in zip(gdi_metrics(family, em, slope)[1:4], design[1:4])] for em in PRINTER_EMS))
+            text = ";".join(" ".join(map(str, row)) if any(row) else "" for row in off)
+            if text != ";;":
+                rows.setdefault(text, []).append(slope or "r")
+        out += ["heights;%s;%s;%s" % (family, " ".join(slopes), text) for text, slopes in rows.items()]
     return out
 
 
@@ -1434,29 +1517,20 @@ def above_em(em, ascent, leading):
     return max(0, ascent - em + leading // 2, (leading - 1) // 2)
 
 
-def display_law(face, size):
-    """(line, descent) in display pixels from the design metrics; exact for every font without a VDMX table."""
-    _, ascent, descent, leading = face
-    em = pixels(size, DISPLAY)
-    a, d, e = (rounded(em * v / 2048) for v in (ascent, descent, leading))
-    extra = above_em(em, a, e)
-    return em + d + 2 * extra + 1, d + extra
-
-
 def windows_line(family, size, slope):
-    """The same from the pixels Windows gives the font at that size: Excel's own line in every font that was asked."""
+    """(line, descent) in display pixels from those Windows gives the font: Excel's own line, but in three fonts of East Asia."""
     em = pixels(size, DISPLAY)
     _, ascent, descent, leading = gdi_metrics(family, em, slope)[:4]
     extra = above_em(em, ascent, leading)
     return em + descent + 2 * extra + 1, descent + extra
 
 
-def printed_law(face, size):
-    """The height of an empty row of the grid font in printer pixels."""
-    _, ascent, descent, leading = face
+def windows_printed(family, size, slope):
+    """The height of an empty row of the grid font in printer pixels: Excel's own in every font that was asked."""
     em = pixels(size, 600)
-    a, d, e = (rounded(em * v / 2048) for v in (ascent, descent, leading))
-    return a + d + e + 8 + max(0, a - em)
+    _, ascent, descent, leading = gdi_metrics(family, em, slope)[:4]
+    over = ascent - em + leading // 2
+    return 8 + em + descent + 2 * over if over > 0 else 8 + min(max(ascent + descent + leading, em + 2), em + descent)
 
 
 def digits(family, slope, digit, dpi):
@@ -1466,24 +1540,45 @@ def digits(family, slope, digit, dpi):
 
 
 def check(directory):
-    """Every column of every font workbook against the digit GDI gives: what `table` rests on."""
-    names = {book_name((f, s, k)): (f, s, k) for f in FAMILIES for s in PRINTED_SIZES for k in ("", "b", "i")}
+    """Excel's columns, printed rows and lines against the pixels Windows gives each font: what the table rests on."""
+    import pymupdf
+    # Without the one font that has no outlines, MS Sans Serif: the printer does not know it, and the table does not have it.
+    names = {book_name((f, s, k)): (f, s, k) for f in LINE_FAMILIES if f != "MS Sans Serif"
+             for s in PRINTED_SIZES for k in ("", "b", "i", "bi")}
     names |= {"x-%02d-%d" % (i, s): (f, s, "") for i, f in enumerate(OTHER_FAMILIES) for s in PRINTED_SIZES}
-    books = columns = off = 0
+    count = dict.fromkeys(("workbooks", "columns", "off", "printed columns", "printed off", "rows", "rows off", "lines", "lines off"), 0)
     for name, (family, size, slope) in names.items():
         side = load(directory, name + ".json")
         if not side:
             continue
-        mdw = gdi_metrics(family, pixels(size, DISPLAY), slope)[0]
+        mdw, paper = (gdi_metrics(family, pixels(size, dpi), slope)[0] for dpi in (DISPLAY, 600))
         wanted = [int((int(256 * w) + int(128 / mdw)) / 256 * mdw) for w in WIDTHS]
         got = [rounded(w * DISPLAY / 72) for w in side["sheets"][0]["columnWidths"]]
-        books += 1
-        columns += len(got)
-        off += sum(a != b for a, b in zip(got, wanted))
+        count["workbooks"] += 1
+        count["columns"] += len(got)
+        count["off"] += sum(a != b for a, b in zip(got, wanted))
         if got != wanted:
             fits = [k for k in range(3, 70) if [int((int(256 * w) + int(128 / k)) / 256 * k) for w in WIDTHS] == got]
-            print("  off:", ascii(name), ascii(family), size, slope, "GDI", mdw, "Excel", fits)
-    print("%d font workbooks, %d columns, %d off" % (books, columns, off))
+            print("  columns:", ascii(name), ascii(family), size, slope, "Windows", mdw, "Excel", fits)
+        path = os.path.join(directory, name + ".pdf")
+        if not os.path.exists(path):
+            continue
+        with pymupdf.open(path) as document:
+            edges, rows, _ = printed_edges(document[0])
+        first, row = pitches(edges), windows_printed(family, size, slope)
+        printed = [rounded(px * paper / mdw) for px in wanted[:len(first)]]
+        count["printed columns"] += len(first)
+        count["printed off"] += sum(a != b for a, b in zip(first, printed))
+        count["rows"] += 1
+        count["rows off"] += rows[1] - rows[0] != row
+        if first != printed or rows[1] - rows[0] != row:
+            print("  printed:", ascii(name), ascii(family), size, slope, "Windows", row, printed[:4], "Excel", rows[1] - rows[0], first[:4])
+    for (family, size, slope), line in measured_lines(directory).items():
+        count["lines"] += 1
+        if line != windows_line(family, size, slope):
+            count["lines off"] += 1
+            print("  line:", ascii(family), size, slope, "Windows", windows_line(family, size, slope), "Excel", line)
+    print(", ".join("%s %d" % (k, v) for k, v in count.items()))
 
 
 def load(directory, name):
@@ -1507,50 +1602,48 @@ def measured_lines(directory):
     return found
 
 
-def measured_printed(directory):
-    """{(family, size, slope): printed pixels of a row of that grid font} from the `sweep` books."""
-    import pymupdf
-    names = {}
-    for family in FAMILIES:
-        for size in PRINTED_SIZES:
-            for slope in ("", "b", "i"):
-                names[book_name((family, size, slope))] = (family, size, slope)
-    for i, family in enumerate(OTHER_FAMILIES):
-        for size in PRINTED_SIZES:
-            names["x-%02d-%d" % (i, size)] = (family, size, "")
+def kept_lines():
+    """The same out of the table as it is: what Excel gave that Windows' pixels do not."""
     found = {}
-    for name, key in names.items():
-        path = os.path.join(directory, name + ".pdf")
-        if os.path.exists(path):
-            with pymupdf.open(path) as document:
-                rows = printed_edges(document[0])[1]
-                found[key] = rows[1] - rows[0]
+    with open(TABLE, encoding="utf-8") as f:
+        for text in f:
+            cells = text.rstrip(LF).split(";")
+            if cells[0] == "alias":
+                break
+            if text.startswith("#") or len(cells) != 10:
+                continue
+            for style in cells[1].split(" "):
+                found |= {(cells[0], s, "" if style == "r" else style): line for s, line in zip(
+                    LINE_SIZES, zip(map(int, cells[6].split()), map(int, cells[7].split())))}
     return found
 
 
-def table(directory):
-    """The data the engine lays a grid out with. One line per face; the lists only where the law is not enough."""
-    lines, printed = measured_lines(directory), measured_printed(directory)
+def table(lines):
+    """The data the engine lays a grid out with. One line per face; the lists only where Windows' pixels are not enough.
+
+    `lines` are Excel's own. What is not among them is made of those pixels (`check` holds them against Excel).
+    """
     out = ["# How Excel measures a font. Written by tools/oracle-probe/fs03-printed-grid.py table; never edited by hand.",
-           "# family;styles;digit;ascent;descent;leading (1/2048 em);line px;descent px;printed line px;digit px;"
-           "printed digit px",
-           "display " + str(DISPLAY), "sizes " + " ".join("%g" % s for s in LINE_SIZES),
-           "printed " + " ".join(str(s) for s in PRINTED_SIZES)]
-    for family in sorted({k[0] for k in lines} | OWN, key=str.lower):
+           "# family;styles;digit;ascent;descent;leading (1/2048 em);line px;descent px;digit px;printed digit px",
+           "display " + str(DISPLAY), "sizes " + " ".join("%g" % s for s in LINE_SIZES)]
+    for family in sorted({*LINE_FAMILIES} | OWN, key=str.lower):
         rows = {}
         for slope in ("", "b", "i", "bi"):
             face = gdi_metrics(family, 2048, slope)
             if face[4].lower() != family.lower():
                 break
             upright = slope.replace("i", "") if family in NO_SIGNS else slope
-            read = None if family in OWN else [
-                lines.get((family, s, slope)) or lines.get((family, s, upright)) or windows_line(family, s, slope) for s in LINE_SIZES]
-            rows.setdefault(face_row(family, slope, face[:4], read, printed), []).append(slope or "r")
+            law = [windows_line(family, s, slope) for s in LINE_SIZES]
+            read = law if family in OWN else [
+                lines.get((family, s, slope)) or lines.get((family, s, upright)) or own for s, own in zip(LINE_SIZES, law)]
+            rows.setdefault(";".join([
+                "%d;%d;%d;%d" % face[:4], *("" if read == law else " ".join(str(line[at]) for line in read) for at in (0, 1)),
+                digits(family, slope, face[0], DISPLAY), digits(family, slope, face[0], 600)]), []).append(slope or "r")
         for text, slopes in rows.items():
             out.append("%s;%s;%s" % (family, " ".join(slopes), text))
     out += ["alias;%s;%s" % pair for pair in ALIASES.items()]
     out.append("# advances;family;styles;the design advances of U+0020..U+007E (1/2048 em)")
-    for family in sorted({k[0] for k in lines}, key=str.lower):
+    for family in sorted({*LINE_FAMILIES}, key=str.lower):
         rows = {}
         for slope in ("", "b", "i", "bi"):
             if gdi_metrics(family, 2048, slope)[4].lower() == family.lower():
@@ -1569,54 +1662,16 @@ def table(directory):
 def from_the_fonts(lines):
     """The parts that need no reading of Excel's, for the families the table has."""
     measured = sorted({line.split(";")[1] for line in lines if line.startswith("advances;")}, key=str.lower)
-    every = sorted({line.split(";")[0] for line in lines if line.count(";") == 10 and line.split(";")[0] not in ("# family", "text")}, key=str.lower)
-    return printer_advances(measured) + marks(every) + signs(measured)
+    every = sorted({line.split(";")[0] for line in lines if line.count(";") == 9 and line.split(";")[0] not in ("# family", "text")}, key=str.lower)
+    return printer_advances(measured) + heights(measured) + marks(every) + signs(measured)
 
 
-def face_row(family, slope, face, read, printed):
-    """The cells of one face: its design numbers, and the lists where they do not say what was read."""
-    law = [display_law(face, s) for s in LINE_SIZES]
-    got = read or law
-    paper = [printed.get((family, s, slope), 0) for s in PRINTED_SIZES]
-    paper_law = [printed_law(face, s) for s in PRINTED_SIZES]
-    return ";".join(["%d;%d;%d;%d" % face,
-                     "" if got == law else " ".join(str(x[0]) for x in got),
-                     "" if got == law else " ".join(str(x[1]) for x in got),
-                     "" if all(p in (0, q) for p, q in zip(paper, paper_law)) else " ".join(map(str, paper)),
-                     digits(family, slope, face[0], DISPLAY), digits(family, slope, face[0], 600)])
-
-
-def with_slants(lines):
-    """The table with the slanted faces written anew that Excel was not asked about: by Windows' own pixels (write_lines)."""
-    faces = [i for i, line in enumerate(lines) if line.count(";") == 10 and not line.startswith(("#", "text;"))]
-    upright = {}
-    for line in lines[faces[0]:faces[-1] + 1]:
-        family, styles, text = line.split(";", 2)
-        upright.setdefault(family, {}).update({style: text for style in styles.split(" ")})
-    out = []
-    for family, styles in upright.items():
-        rows = {}
-        for style, text in sorted(styles.items(), key=lambda pair: ("r", "b", "i", "bi").index(pair[0])):
-            if "i" in style and family not in FAMILIES and family not in OWN and family not in NO_SIGNS:
-                text = face_row(family, style, gdi_metrics(family, 2048, style)[:4], [windows_line(family, s, style) for s in LINE_SIZES], {})
-            rows.setdefault(text, []).append(style)
-        out += ["%s;%s;%s" % (family, " ".join(names), text) for text, names in rows.items()]
-    return lines[:faces[0]] + out + lines[faces[-1] + 1:]
+TABLE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "spec", "fonts", "excel-line-metrics.txt")
 
 
 def write_table(lines):
-    target = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "spec", "fonts", "excel-line-metrics.txt")
-    os.makedirs(os.path.dirname(target), exist_ok=True)
-    with open(target, "w", encoding="utf-8", newline="") as f:
+    with open(TABLE, "w", encoding="utf-8", newline="") as f:
         f.write(LF.join(lines) + LF)
-
-
-def kept_table():
-    """The table without its last parts, which `printer` writes anew from the fonts alone."""
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "spec", "fonts", "excel-line-metrics.txt"),
-              encoding="utf-8") as f:
-        lines = f.read().split(LF)[:-1]
-    return lines[:next((i for i, line in enumerate(lines) if line.startswith("# printer;")), len(lines))]
 
 
 if __name__ == "__main__":
@@ -1626,6 +1681,8 @@ if __name__ == "__main__":
         read(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "")
     elif len(sys.argv) == 3 and sys.argv[1] == "fixture":
         print(json.dumps(fixture_answers(sys.argv[2]), separators=(",", ":")).replace('{"columns"', LF + '{"columns"'))
+    elif len(sys.argv) == 3 and sys.argv[1] == "template-fonts":
+        print(json.dumps(template_font_answers(sys.argv[2]), separators=(",", ":")).replace('{"columns"', LF + '{"columns"'))
     elif len(sys.argv) == 3 and sys.argv[1] == "check":
         check(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "number-room":
@@ -1635,10 +1692,9 @@ if __name__ == "__main__":
     elif len(sys.argv) == 3 and sys.argv[1] == "hash":
         read_hash(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "table":
-        write_table(table(sys.argv[2]))
+        write_table(table(measured_lines(sys.argv[2])))
     elif len(sys.argv) == 2 and sys.argv[1] == "printer":
-        kept = with_slants(kept_table())
-        write_table(kept + from_the_fonts(kept))
+        write_table(table(kept_lines()))
     elif len(sys.argv) == 3 and sys.argv[1] == "advances":
         read_advances(sys.argv[2])
     else:

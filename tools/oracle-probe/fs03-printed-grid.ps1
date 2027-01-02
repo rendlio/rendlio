@@ -44,34 +44,57 @@ Add-Type -Namespace Fs03 -Name Win -MemberDefinition @'
 public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint process);
 '@
 
+# A new Excel may first show a window of Office's own, and turns every call down until that is closed; a property then
+# answers nothing, without an error. So whoever asks it something asks again until there is an answer. The commas keep
+# PowerShell from taking a collection apart: an empty one would be no answer.
+function Get-Answer([scriptblock] $Call) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        try { $answer = & $Call; if ($null -ne $answer) { return , $answer } }
+        catch {
+            $why = "$($_.Exception.Message) $($_.Exception.InnerException.Message)"
+            if ($why -notmatch '0x80010001|0x800AC472') { throw }
+        }
+        if ($clock.Elapsed.TotalSeconds -gt 60) { throw 'Excel turned every call down for a minute.' }
+        Start-Sleep -Milliseconds 300
+    }
+}
+
 $excel = New-Object -ComObject Excel.Application
 $own = [uint32]0
-[void][Fs03.Win]::GetWindowThreadProcessId([IntPtr]$excel.Hwnd, [ref]$own)
+[void][Fs03.Win]::GetWindowThreadProcessId([IntPtr](Get-Answer { $excel.Hwnd }), [ref]$own)
 $map = $null
 try {
-    $excel.Visible = $false
-    $excel.DisplayAlerts = $false
-    $excel.AutomationSecurity = 3
-    $excel.AskToUpdateLinks = $false
-    $excel.ScreenUpdating = $false
-    $map = $excel.MapPaperSize
-    $excel.MapPaperSize = $false
+    $map = Get-Answer {
+        $excel.Visible = $false
+        $excel.DisplayAlerts = $false
+        $excel.AutomationSecurity = 3
+        $excel.AskToUpdateLinks = $false
+        $excel.ScreenUpdating = $false
+        $excel.MapPaperSize
+    }
+    [void](Get-Answer { $excel.MapPaperSize = $false; $true })
     "Excel $($excel.Version).$($excel.Build), pid $own, printer $($excel.ActivePrinter), MapPaperSize was $map"
 
     $todo = @($Filter | ForEach-Object { Get-ChildItem -LiteralPath $Directory -Filter "$_.xls?" } | Sort-Object Name |
         Where-Object { $Again -or -not (Test-Path -LiteralPath ([IO.Path]::ChangeExtension($_.FullName, '.json'))) })
     foreach ($file in $todo | Select-Object -First $Files) {
         $pdf = [IO.Path]::ChangeExtension($file.FullName, '.pdf')
-        $books = $excel.Workbooks
+        $books = Get-Answer { , $excel.Workbooks }
         $missing = [Type]::Missing
         # A password that is not asked for is ignored; a file that has one is refused instead of asking.
         $book = $null
         try {
-            $book = $books.GetType().InvokeMember('Open', [Reflection.BindingFlags]::InvokeMethod, $null, $books,
-            @($file.FullName, 0, $true, $missing, 'no password', 'no password', $true, $missing, $missing, $missing,
-                $missing, $missing, $missing, $missing, 0))
-            if (-not $NoPdf -and $To) { $book.ExportAsFixedFormat(0, $pdf, 0, $true, $false, 1, $To) }
-            elseif (-not $NoPdf) { $book.ExportAsFixedFormat(0, $pdf, 0, $true, $false) }
+            $book = Get-Answer {
+                $books.GetType().InvokeMember('Open', [Reflection.BindingFlags]::InvokeMethod, $null, $books,
+                    @($file.FullName, 0, $true, $missing, 'no password', 'no password', $true, $missing, $missing, $missing,
+                        $missing, $missing, $missing, $missing, 0))
+            }
+            [void](Get-Answer {
+                if (-not $NoPdf -and $To) { $book.ExportAsFixedFormat(0, $pdf, 0, $true, $false, 1, $To) }
+                elseif (-not $NoPdf) { $book.ExportAsFixedFormat(0, $pdf, 0, $true, $false) }
+                $true
+            })
             if ($PdfOnly) { "exported $($file.Name)"; continue }
             $sheets = foreach ($sheet in $book.Worksheets) {
                 $used = $sheet.UsedRange
@@ -93,14 +116,14 @@ try {
             "exported $($file.Name)"
         }
         catch { "REFUSED $($file.Name): $($_.Exception.InnerException.Message ?? $_.Exception.Message)" }
-        finally { if ($book) { $book.Close($false) } }
+        finally { if ($book) { [void](Get-Answer { $book.Close($false); $true }) } }
     }
 
     "left: $([Math]::Max(0, $todo.Count - $Files))"
 }
 finally {
-    if ($null -ne $map) { try { $excel.MapPaperSize = $map } catch { "map: $_" } }
-    try { $excel.Quit() } catch { "quit: $_" }
+    if ($null -ne $map) { try { [void](Get-Answer { $excel.MapPaperSize = $map; $true }) } catch { "map: $_" } }
+    try { [void](Get-Answer { $excel.Quit(); $true }) } catch { "quit: $_" }
     [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($excel)
     [GC]::Collect(); [GC]::WaitForPendingFinalizers()
     $process = Get-Process -Id $own -ErrorAction SilentlyContinue
