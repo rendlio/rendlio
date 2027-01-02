@@ -160,7 +160,7 @@ internal readonly record struct FrameLook(
         }
     }
 
-    // Distances and radii are whole numbers of 64 bits; as a double each of them is another one still up to 2^53 EMU.
+    // Distances and radii are whole numbers of 64 bits, and a file may state any of them.
     private static int HashOf(ShapeEffects effects) => KeyHash.Of(
         HashCode.Combine(effects.HasOtherEffect, effects.HasScene3D, effects.HasShape3D),
         HashOf(effects.Shadow),

@@ -24,14 +24,16 @@ internal static class KeyHash
     /// <returns>The hash.</returns>
     internal static int Of(params ReadOnlySpan<int> parts) => string.GetHashCode(MemoryMarshal.Cast<int, char>(parts));
 
+    /// <summary>The hash of a whole number of 64 bits, every bit of it: as a <see langword="double"/>, hundreds of them around 2^62 are one.</summary>
+    /// <param name="number">The number.</param>
+    /// <returns>The hash.</returns>
+    internal static int Of(long number) => Of((int)number, (int)(number >> 32));
+
     /// <summary>The hash of a number, one for 0 and -0, which are equal.</summary>
     /// <param name="number">The number.</param>
     /// <returns>The hash.</returns>
-    internal static int Of(double number)
-    {
-        long bits = BitConverter.DoubleToInt64Bits(double.IsNaN(number) ? double.NaN : number + 0.0);
-        return Of((int)bits, (int)(bits >> 32));
-    }
+    internal static int Of(double number) =>
+        Of(BitConverter.DoubleToInt64Bits(double.IsNaN(number) ? double.NaN : number + 0.0));
 }
 
 /// <summary>A number of the file as the key of a table, or as a part of one: equal as it is, but with <see cref="KeyHash"/>'s hash.</summary>
