@@ -504,7 +504,7 @@ Ids 0–49 are implicit (no `numFmt` element): a workbook may use them without d
 | 16 | `d-mmm` | 48 | `##0.0E+0` |
 | 17 | `mmm-yy` | 49 | `@` |
 
-A workbook that redefines a built-in id via an explicit `numFmt` element wins over this table, silently; with an empty `formatCode` the id is `General`. **Id 0 alone is redefined only where the workbook names a cell style**, whatever its name: without an entry in `cellStyles` id 0 stays `General`, whatever `numFmts` says of it. Measured on 2027-01-02 (Excel 16.0.20625): ids 0 to 163 redefined with a code, with `General` and with an empty one, and id 0 in 17 workbooks with and without `cellStyles`, `cellStyleXfs` and `applyNumberFormat`, of which `cellStyles` alone decides. ClosedXML writes an empty code for id 0 into the workbooks it builds (read in those of 0.102.2, 0.104.2 and 0.105.1).
+A workbook that redefines a built-in id via an explicit `numFmt` element wins over this table, silently; with an empty `formatCode` the id is `General`. Id 0 is no exception, **but in a workbook without an entry in `cellStyles` the first cell format, and each one that says the same, is `General`** whatever its id is and whatever `numFmts` says of it, and only the others take the code for id 0 (FS-01 §6.2). With an entry, whatever its name, the code counts in every cell. Measured on 2027-01-02 (Excel 16.0.20625): ids 0 to 163 redefined with a code, with `General` and with an empty one, and id 0 in cells of 17 formats, in workbooks with and without `cellStyles`. ClosedXML writes an empty code for id 0 into the workbooks it builds (read in those of 0.102.2, 0.104.2 and 0.105.1).
 
 ### 16.1 Where these strings come from, and where they are the oracle's rather than the standard's
 

@@ -89,6 +89,12 @@ internal static class StylePackage
         ("xl/_rels/workbook.xml.rels", TestPackage.Rels(Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml"))),
         ("xl/worksheets/sheet1.xml", TestPackage.Worksheet()));
 
+    /// <summary>
+    /// The named style of every workbook that Excel writes. Without one the first cell format, and each one like it, prints as
+    /// the plain default whatever it says (FS-01 §6.2).
+    /// </summary>
+    internal const string NormalStyle = """<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""";
+
     /// <summary>A <c>cellXfs</c> table of <paramref name="count"/> identical minimal records.</summary>
     /// <param name="count">How many <c>xf</c> elements to write.</param>
     /// <returns>The element.</returns>

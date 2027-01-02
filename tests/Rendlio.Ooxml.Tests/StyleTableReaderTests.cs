@@ -149,6 +149,7 @@ public sealed class StyleTableReaderTests
             + """<numFmts count="1"><numFmt numFmtId="164" formatCode="0.0"/></numFmts>"""
             + """<cellStyleXfs count="1"><xf numFmtId="1" fontId="1" fillId="0" borderId="0"/></cellStyleXfs>"""
             + StylePackage.CellFormats("""<xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0"/>""")
+            + StylePackage.NormalStyle
             + """<dxfs count="1"><dxf><numFmt numFmtId="165" formatCode="&quot;NOPE&quot;0"/></dxf></dxfs>""";
 
         StyleTable table = StyleRun.Build(StylePackage.With(body)).Table;
@@ -171,13 +172,13 @@ public sealed class StyleTableReaderTests
         // one level inside a producer's own element is not a child of cellXfs and must not be
         // counted as one (the reading FS-01 OPEN-23 (f) records for the worksheet part).
         string body = MinimalTables
-            + """<cellXfs count="1"><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0"/>"""
+            + """<cellXfs count="2"><xf/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0"/>"""
             + """<foo:ext><xf numFmtId="9" fontId="0" fillId="0" borderId="0" xfId="0"/></foo:ext></cellXfs>"""
             + """<foo:ext><cellStyles count="1"><cellStyle name="Ghost" xfId="0" builtinId="0"/></cellStyles></foo:ext>""";
 
         StyleTable table = StyleRun.Build(StylePackage.With(body)).Table;
 
-        table.CellFormats.ShouldHaveSingleItem().NumberFormatId.ShouldBe(3);
+        table.CellFormats.Select(static format => format.NumberFormatId).ShouldBe([0, 3]);
         table.NamedStyles.ShouldBeEmpty();
     }
 
@@ -188,7 +189,7 @@ public sealed class StyleTableReaderTests
             """<xf numFmtId="164" fontId="2" fillId="3" borderId="4" xfId="0">"""
             + """<alignment horizontal="right" vertical="top" wrapText="1" shrinkToFit="1" indent="3" """
             + """readingOrder="2" textRotation="135"/>"""
-            + """<protection locked="0" hidden="1"/></xf>""");
+            + """<protection locked="0" hidden="1"/></xf>""") + StylePackage.NormalStyle;
 
         CellFormat format = StyleRun.Build(StylePackage.With(body)).Table.Resolve(0);
 
@@ -244,7 +245,8 @@ public sealed class StyleTableReaderTests
     public void A_protection_element_that_states_only_hidden_keeps_locked_true()
     {
         // The one schema default in §6.2's list that is not false.
-        string body = MinimalTables + StylePackage.CellFormats("""<xf xfId="0"><protection hidden="1"/></xf>""");
+        string body = MinimalTables + StylePackage.CellFormats("""<xf xfId="0"><protection hidden="1"/></xf>""")
+            + StylePackage.NormalStyle;
 
         StyleRun.Build(StylePackage.With(body)).Table.Resolve(0).Protection
             .ShouldBe(new CellProtection(Locked: true, Hidden: true));
@@ -283,7 +285,7 @@ public sealed class StyleTableReaderTests
     public void The_rotations_section_6_8_admits_are_kept(int rotation)
     {
         string body = MinimalTables + StylePackage.CellFormats(FormattableString.Invariant(
-            $"""<xf xfId="0"><alignment textRotation="{rotation}"/></xf>"""));
+            $"""<xf xfId="0"><alignment textRotation="{rotation}"/></xf>""")) + StylePackage.NormalStyle;
 
         StyleRunResult run = StyleRun.Build(StylePackage.With(body));
 
@@ -306,7 +308,8 @@ public sealed class StyleTableReaderTests
         // @xfId is therefore recorded with W2007 and has no effect on the resolved format."
         string body = MinimalTables
             + """<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>"""
-            + StylePackage.CellFormats("""<xf numFmtId="7" fontId="0" fillId="0" borderId="0" xfId="99"/>""");
+            + StylePackage.CellFormats("""<xf numFmtId="7" fontId="0" fillId="0" borderId="0" xfId="99"/>""")
+            + StylePackage.NormalStyle;
 
         StyleRunResult run = StyleRun.Build(StylePackage.With(body));
 
@@ -1211,7 +1214,8 @@ public sealed class StyleTableReaderTests
             + StylePackage.CellFormats(
                 """<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0">"""
                 + """<alignment vertical="top"/></xf>""",
-                """<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>""");
+                """<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>""")
+            + StylePackage.NormalStyle;
 
         StyleRunResult run = StyleRun.Build(StylePackage.With(body));
 
@@ -1511,29 +1515,67 @@ public sealed class StyleTableReaderTests
     }
 
     /// <summary>
-    /// Excel takes what a workbook says of number format 0 only where the workbook names a cell style; without one, id 0 stays
-    /// <c>General</c>. Every other id is what the workbook makes of it, with and without (measured).
+    /// The workbook's own code for number format 0 counts in every cell where the workbook names a cell style, whatever its name.
+    /// Without one the first cell format and each one that says the same are <c>General</c>, and only the others take the code.
+    /// Every other id is what the workbook makes of it, with and without (measured).
     /// </summary>
     /// <param name="cellStyles">The <c>cellStyles</c> of the style part.</param>
-    /// <param name="counts">Whether the workbook's own code for id 0 counts.</param>
+    /// <param name="first">The code of the cells of the first format.</param>
     [Theory]
-    [InlineData("""<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""", true)]
-    [InlineData("""<cellStyles count="1"><cellStyle name="Report" xfId="0"/></cellStyles>""", true)]
-    [InlineData("""<cellStyles count="0"/>""", false)]
-    [InlineData("", false)]
-    public void A_code_for_format_0_counts_where_the_workbook_names_a_cell_style(string cellStyles, bool counts)
+    [InlineData(StylePackage.NormalStyle, "0.00")]
+    [InlineData("""<cellStyles count="1"><cellStyle name="Report" xfId="0"/></cellStyles>""", "0.00")]
+    [InlineData("", "General")]
+    public void A_code_for_format_0_counts_for_every_cell_where_the_workbook_names_a_cell_style(string cellStyles, string first)
     {
         StyleTable table = StyleRun.Build(StylePackage.With(
             """
-            <numFmts count="3"><numFmt numFmtId="0" formatCode="0.00"/><numFmt numFmtId="2" formatCode="0.0"/><numFmt numFmtId="164" formatCode=""/></numFmts>
-            """ + StylePackage.CellFormats(1) + cellStyles)).Table;
+            <numFmts count="3"><numFmt numFmtId="0" formatCode="0.00"/><numFmt numFmtId="2" formatCode="0.0"/><numFmt numFmtId="164" formatCode="0&quot; kg&quot;"/></numFmts>
+            """ + StylePackage.CellFormats(
+                """<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>""",
+                """<xf numFmtId="0" fontId="0" fillId="0" borderId="0" applyNumberFormat="1"/>""",
+                """<xf numFmtId="0" xfId="0"><alignment horizontal="general"/></xf>""",
+                """<xf numFmtId="0" fontId="1" xfId="0"/>""",
+                """<xf numFmtId="0" fillId="2" xfId="0"/>""",
+                """<xf numFmtId="0" borderId="1" xfId="0"/>""",
+                """<xf numFmtId="0" xfId="0"><alignment horizontal="left"/></xf>""",
+                """<xf numFmtId="0" xfId="0"><protection locked="0"/></xf>""",
+                """<xf numFmtId="2" xfId="0"/>""",
+                """<xf numFmtId="164" xfId="0"/>""") + cellStyles)).Table;
 
-        table.TryGetNumberFormatCode(0, out string? general).ShouldBe(counts);
-        general.ShouldBe(counts ? "0.00" : null);
-        table.TryGetNumberFormatCode(2, out string? own).ShouldBeTrue();
-        own.ShouldBe("0.0");
-        table.TryGetNumberFormatCode(164, out string? empty).ShouldBeTrue();
-        empty.ShouldBe(string.Empty);
+        table.CellFormats.Select(format => BuiltInFormatCodes.Resolve(table.NumberFormats, format.NumberFormatId).Code)
+            .ShouldBe([first, first, first, "0.00", "0.00", "0.00", "0.00", "0.00", "0.0", "0\" kg\""]);
+    }
+
+    /// <summary>
+    /// In a workbook that names no cell style Excel prints the first cell format, and each one that says the same, plain: in the
+    /// first font and as <c>General</c>, without a fill, a border or an alignment. Every other format is as it says (measured).
+    /// </summary>
+    [Fact]
+    public void Without_a_named_cell_style_the_first_cell_format_is_the_plain_one()
+    {
+        const string All = """numFmtId="4" fontId="1" fillId="2" borderId="1" """;
+        const string Left = """<alignment horizontal="left"/><protection locked="0"/></xf>""";
+        string formats = """<cellStyleXfs count="2"><xf numFmtId="9" fontId="2"/><xf/></cellStyleXfs>""" + StylePackage.CellFormats(
+            $"""<xf {All}xfId="1">{Left}""",
+            $"""<xf {All}xfId="0">{Left}""",
+            $"""<xf {All}>{Left}""",
+            $"""<xf {All}xfId="7">{Left}""",
+            $"""<xf {All}xfId="1">{Left}""",
+            $"""<xf {All}xfId="0"/>""",
+            """<xf numFmtId="4" xfId="0"/>""");
+
+        StyleTable table = StyleRun.Build(StylePackage.With(formats)).Table;
+        StyleTable named = StyleRun.Build(StylePackage.With(formats + StylePackage.NormalStyle)).Table;
+
+        for (int index = 0; index < 4; index++)
+        {
+            table.CellFormats[index].ShouldBe(CellFormat.Default with { StyleXfId = named.CellFormats[index].StyleXfId });
+        }
+
+        // The first counts as one of style 0 whatever it says, so one of style 1 is another format.
+        table.CellFormats.Skip(4).ShouldBe(named.CellFormats.Skip(4));
+        named.CellFormats[0].ShouldBe(named.CellFormats[4]);
+        named.CellFormats[0].FontId.ShouldBe(1);
     }
 
     [Fact]

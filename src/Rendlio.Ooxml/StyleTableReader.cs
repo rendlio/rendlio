@@ -104,6 +104,9 @@ public static partial class StyleTableReader
     /// <summary>How many <c>dxfs</c> records FS-12 §5's style cap admits for each one it admits elsewhere.</summary>
     private const int DifferentialFormatsPerStyle = 16;
 
+    /// <summary>The lowest id that Excel gives to a number format of the workbook's own.</summary>
+    private const int FirstCustomNumberFormatId = 164;
+
     /// <summary>
     /// The schema path a malformed palette entry is reported under (FS-09 §5: name the place,
     /// never the value). The 1-based position is part of the place — §6.7.1's override is
@@ -395,6 +398,10 @@ public static partial class StyleTableReader
             // every cell in the workbook resolve through StyleTable.TryResolve's out-of-range arm
             // and be reported as addressing nothing (FS-01 OPEN-28).
             IReadOnlyList<CellFormat> cellFormats = _cellFormats.Count > 0 ? _cellFormats : [CellFormat.Default];
+            if (_namedStyles.Count == 0)
+            {
+                cellFormats = WithPlainFirst(cellFormats);
+            }
 
             // The palette first, because §6.7.1's override is what the deferred font, fill and
             // border colours resolve against and `colors` is the last child of `styleSheet` — which
@@ -448,12 +455,6 @@ public static partial class StyleTableReader
             List<DxfRecord> differentialFormats =
                 ResolveDifferentialFormats(palette, _differentialFormats, DifferentialFormatsElement);
             SlicerStyles slicerStyles = slicers ? ResolveSlicerStyles(palette, differentialFormats) : SlicerStyles.None;
-
-            // Without a named cell style the workbook's own code for id 0 counts for nothing (measured, FS-02 §16).
-            if (_namedStyles.Count == 0)
-            {
-                _numberFormats.Remove(BuiltInNumberFormats.General);
-            }
 
             var table = new StyleTable(
                 cellFormats,
@@ -2001,6 +2002,36 @@ public static partial class StyleTableReader
         {
             report.Warn(ParseWarnings.UnknownEnumValue, WarningSeverity.Warn, [value, _within + attribute], _location);
             return fallback;
+        }
+
+        /// <summary>
+        /// The cell formats of a workbook that names no cell style. Excel prints the first of them, and each one that says the
+        /// same, in the default font and as <c>General</c>, without a fill, a border or an alignment, whatever they say (§6.2).
+        /// </summary>
+        /// <param name="formats">The formats of the style part, one at least.</param>
+        /// <returns>The formats that print, each at its place.</returns>
+        private List<CellFormat> WithPlainFirst(IReadOnlyList<CellFormat> formats)
+        {
+            int general = BuiltInNumberFormats.General;
+            if (_numberFormats.ContainsKey(general))
+            {
+                // The other formats take the code that the workbook gives id 0, so General needs an id of its own.
+                general = FirstCustomNumberFormatId;
+                while (!_numberFormats.TryAdd(general, BuiltInFormatCodes.General))
+                {
+                    general++;
+                }
+            }
+
+            // An xfId that names no record counts as 0, and that of the first format is taken for 0 whatever it is (measured).
+            CellFormat first = formats[0] with { StyleXfId = 0 };
+            CellFormat Based(CellFormat format) => format with { StyleXfId = format.StyleXfId is int at && AddressesNamedFormat(at) ? at : 0 };
+            return
+            [
+                .. formats.Select((format, index) => index == 0 || Based(format) == first
+                    ? CellFormat.Default with { NumberFormatId = general, StyleXfId = format.StyleXfId }
+                    : format),
+            ];
         }
 
         /// <summary>

@@ -39,7 +39,8 @@ namespace Rendlio.Model;
 /// <param name="StyleXfId">
 /// <c>@xfId</c>: which <c>cellStyles</c> entry the cell format is based on, or
 /// <see langword="null"/> when the element states none. Reporting only — it never changes the
-/// resolved format, and an out-of-range value is <b>W2007</b> with no rendering effect (§6.2).
+/// resolved format, and an out-of-range value is <b>W2007</b> with no rendering effect (§6.2); but
+/// in a workbook that names no cell style it tells a format from the first one, which prints plain.
 /// </param>
 public sealed record CellFormat(
     int NumberFormatId,

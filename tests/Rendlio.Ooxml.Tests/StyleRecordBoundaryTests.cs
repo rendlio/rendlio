@@ -124,7 +124,8 @@ public sealed class StyleRecordBoundaryTests
             + """<top style="slantDashDot"/></border></borders>"""
             + StylePackage.CellFormats(
                 """<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0">"""
-                + """<alignment horizontal="distributed" vertical="justify" readingOrder="2"/></xf>""")));
+                + """<alignment horizontal="distributed" vertical="justify" readingOrder="2"/></xf>""")
+            + StylePackage.NormalStyle));
 
         FontRecord font = run.Table.ResolveFont(0);
         font.Underline.ShouldBe(UnderlineKind.SingleAccounting);
