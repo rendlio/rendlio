@@ -3019,6 +3019,11 @@ Report	B43	INDEX(Plan[Left],ROW()-ROW(Plan[[#Headers],[Left]])-1)-Plan[[#This Ro
 Report	B44	INDEX(Plan[Left],ROW()-ROW(Plan[[#Headers],[Left]])-1)-Plan[[#This Row],[Step]]*10	n:910
 Report	B45	INDEX(Plan[Left],ROW()-ROW(Plan[[#Headers],[Left]])-1)-Plan[[#This Row],[Step]]*10	n:860
 Report	B46	INDEX(Plan[Left],ROW()-ROW(Plan[[#Headers],[Left]])-1)-Plan[[#This Row],[Step]]*10	n:800
+Report	D41	SUM(Plan[[#Data],[#Totals],[Left]])	n:5500
+Report	D42	COUNT(Plan[[#Data],[#Totals],Left])	n:6
+Report	D43	ROWS(Plan[[#Headers],[#Data]])	n:7
+Report	D44	SUM(Plan[[#Totals],[Left]])	e:Ref
+Report	D45	COUNT(Plan[#Totals])	n:0
 Filtered	P1	SUBTOTAL(1,$M$1:$M$8)	n:4.5
 Filtered	R1	_xlfn.AGGREGATE(1,0,$J$1:$M$8)	n:19.69047619047619
 Filtered	Q1	SUBTOTAL(1,$J$1:$L$8,$P$1:$P$3)	n:28.95
@@ -3671,7 +3676,7 @@ More	V54	MAX('Feb 2026:Mar 2026'!A2)	n:15
 More	V55	SUM('Jan 2026'!A1,'Feb 2026:Mar 2026'!A2)	n:27.5
 More	V56	SUM('Jan:Mar'!A1:A8)	n:270
 More	V57	STDEV('Jan 2026:Mar 2026'!A1)	n:2.5
-Stock	D2	[[#This Row],[Quantity]]*[[#This Row],[Price, net]]	n:198
+Stock	D2	[[#This Row],Quantity]*[[#This Row],[Price, net]]	n:198
 Stock	D3	[Quantity]*[Price, net]	n:210
 Stock	D4	PRODUCT([[#This Row],[Quantity]:[Price, net]])	n:118.625
 Stock	E2	ROWS([Item])*50	n:150
@@ -3702,6 +3707,7 @@ Stock	G17	_xlfn.AGGREGATE(9,6,[Quantity])	e:Ref
 Stock	G18	ROWS([Item])	e:Ref
 Stock	G19	Nameless	n:8
 Stock	G20	Held	e:Value
+Stock	G21	SUM([[#Data],Quantity])	e:Ref
 Stock	H1	SUM(Stock[Nowhere])	e:Ref
 Stock	H2	SUM(Nowhere[Quantity])	e:Ref
 Stock	H3	SUM(Stock[MASS!])	e:Ref
@@ -3710,5 +3716,8 @@ Stock	H5	Stock[@Quantity]	e:Ref
 Stock	H6	SUM(Stock[[#This Row],[Quantity]])	e:Value
 Stock	H7	COUNTA(Stock[[#Headers],[Price, net]])	n:1
 Stock	H8	SUM([0]!Stock[Quantity])+SUM(Jan!Stock[Quantity])	n:23
+Stock	H9	SUM(Stock[[#Data],[#Totals],Quantity])	n:23
+Stock	H10	COUNTA(Stock[[#All],Item:[Quantity]])	n:10
+Stock	H11	COUNTA(Stock[Item:Quantity])+SUM(Stock[Item:Quantity])	e:Ref
 Stock	J2:J4	[Quantity]*2	e:Ref	e:Ref	e:Ref
 Stock	K2:K4	Stock[Quantity]*2	n:8	n:2	n:13

@@ -14,6 +14,8 @@
 //!
 //! * a reference that names no table, `[Amount]`, is one to the table its formula stands in, the header and
 //!   the totals with it. Outside of every table it is `#REF!`, and in a defined name wherever that is read;
+//! * `[#Headers]` and `[#Totals]` add nothing to the other parts of a reference where the table has no such
+//!   row, and are `#REF!` alone;
 //! * a table or a column that is not there is `#REF!`. Names are the same by the rules of a language and not
 //!   sign by sign: `GROSSE` is `große`.
 
@@ -360,11 +362,11 @@ fn cells(
             Rows::Totals if table.has_totals => (table.bottom, table.bottom),
             Rows::This if (first..=last).contains(&at.row) => (at.row, at.row),
             Rows::This => return Ok(literal(error(ExcelErrorKind::Value))),
-            _ => return Err(Not::There),
+            _ => continue,
         };
         span = Some(span.map_or(part, |all| (all.0.min(part.0), all.1.max(part.1))));
     }
-    let (top, bottom) = span.unwrap_or((first, last));
+    let (top, bottom) = span.ok_or(Not::There)?;
     let (left, right) = columns.unwrap_or((table.left, table.right));
 
     let sheet = Some(sheets[table.sheet].clone());
@@ -545,8 +547,8 @@ pub fn has_any(node: &ASTNode) -> bool {
 mod tests {
     use super::*;
 
-    fn said_at(text: &str, at: (u32, u32), from: (u32, u32)) -> Result<String, String> {
-        let table = Table {
+    fn sales() -> Table {
+        Table {
             name: "Sales".to_string(),
             sheet: 0,
             top: 3,
@@ -558,7 +560,19 @@ mod tests {
             columns: ["Item", "Unit [EUR]", "Amount", "Größe, netto", "Amount!"]
                 .map(str::to_string)
                 .to_vec(),
-        };
+        }
+    }
+
+    fn said_at(text: &str, at: (u32, u32), from: (u32, u32)) -> Result<String, String> {
+        said_of(sales(), text, at, from)
+    }
+
+    fn said_of(
+        table: Table,
+        text: &str,
+        at: (u32, u32),
+        from: (u32, u32),
+    ) -> Result<String, String> {
         let tree = crate::parse_formula(text).expect("a formula");
         let place = |(row, column)| Place { sheet: 0, row, column };
         let sheets = ["Lines".to_string(), "Other".to_string()];
@@ -623,6 +637,32 @@ mod tests {
         // Cells that share a formula share the table of the first of them, which is none here.
         assert_eq!(said_at("SUM([Amount])", (5, 4), (1, 4)).unwrap(), "=SUM(#REF!)");
         assert_eq!(said_at("[[#This Row],[Amount]]", (6, 4), (5, 4)).unwrap(), "=Lines!$D$6");
+    }
+
+    /// Somebody switches the total row off, and the formulas that name it stay in the cells.
+    #[test]
+    fn a_row_that_the_table_does_not_have_adds_nothing() {
+        for (text, has_neither, has_no_header, has_no_totals) in [
+            ("SUM(Sales[[#Data],[#Totals],[Amount]])", "$D$3:$D$9", "$D$3:$D$9", "$D$4:$D$9"),
+            ("SUM(Sales[[#Headers],[#Data],[Amount]])", "$D$3:$D$9", "$D$3:$D$8", "$D$3:$D$9"),
+            ("SUM([[#Totals],[#Data]])", "$B$3:$F$9", "$B$3:$F$9", "$B$4:$F$9"),
+            ("SUM(Sales[#All])", "$B$3:$F$9", "$B$3:$F$9", "$B$3:$F$9"),
+            ("SUM(Sales[#Totals])", "#REF!", "$B$9:$F$9", "#REF!"),
+            ("SUM([[#Headers],[Amount]])", "#REF!", "#REF!", "$D$3"),
+        ] {
+            for (has_header, has_totals, expected) in [
+                (false, false, has_neither),
+                (false, true, has_no_header),
+                (true, false, has_no_totals),
+            ] {
+                let table = Table { has_header, has_totals, ..sales() };
+                let expected = match expected {
+                    "#REF!" => "=SUM(#REF!)".to_string(),
+                    cells => format!("=SUM(Lines!{cells})"),
+                };
+                assert_eq!(said_of(table, text, (5, 4), (5, 4)).unwrap(), expected, "{text}");
+            }
+        }
     }
 
     #[test]

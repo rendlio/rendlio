@@ -2291,10 +2291,10 @@
     },
     {
       "path": "spec/fixtures/REC/calculated-cells/input.xlsx",
-      "sha256": "1372619be7df79364d3d495e64fa28a05b0b0b2e2045211cb20ddb892b2ca947",
+      "sha256": "7381a4c0583eabdf02aa9f04347062bb07f17eb74dc4a132e20545690026d7ae",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/REC/calculated-cells/README.md §\"Excel verdict\" — 3,714 formulas without a result, written part by part by tools/oracle-probe/fs11-calculated-cells.py, each with what this Excel makes of it in results.tsv. Nothing in the package is meant to be refused.",
+      "evidence": "spec/fixtures/REC/calculated-cells/README.md §\"Excel verdict\" — 3,723 formulas without a result, written part by part by tools/oracle-probe/fs11-calculated-cells.py, each with what this Excel makes of it in results.tsv. Nothing in the package is meant to be refused.",
       "excelBuild": "16.0.20625"
     },
     {

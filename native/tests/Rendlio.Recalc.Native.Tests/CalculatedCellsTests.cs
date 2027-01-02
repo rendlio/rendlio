@@ -8,7 +8,7 @@ using Rendlio.Report;
 namespace Rendlio.Recalc.Native.Tests;
 
 /// <summary>
-/// <c>spec/fixtures/REC/calculated-cells</c>: a workbook as a program writes it, 3,714 formulas without a result,
+/// <c>spec/fixtures/REC/calculated-cells</c>: a workbook as a program writes it, 3,723 formulas without a result,
 /// calculated and compared cell by cell with Excel.
 /// </summary>
 /// <remarks>

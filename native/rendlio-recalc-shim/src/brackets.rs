@@ -7,8 +7,12 @@
 //! comma or a colon stands between two things. It also takes `[Amount]`, which names no table, for the
 //! table `Amount`.
 //!
+//! Only beside another part of the reference may a name stand without brackets of its own: a program that
+//! puts `[#This Row],` in the place of each `@` writes `[[#This Row],Amount]`. The blanks at its ends are
+//! not part of it there.
+//!
 //! So the parser is given each reference in the one form that both read alike: `[[#Data],[Price', net]]`.
-//! Measured in Excel 16.0.20625 on 2027-01-02, over 574 workbooks with one such formula each.
+//! Measured in Excel 16.0.20625 on 2027-01-02, over 1,100 workbooks with one such formula each.
 
 use std::borrow::Cow;
 
@@ -80,28 +84,41 @@ fn parts(content: &str) -> Option<String> {
     if content.is_empty() || content.starts_with('#') {
         return None;
     }
-    let mut rest = content.trim();
+    let mut rest = content.trim_ascii();
     if !rest.starts_with('[') {
         return Some(format!("[[#Data],[{}]]", spelled(content)?));
     }
     let (mut said, mut has_rows) = (String::new(), false);
     loop {
-        let (part, after) = rest.split_at(closed(rest)?);
-        let inner = &part[1..part.len() - 1];
+        let (part, after) = rest.split_at(closed(rest).or_else(|| without_brackets(rest))?);
+        let inner = match part.strip_prefix('[') {
+            Some(inner) => &inner[..inner.len() - 1],
+            None => part.trim_ascii(),
+        };
         if inner.starts_with('#') {
             has_rows = true;
             said.push_str(part);
         } else {
             said.push_str(&format!("[{}]", spelled(inner)?));
         }
-        let mut after = after.trim_start().chars();
+        let mut after = after.trim_ascii_start().chars();
         let Some(between) = after.next() else {
             break;
         };
         said.push(between);
-        rest = after.as_str().trim_start();
+        rest = after.as_str().trim_ascii_start();
     }
     Some(format!("[{}{said}]", if has_rows { "" } else { "[#Data]," }))
+}
+
+/// How long the name is that `text` begins with and that has no brackets of its own: up to the next colon or
+/// comma. `None` where it is empty, or has another sign of ASCII in it than letters, digits, blanks and `|`:
+/// Excel does not open the file, for a `_` or a `.` neither.
+fn without_brackets(text: &str) -> Option<usize> {
+    let length = text.find([':', ',']).unwrap_or(text.len());
+    let name = text[..length].trim_ascii();
+    let is_plain = |c: char| !c.is_ascii() || c.is_ascii_alphanumeric() || matches!(c, ' ' | '|');
+    (!name.is_empty() && name.chars().all(is_plain)).then_some(length)
 }
 
 /// The name of a column with a `'` before every sign that means something to the parser. `None` where a
@@ -163,6 +180,25 @@ mod tests {
     }
 
     #[test]
+    fn beside_another_part_a_name_needs_no_brackets() {
+        for (text, expected) in [
+            ("[[#This Row],Amount]*2", "[[#This Row],[Amount]]*2"),
+            ("Sales[[#Data],[#Totals],Unit Price]", "Sales[[#Data],[#Totals],[Unit Price]]"),
+            ("[[#Data],Item:Amount]", "[[#Data],[Item]:[Amount]]"),
+            ("[[#Data],Item:[Amount]]", "[[#Data],[Item]:[Amount]]"),
+            ("[[Item]:Amount]", "[[#Data],[Item]:[Amount]]"),
+            ("[[#Data],Amount,[#Totals]]", "[[#Data],[Amount],[#Totals]]"),
+            ("[[#Data], \tAmount\n]", "[[#Data],[Amount]]"),
+            ("[[#Data],Amount ,[#Totals]]", "[[#Data],[Amount],[#Totals]]"),
+            // Only the blanks of ASCII are cut off.
+            ("[[#Data],\u{A0}Größe|2 €]", "[[#Data],[\u{FFFF}\u{A0}Größe'|2 €\u{FFFF}]]"),
+            ("[[#Data],\u{3000}[Amount]]", "[[#Data],\u{3000}[Amount]]"),
+        ] {
+            assert_eq!(to_the_letter(text), expected, "{text}");
+        }
+    }
+
+    #[test]
     fn what_is_no_name_of_a_column_stays() {
         for text in [
             "A1+\"[Amount]\"&\"\"\"[b]\"",
@@ -175,6 +211,11 @@ mod tests {
             "[Unit [EUR]]",
             "[[Amount]",
             "[[Amount],]",
+            "[[#Data],:Amount]",
+            "[[#Data],Unit_Price]",
+            "[[#Data],1.5]",
+            "[[#Data],#Totals]",
+            "[[#Data]\u{A0},Amount]",
             "'never closed[Amount]",
         ] {
             assert_eq!(to_the_letter(text), text);

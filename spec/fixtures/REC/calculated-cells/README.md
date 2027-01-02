@@ -8,7 +8,7 @@ are in `REC/format-eval-certify-date`.
 
 ## Contents
 
-`input.xlsx` is a workbook as a program writes it: 3,714 formulas and not one result. `results.tsv` has a line for
+`input.xlsx` is a workbook as a program writes it: 3,723 formulas and not one result. `results.tsv` has a line for
 each: the sheet, the cell or the cells of an array formula, the formula (`^` is the one above, shared with it), and
 what Excel comes to in each cell: `n:` a number with all its digits, `s:` a text, `b:` a truth value, `e:` an error.
 
@@ -17,11 +17,11 @@ what Excel comes to in each cell: `n:` a number with all its digits, `s:` a text
 | `Functions` | One row for each of 190 functions, one to twelve calls of it over the arguments in the columns A to R: numbers, texts that look like numbers, dates, errors, empty cells. `certifiedBy: REC/calculated-cells#row182` is row 182 |
 | `Nested` | Formulas nested at random, loans, powers and angles, and `TEXT` in 44 formats over eleven values |
 | `Arrays` | Array formulas over one and several cells |
-| `Orders`, `Report` | A table with calculated columns and a total, sums over it by condition, names (a constant, a list, a formula, one relative to its cell, one for each of two sheets), shared formulas, sums over three sheets, and a table that picks out of itself |
+| `Orders`, `Report` | A table with calculated columns and a total, sums over it by condition, names (a constant, a list, a formula, one relative to its cell, one for each of two sheets), shared formulas, sums over three sheets, and a table that picks out of itself, with references to the total row that it does not have |
 | `Filtered` | `SUBTOTAL` and `AGGREGATE` over rows that a filter hides, and over each other |
 | `More` | What `IFS`, `SWITCH`, `IFERROR` and `IFNA` hand on when they pick a range, each formula beside the range, below it and as an array formula; `MROUND` at the half; `DATEDIF` with `yd` over the end of February; sums over sheets whose names stand in quotation marks |
 | `Jan`, `Feb`, `Mar`, `Jan 2026`, `Feb 2026`, `Mar 2026` | Numbers for the sums over several sheets |
-| `Stock` | A table as ClosedXML writes one, whose formulas leave out its name, `SUBTOTAL(109,[Quantity])` in the total row among them; the same references beside the table, where Excel has `#REF!`, in the functions that read cells and in a defined name; and a table and a column that are not there |
+| `Stock` | A table as ClosedXML writes one, whose formulas leave out its name, `SUBTOTAL(109,[Quantity])` in the total row among them, and one as XlsxWriter writes it, `[[#This Row],Quantity]`; the same references beside the table, where Excel has `#REF!`, in the functions that read cells and in a defined name; and a table and a column that are not there |
 
 ## Expected
 
