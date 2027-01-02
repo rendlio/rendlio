@@ -82,6 +82,81 @@ public sealed class CutShapeTextTests
         Texts(pages[1]).ShouldBe(["SUBMIT"]);
     }
 
+    /// <summary>
+    /// Letters with an outline are paths, and a page has those that reach it: of six lines over a break, the one that stands on
+    /// it is on both pages, and no other.
+    /// </summary>
+    [Fact]
+    public void A_page_has_only_the_outlined_letters_that_reach_it()
+    {
+        string rows = string.Concat(Enumerable.Range(1, 20).Select(static row => string.Create(
+            CultureInfo.InvariantCulture, $"""<row r="{row}" ht="14.4" customHeight="1"><c r="A{row}"><v>{row}</v></c></row>""")));
+        string lines = string.Concat(Enumerable.Repeat(
+            """<a:p><a:r><a:rPr lang="en-US" sz="1800"><a:ln w="6350"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln><a:latin typeface="Arial"/></a:rPr><a:t>lll</a:t></a:r></a:p>""", 6));
+        using ConversionRunResult run = HostileWorkbookTests.Convert(
+            $"""<sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetData>{rows}</sheetData><rowBreaks count="1" manualBreakCount="1"><brk id="10" max="16383" man="1"/></rowBreaks><drawing r:id="rId1"/>""",
+            drawing: Shape(new IrRect(100.0, 90.0, 70.0, 130.0), "tIns=\"0\"", lines),
+            emitIr: true);
+
+        // Lines of 20.7 pt from 90 pt on, and a page of 144 pt: the third line begins at 131.4 pt and its letters end at 147.7 pt.
+        IReadOnlyList<IrPage> pages = Pages(run);
+        pages.Count.ShouldBe(2);
+        pages.Select(Lines).ShouldBe([3, 4]);
+
+        static int Lines(IrPage page) =>
+            page.Ops.OfType<IrStrokePathOp>().Where(static op => op.Rgba == 0xFF00_00FFu).Sum(static op => op.Path.Count(static segment => segment.Cmd == 'M')) / 3;
+    }
+
+    /// <summary>
+    /// A text that its frame cuts is cut there as an outline too: the page has a clip on the frame around the letters
+    /// (Excel 16.0 build 20625, 1 January 2027).
+    /// </summary>
+    /// <param name="overflow">The <c>@horzOverflow</c>.</param>
+    /// <param name="cut">Whether the frame cuts the line, which is longer.</param>
+    [Theory]
+    [InlineData("clip", true)]
+    [InlineData("overflow", false)]
+    public void Outlined_letters_are_cut_at_the_frame_as_written_ones_are(string overflow, bool cut)
+    {
+        using ConversionRunResult run = HostileWorkbookTests.Convert(
+            """<sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><drawing r:id="rId1"/>""",
+            drawing: Shape(
+                new IrRect(100.0, 20.0, 120.0, 40.0),
+                "",
+                """<a:p><a:r><a:rPr lang="en-US" sz="2000"><a:ln w="6350"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln><a:latin typeface="Arial"/></a:rPr><a:t>Much longer than its frame</a:t></a:r></a:p>""",
+                overflow),
+            emitIr: true);
+
+        IReadOnlyList<IrOp> ops = Pages(run).ShouldHaveSingleItem().Ops;
+        int letters = ops.ToList().FindIndex(static op => op is IrStrokePathOp { Rgba: 0xFF00_00FFu });
+        letters.ShouldBeGreaterThan(0);
+
+        // The clips that are open where the letters stand, each inside the one before.
+        Stack<double> within = new([double.PositiveInfinity]);
+        double right = within.Peek();
+        foreach (IrOp op in ops.Take(letters))
+        {
+            switch (op)
+            {
+                case IrSaveOp:
+                    within.Push(right);
+                    break;
+
+                case IrRestoreOp:
+                    right = within.Pop();
+                    break;
+
+                case IrClipRectOp { Rect: var clip }:
+                    right = Math.Min(right, clip.X + clip.W);
+                    break;
+            }
+        }
+
+        // The face of the frame is the first thing that the sheet draws for it, and the letters end at its right side.
+        double frame = ops.OfType<IrFillPathOp>().First().Path.Where(static segment => segment.Args.Length == 2).Max(static segment => segment.Args[0]);
+        (Math.Abs(right - frame) < 0.01).ShouldBe(cut);
+    }
+
     private static IReadOnlyList<IrPage> Pages(ConversionRunResult run) =>
         IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName))).Pages;
 

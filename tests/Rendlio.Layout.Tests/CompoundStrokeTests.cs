@@ -41,6 +41,19 @@ public sealed class CompoundStrokeTests
         Strips(LineCompound.DoubleLine, 4.0, [(10.0, 10.0), (10.0, 10.0)]).ShouldBeEmpty();
     }
 
+    /// <summary>A line of no width prints as the thinnest there is, and that one has no strips (measured on 1 January 2027).</summary>
+    [Fact]
+    public void A_line_without_a_width_has_no_strips()
+    {
+        Bands(25_400).ShouldBe(StrokeBand.Of(LineCompound.DoubleLine));
+        Bands(0).ShouldBeEmpty();
+
+        static ImmutableArray<StrokeBand> Bands(int width) => PaintedShape.Painted(
+                ShapeEffects.None,
+                change: content => content with { Line = content.Line! with { Width = width, Compound = LineCompound.DoubleLine } })
+            .OfType<ShapeStrokeOp>().ShouldHaveSingleItem().Style.Bands;
+    }
+
     /// <summary>
     /// On the inner side of a round corner the strips meet in one point down to 39 degrees between the two sides, and run
     /// past each other in a sharper one; those of a cut corner always do. On the outer side a corner that asks for a point
