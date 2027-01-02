@@ -10,7 +10,7 @@ public sealed partial class ChartRendererTests
 {
     /// <summary>
     /// Where an axis has no rows for them, a category is called by the names of all its levels, and one without a name of its
-    /// own by none (measured).
+    /// own by those round it where one of them begins there, and by none elsewhere (measured).
     /// </summary>
     [Theory]
     [InlineData("columns", false)]
@@ -20,9 +20,9 @@ public sealed partial class ChartRendererTests
     [InlineData("line", false)]
     public void A_legend_and_a_data_label_name_a_category_by_all_its_levels(string kind, bool inLegend)
     {
-        ChartSeries series = Series(0, "s", [10.0, 20.0, 30.0, 40.0]) with
+        ChartSeries series = Series(0, "s", [10.0, 20.0, 30.0, 40.0, 50.0, 60.0]) with
         {
-            Categories = Levels(4, [(0, "Jan"), (1, "Feb"), (3, "Apr")], [(0, "Q1"), (3, "Q2")], [(0, "2026")]),
+            Categories = Levels(6, [(0, "Jan"), (1, "Feb"), (3, "Apr")], [(0, "Q1"), (3, "Q2"), (4, "Q3")], [(0, "2026"), (5, "2027")]),
             Labels = inLegend ? null : Off with { ShowCategoryName = true },
         };
         ChartPlot plot = kind switch
@@ -35,7 +35,7 @@ public sealed partial class ChartRendererTests
 
         IReadOnlyList<IrOp> ops = Paint(Chart(plot, kind == "pie" ? null : axes) with { Legend = inLegend ? RightLegend() : null });
 
-        string.Join(' ', ops.OfType<IrTextOp>().Select(static text => text.Unicode.Trim())).ShouldBe("2026 Q1 Jan 2026 Q1 Feb 2026 Q2 Apr");
+        string.Join(' ', ops.OfType<IrTextOp>().Select(static text => text.Unicode.Trim())).ShouldBe("2026 Q1 Jan 2026 Q1 Feb 2026 Q2 Apr 2026 Q3 2027");
         Report().Features.ShouldNotContain(static entry => entry.Detail != null && entry.Detail.Contains("levels", StringComparison.Ordinal));
     }
 

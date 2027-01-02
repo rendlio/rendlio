@@ -70,9 +70,9 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>The names of one level in their lines, and how many lines the row has room for.</summary>
     /// <remarks>
     /// Measured. A name has the room of its categories, times the <c>c:tickLblSkip</c> the file states. Beside horizontal bars
-    /// it is broken to that whatever it is. Under columns it is broken at its words alone, and where that does not do for
-    /// every name of the level — a word is wider, or the lines are more than half of the chart holds — every name of it has
-    /// five times the room, whatever stands beside it, and only then a longer word is broken and a name of more lines cut.
+    /// it is broken to that whatever it is. Under columns it is broken at its pieces alone, and where that does not do for
+    /// every name of the level — a piece is wider, or the lines are more than half of the chart holds — every name of it has
+    /// five times the room, whatever stands beside it, and only then a longer piece is broken and a name of more lines cut.
     /// Names that are not drawn count as the others do.
     /// </remarks>
     private (List<LevelText> Names, int Lines) LayOutLevel(AxisPlan plan, IEnumerable<LevelName> level, CategorySlots slots, int most)
@@ -115,7 +115,7 @@ internal sealed partial class ChartPlanBuilder
         return (names, lines);
 
         bool Fits(LevelName name) =>
-            name.Text.Split([' ', '\n']).All(word => _text.Measure(word, text.Font, text.SizePt) <= RoomOf(name))
+            Pieces(name.Text).All(piece => _text.Measure(name.Text.Substring(piece.Start, piece.Length).TrimEnd(), text.Font, text.SizePt) <= RoomOf(name))
             && LinesOf(name, most + 1).Count <= most;
 
         List<(string Text, double WidthPt)> LinesOf(LevelName name, int atMost) =>
@@ -125,8 +125,8 @@ internal sealed partial class ChartPlanBuilder
     }
 
     /// <summary>
-    /// The lines of a name in a level: broken where a line may end, and inside a word only where there is no such place. What is
-    /// left of that word then stands in one line with the words after it (measured).
+    /// The lines of a name in a level: broken where a line may end, and inside a piece only where there is no such place. What is
+    /// left of that piece then stands in one line with those after it (measured).
     /// </summary>
     private IEnumerable<string> Broken(string name, AxisText text, double room)
     {
@@ -141,7 +141,7 @@ internal sealed partial class ChartPlanBuilder
 
             fits += fits < rest.Length && char.IsLowSurrogate(rest[fits]) ? 1 : 0;
             int end = 0;
-            foreach (LineBreakUnit unit in LineBreaker.Segment(rest))
+            foreach (LineBreakUnit unit in Pieces(rest))
             {
                 if (rest[..(unit.Start + unit.Length)].TrimEnd().Length > fits)
                 {
@@ -160,6 +160,47 @@ internal sealed partial class ChartPlanBuilder
             rest = rest[end..];
         }
     }
+
+    /// <summary>The pieces of a name that a line of it may end between.</summary>
+    /// <param name="name">The name.</param>
+    /// <returns>The pieces, each with the blanks behind it; one that a line break ends says so.</returns>
+    /// <remarks>
+    /// Measured with fifty-nine signs between two words: Excel ends a line behind a blank — the one that keeps words together,
+    /// the en, the em and the ideographic space and the tab are such, a narrower one is none — behind a hyphen, an en dash and
+    /// an em dash whatever follows, a digit too, and beside a character of Chinese or Japanese where Unicode's rules let one
+    /// end. It ends none behind a slash, a full stop or any other sign, and none behind a Korean letter.
+    /// </remarks>
+    private static IEnumerable<LineBreakUnit> Pieces(string name)
+    {
+        HashSet<int>? opportunities = null;
+        bool korean = false;
+        int start = 0;
+        for (int at = 1; at < name.Length; at++)
+        {
+            (char before, char next) = (name[at - 1], name[at]);
+            korean = (korean && at - 1 > start) || IsKorean(before);
+            if (before == '\n'
+                || ((IsBlank(before) || before is '-' or '\u2013' or '\u2014') && !IsBlank(next))
+                || (!korean && (before >= FirstWithoutBlanks || (next >= FirstWithoutBlanks && !IsKorean(next)))
+                    && (opportunities ??= [.. LineBreaker.Segment(name).Select(static unit => unit.Start)]).Contains(at)))
+            {
+                yield return new LineBreakUnit(start, at - start, before == '\n');
+                start = at;
+            }
+        }
+
+        if (name.Length > start)
+        {
+            yield return new LineBreakUnit(start, name.Length - start, name[^1] == '\n');
+        }
+
+        static bool IsBlank(char sign) => sign is ' ' or '\t' or '\u00A0' or '\u2002' or '\u2003' or '\u3000';
+
+        static bool IsKorean(char sign) => sign is (>= '\u3130' and <= '\u318F') or (>= '\uA960' and <= '\uA97F') or (>= '\uAC00' and <= '\uD7FF');
+    }
+
+    /// <summary>The first code unit of the scripts that are written without blanks between their words.</summary>
+    private const char FirstWithoutBlanks = '\u2E80';
 
     /// <summary>The names of an axis's levels round the categories' own, and the lines between all of them.</summary>
     /// <param name="slots">The slots.</param>

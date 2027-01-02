@@ -79,24 +79,26 @@ internal sealed class CategoryLevels
 
     /// <summary>
     /// A category's whole name: those of its levels from the outermost inwards, with blanks between them, and nothing for a
-    /// category without a name of its own (measured).
+    /// category that no name of any level begins at (measured).
     /// </summary>
     /// <param name="slot">The category.</param>
     /// <param name="innermost">Its own name.</param>
     internal string Whole(int slot, string innermost)
     {
         string whole = innermost;
-        foreach (LevelName[] level in innermost.Length > 0 ? _names : [])
+        bool named = innermost.Length > 0;
+        foreach (LevelName[] level in _names)
         {
             int at = Array.BinarySearch(level, new LevelName(slot, 0, string.Empty), LevelName.ByStart);
+            named |= at >= 0;
             at = at < 0 ? ~at - 1 : at;
             if (at >= 0 && slot < level[at].To)
             {
-                whole = level[at].Text + " " + whole;
+                whole = whole.Length > 0 ? level[at].Text + " " + whole : level[at].Text;
             }
         }
 
-        return whole;
+        return named ? whole : string.Empty;
     }
 
     /// <summary>

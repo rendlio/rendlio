@@ -671,11 +671,13 @@ internal sealed partial class ChartPlanBuilder
         if (stated is { } skip)
         {
             // Names that fit neither on a line nor over several stay level all the same, whole and one over the other, as
-            // long as no more than the slots behind the last one make up for it; with a turn of nothing always (measured).
+            // long as no more than the slots behind the last one make up for it. With a turn of nothing they have five times
+            // their step's room instead, and a word that is longer still is broken (measured).
             double spared = slot * categories.Count / Math.Clamp((categories.Count + 1L) / skip, 1, categories.Count);
             return widest - LabelSlack <= Room(skip) ? Level(skip)
                 : word - LabelSlack <= Room(skip) && (flat || Holds(skip)) ? Wrapped(skip, Place(skip))
-                : flat || widest - LabelSlack <= spared ? Wrapped(skip, body.W + body.H)
+                : flat ? Wrapped(skip, ChartDefaults.LabelReachSlots * Room(skip), cut: true)
+                : widest - LabelSlack <= spared ? Wrapped(skip, body.W + body.H)
                 : Turned(skip, (gaps ? share : slot * skip) >= line * ChartDefaults.SlantedLineFactor ? -45.0 : -90.0);
         }
 
@@ -712,10 +714,18 @@ internal sealed partial class ChartPlanBuilder
             // one of an axis has the slots beside it all the same (measured).
             return level <= 1 || 2.0 * widest <= width ? Level(level)
                 : gaps && there == 1 ? Level(1)
-                : new LabelFit(Math.Max(1, categories.Count), 0.0, line, 1, body.W) { From = categories.Ends(1).First };
+                : Alone();
         }
 
         return Turned(least, AslantFor(line * ChartDefaults.SlantedLineFactor) <= least ? -45.0 : -90.0);
+
+        // The one that is left keeps the lines of its cell (measured).
+        LabelFit Alone()
+        {
+            int first = categories.Ends(1).First;
+            int lines = broken ? LinesOver(categories[first], body.W) : 1;
+            return new LabelFit(Math.Max(1, categories.Count), 0.0, line + ((lines - 1) * text.PitchPt), lines, body.W) { From = first, Cut = gaps };
+        }
 
         // The same of labels aslant, of which every second has its two slots where its share of the axis is less (measured).
         int AslantFor(double needs) => share < needs && 2.0 * share >= needs ? 2 : SkipFor(needs);
@@ -742,17 +752,17 @@ internal sealed partial class ChartPlanBuilder
         // Whether no label has more lines than the chart's height holds, with the room that every n-th has.
         bool Holds(int every) => categories.All(label => WordLines(label, text, Room(every) + LabelSlack, most + 1).Count <= most);
 
-        int LinesOver(string label, double room) => gaps
-            ? SideLines(label, text, new SideFit(1, most, room + LabelSlack)).Count
+        int LinesOver(string label, double room, bool cut = false) => gaps || cut
+            ? SideLines(label, text, new SideFit(1, cut ? ChartDefaults.MaxSideLabelLines : most, room + LabelSlack)).Count
             : WordLines(label, text, room + LabelSlack, most + 1).Count;
 
         LabelFit Level(int every) => broken || gaps ? Wrapped(every, Place(every)) : new(every, 0.0, line, 1, Room(every));
 
-        LabelFit Wrapped(int every, double room)
+        LabelFit Wrapped(int every, double room, bool cut = false)
         {
             CategoryLabels drawn = categories.Drawn(every);
-            int lines = (int)drawn.Widest(label => LinesOver(label, room));
-            return drawn.AreEmpty ? Bare(every) : new LabelFit(every, 0.0, line + ((lines - 1) * text.PitchPt), lines, room) { Cut = gaps };
+            int lines = (int)drawn.Widest(label => LinesOver(label, room, cut));
+            return drawn.AreEmpty ? Bare(every) : new LabelFit(every, 0.0, line + ((lines - 1) * text.PitchPt), lines, room) { Cut = gaps || cut };
         }
 
         // Of names that are all empty, or that are passed by one and all, the gap under the axis is left, and no line (measured).
@@ -766,7 +776,8 @@ internal sealed partial class ChartPlanBuilder
             .Take(ChartDefaults.MaxLabelWords)
             .Max(word => _text.MeasureUpTo(word, text.Font, text.SizePt, body.W));
 
-        // Lines beside each other have room only on end: aslant a label with a line break is cut at the first (measured).
+        // Lines beside each other have room only on end, as many as one slot is wide, whatever the step: aslant a label with a
+        // line break is cut at the first (measured). One that is cut is as long as what is left of it.
         LabelFit Turned(int every, double turn)
         {
             CategoryLabels drawn = categories.Drawn(every);
@@ -775,8 +786,8 @@ internal sealed partial class ChartPlanBuilder
                 return Bare(every);
             }
 
-            int lines = broken && Math.Abs(turn) >= 90.0 ? (int)Math.Clamp(Math.Floor(slot * every / line), 1.0, ChartDefaults.MaxSideLabelLines) : 1;
-            return TurnedFit(every, turn, lines, text, height, width, WidestLine(drawn), drawn.Widest);
+            int lines = broken && Math.Abs(turn) >= 90.0 ? (int)Math.Clamp(Math.Floor(slot / line), 1.0, ChartDefaults.MaxSideLabelLines) : 1;
+            return TurnedFit(every, turn, lines, text, height, width, broken ? double.PositiveInfinity : WidestLine(drawn), drawn.Widest);
         }
     }
 
@@ -1430,7 +1441,7 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>One label's lines under the plot, or over it — and beside each other, each in the middle of the widest, where they stand on end (measured).</summary>
     private void DrawLines(List<(string Text, double WidthPt)> lines, AxisText text, double x, double edge, bool far, double turn, ChartConstruct construct)
     {
-        double widest = lines.Max(static line => line.WidthPt);
+        double widest = lines.Select(static line => line.WidthPt).DefaultIfEmpty(0.0).Max();
         for (int at = 0; at < lines.Count; at++)
         {
             if (lines[at].Text.Length == 0)

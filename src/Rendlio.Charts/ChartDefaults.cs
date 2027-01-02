@@ -504,7 +504,7 @@ internal static class ChartDefaults
     /// <summary>§2: how many characters of a category's name Excel keeps.</summary>
     internal const int MaxCategoryName = 256;
 
-    /// <summary>§5.3: how many times the width of its categories a name has under a plot once the names of its level do not fit theirs.</summary>
+    /// <summary>§5.3: how many times the width of its categories a name has under a plot once the names of its level do not fit theirs; a name at a turn of nothing and a stated step too (§5).</summary>
     internal const double WideLevelFactor = 5.0;
 
     /// <summary>§5: the least that each 100 of a <c>c:lblOffset</c> move an axis's labels away from it, in points: a quarter of their line otherwise.</summary>
