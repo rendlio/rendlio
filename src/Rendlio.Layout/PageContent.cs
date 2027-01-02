@@ -422,7 +422,6 @@ internal sealed class PageContent : IDisposable
         ResolvedPageSetup setup = sheet.Setup
             ?? throw new InvalidOperationException("A page exists for a sheet §4.3 never laid out.");
         SheetGrid grid = sheet.Areas[page.Slice.AreaIndex].Grid;
-        CellRange area = sheet.Areas[page.Slice.AreaIndex].Area;
 
         facets ??= NoCellFacets.Instance;
         PageAxis columns = frame.Columns;
@@ -434,7 +433,7 @@ internal sealed class PageContent : IDisposable
         int nextMerge = 0;
         if (!ReferenceEquals(_values?.Grid, grid))
         {
-            _values = new ValueColumns(sheet.Sheet, merges.Index, grid);
+            _values = new ValueColumns(sheet.Sheet, merges.Index, grid, _values);
         }
 
         foreach (PageBand band in rows.Bands)
@@ -481,8 +480,8 @@ internal sealed class PageContent : IDisposable
                 {
                     foreach (PageBand window in columns.Bands)
                     {
-                        PaintBeside(sheet.Sheet, whole, window, step: -1, first, grid, columns, merges, setup, page, rowY, height, strip, trimmed, area, over, facets, ops);
-                        PaintBeside(sheet.Sheet, whole, window, step: 1, first, grid, columns, merges, setup, page, rowY, height, strip, trimmed, area, over, facets, ops);
+                        PaintBeside(sheet.Sheet, whole, window, step: -1, first, grid, columns, merges, setup, page, rowY, height, strip, trimmed, over, facets, ops);
+                        PaintBeside(sheet.Sheet, whole, window, step: 1, first, grid, columns, merges, setup, page, rowY, height, strip, trimmed, over, facets, ops);
                         PaintSlantedBeside(sheet.Sheet, whole, window, grid, columns, merges, setup, page, rowY, height, strip, over, facets, leaning, ops);
                         LeanOver(whole, window, grid, columns, height, leaning, over);
                     }
@@ -762,8 +761,9 @@ internal sealed class PageContent : IDisposable
     /// <summary>The text that runs into a band of columns from the nearest value beside it (§8.8).</summary>
     /// <remarks>
     /// Excel prints a page as a window on the sheet, so a text goes on where the page before it ended, and one that
-    /// begins outside the print area runs into it (measured). One that is repeated or centred across columns has a rule of its
-    /// own (<see cref="PaintAcross"/>). The nearest value alone can reach the band, because it stops every text behind it.
+    /// begins outside the print area runs into it, if it reaches the first column that values count in there
+    /// (<see cref="FirstValues"/>, measured). One that is repeated or centred across columns has a rule of its own
+    /// (<see cref="PaintAcross"/>). The nearest value alone can reach the band, because it stops every text behind it.
     /// <para>
     /// A text is as long on every page as on the first that lays it out. Laid out anew for each, its neighbours are walked up
     /// to that page every time (<see cref="CellSpill.Extend"/>), and the time grows with the square of the columns: one value
@@ -785,7 +785,6 @@ internal sealed class PageContent : IDisposable
         double height,
         RowStrip strip,
         PageBand? trimmed,
-        CellRange area,
         EdgesUnderText over,
         ICellFacets facets,
         List<IrOp> ops)
@@ -801,7 +800,7 @@ internal sealed class PageContent : IDisposable
         if (step < 0
             && format.Alignment is { TextRotation: 0, Horizontal: HorizontalAlignment.Fill or HorizontalAlignment.CenterContinuous })
         {
-            PaintAcross(sheet, row, cell, format, Look(facets.For(sheet, cell.Ref), style, format), window, first, grid, columns, merges, setup, page, rowY, height, strip, trimmed, over, ops);
+            PaintAcross(sheet, row, cell, style, format, window, first, grid, columns, merges, setup, page, rowY, height, strip, trimmed, over, facets, ops);
             return;
         }
 
@@ -850,13 +849,11 @@ internal sealed class PageContent : IDisposable
         // Laid out once without a record first: a text that ends before the band is not printed here.
         CellContent? probe = _unrecorded.Layout(site);
         _measured[place] = (cell, OverPt(probe, step, width));
-        if (probe is not null && Shows(probe) && _cells.Layout(site) is { } content)
+        if (probe is not null
+            && Shows(probe)
+            && (step > 0 || first.IsReached(window, cell, probe))
+            && _cells.Layout(site) is { } content)
         {
-            if (step < 0 && !ReachesTheEnd(probe, row, cell, area, grid, merges.Index))
-            {
-                _cells.ReportRest(site);
-            }
-
             Emit(content, page, cellX, rowY, setup.BlackAndWhite, ops);
             RunOver(content, cell.Ref, window, columns, cellX, over);
         }
@@ -867,17 +864,16 @@ internal sealed class PageContent : IDisposable
     /// that begins after it (§8.2).
     /// </summary>
     /// <remarks>
-    /// Excel asks for the first column from the left edge of the page on that holds a value in one of the page's rows, and looks
-    /// for it on the pages behind and outside the print area too. Of a repeated text it draws the copies from the first one on
-    /// that has no room before that column, in step with the cell and from the column before it on, and of a centred one all that
-    /// falls on the page, if its run reaches that column. Without such a value nothing of either is drawn (measured).
+    /// Of a repeated text Excel draws the copies from the first one on that has no room before the first column with a value
+    /// (<see cref="FirstValues"/>), in step with the cell and from the column before it on, and nothing where there is no such
+    /// value. Of a centred one it draws all that falls on the page, if its columns or its letters reach that column (measured).
     /// </remarks>
     private void PaintAcross(
         Sheet sheet,
         Row row,
         Cell cell,
+        int style,
         CellFormat format,
-        CfTextLook? look,
         PageBand window,
         FirstValues first,
         SheetGrid grid,
@@ -890,16 +886,33 @@ internal sealed class PageContent : IDisposable
         RowStrip strip,
         PageBand? trimmed,
         EdgesUnderText over,
+        ICellFacets facets,
         List<IrOp> ops)
     {
-        if (first.From(window.First) is not int from)
+        bool repeated = format.Alignment.Horizontal == HorizontalAlignment.Fill;
+        if (repeated && first.From(window.First) is null)
         {
             return;
         }
 
-        // One copy is drawn whatever the run has room for, and that one may reach the column although its run does not.
+        // One copy is drawn whatever the run has room for, and that one may reach the column although its run does not: then a
+        // value of its own row stops it like any other text (measured).
+        int from = first.Asked(window);
         CellRun run = RunOf(sheet, row, cell, format, grid, merges.Index);
-        if (run.LastColumn < (format.Alignment.Horizontal == HorizontalAlignment.Fill ? window.First : from))
+        if (repeated && run.LastColumn < from && NearestValue(row, run.LastColumn, step: 1, grid) is { } stop && stop.Ref.Col1 <= from)
+        {
+            return;
+        }
+
+        // How far the letters run is asked once, as for any other text (PaintBeside).
+        double width = CellContentLayout.ColumnWidth(grid, cell.Ref.Col1);
+        (int, bool, int) place = (row.Index1, window != columns.Bands[^1], -1);
+        bool reached = run.LastColumn >= (repeated ? window.First : from);
+        if (!reached
+            && (repeated
+                || cell.Value is not CellValue.Text text
+                || !RunsTowards(format.Alignment, side: 1)
+                || first.BeforePt(from) - run.BeforePt > EndPt(text)))
         {
             return;
         }
@@ -911,7 +924,7 @@ internal sealed class PageContent : IDisposable
             row,
             cell,
             format,
-            CellContentLayout.ColumnWidth(grid, cell.Ref.Col1),
+            width,
             height,
             window.First,
             window.Last,
@@ -921,15 +934,23 @@ internal sealed class PageContent : IDisposable
             PaintLimit: Window(columns, window, cellX, strip, rowY),
             TrimmedColumns: trimmed,
             Scale: page.ScaleFactor,
-            Look: look,
+            Look: Look(facets.For(sheet, cell.Ref), style, format),
             Later: new LaterPart(run.LastColumn, run.WidthPt, first.BeforePt(from) - run.BeforePt, first.BeforePt(ShownBefore(from)) - run.BeforePt));
 
         // Laid out once without a record first: a text that ends before the page is not printed here.
-        if (_unrecorded.Layout(site) is not null && _cells.Layout(site) is { } content)
+        CellContent? probe = _unrecorded.Layout(site);
+        _measured[place] = (cell, OverPt(probe, step: -1, width));
+        if (probe is not null
+            && (reached || first.IsReached(window, cell, probe))
+            && _cells.Layout(site) is { } content)
         {
             Emit(content, page, cellX, rowY, setup.BlackAndWhite, ops);
             RunOver(content, cell.Ref, window, columns, cellX, over);
         }
+
+        double EndPt(CellValue.Text text) => _measured.TryGetValue(place, out (Cell Cell, double OverPt) known) && ReferenceEquals(known.Cell, cell)
+            ? width + known.OverPt
+            : (run.WidthPt + LongestPt(sheet, cell, text, format, facets)) / 2.0;
 
         int ShownBefore(int column)
         {
@@ -957,7 +978,8 @@ internal sealed class PageContent : IDisposable
             int last = format.Alignment.Horizontal == HorizontalAlignment.Fill
                 ? CenterContinuousRuns.LastFilledColumn(
                     sheet, _styles, row, cell, merges, column => CellContentLayout.ColumnWidth(grid, column) <= 0.0)
-                : CenterContinuousRuns.LastColumn(sheet, _styles, row, cell, row.Cells[^1].Ref.Col1, merges);
+                : CenterContinuousRuns.LastColumn(
+                    sheet, _styles, row, cell, row.Cells[^1].Ref.Col1, merges, column => CellContentLayout.ColumnWidth(grid, column) <= 0.0);
             run = new CellRun(
                 last,
                 CellContentLayout.RunWidth(grid, cell.Ref.Col1, last),
@@ -974,10 +996,25 @@ internal sealed class PageContent : IDisposable
     /// <param name="BeforePt">How wide the columns before it are.</param>
     private readonly record struct CellRun(int LastColumn, double WidthPt, double BeforePt);
 
-    /// <summary>The first column with a value in a row of the page, from a column on to the right (§8.2).</summary>
+    /// <summary>The first column that values count in for the rows of a page, from its left edge on (§8.2).</summary>
+    /// <remarks>
+    /// A text that begins on a page before shows on this one only if it reaches that column. Excel looks for it on the pages
+    /// behind and outside the print area too (measured).
+    /// </remarks>
     private readonly record struct FirstValues(ValueColumns Values, PageBand Band, PageAxis Rows)
     {
-        /// <summary>The column, or <see langword="null"/> where no row of the page holds a value from there on.</summary>
+        /// <summary>The column a text has to reach to show on a page.</summary>
+        /// <remarks>
+        /// Where no value counts from the left edge of the page on, it is the last column of the page, or the one behind the
+        /// last that the sheet has a cell in where that is further right (measured).
+        /// </remarks>
+        internal int Asked(PageBand window) => From(window.First) ?? Math.Min(CellRef.MaxColumn, Math.Max(window.Last, Values.LastStated + 1));
+
+        /// <summary>Whether a text that runs to the right over its own cells reaches the column.</summary>
+        internal bool IsReached(PageBand window, Cell cell, CellContent content) => content.Reach is CellReach reach
+            && Values.BeforePt(cell.Ref.Col1) + reach.ToPt > Values.BeforePt(Asked(window)) + LayoutConstants.Eps;
+
+        /// <summary>The column, or <see langword="null"/> where no value counts from there on.</summary>
         internal int? From(int column) => Values.From(column, Band, Rows);
 
         /// <summary>How wide the columns before this one are.</summary>
@@ -988,23 +1025,36 @@ internal sealed class PageContent : IDisposable
     /// <remarks>
     /// <para>
     /// Measured: an empty text is a value, one in a hidden row or column counts, and so does a merged range, in every column of
-    /// it. A border or a fill does not, nor what the pages above or below hold; repeated title rows and columns are asked by
-    /// themselves.
+    /// it. A border or a fill does not, and what the pages above or below hold only where it hangs together with a value of the
+    /// page (<see cref="ValueBlocks"/>); repeated title rows and columns are asked by themselves.
     /// </para>
     /// <para>
     /// Asked only where such a text arrives at a page, and read once for a band of rows: a thousand pages can stand beside
     /// each other, and each of them asks the same rows.
     /// </para>
     /// </remarks>
-    private sealed class ValueColumns(Sheet sheet, MergeIndex merges, SheetGrid grid)
+    private sealed class ValueColumns(Sheet sheet, MergeIndex merges, SheetGrid grid, ValueColumns? before)
     {
         private const int Behind = CellRef.MaxColumn + 1;
 
         private readonly Dictionary<PageBand, (int First, int Last)[]> _held = [];
+        private readonly Dictionary<(int Column, PageBand Band), int?> _from = [];
+
+        // The areas of a sheet are laid out one behind the other, and all of them stand on the same cells.
+        private readonly Lazy<ValueBlocks> _blocks = ReferenceEquals(before?.Sheet, sheet) ? before!._blocks : new(() => new ValueBlocks(sheet, merges));
         private double[]? _beforePt;
+        private int? _lastStated;
+
+        /// <summary>The sheet whose values these are.</summary>
+        private Sheet Sheet => sheet;
 
         /// <summary>The grid whose columns these are.</summary>
         internal SheetGrid Grid => grid;
+
+        /// <summary>The last column the sheet has a cell or a merged range in, with a value or without.</summary>
+        internal int LastStated => _lastStated ??= Math.Max(
+            sheet.Rows.Max(static row => row.Cells.Count == 0 ? 0 : row.Cells[^1].Ref.Col1),
+            sheet.Merges.Count == 0 ? 0 : sheet.Merges.Max(static merge => merge.To.Col1));
 
         internal double BeforePt(int column)
         {
@@ -1022,40 +1072,11 @@ internal sealed class PageContent : IDisposable
 
         internal int? From(int column, PageBand band, PageAxis rows)
         {
-            if (!_held.TryGetValue(band, out (int First, int Last)[]? held))
+            if (_from.TryGetValue((column, band), out int? known))
             {
-                held = Held(band, rows);
-                _held.Add(band, held);
+                return known;
             }
 
-            int low = 0;
-            int high = held.Length;
-            while (low < high)
-            {
-                int middle = low + ((high - low) / 2);
-                if (held[middle].Last < column)
-                {
-                    low = middle + 1;
-                }
-                else
-                {
-                    high = middle;
-                }
-            }
-
-            // A hidden column has no place of its own: what follows it stands there.
-            int found = low < held.Length ? Math.Max(held[low].First, column) : Behind;
-            while (found < Behind && !(CellContentLayout.ColumnWidth(grid, found) > 0.0))
-            {
-                found = CellContentLayout.NextShown(grid, found + 1, step: 1);
-            }
-
-            return found < Behind ? found : null;
-        }
-
-        // The stretches of columns with a value, from the left to the right.
-        private (int First, int Last)[] Held(PageBand band, PageAxis rows)
-        {
             // Hidden rows at either end of the page are not on it (measured).
             int top = band.First;
             int last = band.Last;
@@ -1069,6 +1090,51 @@ internal sealed class PageContent : IDisposable
                 top++;
             }
 
+            if (!_held.TryGetValue(band, out (int First, int Last)[]? held))
+            {
+                held = Held(top, last);
+                _held.Add(band, held);
+            }
+
+            // Nor are hidden columns at its head (measured).
+            int edge = Shown(column);
+            int low = 0;
+            int high = held.Length;
+            while (low < high)
+            {
+                int middle = low + ((high - low) / 2);
+                if (held[middle].Last < edge)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
+                }
+            }
+
+            // A hidden column has no place of its own: what follows it stands there.
+            int found = low < held.Length ? Math.Max(held[low].First, edge) : Behind;
+            found = found > edge ? Shown(_blocks.Value.From(edge, top, last, found)) : found;
+            known = found < Behind ? found : null;
+            _from.Add((column, band), known);
+            return known;
+        }
+
+        // This column, or the first one behind it that shows.
+        private int Shown(int column)
+        {
+            while (column < Behind && !(CellContentLayout.ColumnWidth(grid, column) > 0.0))
+            {
+                column = CellContentLayout.NextShown(grid, column + 1, step: 1);
+            }
+
+            return column;
+        }
+
+        // The stretches of columns with a value, from the left to the right.
+        private (int First, int Last)[] Held(int top, int last)
+        {
             // How many begin in a column, less those that ended before it.
             int[] changes = new int[Behind + 1];
             foreach (CellRange merge in sheet.Merges)
@@ -1084,7 +1150,7 @@ internal sealed class PageContent : IDisposable
                 }
             }
 
-            for (int at = FirstRowFrom(top); at < sheet.Rows.Count && sheet.Rows[at].Index1 <= last; at++)
+            for (int at = ValueBlocks.FirstRowFrom(sheet.Rows, top); at < sheet.Rows.Count && sheet.Rows[at].Index1 <= last; at++)
             {
                 Row row = sheet.Rows[at];
                 foreach (Cell cell in row.Cells)
@@ -1115,26 +1181,6 @@ internal sealed class PageContent : IDisposable
             }
 
             return [.. held];
-        }
-
-        private int FirstRowFrom(int index)
-        {
-            int low = 0;
-            int high = sheet.Rows.Count;
-            while (low < high)
-            {
-                int middle = low + ((high - low) / 2);
-                if (sheet.Rows[middle].Index1 < index)
-                {
-                    low = middle + 1;
-                }
-                else
-                {
-                    high = middle;
-                }
-            }
-
-            return low;
         }
     }
 
@@ -1287,7 +1333,7 @@ internal sealed class PageContent : IDisposable
         {
             HorizontalAlignment.General or HorizontalAlignment.Left => side > 0,
             HorizontalAlignment.Right => side < 0,
-            HorizontalAlignment.Center => true,
+            HorizontalAlignment.Center or HorizontalAlignment.CenterContinuous => true,
             _ => false,
         };
 
@@ -1320,31 +1366,6 @@ internal sealed class PageContent : IDisposable
         }
 
         return over;
-    }
-
-    /// <summary>Whether a text runs on, unstopped, into the last column that is printed.</summary>
-    /// <remarks>Excel goes on with every such text on the next page, and with others in some sheets only (OPEN-61).</remarks>
-    private static bool ReachesTheEnd(CellContent content, Row row, Cell cell, CellRange area, SheetGrid grid, MergeIndex merges)
-    {
-        int last = area.To.Col1;
-        double leftOfLast = 0.0;
-        for (int column = cell.Ref.Col1; column < last; column = CellContentLayout.NextShown(grid, column + 1, step: 1))
-        {
-            leftOfLast += CellContentLayout.ColumnWidth(grid, column);
-        }
-
-        for (int column = CellContentLayout.NextShown(grid, cell.Ref.Col1 + 1, step: 1);
-            column <= last;
-            column = CellContentLayout.NextShown(grid, column + 1, step: 1))
-        {
-            if (merges.Covering(row.Index1, column) is not null
-                || (CenterContinuousRuns.CellAt(row, column) is { Value: not CellValue.Blank } && CellContentLayout.ColumnWidth(grid, column) > 0.0))
-            {
-                return false;
-            }
-        }
-
-        return content.Ops.OfType<IrTextOp>().Max(static text => text.XPt + text.Glyphs.Sum(static glyph => glyph.AdvPt)) > leftOfLast;
     }
 
     /// <summary>Whether a text shows in the part of it that is painted.</summary>

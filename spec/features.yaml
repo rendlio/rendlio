@@ -111,7 +111,7 @@ features:
   - { id: F-LAY-gridlines,       area: LAY, title: "printed gridlines",                                 milestone: M1,  fs: FS-03, fixtures: [LAY/gridlines-print, LAY/grid-color, LAY/assembly-order, LAY/page-windows] }
   - { id: F-LAY-group-shape,     area: LAY, title: "DrawingML group shape (xdr:grpSp) and its child transform", milestone: M1,  fs: FS-19, fixtures: [LAY/shapes-flagged, LAY/group-shapes, LAY/shape-rules, LAY/grouped-chart, LAY/shape-looks, LAY/shape-fills] }
   - { id: F-LAY-halign,          area: LAY, title: "general/left/center/right alignment",               milestone: M1,  fs: FS-03, fixtures: [LAY/halign-general, LAY/indent-units, LAY/turned-cells] }
-  - { id: F-LAY-halign-cc,       area: LAY, title: "center-continuous alignment",                       milestone: M1,  fs: FS-03, fixtures: [LAY/center-continuous] }
+  - { id: F-LAY-halign-cc,       area: LAY, title: "center-continuous alignment",                       milestone: M1,  fs: FS-03, fixtures: [LAY/center-continuous, LAY/center-across] }
   - { id: F-LAY-halign-fill,     area: LAY, title: "fill alignment",                                    milestone: M1,  fs: FS-03, fixtures: [LAY/halign-fill, LAY/spread-text] }
   - { id: F-LAY-halign-justify,  area: LAY, title: "justify/distributed (horizontal & vertical)",       milestone: M1,  fs: FS-03, fixtures: [LAY/halign-general, LAY/wrap-greedy, LAY/spread-text] }
   - { id: F-LAY-headings,        area: LAY, title: "printed row/col headings",                          milestone: M1,  fs: FS-03, fixtures: [LAY/print-headings, LAY/gridlines-print] }
@@ -135,16 +135,16 @@ features:
   - { id: F-LAY-scale,           area: LAY, title: "fixed scale 10–400",                                milestone: M1,  fs: FS-03, fixtures: [LAY/scale-clamp] }
   - { id: F-LAY-shape,           area: LAY, title: "DrawingML autoshape (xdr:sp) drawn in its anchor rectangle", milestone: M1,  fs: FS-19, fixtures: [LAY/drawing-extent, LAY/shapes-flagged, LAY/shapes-basic, LAY/connectors, LAY/shape-rotation, LAY/shape-rules, LAY/shape-looks, LAY/shape-outlines, LAY/shape-fills, IMG/picture-looks] }
   - { id: F-LAY-shape-geometry-other, area: LAY, title: "DrawingML preset geometry of a name the standard does not have, reported and not drawn", milestone: OUT, fs: FS-19, fixtures: [LAY/unknown-preset] }
-  - { id: F-LAY-shrink,          area: LAY, title: "shrink-to-fit",                                     milestone: M1,  fs: FS-03, fixtures: [LAY/shrink-to-fit] }
+  - { id: F-LAY-shrink,          area: LAY, title: "shrink-to-fit",                                     milestone: M1,  fs: FS-03, fixtures: [LAY/shrink-to-fit, LAY/center-across] }
   - { id: F-LAY-slicer,          area: LAY, title: "Slicers and timelines, drawn as Excel prints them",  milestone: M1,  fs: FS-03, fixtures: [LAY/slicer-flagged, LAY/slicers, LAY/timelines] }
   - { id: F-LAY-smartart,        area: LAY, title: "SmartArt diagram (xdr:graphicFrame over diagram graphicData) drawn from the finished drawing the file brings", milestone: M1, fs: FS-03, fixtures: [LAY/smartart, LAY/smartart-flagged] }
-  - { id: F-LAY-spill,           area: LAY, title: "text overflow into neighbours",                     milestone: M1,  fs: FS-03, fixtures: [LAY/spill] }
+  - { id: F-LAY-spill,           area: LAY, title: "text overflow into neighbours",                     milestone: M1,  fs: FS-03, fixtures: [LAY/spill, LAY/center-across] }
   - { id: F-LAY-stacked,         area: LAY, title: "vertical stacked text (255)",                       milestone: M1,  fs: FS-03, fixtures: [LAY/rotation-stacked, LAY/turned-cells, LAY/turned-lines] }
   - { id: F-LAY-textbox,         area: LAY, title: "DrawingML text box (xdr:sp with txBox) and its text body", milestone: M1,  fs: FS-19, fixtures: [IMG/embedded-objects, LAY/shapes-flagged, LAY/textbox-rich, LAY/group-shapes, LAY/shape-rotation, LAY/shapes-basic, LAY/shape-rules] }
   - { id: F-LAY-titles,          area: LAY, title: "print titles (repeat rows/cols)",                   milestone: M1,  fs: FS-03, fixtures: [LAY/titles-repeat, LAY/page-windows, LAY/pivot-pages] }
   - { id: F-LAY-used-range,      area: LAY, title: "used-range trimming",                               milestone: M1,  fs: FS-03, fixtures: [LAY/used-range-trim, LAY/used-range-cf, LAY/drawing-extent, LAY/hidden-row-extent, LAY/stray-cell, LAY/printed-pages] }
   - { id: F-LAY-valign,          area: LAY, title: "top/center/bottom vertical alignment",              milestone: M1,  fs: FS-03, fixtures: [LAY/halign-general] }
-  - { id: F-LAY-wrap,            area: LAY, title: "wrap text",                                         milestone: M1,  fs: FS-03, fixtures: [LAY/wrap-greedy, LAY/wrap-hard-lf, LAY/turned-lines, LAY/marked-lines] }
+  - { id: F-LAY-wrap,            area: LAY, title: "wrap text",                                         milestone: M1,  fs: FS-03, fixtures: [LAY/wrap-greedy, LAY/wrap-hard-lf, LAY/turned-lines, LAY/marked-lines, LAY/center-across] }
 
   # --- CF (FS-04) ---
   - { id: F-CF-above-avg,         area: CF, title: "aboveAverage all variants",                             milestone: M1, fs: FS-04, fixtures: [CF/above-average] }

@@ -10,8 +10,7 @@ namespace Rendlio.Layout.Tests;
 /// <remarks>
 /// The fixture pins what a page draws; this pins the section clause by clause, including the
 /// preconditions no workbook here declares (a shrink-to-fit cell, a rotated one, a stacked one, a
-/// <c>justify</c> one) and the two rows of step 1's table — <c>fill</c> and <c>centerContinuous</c> —
-/// that are "never" rather than a direction.
+/// <c>justify</c> one) and the row of step 1's table, <c>fill</c>, that is "never" rather than a direction.
 /// </remarks>
 public sealed class CellSpillTests
 {
@@ -59,11 +58,11 @@ public sealed class CellSpillTests
     [InlineData(HorizontalAlignment.Center, true, true)]
     [InlineData(HorizontalAlignment.General, false, true)]
     [InlineData(HorizontalAlignment.Fill, false, false)]
-    [InlineData(HorizontalAlignment.CenterContinuous, false, false)]
+    [InlineData(HorizontalAlignment.CenterContinuous, true, true)]
     public void Step_1s_direction_table_is_read_off_the_resolved_alignment(
         HorizontalAlignment alignment, bool left, bool right)
     {
-        // "left-aligned → right; right-aligned → left; center → both …; fill/centerContinuous →
+        // "left-aligned → right; right-aligned → left; center and centerContinuous → both …; fill →
         // never." `general` is on the table through §8.2's classification, and §8.8's first
         // precondition makes its answer `left` every time it is reached: only text gets this far.
         SpillSides sides = CellSpill.SidesOf(
@@ -271,7 +270,7 @@ public sealed class CellSpillTests
     [Fact]
     public void A_direction_the_table_withholds_reaches_no_edge_either()
     {
-        // Step 1's two "never" rows do not walk, so they cannot run out of columns: a `fill` cell on
+        // Step 1's "never" row does not walk, so it cannot run out of columns: a `fill` cell on
         // the range's last column records nothing: §8.8 never reached it.
         Row row = TestSheets.PlainRow(1, TestSheets.Text("F1", "wide"));
 

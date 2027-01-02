@@ -76,11 +76,6 @@ internal enum CellRecordArm
     /// answer-and-remember, which is why that one is documented as once per arm taken.
     /// </summary>
     SpillTrimEdge,
-
-    /// <summary>
-    /// The same status for a text that goes on on the next page where Excel may leave the rest out (§8.8, <b>OPEN-61</b>).
-    /// </summary>
-    SpillNextPage,
 }
 
 /// <summary>

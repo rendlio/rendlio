@@ -178,7 +178,7 @@ internal sealed class TextReach : ITextReach
             HorizontalAlignment.General or HorizontalAlignment.Left =>
                 pad + ContentGeometry.Indent(alignment.Indent, _spacePx) + text,
             HorizontalAlignment.Center => (width + text + pad - 1) / 2.0,
-            HorizontalAlignment.CenterContinuous => (RunPx(row, cell, CenterContinuousRuns.LastColumn(sheet, _styles, row, cell, row.Cells[^1].Ref.Col1, _merges)) + text + pad - 1) / 2.0,
+            HorizontalAlignment.CenterContinuous => (AcrossPx(sheet, row, cell) + text + pad - 1) / 2.0,
             HorizontalAlignment.Fill when filled => FilledPx(sheet, row, cell, text, HiddenPx(runs, location), pad),
             _ => width,
         };
@@ -248,7 +248,7 @@ internal sealed class TextReach : ITextReach
             _ => angle > 0 ? ContentEdge.Left : ContentEdge.Right,
         };
         int width = alignment.Horizontal == HorizontalAlignment.CenterContinuous
-            ? RunPx(row, cell, CenterContinuousRuns.LastColumn(sheet, _styles, row, cell, row.Cells[^1].Ref.Col1, _merges))
+            ? AcrossPx(sheet, row, cell)
             : WidthPx(cell.Ref.Col1);
         if (edge == ContentEdge.Right)
         {
@@ -277,8 +277,12 @@ internal sealed class TextReach : ITextReach
         return (edge == ContentEdge.Left ? padPx / 2.0 : 0.0) + (frame.Covers(places, lines, centred: false).ToPt / pixelPt);
     }
 
-    /// <summary>The columns a text is centred or repeated over (§8.2), in printer pixels.</summary>
+    /// <summary>The columns a text is centred across (§8.2), in printer pixels.</summary>
     /// <remarks>Up to the last cell the row states: a row or a column formatted as a whole would run to the sheet's end.</remarks>
+    private int AcrossPx(Sheet sheet, Row row, Cell cell) => RunPx(row, cell, CenterContinuousRuns.LastColumn(
+        sheet, _styles, row, cell, row.Cells[^1].Ref.Col1, _merges, column => WidthPx(column) <= 0));
+
+    /// <summary>The columns from a cell's own to the last one of its run, in printer pixels.</summary>
     private int RunPx(Row row, Cell cell, int last)
     {
         int width = 0;

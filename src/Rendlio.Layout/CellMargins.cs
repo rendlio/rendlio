@@ -8,7 +8,9 @@ namespace Rendlio.Layout;
 /// on the right, and in the middle stands four to the right.
 /// </para>
 /// <para>
-/// A cell that wraps ends four pixels nearer to the right edge, and in the middle stands two to the right.
+/// A cell that wraps ends four pixels nearer to the right edge, and in the middle stands two to the right. One whose text is
+/// centred across columns (§8.2), one column too, ends three nearer than that: read off 7,333 cells in five fonts, over one,
+/// two and three columns, at 100 and 60 %. With two pixels more or less, forty of them are divided otherwise than in Excel.
 /// </para>
 /// <para>
 /// Read off seven sizes of nine fonts at 100 and 60 %, and off four at 90, 70, 50 and 40 %: within a pixel. The pixels
@@ -24,6 +26,8 @@ internal readonly record struct CellMargins(double LeftPt, double RightPt, doubl
 
     private const int CenterShiftPx = 4;
 
+    private const int AcrossPx = 3;
+
     /// <summary>What a turned or stacked text leaves free, whatever its font.</summary>
     internal static CellMargins Turned { get; } = new(LayoutConstants.HorizontalTextInsetPt, LayoutConstants.HorizontalTextInsetPt, 0.0);
 
@@ -32,14 +36,15 @@ internal readonly record struct CellMargins(double LeftPt, double RightPt, doubl
     /// <param name="sizePt">The size it is drawn at, before the page's scale.</param>
     /// <param name="scale">The page's scale.</param>
     /// <param name="divided">Whether the cell wraps.</param>
+    /// <param name="across">Whether its alignment is <c>centerContinuous</c>.</param>
     /// <returns>The margins.</returns>
-    internal static CellMargins Of(ExcelFont font, double sizePt, double scale, bool divided)
+    internal static CellMargins Of(ExcelFont font, double sizePt, double scale, bool divided, bool across = false)
     {
         double pixel = PrintedGrid.PrinterPixelPt / scale;
         int side = SidePx(font, sizePt * scale);
         return new CellMargins(
             (side + TextPx) * pixel,
-            (divided ? side - TextPx : side + TextPx) * pixel,
+            (!divided ? side + TextPx : across ? side - TextPx - AcrossPx : side - TextPx) * pixel,
             divided ? 0.0 : CenterShiftPx * pixel);
     }
 

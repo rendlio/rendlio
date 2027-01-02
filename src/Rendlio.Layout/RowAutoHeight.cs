@@ -460,8 +460,14 @@ internal sealed class RowAutoHeight
         _columns ??= new SheetColumnWidths(_sheet, _printed);
         ColMetric column = _columns.At(cell.Ref.Col1);
 
-        // The site is one column wide, which makes the measurement a property of the cell and not of
-        // the area that asked: §8.2's centerContinuous run and §8.8's spill are bounded by its edges.
+        // A level text that is centred across columns is divided in the width of all of them (§8.2, measured). Any other site is
+        // one column wide, which makes the measurement a property of the cell and not of the area that asked.
+        int last = format.Alignment is { Horizontal: HorizontalAlignment.CenterContinuous, TextRotation: 0 }
+            && CellContentLayout.WrapApplies(format.Alignment)
+            && column.WidthPt > 0.0
+            ? CenterContinuousRuns.LastColumn(
+                _sheet, _styles, entry, cell, entry.Cells[^1].Ref.Col1, _merges, other => _columns.At(other).WidthPt <= 0.0)
+            : column.Index;
         return _cells.Of(new CellSite(
             _sheet,
             entry,
@@ -469,11 +475,11 @@ internal sealed class RowAutoHeight
             format,
             column.WidthPt,
             roomPt ?? grid.DefaultRowHeightPt,
-            cell.Ref.Col1,
-            cell.Ref.Col1,
+            column.Index,
+            last,
             grid with
             {
-                Cols = [column],
+                Cols = [.. Enumerable.Range(column.Index, last - column.Index + 1).Select(_columns.At)],
                 Rows = [new RowMetric(entry.Index1, grid.DefaultRowHeightPt, Hidden: false, AutoGrown: false)],
             },
             _merges,

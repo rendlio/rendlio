@@ -86,9 +86,9 @@ committed bytes:
 6. The engine records `F-LAY-breaks` `rendered` twice — at `A10:F10` and `C1:C40` — and nothing for
    the three breaks that cut nothing; no warning is raised.
 
-The texts of `A20` and `A40` are wider than A to C, so they go on on the page beside them. Excel prints a text on like
-this in most sheets and leaves the rest out in this one (FS-03 OPEN-61), so the report names both cells, `F-LAY-spill`
-`approximated`, exit 1.
+The texts of `A20` and `A40` are wider than A to C. What is left of them falls on the fourth page, and nothing of it is
+drawn there, as in Excel's own print of these bytes (16.0.20625): no value stands on that page, so a text would have to
+reach its last column (FS-03 §8.2).
 
 ## Expectation at this milestone
 

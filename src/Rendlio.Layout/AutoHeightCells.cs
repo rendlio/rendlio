@@ -212,7 +212,8 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         return site with
         {
             DisplayFill = new LineFill(
-                _printed.FittingWidthPx(site.WidthPt, digitPx, IndentPx(site.Format.Alignment, location)),
+                _printed.FittingWidthPx(
+                    site.Grid.Cols.Sum(column => _printed.ColumnPx(column.WidthPt)), digitPx, IndentPx(site.Format.Alignment, location)),
                 runs => runs.Sum(run => _widths.DisplayPx(run, location)),
                 Cell: true),
         };

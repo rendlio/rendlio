@@ -1,0 +1,164 @@
+{"excel": "16.0.20625", "sheets": {
+"Wrap": [
+[["Namedue", 49.7, 95.4, 93.9],
+ ["Name", 112.0, 138.7, 141.1],
+ ["month", 110.3, 139.5, 155.7],
+ ["Nameand", 154.6, 199.9, 217.5],
+ ["Nameweek", 209.3, 262.3, 279.3],
+ ["age", 281.7, 297.6, 297.5],
+ ["größer", 274.6, 304.7, 312.1],
+ ["60", 284.0, 295.2, 326.6],
+ ["Sekund", 273.2, 305.3, 341.1],
+ ["Rufabfrage", 284.7, 334.0, 373.9],
+ ["größer60", 287.5, 331.3, 388.4],
+ ["Sekunden", 287.3, 330.7, 402.9],
+ ["Rufabfragegrößer60", 281.2, 376.9, 450.2],
+ ["Sekunden", 307.0, 350.4, 464.7],
+ ["5Sekunden", 283.1, 334.7, 526.5]]
+],
+"Shrink": [
+[["Rufabfragegrößer60Sekunden", 49.3, 86.2, 52.4],
+ ["Rufabfragegrößer60Sekunden", 49.8, 125.1, 72.4],
+ ["Rufabfragegrößer60Sekunden", 49.9, 164.2, 92.3]]
+],
+"RunsOver": [
+[["Aheadingthatisagooddeallongerthanitscolumns", 104.4, 341.1, 52.4],
+ ["Aheadingthatisagooddeallongerthanitscolumns", 121.3, 358.0, 72.4],
+ ["Aheadingthatisagooddeallongerthanitscolumns", 138.3, 375.0, 92.3],
+ ["Aheadingthatisagooddeallongerthanitscolumns", 121.3, 272.9, 112.2],
+ ["Aheadingthatisagooddeallongerthanitscolumns", 206.2, 358.0, 132.1],
+ ["Aheadingthatisagooddeallongerthanitscolumns", 121.3, 306.8, 152.1],
+ ["Aheadingthatisagooddeallongerthanitscolumns", 206.2, 239.1, 172.0],
+ ["Aheadingthatisagooddeallongerthanitscolumns", 121.3, 358.0, 191.9]]
+],
+"Numbers": [
+[["#####", 85.1, 112.5, 62.4],
+ ["1,234.50", 110.3, 149.2, 92.3],
+ ["1,234.50", 149.8, 188.7, 122.2],
+ ["#####", 85.1, 112.5, 152.1],
+ ["$1,234.50", 82.1, 149.2, 181.9],
+ ["$1,234.50", 81.6, 188.7, 211.9],
+ ["##", 203.4, 214.2, 241.7],
+ ["#####", 200.5, 216.5, 271.6],
+ ["########", 200.5, 216.5, 301.5],
+ ["#####", 195.1, 222.5, 331.4],
+ ["########", 186.9, 230.8, 361.3],
+ ["##", 203.2, 214.0, 376.2],
+ ["##", 203.2, 214.0, 390.7],
+ ["TRUE", 205.5, 228.7, 421.0],
+ ["7", 214.6, 219.7, 450.9],
+ ["1234567", 206.2, 245.1, 480.8]]
+],
+"Hidden": [
+[["Aheadingthat", 105.6, 170.9, 52.4],
+ ["Aheadingthat", 105.6, 170.9, 72.4],
+ ["Aheadingthat", 105.6, 170.9, 92.3],
+ ["Aheadingthatisagood", 67.6, 174.7, 112.2],
+ ["Aheadingthatisagood", 67.6, 174.7, 132.1]]
+],
+"Rows": [
+[["Rufabfr", 118.9, 152.1, 46.6],
+ ["row", 38.4, 55.7, 47.5],
+ ["age", 127.7, 143.6, 61.1],
+ ["größer", 120.6, 150.7, 75.6],
+ ["60", 130.0, 141.3, 90.1],
+ ["Sekund", 119.2, 151.3, 104.7],
+ ["en", 130.0, 140.5, 119.2],
+ ["Rufabfrage", 130.7, 180.0, 133.7],
+ ["row", 38.4, 55.7, 134.7],
+ ["größer60", 133.5, 177.3, 148.2],
+ ["Sekunden", 133.3, 176.7, 162.7],
+ ["Rufabfragegrößer60", 127.2, 222.9, 177.3],
+ ["row", 38.4, 55.7, 178.2],
+ ["Sekunden", 153.0, 196.4, 191.8],
+ ["row", 38.4, 55.7, 207.3]]
+],
+"Value": [
+[["Aheadingthati", 83.5, 153.5, 47.4],
+ ["Aheadingthatisago", 83.5, 172.3, 62.3],
+ ["Aheadingthatisagooddeal", 83.5, 172.3, 77.2],
+ ["Aheadingthatisagooddeallongert", 83.5, 172.3, 92.1],
+ ["Aheadingthatisagooddeallongerthanits", 83.5, 172.3, 106.9],
+ ["Aheadingthati", 114.4, 172.3, 121.8],
+ ["Aheadingthatisago", 101.5, 172.3, 136.7],
+ ["Aheadingthatisagooddeal", 85.0, 172.3, 151.6],
+ ["Aheadingthatisagooddeallongert", 66.2, 172.3, 166.5],
+ ["Aheadingthatisagooddeallongerthanits", 51.2, 172.3, 181.3],
+ ["Aheadingthati", 91.8, 161.8, 196.2],
+ ["Aheadingthatisago", 79.0, 172.3, 211.1],
+ ["Aheadingthatisagooddeal", 62.4, 172.3, 226.0],
+ ["Aheadingthatisagooddeallongert", 43.7, 172.3, 240.9],
+ ["Aheadingthatisagooddeallongerthanits", 37.0, 172.3, 255.8]],
+[["Aheadingthatisagooddeallongert", 37.0, 114.8, 92.1],
+ ["Aheadingthatisagooddeallongerthanits", 37.0, 144.5, 106.9],
+ ["Aheadingthatisagooddeallongert", 37.0, 97.5, 166.5],
+ ["Aheadingthatisagooddeallongerthanits", 37.0, 112.4, 181.3],
+ ["Aheadingthatisagooddeallongerthanits", 37.0, 89.7, 255.8]]
+],
+"Empty": [
+[["Aheadingthatisagooddeal", 83.5, 172.3, 47.4],
+ ["Aheadingthatisagooddeallongert", 83.5, 172.3, 62.3],
+ ["Aheadingthatisagooddeallongerthanits", 83.5, 172.3, 77.2],
+ ["Aheadingthatisagooddeallongerthanitscolu", 83.5, 172.3, 92.1],
+ ["Aheadingthatisagooddeal", 85.0, 172.3, 106.9],
+ ["Aheadingthatisagooddeallongert", 66.2, 172.3, 121.8],
+ ["Aheadingthatisagooddeallongerthanits", 51.2, 172.3, 136.7],
+ ["Aheadingthatisagooddeallongerthanitscolu", 40.6, 172.3, 151.6],
+ ["Aheadingthatisagooddeal", 62.4, 172.3, 166.5],
+ ["Aheadingthatisagooddeallongert", 43.7, 172.3, 181.3],
+ ["Aheadingthatisagooddeallongerthanits", 37.0, 172.3, 196.2],
+ ["Aheadingthatisagooddeallongerthanitscolu", 37.0, 172.3, 211.1]],
+[["Aheadingthatisagooddeallongerthanits", 37.0, 144.5, 77.2],
+ ["Aheadingthatisagooddeallongerthanitscolu", 37.0, 165.6, 92.1]]
+],
+"Cell": [
+[["Aheadingthatisagooddeal", 83.5, 172.3, 47.4],
+ ["Aheadingthatisagooddeallongerthanits", 83.5, 172.3, 62.3],
+ ["Aheadingthatisagooddeal", 85.0, 172.3, 77.2],
+ ["Aheadingthatisagooddeallongerthanits", 51.2, 172.3, 92.1],
+ ["Aheadingthatisagooddeal", 62.4, 172.3, 106.9],
+ ["Aheadingthatisagooddeallongerthanits", 37.0, 172.3, 121.8],
+ ["AheadingthatisagooddeallongerthanitscolumnsAheadingthatisagooddeallongerthanitscolumns", 83.5, 172.3, 136.7]],
+[["AheadingthatisagooddeallongerthanitscolumnsAheadingthatisagooddeallongerthanitscolumns", 37.0, 172.3, 136.7]]
+],
+"Stopped": [
+[["Aheadingthatisagooddeallongerthanitscolumns", 83.5, 172.3, 47.4],
+ ["Aheadingthatisagooddeallongerthanitscolumns", 37.0, 172.3, 62.3]],
+[]
+],
+"StoppedToo": [
+[["Aheadingthatisagooddeallongerthanitscolumns", 83.5, 172.3, 47.4],
+ ["Aheadingthatisagooddeallongerthanitscolumns", 37.0, 172.3, 62.3]],
+[["Aheadingthatisagooddeallongerthanitscolumns", 37.0, 126.3, 47.4],
+ ["Aheadingthatisagooddeallongerthanitscolumns", 37.0, 109.8, 62.3]]
+],
+"Back": [
+[["Aheadingthatisagooddeallongerthanitscolumns", 37.0, 172.3, 47.4],
+ ["Aheadingthatisagooddeallongerthanitscolumns", 76.2, 172.3, 62.3],
+ ["Aheadingthatisagooddeallongerthanitscolumns", 98.8, 172.3, 77.2]],
+[["Aheadingthatisagooddeallongerthanitscolumns", 37.0, 79.1, 47.4],
+ ["Aheadingthatisagooddeallongerthanitscolumns", 37.0, 172.3, 62.3],
+ ["Aheadingthatisagooddeallongerthanitscolumns", 37.0, 172.3, 77.2],
+ ["Aheadingthatisa", 84.5, 167.3, 92.1]]
+],
+"Above": [
+[["Aheadingthatisagooddeallongerthanitscolumns", 128.7, 172.3, 62.3]],
+[["Aheadingthatisagooddeallongerthanitscolumns", 128.7, 172.3, 62.3]],
+[["Aheadingthatisagooddeallongerthanitscolumns", 128.7, 172.3, 77.2]],
+[["Aheadingthatisagooddeallongerthanitscolumns", 37.0, 81.1, 62.3]],
+[["Aheadingthatisagooddeallongerthanitscolumns", 37.0, 81.1, 62.3]],
+[]
+],
+"Below": [
+[["Aheadingthatisagooddeallongerthanitscolumns", 128.7, 172.3, 62.3]],
+[],
+[["Aheadingthatisagooddeallongerthanitscolumns", 37.0, 81.1, 62.3]],
+[]
+],
+"BelowNot": [
+[["Aheadingthatisagooddeallongerthanitscolumns", 128.7, 172.3, 62.3]],
+[],
+[],
+[]
+]
+}}

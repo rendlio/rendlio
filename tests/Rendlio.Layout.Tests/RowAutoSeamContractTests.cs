@@ -196,6 +196,7 @@ public sealed class RowAutoSeamContractTests
         CellSite wrapped = plain with
         {
             WidthPt = 60.0,
+            Grid = plain.Grid with { Cols = [plain.Grid.Cols[0] with { WidthPt = 60.0 }] },
             Cell = plain.Cell with { Value = TestSheets.Text("A1", text).Value },
             Format = plain.Format with { Alignment = CellAlignment.Default with { WrapText = true } },
         };

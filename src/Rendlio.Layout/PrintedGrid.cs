@@ -97,13 +97,13 @@ internal sealed record PrintedGrid(int DisplayDigitPx, int PrintedDigitPx, int D
     /// Read to the pixel: 638 texts of fifteen fonts on ten grids, each in columns that grow pixel by pixel. The padding
     /// goes by the font of the cell, and the characters are counted in digits of the grid font.
     /// </remarks>
-    /// <param name="columnWidthPt">The printed width of the column.</param>
+    /// <param name="columnPx">The width of the column on the display (<see cref="ColumnPx"/>), or of all a text is centred across.</param>
     /// <param name="cellDigitPx">The widest digit of the cell's font on the display.</param>
     /// <param name="indentPx">What the indent of the cell takes, on both sides where it has one on both.</param>
     /// <returns>The width; at least one pixel.</returns>
-    internal int FittingWidthPx(double columnWidthPt, int cellDigitPx, int indentPx)
+    internal int FittingWidthPx(int columnPx, int cellDigitPx, int indentPx)
     {
-        int room = ColumnPx(columnWidthPt) - GridMath.ColumnPaddingPx(cellDigitPx) - indentPx;
+        int room = columnPx - GridMath.ColumnPaddingPx(cellDigitPx) - indentPx;
 
         // The widest n with n + max(2, (n - 1) / (4 digits)) <= room.
         return Math.Max(1, room - Math.Max(2, room / ((4 * DisplayDigitPx) + 1)));

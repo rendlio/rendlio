@@ -359,14 +359,11 @@ internal sealed partial class CellContentLayout
 
     /// <summary>The detail every <c>F-LAY-spill</c> <c>approximated</c> occurrence carries.</summary>
     /// <remarks>
-    /// One sentence for its two causes, because the report keeps one detail for an id and a status (FS-09 §6). No warning
-    /// code beside it: FS-03's §16 table has no row for either and FS-00 §15 rule 2 bans inventing one.
+    /// No warning code beside it: FS-03's §16 table has no row for it and FS-00 §15 rule 2 bans inventing one.
     /// </remarks>
     internal const string SpillApproximatedDetail =
-        "This text is wider than its column and may stand on the page otherwise than in Excel. Either it is "
-        + "drawn wider than Excel counts it, as with another font, and is cut at the end of the print range. Or it "
-        + "runs over the edge of a page and goes on on the next one: Excel does so with a text that reaches the "
-        + "last printed column, and with any other in some sheets and not in others.";
+        "This text runs over the last printed column. It is drawn wider than Excel counts it, as with another font, and is "
+        + "cut at the end of the print range.";
 
     /// <summary>The detail an <c>F-NUM-fill-skip</c> <c>approximated</c> occurrence carries.</summary>
     internal const string IndentedFillDetail =
@@ -508,17 +505,6 @@ internal sealed partial class CellContentLayout
         _styles = styles;
         _report = report;
         _draws = draws;
-    }
-
-    /// <summary>Records a text of which another page shows the rest where Excel may not (§8.8, OPEN-61).</summary>
-    /// <param name="site">The cell.</param>
-    internal void ReportRest(CellSite site)
-    {
-        ArgumentNullException.ThrowIfNull(site);
-        string cellRef = site.Cell.Ref.ToA1();
-        RecordOf(site.Sheet.Name, cellRef, ReportLocation.ForCell(site.Sheet.Name, cellRef))
-            .Arm(CellRecordArm.SpillNextPage)
-            .Add(Features.F_LAY_Spill, FeatureStatus.Approximated, SpillApproximatedDetail);
     }
 
     private CellRecord RecordOf(string sheet, string cellRef, ReportLocation location) =>
@@ -777,13 +763,21 @@ internal sealed partial class CellContentLayout
         var printed = new PrintedText(_shaper, _fonts, _widths, laidOutAt, location);
 
         bool divided = WrapApplies(alignment);
-        CellMargins margins = upright ? CellMargins.Of(excel, font.SizePt, site.Scale, divided) : CellMargins.Turned;
+        var horizontal = HorizontalRule.Of(alignment, display.Class);
+
+        // The columns a text is centred across are one cell to it: it is divided, shrunk and placed in the width of all of
+        // them (§8.2, measured). A merged range is that cell already, because no run crosses one.
+        (int LastColumn, double WidthPt)? run = horizontal.Kind == HorizontalKind.CenterContinuous && site.Merge is null ? Across(site) : null;
+        double? acrossPt = run?.WidthPt;
+        int? acrossTo = run?.LastColumn > cell.Ref.Col1 ? run?.LastColumn : null;
+        double boxPt = upright && acrossPt is double whole ? whole : site.WidthPt;
+
+        CellMargins margins = upright ? CellMargins.Of(excel, font.SizePt, site.Scale, divided, run is not null) : CellMargins.Turned;
         double innerLeft = margins.LeftPt;
-        double innerWidth = site.WidthPt - margins.LeftPt - margins.RightPt;
+        double innerWidth = boxPt - margins.LeftPt - margins.RightPt;
         double centerShiftPt = margins.CenterShiftPt;
         double innerTop = LayoutConstants.VerticalTextInsetPt;
         double innerHeight = ContentGeometry.InnerHeight(site.HeightPt);
-        var horizontal = HorizontalRule.Of(alignment, display.Class);
         if (upright && horizontal.Spread != Spread.None && ComplexScript.IsIn(cell.Value))
         {
             horizontal = horizontal with { Edge = ContentEdge.Left, KeepsSpaces = true };
@@ -842,22 +836,7 @@ internal sealed partial class CellContentLayout
         bool hashes = site.DisplayFill is null ? display.HashesIn(alignment) : display.NumericHashEligible;
         bool wraps = WrapApplies(alignment) && (!hashes || (indents == 2 && indentPt > 0.0));
         bool shrinks = ShrinkApplies(alignment);
-        double shrinkToPt = ContentGeometry.InnerWidth(site.WidthPt) - takenPt - (indents * indentPt);
-        int? acrossTo = null;
-        double? acrossPt = null;
-
-        // §8.2's run "never crosses a merge", so a merged anchor's run is the range itself and its
-        // union inner box is already `innerWidth` (§8.9 sized the site). Asking the walk here would
-        // answer with the anchor's own column — the walk stops at the next member — and narrow the
-        // box the section widened.
-        if (horizontal.Kind == HorizontalKind.CenterContinuous && site.Merge is null)
-        {
-            // Over the whole run, also where the page or the range ends in the middle of it (measured).
-            int end = Math.Max(site.LastColumn, site.Row.Cells[^1].Ref.Col1);
-            int lastColumn = site.Later?.LastColumn ?? CenterContinuousRuns.LastColumn(site.Sheet, _styles, site.Row, cell, end, site.Merges);
-            acrossPt = site.Later?.WidthPt ?? RunWidth(site.Grid, cell.Ref.Col1, lastColumn);
-            acrossTo = lastColumn > cell.Ref.Col1 ? lastColumn : null;
-        }
+        double shrinkToPt = ContentGeometry.InnerWidth(boxPt) - takenPt - (indents * indentPt);
 
         // The run an upright text is repeated over (§8.2); a merged range is a run of its own.
         double? filledPt = null;
@@ -960,6 +939,19 @@ internal sealed partial class CellContentLayout
                 hashed = !stays;
             }
 
+            // As many hashes as the columns have room for that the value is centred across; but they stand in the first of
+            // those alone, and where the cell wraps they are divided in its width (measured).
+            if (hashed && upright && acrossTo is not null)
+            {
+                boxPt = site.WidthPt;
+                acrossPt = null;
+                acrossTo = null;
+                wraps = divided;
+                margins = CellMargins.Of(excel, font.SizePt, site.Scale, divided);
+                innerLeft = margins.LeftPt + takenPt - besidePt;
+                innerWidth = boxPt - margins.LeftPt - margins.RightPt - takenPt + besidePt;
+            }
+
             if (centred)
             {
                 // In the middle of the column, whatever alignment and indent the cell states, and whatever icon stands in it
@@ -1055,7 +1047,7 @@ internal sealed partial class CellContentLayout
         // A display that §8.7 sizes down has no copies, and no copy makes a row higher, whichever way the cell turns (all measured).
         (segments, FillGap? gap) = Filled(
             segments,
-            Math.Max(0.0, upright ? innerWidth + (acrossPt - site.WidthPt ?? 0.0) - besidePt - asidePt : alongPt),
+            Math.Max(0.0, upright ? innerWidth - besidePt - asidePt : alongPt),
             (upright && (shrinks || (inOnePiece && alignment.ShrinkToFit))) || site.DisplayFill is not null || site.AsksForRoom ? 0 : repeats,
             alignment.IsStacked ? static _ => 1.0 : advances.Of);
 
@@ -1135,9 +1127,8 @@ internal sealed partial class CellContentLayout
         // over the characters the page shows, so §6.7's entries are the cell's, are recorded once
         // however many lines there are, and are about what was drawn.
         // §8.5's trigger decides whether step 2 runs, and its width is step 2's own — `wIn − indentPt`
-        // and not the allowed rect, so a centerContinuous anchor fills to its own box and the run it
-        // is centred across is §8.2's question about where the filled block lands. A turned line is as long as
-        // its row is high.
+        // and not the allowed rect; of a text that is centred across columns it is the room of all of them (measured).
+        // A turned line is as long as its row is high.
         //
         // The division is made at the size the page is printed in, although the lines are laid out at full size: a small
         // page may put a word on another line (measured at eight scales).
@@ -1174,9 +1165,9 @@ internal sealed partial class CellContentLayout
             sizePt = shrink.SizePt;
             if (sizePt < font.SizePt)
             {
-                margins = CellMargins.Of(excel, sizePt, site.Scale, divided);
+                margins = CellMargins.Of(excel, sizePt, site.Scale, divided, run is not null);
                 innerLeft = margins.LeftPt + takenPt - besidePt;
-                innerWidth = site.WidthPt - margins.LeftPt - margins.RightPt - takenPt + besidePt;
+                innerWidth = boxPt - margins.LeftPt - margins.RightPt - takenPt + besidePt;
                 inner = new InnerBox(innerLeft, innerWidth, innerTop, innerHeight);
             }
         }
@@ -1244,13 +1235,8 @@ internal sealed partial class CellContentLayout
         List<SegmentPlacement> placements = [];
         double contentLeft = double.PositiveInfinity;
         double contentRight = double.NegativeInfinity;
-        double allowedWidth = innerWidth;
         double repeatedToPt = double.PositiveInfinity;
         CellReach? reach = null;
-        if (acrossPt is double run)
-        {
-            allowedWidth = run - margins.LeftPt - margins.RightPt;
-        }
 
         // The space a wrapped line ends in hangs over the edge the line is set against: Excel puts the visible text there, on
         // the right and in the middle too. Then the lines that are stretched, all at once.
@@ -1357,7 +1343,7 @@ internal sealed partial class CellContentLayout
                     break;
 
                 case HorizontalKind.CenterContinuous:
-                    left = ContentGeometry.HorizontalStart(ContentEdge.Center, innerLeft, allowedWidth, lineWidth - behindFillPt, indentPt: 0.0) + centerShiftPt + fillShiftPt;
+                    left = ContentGeometry.HorizontalStart(ContentEdge.Center, innerLeft, innerWidth, lineWidth - behindFillPt, indentPt: 0.0) + centerShiftPt + fillShiftPt;
                     right = left + lineWidth;
                     pieces.Place(shaped, line, left, baseline, sizePt, placements);
                     break;
@@ -1396,22 +1382,25 @@ internal sealed partial class CellContentLayout
 
         // Excel leaves a line out from four pixels before the text arrives at it (measured).
         double near = ClipPx * pixelPt;
-        if (filledPt is double whole && contentRight > site.WidthPt - near)
+        if (filledPt is double repeated && contentRight > site.WidthPt - near)
         {
             reach = new CellReach(
                 site.Later is null ? 0.0 : Math.Max(contentLeft - near, site.PaintLimit?.X ?? contentLeft),
-                Math.Min(contentRight + near, whole));
+                Math.Min(contentRight + near, repeated));
         }
 
         SpillExtent spill = SpillExtent.None;
-        if (CellSpill.Applies(alignment, display.Class, covering is not null, PrintRegions.HasContent(cell.Value))
-            && (contentLeft < frame - tolerance || contentRight > site.WidthPt - frame + tolerance))
+        // The hashes of a date, of TRUE and of an error value run over like a text, those of a number are cut (measured).
+        ValueClass spills = hashed && display.Class != ValueClass.Number ? ValueClass.Text : display.Class;
+        if (CellSpill.Applies(alignment, spills, covering is not null, PrintRegions.HasContent(cell.Value))
+            && (contentLeft < frame - tolerance || contentRight > boxPt - frame + tolerance))
         {
             spill = CellSpill.Extend(
                 site,
                 CellSpill.SidesOf(horizontal),
                 Math.Max(0.0, frame - contentLeft),
-                Math.Max(0.0, contentRight - site.WidthPt + frame));
+                Math.Max(0.0, contentRight - boxPt + frame),
+                acrossTo);
 
             // The occurrence is the overflow and not the candidacy. `F-LAY-spill` is registered as
             // "text overflow into neighbours", and nothing in a workbook selects it — FS-13 OPEN-18
@@ -1428,10 +1417,10 @@ internal sealed partial class CellContentLayout
             {
                 // At the end of its own cell Excel leaves the line out also where an indent sets the whole text beyond it
                 // (measured, sheet FourDeep of STY/pivot-style-parts).
-                double from = spill.RightPt > 0.0 ? Math.Min(contentLeft, site.WidthPt) : contentLeft;
+                double from = spill.RightPt > 0.0 ? Math.Min(contentLeft, boxPt) : contentLeft;
                 reach = new CellReach(
                     Math.Max(from - near, -spill.LeftPt),
-                    Math.Min(contentRight + near, site.WidthPt + spill.RightPt));
+                    Math.Min(contentRight + near, boxPt + spill.RightPt));
                 record.Arm(CellRecordArm.SpillNeighbour).Add(Features.F_LAY_Spill, FeatureStatus.Rendered);
             }
         }
@@ -1550,7 +1539,7 @@ internal sealed partial class CellContentLayout
         // can take both, when a neighbour admits its overflow before the walk runs out of columns at
         // that same edge. One key would silence the second write, which is what CellRecordArm exists
         // to refuse — CellRecordArm.SpillTrimEdge.
-        if (spill.RightAtTrimEdge && contentRight > site.WidthPt + spill.RightPt - frame + LayoutConstants.Eps)
+        if (spill.RightAtTrimEdge && contentRight > boxPt + spill.RightPt - frame + LayoutConstants.Eps)
         {
             record.Arm(CellRecordArm.SpillTrimEdge).Add(
                 Features.F_LAY_Spill,
@@ -1916,7 +1905,7 @@ internal sealed partial class CellContentLayout
     /// <param name="display">The display it came from.</param>
     /// <param name="filled">Whether the format fills the cell with a character.</param>
     /// <param name="text">Where the text stands; in a cell that wraps, where its number would stand without that.</param>
-    /// <param name="widthPt">The cell's width.</param>
+    /// <param name="widthPt">The width of the cell, or of the columns its text is centred across.</param>
     /// <param name="overLeftPt">How wide the cells are that the text runs over on its left.</param>
     /// <param name="across">Whether it is centred across columns; its line keeps its length then, where the text begins further left (OPEN-73).</param>
     /// <param name="margins">What the text leaves free beside it.</param>
@@ -2554,6 +2543,21 @@ internal sealed partial class CellContentLayout
     private static bool Visible(IReadOnlyList<OutSegment> segments, CellDisplay display) =>
         new CellDisplay(segments, display.ColorOverride, display.Class, display.NumericHashEligible).IsVisible;
 
+    /// <summary>The columns a cell's text is centred across (§8.2): the last of them, and how wide they are together.</summary>
+    /// <remarks>Over the whole run, also where the page or the range ends in the middle of it (measured).</remarks>
+    private (int LastColumn, double WidthPt) Across(CellSite site)
+    {
+        if (site.Later is LaterPart later)
+        {
+            return (later.LastColumn, later.WidthPt);
+        }
+
+        int end = Math.Max(site.LastColumn, site.Row.Cells[^1].Ref.Col1);
+        int last = CenterContinuousRuns.LastColumn(
+            site.Sheet, _styles, site.Row, site.Cell, end, site.Merges, column => ColumnWidth(site.Grid, column) <= 0.0);
+        return (last, RunWidth(site.Grid, site.Cell.Ref.Col1, last));
+    }
+
     /// <summary>The width of several columns together, hidden ones at zero: of a centerContinuous run (§8.2), of a merged range.</summary>
     internal static double RunWidth(SheetGrid grid, int first, int last)
     {
@@ -2648,7 +2652,7 @@ internal sealed partial class CellContentLayout
     /// <summary>The three shapes §8.2's rows come in, once <c>general</c> is classified.</summary>
     /// <remarks>
     /// Internal rather than private because §8.8 step 1's direction table is keyed on it — <c>fill</c>
-    /// and <c>centerContinuous</c> "never" spill, and the three edges each name a side — and that
+    /// "never" spills, <c>centerContinuous</c> does to both sides, and the three edges each name a side — and that
     /// table belongs beside the walk it governs (<see cref="CellSpill.SidesOf"/>).
     /// </remarks>
     internal enum HorizontalKind

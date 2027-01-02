@@ -14,7 +14,7 @@ namespace Rendlio.Layout;
 /// <param name="Right">Whether it may run into the columns right of it (the <c>left</c> row).</param>
 internal readonly record struct SpillSides(bool Left, bool Right)
 {
-    /// <summary>Neither side — §8.8 step 1's <c>fill</c> and <c>centerContinuous</c> rows.</summary>
+    /// <summary>Neither side — §8.8 step 1's <c>fill</c> row.</summary>
     internal static SpillSides None { get; }
 
     /// <summary>Whether §8.8 step 2's walk runs at all.</summary>
@@ -177,10 +177,10 @@ internal static class CellSpill
 
     /// <summary>§8.8 step 1's direction table: which sides a resolved §8.2 rule spills into.</summary>
     /// <param name="rule">§8.2's row, as <see cref="CellContentLayout.HorizontalRule.Of"/> resolved it.</param>
-    /// <returns>The sides; <see cref="SpillSides.None"/> for <c>fill</c> and <c>centerContinuous</c>.</returns>
+    /// <returns>The sides; <see cref="SpillSides.None"/> for <c>fill</c>.</returns>
     /// <remarks>
-    /// §8.8 step 1 verbatim: "left-aligned → right; right-aligned → left; center → both, half the
-    /// overhang each side; <c>fill</c>/<c>centerContinuous</c> → never." The rows are read off the
+    /// §8.8 step 1 verbatim: "left-aligned → right; right-aligned → left; <c>center</c> and <c>centerContinuous</c> →
+    /// both, half the overhang each side; <c>fill</c> → never." The rows are read off the
     /// resolved rule rather than off <c>alignment/@horizontal</c>, which is what carries §8.2's
     /// <c>general</c> row into the table — and §8.8's own first precondition makes that row's answer
     /// <c>left</c> every time it is reached, since <c>general</c> over text is left-aligned and
@@ -197,9 +197,8 @@ internal static class CellSpill
             _ => throw new ArgumentOutOfRangeException(nameof(rule), rule, "FS-03 §8.2 has three edge rules."),
         },
 
-        // "fill/centerContinuous → never". Both draw against a box of their own — the copies of the
-        // one and the run's union of the other — and §8.8 gives neither a direction.
-        CellContentLayout.HorizontalKind.Fill or CellContentLayout.HorizontalKind.CenterContinuous => SpillSides.None,
+        CellContentLayout.HorizontalKind.CenterContinuous => new SpillSides(Left: true, Right: true),
+        CellContentLayout.HorizontalKind.Fill => SpillSides.None,
         _ => throw new ArgumentOutOfRangeException(nameof(rule), rule, "FS-03 §8.2 has three shapes of horizontal rule."),
     };
 
@@ -208,9 +207,10 @@ internal static class CellSpill
     /// <param name="sides">§8.8 step 1's directions for the cell.</param>
     /// <param name="overLeftPt">How far the text runs past the cell's left edge: past the page the walk goes no further than that.</param>
     /// <param name="overRightPt">The same on the right.</param>
+    /// <param name="lastOwn">The last column the text is centred across (§8.2), or <see langword="null"/> for the cell's own.</param>
     /// <returns>The admitted widths and counts; <see cref="SpillExtent.None"/> when nothing admits.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="site"/> is <see langword="null"/>.</exception>
-    internal static SpillExtent Extend(CellSite site, SpillSides sides, double overLeftPt = 0.0, double overRightPt = 0.0)
+    internal static SpillExtent Extend(CellSite site, SpillSides sides, double overLeftPt = 0.0, double overRightPt = 0.0, int? lastOwn = null)
     {
         ArgumentNullException.ThrowIfNull(site);
 
@@ -225,7 +225,7 @@ internal static class CellSpill
             : (0.0, 0, false);
         int end = Math.Max(site.LastColumn, site.TrimmedColumns?.Last ?? CellRef.MaxColumn);
         (double rightPt, int rightColumns, bool rightAtEnd) = sides.Right
-            ? Walk(site, own + 1, site.LastColumn, end, overRightPt, step: 1)
+            ? Walk(site, (lastOwn ?? own) + 1, site.LastColumn, end, overRightPt, step: 1)
             : (0.0, 0, false);
 
         return new SpillExtent(

@@ -10,8 +10,8 @@ section never reaches.
 
 §8.8 verbatim: "Applies only to: FS-02-classified **text** (never numbers/dates — §8.1 hash rule),
 `wrapText=0`, no shrink, rotation = 0, not merged, cell's own value non-empty, text wider than
-`wIn`. 1. Spill direction(s): left-aligned → right; right-aligned → left; center → both, half the
-overhang each side; `fill`/`centerContinuous` → never. 2. A neighbour admits spill iff it has **no
+`wIn`. 1. Spill direction(s): left-aligned → right; right-aligned → left; center and `centerContinuous`
+→ both, half the overhang each side; `fill` → never. 2. A neighbour admits spill iff it has **no
 cached value/inline string** (style-only cells admit spill) and is not part of a merged range and is
 not hidden (width 0 blocks nothing — skip over it, it contributes 0 width). Extend cell by cell
 until the first non-admitting cell or the end of the text. 3. Allowed paint rect = the union

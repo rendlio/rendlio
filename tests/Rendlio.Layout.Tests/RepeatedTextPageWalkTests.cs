@@ -37,7 +37,8 @@ public sealed class RepeatedTextPageWalkTests
     [InlineData("a hidden row between, with a value in D", 0)]
     [InlineData("a hidden row at the foot, with a value in D", 2)]
     [InlineData("a hidden row at the head, with a value in D", 2)]
-    [InlineData("a value in the hidden column D", 0)]
+    [InlineData("a value in the hidden column D", 1)]
+    [InlineData("a value in the hidden column E", 1)]
     [InlineData("a merged range from C on", 0)]
     [InlineData("a value in D on the page below", 2)]
     public void Copies_go_on_from_the_first_column_of_the_page_that_has_a_value(string what, int? place)
@@ -53,6 +54,7 @@ public sealed class RepeatedTextPageWalkTests
             "a hidden row at the foot, with a value in D" => With(PlainRow(4, Mark("F4")), HiddenRow(5, Mark("D5"))),
             "a hidden row at the head, with a value in D" => With(HiddenRow(1, Mark("D1")), PlainRow(4, Mark("F4"))),
             "a value in the hidden column D" => With(PlainRow(4, Mark("D4"), Mark("F4"))) with { Columns = [ColumnsOfWidth(1, 3, 10.0), HiddenColumns(4, 4), ColumnsOfWidth(5, 9, 10.0)] },
+            "a value in the hidden column E" => With(PlainRow(4, Mark("E4"))) with { Columns = [ColumnsOfWidth(1, 4, 10.0), HiddenColumns(5, 5), ColumnsOfWidth(6, 9, 10.0)] },
             "a merged range from C on" => With(PlainRow(4, Mark("C4"), Mark("F4"))) with { Merges = [Range("C4", "D5")] },
             "a value in D on the page below" => With(PlainRow(4, Mark("F4")), PlainRow(6, Mark("D6"))) with { Print = Broken(gridlines: false, 5) },
             _ => throw new ArgumentOutOfRangeException(nameof(what), what, "No such case."),
@@ -77,7 +79,7 @@ public sealed class RepeatedTextPageWalkTests
         (first + widthPt).ShouldBeGreaterThanOrEqualTo((column * ColumnPt) - 1.0);
         double steps = (first + (3 * ColumnPt)) / widthPt;
         steps.ShouldBe(Math.Round(steps), 1e-6);
-        double edge = own[0].XPt + ((what.EndsWith("hidden column D", StringComparison.Ordinal) ? 2 : 3) * ColumnPt);
+        double edge = own[0].XPt + ((what.Contains("hidden column", StringComparison.Ordinal) ? 2 : 3) * ColumnPt);
         later[^1].XPt.ShouldBeInRange(edge - (2 * widthPt), edge);
         Copies(pages[second + 1]).ShouldBeEmpty("no value stands on the third page");
     }
@@ -317,9 +319,9 @@ public sealed class RepeatedTextPageWalkTests
     /// thousand times the row.
     /// </summary>
     [Fact]
-    public void The_first_value_is_looked_for_once_for_a_band_of_rows()
+    public void The_first_value_is_looked_for_once_for_a_band_of_rows_and_once_for_the_sheet()
     {
-        Walks(Fill).ShouldBeLessThanOrEqualTo(Walks(Plain) + 1);
+        Walks(Fill).ShouldBeLessThanOrEqualTo(Walks(Plain) + 2);
 
         static int Walks(int style)
         {
@@ -358,16 +360,19 @@ public sealed class RepeatedTextPageWalkTests
         }
     }
 
-    /// <summary>A value in a hidden column stands where the next shown one begins, and a run that ends in it does not reach that.</summary>
-    /// <param name="last">The last column of the run; the fourth is hidden and holds the value.</param>
+    /// <summary>A page begins with its first column that shows: a value in a hidden one before that does not count.</summary>
+    /// <param name="last">The last column of the run; the fourth is hidden, and the first behind the edge of the page.</param>
+    /// <param name="value">Where the only value stands.</param>
     /// <param name="goesOn">Whether the rest of the text is printed on the second page.</param>
     [Theory]
-    [InlineData(4, false)]
-    [InlineData(5, true)]
-    public void A_centred_text_whose_run_ends_in_the_hidden_column_of_the_value_does_not_go_on(int last, bool goesOn)
+    [InlineData(4, "D4", false)]
+    [InlineData(5, "D4", false)]
+    [InlineData(4, "E4", true)]
+    [InlineData(5, "E4", true)]
+    public void A_centred_text_goes_on_where_it_reaches_a_value_in_a_column_that_shows(int last, string value, bool goesOn)
     {
         const string Heading = "A heading over four columns";
-        Sheet sheet = With(Run(2, last, Heading, Centred, first: 2), [PlainRow(4, Mark("D4"))]) with
+        Sheet sheet = With(Run(2, last, Heading, Centred, first: 2), [PlainRow(4, Mark(value))]) with
         {
             Columns = [ColumnsOfWidth(1, 3, 10.0), HiddenColumns(4, 4), ColumnsOfWidth(5, 9, 10.0)],
         };
@@ -387,15 +392,19 @@ public sealed class RepeatedTextPageWalkTests
     /// <param name="text">What is repeated over A to D.</param>
     /// <param name="mark">The only value of the second page.</param>
     /// <param name="goesOn">Whether the rest of it is printed there.</param>
+    /// <param name="inItsRow">Whether the value stands in the row of the text and stops it.</param>
     [Theory]
     [InlineData("A text that is longer than the four columns it has, and by more than one", "E", true)]
+    [InlineData("A text that is longer than the four columns it has, and by more than one", "E", false, true)]
     [InlineData("A text that is longer than the four columns it has, and by more than one", "F", true)]
     [InlineData("A text that is longer than the four columns it has", "F", false)]
     [InlineData("ab", "E", false)]
     [InlineData("ab", "D", true)]
-    public void A_copy_that_is_longer_than_its_run_goes_on_where_it_reaches_the_first_value(string text, string mark, bool goesOn)
+    public void A_copy_that_is_longer_than_its_run_goes_on_where_it_reaches_the_first_value(string text, string mark, bool goesOn, bool inItsRow = false)
     {
-        Sheet sheet = With(Run(2, 4, text, Fill), [PlainRow(4, Mark(mark + "4"))]);
+        Sheet sheet = inItsRow
+            ? With([.. Run(2, 4, text, Fill), Mark(mark + "2")], [])
+            : With(Run(2, 4, text, Fill), [PlainRow(4, Mark(mark + "4"))]);
 
         IReadOnlyList<IrPage> pages = Pages(sheet);
 

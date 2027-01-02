@@ -2735,14 +2735,18 @@ public sealed class CellContentLayoutTests
     public void A_text_goes_on_over_the_pages_as_over_each_of_them_alone(string code)
     {
         // Eleven pages of nine default columns. The two texts in the middle of a row are of another length in each, so that
-        // they end in every part of a page.
+        // they end in every part of a page. A value in the first column of each page lets them go on there (§8.2).
         string numbers = string.Join(' ', Enumerable.Range(100, 60));
-        Sheet sheet = Of([.. Enumerable.Range(1, 40).Select(row => PlainRow(
-            row,
-            TestSheets.Text(FormattableString.Invariant($"A{row}"), "one"),
-            TestSheets.Text(FormattableString.Invariant($"AD{row}"), numbers[..(70 + (4 * row))]),
-            TestSheets.Text(FormattableString.Invariant($"BK{row}"), numbers[..(231 - (4 * row))]),
-            TestSheets.Text(FormattableString.Invariant($"CQ{row}"), "two")))]);
+        Sheet sheet = Of(
+        [
+            .. Enumerable.Range(1, 40).Select(row => PlainRow(
+                row,
+                TestSheets.Text(FormattableString.Invariant($"A{row}"), "one"),
+                TestSheets.Text(FormattableString.Invariant($"AD{row}"), numbers[..(70 + (4 * row))]),
+                TestSheets.Text(FormattableString.Invariant($"BK{row}"), numbers[..(231 - (4 * row))]),
+                TestSheets.Text(FormattableString.Invariant($"CQ{row}"), "two"))),
+            PlainRow(41, [.. Enumerable.Range(0, 11).Select(static page => Number(new CellRef(41, (9 * page) + 1).ToA1(), 1.0))]),
+        ]);
         foreach (HorizontalAlignment alignment in new[] { HorizontalAlignment.General, HorizontalAlignment.Right, HorizontalAlignment.Center })
         {
             StyleTable styles = Table(
@@ -2755,7 +2759,7 @@ public sealed class CellContentLayoutTests
             together.Count(static page => page.Length > 30).ShouldBeGreaterThan(5, "the texts are on many pages");
             for (int page = 0; page < together.Length; page++)
             {
-                DefinedName area = PrintArea(new CellRef(1, (9 * page) + 1).ToA1(), new CellRef(40, (9 * page) + 9).ToA1());
+                DefinedName area = PrintArea(new CellRef(1, (9 * page) + 1).ToA1(), new CellRef(41, (9 * page) + 9).ToA1());
                 together[page].ShouldBe(Texts(Pages(sheet, styles, area).ShouldHaveSingleItem()), $"page {page + 1}, {alignment}");
             }
         }
@@ -2772,19 +2776,19 @@ public sealed class CellContentLayoutTests
     public void A_text_is_as_long_on_a_sheet_as_when_that_sheet_is_printed_alone()
     {
         const string Long = "a text that runs on and on over the page";
-        Sheet wide = Of([Filled()], columns: [TestSheets.ColumnsOfWidth(1, 7, 3.0), TestSheets.ColumnsOfWidth(8, 8, 55.0)]);
-        Sheet narrow = Of([Filled()], name: "Sheet2", index: 1);
+        Sheet wide = Of(Filled(), columns: [TestSheets.ColumnsOfWidth(1, 7, 3.0), TestSheets.ColumnsOfWidth(8, 8, 55.0)]);
+        Sheet narrow = Of(Filled(), name: "Sheet2", index: 1);
         StyleTable styles = Table(Xf(numberFormatId: 49), numberFormats: null);
 
         string[] ofWide = Texts([wide]);
         string[] ofNarrow = Texts([narrow]);
 
-        ofWide.ShouldBe([Long, "last"]);
-        ofNarrow.ShouldBe([Long, Long, "last"]);
+        ofWide.ShouldBe([Long, "next", "last"]);
+        ofNarrow.ShouldBe([Long, Long, "next", "last"]);
         Texts([wide, narrow]).ShouldBe([.. ofWide, .. ofNarrow]);
         Texts([narrow, wide]).ShouldBe([.. ofNarrow, .. ofWide]);
 
-        static Row Filled() => PlainRow(1, TestSheets.Text("H1", Long), TestSheets.Text("T1", "last"));
+        static Row[] Filled() => [PlainRow(1, TestSheets.Text("H1", Long), TestSheets.Text("T1", "last")), PlainRow(2, TestSheets.Text("J2", "next"))];
 
         string[] Texts(Sheet[] sheets)
         {
@@ -2808,6 +2812,7 @@ public sealed class CellContentLayoutTests
     [InlineData(false, HorizontalAlignment.General, "A", "B")]
     [InlineData(false, HorizontalAlignment.Right, "ZY", "ZZ")]
     [InlineData(false, HorizontalAlignment.Center, "A", "ZZ")]
+    [InlineData(false, HorizontalAlignment.CenterContinuous, "A", "ZZ")]
     [InlineData(true, HorizontalAlignment.Right, "K", "ZZ")]
     public void A_page_that_a_text_does_not_reach_costs_nothing_under_any_format(
         bool titles, HorizontalAlignment alignment, string first, string second)
@@ -2867,22 +2872,6 @@ public sealed class CellContentLayoutTests
         double Only(DefinedName area) =>
             Pages(Of([PlainRow(1, TestSheets.Text("A1", "Foot"))], merges: [Range("A1", "A9")]), Xf(), area)
                 .ShouldHaveSingleItem().Ops.OfType<IrTextOp>().ShouldHaveSingleItem().YBaselinePt;
-    }
-
-    [Fact]
-    public void A_text_Excel_may_not_go_on_with_is_reported_at_its_cell()
-    {
-        // Excel goes on with every text that reaches the last printed column, and with others in some sheets only
-        // (FS-03 OPEN-61). The first of these is the last column's own, the second ends before the value in Z.
-        string words = new('x', 90);
-
-        NoApproximatedSpill(ReportOf(PlainRow(1, TestSheets.Text("H1", words))));
-        FeatureEntry rest = Spill(ReportOf(PlainRow(1, TestSheets.Text("H1", words)), PlainRow(3, Number("Z3", 1.0))), FeatureStatus.Approximated);
-        rest.Detail.ShouldBe(CellContentLayout.SpillApproximatedDetail);
-        rest.Count.ShouldBe(1);
-        rest.Locations.ShouldHaveSingleItem().Ref.ShouldBe("H1");
-
-        static CompatibilityReport ReportOf(params Row[] rows) => Report(Of(rows), Xf());
     }
 
     [Fact]

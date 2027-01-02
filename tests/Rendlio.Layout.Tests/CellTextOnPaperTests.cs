@@ -423,17 +423,30 @@ public sealed class CellTextOnPaperTests
             left);
     }
 
-    [Fact]
-    public void A_number_wider_than_all_the_columns_it_is_centred_across_is_hashed_in_the_middle_of_them()
+    /// <summary>
+    /// As many hashes as all the columns have room for, in the middle of the first one. Those of a number end with it, and what
+    /// is not a number runs over on both sides (LAY/center-across, sheet "Numbers").
+    /// </summary>
+    /// <param name="code">What makes a number or a date of the value.</param>
+    /// <param name="runsOver">Whether the line behind the first column gives way to the hashes.</param>
+    [Theory]
+    [InlineData("#,##0.00", false)]
+    [InlineData("dddd, d mmmm yyyy", true)]
+    public void A_value_wider_than_all_the_columns_it_is_centred_across_is_hashed_in_the_first_of_them(string code, bool runsOver)
     {
-        // The rule of FS-03 §8.1 and not a reading: Excel cuts these hashes in a way of its own.
         CellAlignment across = Plain with { Horizontal = HorizontalAlignment.CenterContinuous };
+        BorderRecord right = BorderRecord.None with { Right = new BorderEdge(BorderStyle.Thin, Color: null) };
 
         Printed page = Print(
-            100, 1.6, 20, new Spec("A1", 1234567.891, across, Code: "#,##0.00"), new Spec("B1", null, across), new Spec("C1", null, across));
+            100, 1.6, 20, new Spec("B1", 45000, across, Code: code, Border: right), new Spec("C1", null, across, Border: right), new Spec("D1", null, across), new Spec("F2", "x"));
 
-        page.Text.ShouldBe("####");
-        ((page.Words[0].LeftPx + page.Words[0].RightPx) / 2.0).ShouldBe((OnPaper.Column(1.6) * 1.5 / Px) + 4.0, 2.0);
+        double column = OnPaper.Column(1.6);
+        Word hashes = page.Words.Single(static word => word.Text[0] == '#');
+        hashes.Text.ShouldBe("####");
+        ((hashes.LeftPx + hashes.RightPx) / 2.0).ShouldBe((column * 1.5 / Px) + 4.0, 2.0);
+        (page.Clips.Count > 0 && page.Clips[0].W < column).ShouldBe(!runsOver);
+        page.HasVerticalLineAt(2.0 * column).ShouldBe(!runsOver);
+        page.HasVerticalLineAt(3.0 * column).ShouldBeTrue("the hashes end before the end of the second column");
     }
 
     [Theory]
@@ -762,6 +775,26 @@ public sealed class CellTextOnPaperTests
         }
 
         seen.Count.ShouldBe(2, "both sides of the rule were asked close to it");
+    }
+
+    /// <summary>An accounting underline belongs to all the columns a text is centred across (Excel, 1 to 3 columns of 7).</summary>
+    /// <param name="value">What is underlined.</param>
+    /// <param name="code">Its format.</param>
+    /// <param name="fromPt">Where Excel's line begins, from the left edge of the first column.</param>
+    /// <param name="toPt">Where it ends before the right edge of the last.</param>
+    [Theory]
+    [InlineData("Total", null, 1.7, 1.4)]
+    [InlineData(1234.5, "_(* #,##0.00_)", 5.0, 4.8)]
+    public void An_accounting_underline_runs_under_all_the_columns_a_text_is_centred_across(object value, string? code, double fromPt, double toPt)
+    {
+        CellAlignment across = Plain with { Horizontal = HorizontalAlignment.CenterContinuous };
+        FontRecord underlined = Font("Arial", 10) with { Underline = UnderlineKind.SingleAccounting };
+
+        IrRect rule = Print(
+            100, 7, 20, new Spec("A1", value, across, underlined, code), new Spec("B1", null, across), new Spec("C1", null, across)).Rules.ShouldHaveSingleItem();
+
+        (rule.X - AlignmentRun.BodyLeftPt).ShouldBe(fromPt, 0.4);
+        (AlignmentRun.BodyLeftPt + (3.0 * OnPaper.Column(7)) - rule.X - rule.W).ShouldBe(toPt, 0.4);
     }
 
     [Fact]

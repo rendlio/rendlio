@@ -1,7 +1,7 @@
 # LAY/center-continuous
 
-**Exercises:** FS-03 §8.2's `centerContinuous` row, and the membership rules **FS-03 OPEN-15** is
-open on — the run, the union of inner boxes it centres across, the clip to that union, and each of
+**Exercises:** FS-03 §8.2's `centerContinuous` row, and the membership rules **FS-03 OPEN-15**
+asked about — the run, the union of inner boxes it centres across, how far a wider text runs out of it (§8.8), and each of
 the three conditions that stop it.
 
 **Registered under:** `F-LAY-halign-cc` (FS-03 — "center-continuous alignment").
@@ -10,7 +10,8 @@ the three conditions that stop it.
 
 §8.2, verbatim: "run = this cell plus consecutive cells to the right whose style is also
 `centerContinuous` **and** which have no value; center the anchor's text across the union of the
-run's inner boxes; clip to the union; never crosses a merge or a cell with a value."
+run's inner boxes; a text that is wider than the union runs out of it at both sides, as §8.8 lets a centred one out
+of its cell; never crosses a merge or a cell with a value."
 
 Two A4 portrait sheets of six 20-character columns (116.76 pt each). Six columns are 700.56 pt against
 494.48 pt of printable body, so each sheet is **two strips**, the first being A–D — which is what
@@ -30,7 +31,7 @@ so it can neither join nor stop any run.
 The anchor string is **wider than one column and narrower than two**, deliberately. That makes
 "centred across the union" a different answer from "centred in its own inner box" by more than a
 rounding — so no clause can pass by another's number — and it makes the one-cell runs on `Stops`
-overflow, which is what gives "clip to the union" something to clip.
+overflow: into nothing at the left side of `A`, not into `B1`, which holds a value, and into `B3`, which does not.
 
 The merge is `C5:D5` rather than at the strip edge: the strip reaches D, `B5` holds no value and does
 state the style, so a run stopped at B is **the merge and nothing else**. The merge holds no value of
@@ -42,8 +43,7 @@ stop at A have to.
 ## Ground truth
 
 Excel's own print of these bytes (16.0.20625): the text of row 3 stands in the middle of A to F, on the first page, and the
-second page shows nothing of it. Each other anchor stands where it is drawn here. One difference is left, on `Stops`: a
-text wider than its run runs out on both sides in Excel and is cut to the run here.
+second page shows nothing of it. Each other anchor stands where it is drawn here, and shows the same letters.
 
 ## Provenance
 
@@ -80,8 +80,8 @@ would be a repair prompt rather than an open.
 5. A cell that holds a value stops it on the same terms.
 6. The merge stops it at B — two columns, and not the one the other two stop conditions give.
 7. The `Run` page owes no §8.10 wrapper (both its anchors fit their unions, so its only `clipRect` is
-   §12's page body frame); the two one-cell runs on `Stops` each owe one, clipped to **their own
-   inner box** — the union of a run of one — and their text overhangs it on both sides.
+   §12's page body frame); the two one-cell runs on `Stops` each owe one: that of row 1 is as wide as `A`, that of row 3
+   goes to the edge of the page, and of the runs it alone is recorded `F-LAY-spill` `rendered`.
 8. Seven anchors are recorded `F-LAY-halign-cc` `rendered`; a run's member cells hold no value and are
    laid out by nothing, so the id counts anchors.
 

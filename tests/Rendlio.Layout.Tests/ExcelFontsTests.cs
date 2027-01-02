@@ -247,19 +247,19 @@ public sealed class ExcelFontsTests
     {
         PrintedGrid grid = Square(digitPx);
 
-        grid.FittingWidthPx(columnPx * PrintedGrid.PrinterPixelPt, cellDigitPx, indentPx: 0).ShouldBeGreaterThanOrEqualTo(textPx);
-        grid.FittingWidthPx((columnPx - 1) * PrintedGrid.PrinterPixelPt, cellDigitPx, indentPx: 0).ShouldBeLessThan(textPx);
+        grid.FittingWidthPx(columnPx, cellDigitPx, indentPx: 0).ShouldBeGreaterThanOrEqualTo(textPx);
+        grid.FittingWidthPx(columnPx - 1, cellDigitPx, indentPx: 0).ShouldBeLessThan(textPx);
 
         // An indent takes as much as a padding does.
-        grid.FittingWidthPx((columnPx + 18) * PrintedGrid.PrinterPixelPt, cellDigitPx, indentPx: 18).ShouldBe(
-            grid.FittingWidthPx(columnPx * PrintedGrid.PrinterPixelPt, cellDigitPx, indentPx: 0));
+        grid.FittingWidthPx(columnPx + 18, cellDigitPx, indentPx: 18).ShouldBe(
+            grid.FittingWidthPx(columnPx, cellDigitPx, indentPx: 0));
     }
 
     [Theory]
     [InlineData(4)]
     [InlineData(0)]
     public void A_column_narrower_than_its_padding_has_a_pixel_for_its_text(int columnPx) =>
-        Square(13).FittingWidthPx(columnPx * PrintedGrid.PrinterPixelPt, cellDigitPx: 13, indentPx: 40).ShouldBe(1);
+        Square(13).FittingWidthPx(columnPx, cellDigitPx: 13, indentPx: 40).ShouldBe(1);
 
     [Theory]
 

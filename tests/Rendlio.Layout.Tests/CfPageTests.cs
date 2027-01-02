@@ -114,7 +114,7 @@ public sealed class CfPageTests
         [
             PlainRow(1, TestSheets.Text(column + "1", "x", style: 1)),
             PlainRow(2, TestSheets.Text(column + "2", "x", style: 1)),
-            PlainRow(3, TestSheets.Text("A3", "first"), TestSheets.Text("T3", "last")),
+            PlainRow(3, TestSheets.Text("A3", "first"), TestSheets.Text("J3", "next"), TestSheets.Text("T3", "last")),
         ]);
 
         On(With(sheet, twice)).ShouldBe(["x" + Added, "x" + Added]);

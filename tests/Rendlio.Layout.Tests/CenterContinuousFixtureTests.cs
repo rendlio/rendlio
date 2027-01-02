@@ -5,13 +5,14 @@ namespace Rendlio.Layout.Tests;
 
 /// <summary>
 /// <c>spec/fixtures/LAY/center-continuous</c> — FS-03 §8.2's <c>centerContinuous</c> row and the
-/// membership rules FS-03 <b>OPEN-15</b> is open on: the run, the union it centres across, the clip
-/// to that union, and each of the three conditions that stop it.
+/// membership rules FS-03 <b>OPEN-15</b> asked about: the run, the union it centres across, how far its
+/// text runs out of that union, and each of the three conditions that stop it.
 /// </summary>
 /// <remarks>
 /// §8.2 verbatim: "run = this cell plus consecutive cells to the right whose style is also
 /// <c>centerContinuous</c> <b>and</b> which have no value; center the anchor's text across the union
-/// of the run's inner boxes; clip to the union; never crosses a merge or a cell with a value."
+/// of the run's inner boxes; a text wider than the union runs out of it as §8.8 lets it; never crosses a merge or a
+/// cell with a value."
 /// Each clause below is one row of a sheet, and each lands the anchor on a
 /// different centre — so no two clauses can be satisfied by the same wrong answer.
 /// </remarks>
@@ -128,10 +129,9 @@ public sealed class CenterContinuousFixtureTests
     }
 
     [Fact]
-    public void The_anchor_is_clipped_to_the_union_and_not_to_its_own_cell()
+    public void A_text_wider_than_its_run_goes_on_where_nothing_stands_and_is_cut_at_a_value()
     {
-        // §8.2: "clip to the union", and §8.10: the wrapper only where the content does not provably
-        // fit. The anchor string is wider than one column and narrower than two, so the two halves of
+        // §8.8, and §8.10: the wrapper only where the content does not provably fit. The anchor string is wider than one column and narrower than two, so the two halves of
         // that are visible in one fixture.
         var run = AlignmentRun.Of(Fixture);
         PageText wide = run.OnPage(RunStrip)[0];
@@ -143,27 +143,26 @@ public sealed class CenterContinuousFixtureTests
         onRun[0].X.ShouldBe(AlignmentRun.BodyLeftPt - OnPaper.InsetPt, tolerance: Eps);
         onRun[1].W.ShouldBe((3.0 * Width) - (2.0 * MergeSpillRun.ClipInsetPt), tolerance: Eps);
 
-        // On the `Stops` page two runs are the anchor alone, so the text overhangs its union on both
-        // sides and each owes a wrapper — clipped to the union, which for a run of one cell is that
-        // cell's inner box, and never to a wider rect the text would have escaped through.
+        // On the `Stops` page two runs are the anchor alone, so the text overhangs its union on both sides. To the left
+        // there is no column in either row; to the right B1 holds a value and stops it, and in row 3 nothing stands up to the
+        // edge of the page. The text of row 5 has the columns of its run and ends before the merge. Excel's own print of this
+        // workbook shows the same letters.
         IrRect[] onStops =
         [
             .. run.Run.Result.Ir.Pages[StopsStrip].Ops.OfType<IrClipRectOp>()
                 .Select(static op => op.Rect)
-                .Where(static rect => Math.Abs(rect.X - AlignmentRun.BodyLeftPt - MergeSpillRun.ClipInsetPt) < Eps && rect.W < Width),
+                .Where(static rect => Math.Abs(rect.X - AlignmentRun.BodyLeftPt - MergeSpillRun.ClipInsetPt) < Eps),
         ];
 
-        onStops.Length.ShouldBe(2);
-        foreach (IrRect clip in onStops)
-        {
-            clip.X.ShouldBe(AlignmentRun.BodyLeftPt + MergeSpillRun.ClipInsetPt, tolerance: Eps);
-            clip.W.ShouldBe(Width - (2.0 * MergeSpillRun.ClipInsetPt), tolerance: Eps);
-        }
+        onStops.Select(static clip => Math.Round(clip.W + (2.0 * MergeSpillRun.ClipInsetPt), 6)).ShouldBe([Width, 4.0 * Width, 2.0 * Width]);
 
         // And the clipped anchors do overhang: centred, so half of the excess on each side.
         PageText narrow = run.OnPage(StopsStrip)[0];
         narrow.XPt.ShouldBeLessThan(AlignmentRun.InnerLeft(0, Width));
         narrow.RightPt.ShouldBeGreaterThan(AlignmentRun.InnerLeft(0, Width) + AlignmentRun.InnerWidth(1, Width));
+
+        run.Run.Feature(Features.F_LAY_Spill, FeatureStatus.Rendered).Locations
+            .Where(static at => at.Ref?.StartsWith('A') == true).ShouldBe([ReportLocation.ForCell("Stops", "A3")]);
     }
 
     [Fact]

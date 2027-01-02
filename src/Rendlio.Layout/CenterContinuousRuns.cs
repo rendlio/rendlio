@@ -11,10 +11,8 @@ namespace Rendlio.Layout;
 /// <c>centerContinuous</c> <b>and</b> which have no value; … never crosses a merge or a cell with
 /// a value." Every clause is one test in
 /// <see cref="LastColumn"/>, in the order the sentence states them, and the walk stops at the first
-/// that fails. Which is the provisional membership OPEN-15's row asks the rig about — whether the
-/// run cells must be value-empty, whether style-only cells qualify, whether it extends left — and
-/// the implementation is the sentence as written: value-empty, style-only qualifies, right only.
-/// <c>LAY/center-continuous</c> carries a probe for each of the stop conditions.
+/// that fails: a cell joins without a value, its style is enough, and only to the right (measured).
+/// <c>LAY/center-continuous</c> and <c>LAY/center-across</c> carry a probe for each of the stop conditions.
 /// </para>
 /// <para>
 /// <b>"No value" is §4.2(a)'s reading of a value</b>, <see cref="PrintRegions.HasContent"/>: an empty text is one, and
@@ -23,8 +21,12 @@ namespace Rendlio.Layout;
 /// </para>
 /// <para>
 /// <b>Neither a page nor the range ends a run.</b> Excel centres the text over all of it; the page the anchor stands on
-/// shows what falls on it, and the next one draws nothing (measured). How far to look is the caller's, because a row
-/// may be formatted as a whole.
+/// shows what falls on it, and a later one what reaches the first column that values count in there (§8.2, measured). How
+/// far to look is the caller's, because a row may be formatted as a whole.
+/// </para>
+/// <para>
+/// <b>A hidden column is passed over</b>, whatever it holds: a value in it ends no run, and neither does another alignment
+/// or none (measured).
 /// </para>
 /// <para>Pure over the sheet: no clock, no culture, no randomness.</para>
 /// </remarks>
@@ -37,7 +39,8 @@ internal static class CenterContinuousRuns
     /// <param name="anchor">The anchor cell — the one whose text is centred across the run.</param>
     /// <param name="lastColumn">The last column to look at.</param>
     /// <param name="merges">The sheet's merged ranges.</param>
-    /// <returns>The run's last column, 1-based; the anchor's own when nothing joins it.</returns>
+    /// <param name="hidden">Whether a column is hidden: such a one is passed over.</param>
+    /// <returns>The run's last column that is shown, 1-based; the anchor's own when nothing joins it.</returns>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
     internal static int LastColumn(
         Sheet sheet,
@@ -45,17 +48,24 @@ internal static class CenterContinuousRuns
         Row row,
         Cell anchor,
         int lastColumn,
-        MergeIndex merges)
+        MergeIndex merges,
+        Func<int, bool> hidden)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(styles);
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(anchor);
         ArgumentNullException.ThrowIfNull(merges);
+        ArgumentNullException.ThrowIfNull(hidden);
 
         int last = anchor.Ref.Col1;
         for (int column = anchor.Ref.Col1 + 1; column <= lastColumn; column++)
         {
+            if (hidden(column))
+            {
+                continue;
+            }
+
             // "never crosses a merge": a member of any merged range ends the run before it.
             if (merges.Covering(row.Index1, column) is not null)
             {
