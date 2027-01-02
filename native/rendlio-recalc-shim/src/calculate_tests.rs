@@ -424,6 +424,45 @@ fn a_reference_that_names_no_table_is_read_where_it_stands() {
     assert_eq!(results, expected);
 }
 
+/// A running total begins in a cell and ends in the table: `SUM(C$2:[@Qty])` is saved so. The cell and the colon
+/// are no part of the table's name, and a total that is not calculated is refused by name: `#REF!`, which
+/// Excel has for a table that is not there, is not what it has here (16.0.20625, 2027-01-02).
+#[test]
+fn a_range_from_a_cell_to_a_table_is_no_table_that_is_missing() {
+    let mut wrong = Vec::new();
+    for (formula, expected) in [
+        ("SUM(A$2:Sales[[#This Row],[Qty]])", "8"),
+        ("SUM(A$2:[[#This Row],[Qty]])", "8"),
+        ("SUM(A$2:[[#This Row],Qty])", "8"),
+        ("SUM(S!$A$2:Sales[[#This Row],[Qty]])", "8"),
+        ("SUM(first:Sales[[#This Row],[Qty]])", "8"),
+        ("COUNTA(A$2:Sales[[#This Row],[Qty]])", "2"),
+        ("IFERROR(SUM(A$2:Sales[Qty]),0)", "8"),
+    ] {
+        let mut book = below_c1(&[]);
+        book.names = vec![("first", wire::SCOPE_WORKBOOK, "S!$A$2")];
+        book.tables.push(Table {
+            name: "Sales".to_string(),
+            sheet: 0,
+            top: 1,
+            left: 1,
+            bottom: 3,
+            right: 4,
+            has_header: true,
+            has_totals: false,
+            columns: ["Qty", "Price", "Line", "Share"].map(str::to_string).to_vec(),
+        });
+        book.formulas.push((0, 3, 3, None, Ok(formula)));
+        if book.open().refused.is_empty() {
+            let results = book.results().unwrap();
+            if results != [format!("C3={expected}")] {
+                wrong.push(format!("{formula}: Excel {expected}, here {results:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// The half that 2.025 is short of in binary is short in Excel too, and a later month is counted in the year
 /// of the first date, but for one early in March: that is counted in its own.
 #[test]
