@@ -125,7 +125,7 @@ internal static partial class ChartFixtures
     /// <summary>
     /// §3.5's ordinal fallback twice — <c>alpha</c>'s x is a string cache and <c>beta</c> has no
     /// <c>c:xVal</c> at all, W4009 each — and §2's no-data series, <c>gamma</c>, whose <c>c:yVal</c>
-    /// carries no cache (W4001).
+    /// carries no cache over formulas that nobody calculated (W4001).
     /// </summary>
     private static RenderSheet TextXSheet(int part)
     {
@@ -162,6 +162,8 @@ internal static partial class ChartFixtures
                 Cell(AlphaY, at),
                 default,
                 Cell(BetaY, at),
+                default,
+                RenderCell.Uncalculated(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"D{at + 2}*2")),
             ]);
         }
 
@@ -191,7 +193,10 @@ internal static partial class ChartFixtures
 
         return new RenderSheet(
             Sheet,
-            ScatterGrid([RenderCell.Label("alpha day"), RenderCell.Label("alpha"), RenderCell.Label("beta day"), RenderCell.Label("beta")], [AlphaDates, AlphaY, BetaDates, BetaY]),
+            ScatterGrid(
+                [RenderCell.Label("alpha day"), RenderCell.Label("alpha"), RenderCell.Label("beta day"), RenderCell.Label("beta")],
+                [AlphaDates, AlphaY, BetaDates, BetaY],
+                [ScatterDateFormat, null, ScatterDateFormat, null]),
             [new ChartSpec(ScatterPart(part), chart, Sheet + " 1")]);
     }
 
@@ -199,19 +204,20 @@ internal static partial class ChartFixtures
     private static string ScatterPart(int index) =>
         $"xl/charts/chart{index.ToString(System.Globalization.CultureInfo.InvariantCulture)}.xml";
 
-    /// <summary>A header row and one row per point, a column per list, blanks left empty.</summary>
+    /// <summary>A header row and one row per point, a column per list, blanks left empty, each column in its number format.</summary>
     private static List<IReadOnlyList<RenderCell>> ScatterGrid(
         IReadOnlyList<RenderCell> header,
-        IReadOnlyList<IReadOnlyList<double?>> columns)
+        IReadOnlyList<IReadOnlyList<double?>> columns,
+        IReadOnlyList<string?>? formats = null)
     {
         var rows = new List<IReadOnlyList<RenderCell>> { header };
         int count = columns.Max(static column => column.Count);
         for (int at = 0; at < count; at++)
         {
             var row = new List<RenderCell>(columns.Count);
-            foreach (IReadOnlyList<double?> column in columns)
+            for (int column = 0; column < columns.Count; column++)
             {
-                row.Add(Cell(column, at));
+                row.Add(Cell(columns[column], at, formats?[column]));
             }
 
             rows.Add(row);
@@ -221,6 +227,6 @@ internal static partial class ChartFixtures
     }
 
     /// <summary>One grid cell: the number at <paramref name="at"/>, or no cell at all for a gap.</summary>
-    private static RenderCell Cell(IReadOnlyList<double?> column, int at) =>
-        at < column.Count && column[at] is { } value ? RenderCell.Value(value) : default;
+    private static RenderCell Cell(IReadOnlyList<double?> column, int at, string? format = null) =>
+        at < column.Count && column[at] is { } value ? RenderCell.Value(value, format) : default;
 }

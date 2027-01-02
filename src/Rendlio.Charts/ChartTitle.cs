@@ -165,4 +165,13 @@ public sealed record ChartTitle(
 
     /// <summary><c>c:tx/c:strRef/c:f</c>, the cell the text was taken from, or <see langword="null"/>.</summary>
     public string? Reference { get; init; }
+
+    /// <summary>
+    /// The runs to draw, or <see langword="null"/> for a title that states no text, whose words Excel chooses. A text
+    /// without a letter is drawn as one blank: it keeps the room of its line (FS-05 §4.9).
+    /// </summary>
+    internal IReadOnlyList<ChartTextRun>? WrittenRuns =>
+        Runs is null || Runs.Any(static run => run.Text.Length > 0)
+            ? Runs
+            : [(Runs is [var first, ..] ? first : new ChartTextRun(string.Empty, null) { HasParagraphDefaults = true }) with { Text = " " }];
 }

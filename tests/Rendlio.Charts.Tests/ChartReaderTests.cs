@@ -1197,6 +1197,8 @@ public sealed class ChartReaderTests
             <c:minorGridlines><c:spPr><a:ln w="12700"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></c:spPr></c:minorGridlines>
             <c:dispUnits><c:builtInUnit val="millions"/><c:dispUnitsLbl/></c:dispUnits></c:valAx>
             <c:valAx><c:axId val="2"/><c:dispUnits><c:custUnit val="500"/></c:dispUnits></c:valAx>
+            <c:valAx><c:axId val="3"/><c:dispUnits><c:custUnit val="500"/><c:dispUnitsLbl><c:tx><c:rich><a:p/></c:rich></c:tx></c:dispUnitsLbl></c:dispUnits></c:valAx>
+            <c:catAx><c:axId val="4"/><c:auto val="0"/></c:catAx><c:dateAx><c:axId val="5"/><c:auto/></c:dateAx>
             <c:dTable/><c:spPr><a:effectLst><a:outerShdw/></a:effectLst></c:spPr></c:plotArea></c:chart><c:userShapes/>
             """)).ShouldNotBeNull();
 
@@ -1207,6 +1209,8 @@ public sealed class ChartReaderTests
         (units.Divisor, units.Text, units.Label is null).ShouldBe((1e6, "Millions", false));
         units = chart.PlotArea.Axes[1].DisplayUnits.ShouldNotBeNull();
         (units.Divisor, units.Text, units.Label is null).ShouldBe((500.0, "x 500", true));
+        chart.PlotArea.Axes[2].DisplayUnits.ShouldNotBeNull().Label.ShouldBeNull("a label of no letter takes no room");
+        chart.PlotArea.Axes.Select(static axis => axis.Auto).ShouldBe([null, null, null, false, true]);
         chart.PlotArea.StatesDataTable.ShouldBeTrue();
         chart.StatesUserShapes.ShouldBeTrue();
         chart.StatesEffects.ShouldBeTrue();

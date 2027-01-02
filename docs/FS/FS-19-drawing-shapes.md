@@ -1221,8 +1221,9 @@ edge and 3.57 pt further down than the same frame with all four insets at zero, 
   insignificant and Office writes no `xml:space` beside it, and it is the space between two words that have a run
   each.
 - **`a:fld`** draws its cached `a:t` and is **never evaluated** (ADR-002: this engine computes no
-  field). A field with no cached text draws nothing. **One is made anew:** in a workbook whose formulas were
-  calculated (FS-11 §3) a shape that is linked to a cell (`xdr:sp/@textlink`) shows that cell. Its first
+  field). A field with no cached text draws nothing. **One is made anew:** a shape that is linked
+  to a cell (`xdr:sp/@textlink`) shows that cell, in every workbook, calculated or not (2027-01-01); where the cell
+  is a formula without a result, the shape keeps its copy (FS-11 §3.6). Its first
   paragraph has to begin with an `a:fld` of type `TxLink`; that field takes the cell's text in its number
   format, and everything after it stays. A cell that shows nothing gives a space, and so does a day before
   1900. The link is a cell, or a range or a name for one, whose first cell counts; the name of a sheet goes

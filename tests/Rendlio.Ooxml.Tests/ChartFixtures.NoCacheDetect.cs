@@ -5,8 +5,8 @@ namespace Rendlio.Ooxml.Tests;
 /// </summary>
 /// <remarks>
 /// <b>The two cases look alike and are not.</b> A series whose <c>c:val</c> carries a <c>c:f</c> and
-/// no cache is §2's no-data series: it occupies a legend entry and a colour slot, plots nothing, and
-/// raises W4001. A chart with no <c>c:ser</c> at all has nothing to raise W4001 about — its chart
+/// no cache, over formulas that nobody calculated, is §2's no-data series: it occupies a legend entry and
+/// a colour slot, plots nothing, and raises W4001. A chart with no <c>c:ser</c> at all has nothing to raise W4001 about — its chart
 /// area is all there is. Keeping both in one fixture is what stops one being read as the other.
 /// </remarks>
 internal static partial class ChartFixtures
@@ -31,12 +31,20 @@ internal static partial class ChartFixtures
     [
         new(
             NoCacheSheet,
-            Grid(NoCacheCategories, NoCacheSeriesNames, [NoCacheValues, [null, null, null]]),
+            NoCacheGrid(),
             [new("xl/charts/chart1.xml", NoCacheChart(), "NoCache 1")]),
         new(
             EmptyChartSheet,
             [[RenderCell.Label("no series")]],
             [new("xl/charts/chart2.xml", EmptyChart(), "Empty 1")]),
+    ];
+
+    /// <summary>The grid, whose second series is calculated from the first, and has no result in the file.</summary>
+    private static IReadOnlyList<IReadOnlyList<RenderCell>> NoCacheGrid() =>
+    [
+        .. Grid(NoCacheCategories, NoCacheSeriesNames, [NoCacheValues, [null, null, null]]).Select(static (row, at) => at == 0
+            ? row
+            : [row[0], row[1], RenderCell.Uncalculated(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"B{at + 1}*1.1"))]),
     ];
 
     private static string NoCacheChart() => BarChartSpace(

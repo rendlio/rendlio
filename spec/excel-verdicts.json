@@ -491,7 +491,7 @@
     },
     {
       "path": "spec/fixtures/CHT/no-cache-detect/input.xlsx",
-      "sha256": "0fe43407156407a54cd7578c75a8d6e861811a640d92b8cc7f31166c608a5102",
+      "sha256": "2b675c4f68eed40cb638b5b31281045ba78c7a923aabb25bd5ce3b120315d9ef",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/CHT/no-cache-detect/README.md §\"Desktop Excel verdict\" — FS-05 §2's no-data series and §5 step 1's empty chart, one sheet each. A c:numRef with no c:numCache is schema-valid — the cache is an optional performance record and not the data — and a c:barChart with no c:ser is an empty chart, which Excel draws as empty axes. Hand-authored OPC package, not produced by Excel: one sheet per chart, a twoCellAnchor graphic frame under each sheet's grid, a complete theme (STY/theme-sysclr-no-lastclr's shape, spec/fixtures/README.md §3) and a minimal style table, with every chart element written in its CT_* sequence order — measured on CHT/detect-families' first draft, desktop Excel refuses a whole workbook over one out-of-order series child. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
@@ -499,11 +499,11 @@
     },
     {
       "path": "spec/fixtures/CHT/numfmt-sourcelinked/input.xlsx",
-      "sha256": "532b971083fd3bd709816c6347adada25b1cc6bac789644ae420568ae960394d",
+      "sha256": "2d8cf5c2009320140e47eaf60ab6884132e18e594765a723b3ec4a3405f81d13",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/CHT/numfmt-sourcelinked/README.md §\"Desktop Excel verdict\" — the FS-05 §5 axis-number-format render fixture: four clustered column charts, one per arm — an axis linked to a cache whose points carry a currency code, an explicit 0.0%, an absent c:numFmt over a cache stating no code, and mmm yyyy over serial categories. Hand-authored OPC package, not produced by Excel: a twoCellAnchor graphic frame per chart, a complete theme (STY/theme-sysclr-no-lastclr's shape, spec/fixtures/README.md §3) and a minimal style table, with every chart element written in its CT_* sequence order — measured on CHT/detect-families' first draft, desktop Excel refuses a whole workbook over one out-of-order series child. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
-      "excelBuild": "16.0.20430"
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/CHT/pie-explosion/input.xlsx",
@@ -547,11 +547,11 @@
     },
     {
       "path": "spec/fixtures/CHT/scatter-styles/input.xlsx",
-      "sha256": "54c92b29e02aaf06d20f95da69eeee0fc8ec52963a0a0b04a93a500674681688",
+      "sha256": "0edfb5b97d3114dd35fcb6f9c08b000d3a0aa4d9a9c3614fa27fd30e2fd67305",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/CHT/scatter-styles/README.md §\"Desktop Excel verdicts\" — the FS-05 §3.5 render fixture: seven XY scatter charts, one per sheet — five of §3.5's six c:scatterStyle values over the same two series (alpha's x values doubling back, beta with a blank point), a sheet whose x is a string cache and a missing c:xVal (§3.5's ordinal fallback) beside a series with no y cache, and a date-valued x axis on a workbook stating workbookPr date1904=\"1\" — with §8 markers including a c:size other than 5, a c:dPt override and c:symbol val=\"picture\". Hand-authored OPC package, not produced by Excel: the render fixtures' shared package shape (a complete theme, a minimal style table, a twoCellAnchor frame under each sheet's grid) with every chart element in its CT_* sequence order. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
-      "excelBuild": "16.0.20430"
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/CHT/scatter-styles/none.xlsx",

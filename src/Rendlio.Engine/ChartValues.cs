@@ -8,13 +8,15 @@ using ModelValue = Rendlio.Model.CellValue;
 namespace Rendlio.Engine;
 
 /// <summary>
-/// The points of the charts of a workbook whose formulas were calculated (FS-11 §3.6).
+/// The points, names, titles and formats of the charts of a workbook, taken from its cells (FS-11 §3.6).
 /// </summary>
 /// <remarks>
-/// <para>A chart holds a copy of the cells it was drawn from, and FS-05 §2 plots that copy. It is as old as the
-/// saved results, and a program that writes a workbook leaves it out as well. So it is made again from the
-/// cells. The chart of a pivot table keeps the copy it has: its points are the table's, and nothing calculates
-/// those.</para>
+/// <para>A chart holds a copy of the cells it was drawn from. Excel never draws that copy: it reads the cells again
+/// whenever it opens a workbook, whoever saved it and whether or not it calculates (some four hundred charts,
+/// 2027-01-01). openpyxl leaves the copy out, XlsxWriter writes it without the formats of the cells, and in a workbook
+/// whose formulas are calculated it is as old as the last results. So it is made again here. The chart of a pivot table
+/// keeps the copy it has: its points are the table's. So does one over a formula whose result is not known
+/// (<see cref="CellCopies.IsWithoutResult"/>).</para>
 /// <para>What Excel 16.0.20625 writes into the copy (2026-12-30 and 31): cells of hidden rows and columns are
 /// left out and the others move up, and so is the total row of a table; an empty cell is a point that is not
 /// there; among values a text and every error but <c>#N/A</c> is 0; categories are numbers where every cell is
@@ -26,8 +28,8 @@ namespace Rendlio.Engine;
 /// there is no name there is no copy (2027-01-02).</para>
 /// <para>The cells can be named: <c>[0]!Sales</c>, <c>Data!Sales</c>, <c>Orders[Amount]</c>
 /// (<see cref="NamedCells.Follow"/>). Of a name that is not there Excel keeps the copy. Of what is no reference, a
-/// name without its sheet or cells that are gone, it keeps the values and the title and drops the categories and the
-/// name of the series.</para>
+/// name without its sheet or cells that are gone, it keeps the values and the title. It drops the categories where those
+/// of no series of the chart lead anywhere, and the names of the series in the same way.</para>
 /// <para>Labels that take their text from a list of cells show what each of them shows, one after the other like values,
 /// and an empty cell is no label. One that is linked to cells, and a cell within its text, shows what they show with a
 /// blank between them, hidden or not (2027-01-01). A part of a table is not followed by any of the three: Excel keeps
@@ -37,21 +39,25 @@ internal static class ChartValues
 {
     /// <summary>
     /// How many cells the charts of a workbook read, all together: a file of a few kilobytes can name a million of them
-    /// a thousand times. A long text counts as several.
+    /// a thousand times. A cell that holds something counts as several, for it is a point to be drawn, and a long text again.
     /// </summary>
     private const long MostCells = 4L * CellRef.MaxRow;
 
     /// <summary>How many levels of names are read round the innermost: one more than a chart draws, which then says so.</summary>
     private const int MostOuterLevels = 33;
 
+    /// <summary>As how many empty cells one with something in it counts.</summary>
+    private const long CellsToAPoint = 8;
+
     /// <summary>The charts with their points taken from the cells.</summary>
     /// <param name="charts">The charts by the name of their part.</param>
-    /// <param name="workbook">The calculated workbook, for the sheets the charts are on.</param>
+    /// <param name="workbook">The workbook, with the results that are printed, for the sheets the charts are on.</param>
     /// <param name="cells">Its cells.</param>
     /// <param name="names">Where its names lead.</param>
     /// <param name="texts">What the cells show.</param>
     /// <param name="governor">The run's governor, asked before each reference: one can be a million cells.</param>
     /// <param name="report">The run's report, which names each chart that keeps a copy because its cells are not found.</param>
+    /// <param name="copies">What is known of the copies that the charts hold.</param>
     /// <returns>The same charts, those that read nothing from cells unchanged.</returns>
     internal static IReadOnlyDictionary<string, ChartSpace> FromCells(
         IReadOnlyDictionary<string, ChartSpace> charts,
@@ -60,17 +66,23 @@ internal static class ChartValues
         NamedCells names,
         CellTexts texts,
         ResourceGovernor governor,
-        ReportBuilder report)
+        ReportBuilder report,
+        CellCopies copies)
     {
+        if (charts.Count == 0)
+        {
+            return charts;
+        }
+
         ILookup<string, CopyPlace> places = CopyPlace.OfCharts(workbook);
         var allowance = new Allowance(MostCells);
         var filled = new Dictionary<string, ChartSpace>(StringComparer.Ordinal);
         foreach ((string part, ChartSpace chart) in charts)
         {
             Sheet own = places[part].FirstOrDefault()?.Sheet ?? workbook.Sheets[0];
-            var one = new ChartCells(own, cells, names, chart.PlotsVisibleOnly, texts, governor, allowance);
+            var one = new ChartCells(own, cells, names, chart.PlotsVisibleOnly, texts, governor, allowance, copies);
             filled[part] = chart.IsOfPivotTable ? one.FillLabels(chart) : one.Fill(chart);
-            if (one.KeepsACopy)
+            if (one.KeepsACopy && copies.MayBeOld)
             {
                 foreach (CopyPlace place in places[part])
                 {
@@ -121,6 +133,9 @@ internal static class ChartValues
         internal IEnumerable<Cell?> Cells =>
             _columns.SelectMany(column => _rows.Select(row => _sheet.At(new CellRef(row, column))));
 
+        /// <summary>The cell format of the first place, whether a cell is there or not, or <see langword="null"/> where all are hidden.</summary>
+        internal int? FirstStyle => _rows.Length > 0 && _columns.Length > 0 ? _sheet.StyleAt(new CellRef(_rows[0], _columns[0])) : null;
+
         /// <summary>How many names one category has here: one where the range is a single row or column.</summary>
         internal int Levels(bool goAcross) => !_isBlock ? 1 : goAcross ? _rows.Length : _columns.Length;
 
@@ -142,7 +157,8 @@ internal static class ChartValues
         bool visibleOnly,
         CellTexts texts,
         ResourceGovernor governor,
-        Allowance allowance)
+        Allowance allowance,
+        CellCopies copies)
     {
         /// <summary>How many characters of a cell are a title or the name of a series.</summary>
         private const int LongestName = 255;
@@ -150,12 +166,25 @@ internal static class ChartValues
         /// <summary>And how many are the name of a category.</summary>
         private const int LongestCategory = 256;
 
+        /// <summary>Cells of a sheet that is not in the workbook.</summary>
+        private static readonly NameTarget OfNoSheet = new(NameTargetKind.Nowhere, []);
+
         /// <summary>Whether a reference leads to something that is not followed here, so that its copy stays.</summary>
         internal bool KeepsACopy { get; private set; }
 
         internal ChartSpace Fill(ChartSpace chart)
         {
-            List<ChartPlot> plots = [.. chart.PlotArea.Plots.Select(plot => WithLabels(plot with { Series = [.. plot.Series.Select(Series)] }))];
+            List<ChartSeries> all = [.. chart.PlotArea.Plots.SelectMany(static plot => plot.Series)];
+            bool hasNames = all.Exists(one => one.NameReference is { } name ? LeadsSomewhere(name) : one.Name is not null);
+            bool hasCategories = all.Exists(static one => one.Categories is { Reference: null }) || all.Exists(one => LeadsSomewhere(one.Categories?.Reference));
+            List<ChartPlot> plots =
+            [
+                .. chart.PlotArea.Plots.Select(plot => WithLabels(plot with
+                {
+                    Series = [.. plot.Series.Select(one => Series(one, hasNames, hasCategories)).Where(one => !IsLeftOut(one.Values ?? one.YValues))],
+                    Decorations = Between(plot),
+                })),
+            ];
 
             // The longest series says how many categories there are, and names beyond that are not drawn.
             int longest = plots.SelectMany(static plot => plot.Series)
@@ -167,7 +196,7 @@ internal static class ChartValues
                 {
                     Plots = longest == 0 ? plots
                         : [.. plots.Select(plot => plot with { Series = [.. plot.Series.Select(one => one with { Categories = Cut(one.Categories, longest) })] })],
-                    Axes = [.. chart.PlotArea.Axes.Select(axis => axis with { Title = Title(axis.Title) })],
+                    Axes = [.. chart.PlotArea.Axes.Select(axis => Scaled(axis, plots) with { Title = Title(axis.Title) })],
                 },
             };
         }
@@ -236,21 +265,70 @@ internal static class ChartValues
             Points = points,
         };
 
-        private ChartSeries Series(ChartSeries series) => WithLabels(series) with
+        /// <summary>
+        /// What a plot has between its series. Its drop lines and high-low lines Excel draws only where the file holds a copy of
+        /// the values of one series of the plot, be it an empty one, and then over the cells like everything else.
+        /// </summary>
+        private static IReadOnlyList<string> Between(ChartPlot plot) =>
+            plot.Decorations.Count == 0 || plot.Series.Any(static one => one.Values is { HasCache: true })
+                ? plot.Decorations
+                : [.. plot.Decorations.Where(static one => one is not ("dropLines" or "hiLowLines"))];
+
+        private bool LeadsSomewhere(string? reference) => Follow(reference) is { Kind: not NameTargetKind.NoReference };
+
+        /// <summary>
+        /// Whether Excel leaves a series out, in the legend as well: all cells of its values are hidden, or they lead nowhere
+        /// and the file holds no copy of them.
+        /// </summary>
+        private bool IsLeftOut(DataRef? values) => Follow(values?.Reference) is { } target
+            && (target.Areas.Count > 0
+                ? values!.PtCount == 0
+                : !values!.HasCache && target.Kind is NameTargetKind.Nowhere or NameTargetKind.NoReference);
+
+        /// <summary>
+        /// An axis of categories on the scale that the file leaves to them (<c>c:auto</c>): that of time where the first series
+        /// of the chart stands over dates, and else none, whichever element the file wrote. A radar chart has none.
+        /// </summary>
+        private ChartAxis Scaled(ChartAxis axis, List<ChartPlot> plots)
         {
-            Name = NameOf(series),
-            Categories = Categories(series.Categories, series.Values),
+            if (axis.Kind == AxisKind.Value || axis.Auto == false || plots.Exists(static plot => plot.Element == "radarChart"))
+            {
+                return axis;
+            }
+
+            DataRef? first = plots.SelectMany(static plot => plot.Series).FirstOrDefault()?.Categories;
+            if (first is not null && Follow(first.Reference) is not { Areas: [_, ..] })
+            {
+                return axis;
+            }
+
+            // The names that an axis of categories passes over are days, months or years on that of time.
+            return first is null || !AreDates(first) ? axis with { Kind = AxisKind.Category }
+                : axis.Kind == AxisKind.Date ? axis
+                : axis with { Kind = AxisKind.Date, MajorUnit = axis.TickLabelSkip };
+        }
+
+        /// <summary>Whether categories are numbers that are all written as dates. An empty cell and <c>#N/A</c> are none of them.</summary>
+        private bool AreDates(DataRef categories) =>
+            categories is { IsNumeric: true, MultiLevel: false }
+            && categories.Points.Any(static point => point.Number is not null)
+            && categories.Points.All(point => point.Number is null || texts.WritesDays(point.FormatCode ?? categories.FormatCode ?? string.Empty));
+
+        private ChartSeries Series(ChartSeries series, bool hasNames, bool hasCategories) => series with
+        {
+            Name = NameOf(series, hasNames),
+            Categories = Categories(series.Categories, series.Values, hasCategories),
             Values = Values(series.Values),
-            XValues = Categories(series.XValues, series.YValues),
+            XValues = Categories(series.XValues, series.YValues, hasCategories: true),
             YValues = Values(series.YValues),
         };
 
-        private string? NameOf(ChartSeries series)
+        private string? NameOf(ChartSeries series, bool hasNames)
         {
             NameTarget? target = Follow(series.NameReference);
             if (target?.Kind == NameTargetKind.NoReference)
             {
-                return null;
+                return hasNames ? series.Name : null;
             }
 
             // Of several cells of which the first is empty Excel makes a name that is written in none of them.
@@ -300,7 +378,13 @@ internal static class ChartValues
                         break;
                     }
 
-                    if (TextOf(sheet.At(at), LongestName) is { Length: > 0 } text)
+                    Cell? cell = sheet.At(at);
+                    if (copies.IsWithoutResult(cell))
+                    {
+                        return null;
+                    }
+
+                    if (TextOf(cell, LongestName) is { Length: > 0 } text)
                     {
                         name.Append(name.Length > 0 ? " " : string.Empty).Append(text);
                     }
@@ -318,35 +402,46 @@ internal static class ChartValues
         {
             if (data is null || Areas(data.Reference) is not { } areas)
             {
-                // A name whose formula gives an error is one point, and its value is 1.
-                return data is not null && Follow(data.Reference) is { Kind: NameTargetKind.Error }
-                    ? data with { HasCache = true, IsNumeric = true, MultiLevel = false, PtCount = 1, FormatCode = null, Points = [new CachePoint(0, 1, null, null)], OuterLevels = [] }
+                // A name whose formula gives an error is one point, and its value is 1. Of a sheet that is not there nothing is drawn.
+                return data is null || Follow(data.Reference) is not { } target ? data
+                    : target.Kind == NameTargetKind.Error ? One(new CachePoint(0, 1, null, null))
+                    : ReferenceEquals(target, OfNoSheet) ? One()
                     : data;
+
+                DataRef One(params CachePoint[] points) =>
+                    data with { HasCache = true, IsNumeric = true, MultiLevel = false, PtCount = 1, FormatCode = null, Points = points, OuterLevels = [] };
             }
 
-            return data.IsNumeric ? Numbers(data, [.. areas.SelectMany(static area => area.Cells)])
-                : Texts(data, [[.. areas.SelectMany(static area => area.Cells)]]);
+            Cell?[] cells = [.. areas.SelectMany(static area => area.Cells).Select(copies.InAChart)];
+            return Stays(data, cells) || !MayDraw(cells) ? data
+                : data.IsNumeric ? Numbers(data, areas, cells)
+                : Texts(data, [cells]);
         }
 
         /// <summary>The categories, whose levels are told apart by the direction of the values beside them.</summary>
-        private DataRef? Categories(DataRef? data, DataRef? values)
+        private DataRef? Categories(DataRef? data, DataRef? values, bool hasCategories)
         {
             if (data is null || Areas(data.Reference) is not { } areas)
             {
                 return Follow(data?.Reference)?.Kind switch
                 {
-                    NameTargetKind.NoReference => null,
+                    NameTargetKind.NoReference when !hasCategories => null,
                     NameTargetKind.Error => Texts(data!, [[null]]),
                     _ => data,
                 };
             }
 
             bool goAcross = GoesAcross(values?.Reference) ?? GoesAcross(data.Reference) ?? false;
-            if (areas.TrueForAll(area => area.Levels(goAcross) <= 1)
-                && LevelOf(0) is var only
-                && Array.TrueForAll(only, static cell => cell?.Value is null or ModelValue.Blank or ModelValue.Number))
+            Cell?[] cells = [.. areas.SelectMany(static area => area.Cells).Select(copies.InAChart)];
+            if (Stays(data, cells) || !MayDraw(cells))
             {
-                return Numbers(data, only);
+                return data;
+            }
+
+            if (areas.TrueForAll(area => area.Levels(goAcross) <= 1)
+                && Array.TrueForAll(cells, static cell => cell?.Value is null or ModelValue.Blank or ModelValue.Number or ModelValue.Error { Value: CellError.NA }))
+            {
+                return Numbers(data, areas, cells);
             }
 
             // Of texts Excel writes no level in which nothing is named, no category after the last that a level names, and no
@@ -362,7 +457,7 @@ internal static class ChartValues
             int count = levels.Max(level => Array.FindLastIndex(level, IsNamed)) + 1;
             return Texts(data, [.. levels.Select(level => level[..count])]);
 
-            Cell?[] LevelOf(int level) => [.. areas.SelectMany(area => area.Level(level, goAcross))];
+            Cell?[] LevelOf(int level) => [.. areas.SelectMany(area => area.Level(level, goAcross)).Select(copies.InAChart)];
 
             bool IsNamed(Cell? cell) => TextOf(cell, LongestCategory).Length > 0;
         }
@@ -374,9 +469,19 @@ internal static class ChartValues
                     ? more > 0
                     : null;
 
-        private DataRef Numbers(DataRef data, Cell?[] cells)
+        /// <summary>
+        /// Whether a reference keeps what the file has of its cells, a copy or none: one of them is a formula without a
+        /// result, and there is a copy, or no other cell has anything to show.
+        /// </summary>
+        private bool Stays(DataRef copy, Cell?[] cells) =>
+            Array.Exists(cells, copies.IsWithoutResult)
+            && (copy.Points.Count > 0 || !Array.Exists(cells, cell => cell is { Value: not ModelValue.Blank } && !copies.IsWithoutResult(cell)));
+
+        /// <summary>The points of cells of numbers, in the number format of the first place, be it empty or without a cell.</summary>
+        private DataRef Numbers(DataRef data, List<Area> areas, Cell?[] cells)
         {
-            string format = texts.FormatOf(Array.Find(cells, static cell => cell is not null));
+            string format = texts.FormatOf(areas.Select(static area => area.FirstStyle).FirstOrDefault(static style => style is not null)
+                ?? StyleTable.DefaultStyleIndex);
             List<CachePoint> points = [];
             for (int i = 0; i < cells.Length; i++)
             {
@@ -478,6 +583,14 @@ internal static class ChartValues
             return isLeft;
         }
 
+        /// <summary>Whether so many points can still be drawn: each costs far more than the reading of its cell.</summary>
+        private bool MayDraw(Cell?[] cells)
+        {
+            bool isLeft = allowance.Take((CellsToAPoint - 1) * cells.LongCount(static cell => cell is { Value: not ModelValue.Blank }));
+            KeepsACopy |= !isLeft;
+            return isLeft;
+        }
+
         private static long CountOf(IReadOnlyList<NameArea> areas) =>
             areas.Sum(static area => Area.RowsOf(area.Range) * Area.ColumnsOf(area.Range));
 
@@ -496,10 +609,22 @@ internal static class ChartValues
                 return null;
             }
 
+            // A text or a list that is written out, which Excel takes as it is. No program is known to write one.
+            if (text[0] is '"' or '{')
+            {
+                KeepsACopy = true;
+                return new NameTarget(NameTargetKind.NotTold, []);
+            }
+
             governor.Checkpoint(PipelineStage.Recalc);
             NameTarget target = names.Follow(text, own);
+            if (target.Areas.Any(area => cells.On(area.Sheet) is null))
+            {
+                return OfNoSheet;
+            }
+
             bool isRead = target.Kind is not (NameTargetKind.NotTold or NameTargetKind.Value)
-                && target.Areas.All(area => area.Kind == NameAreaKind.Rectangle && cells.On(area.Sheet) is not null)
+                && target.Areas.All(static area => area.Kind == NameAreaKind.Rectangle)
                 && CountOf(target.Areas) <= CellRef.MaxRow;
             KeepsACopy |= !isRead;
             return isRead ? target : new NameTarget(NameTargetKind.NotTold, []);

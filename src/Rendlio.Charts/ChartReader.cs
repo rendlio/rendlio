@@ -16,7 +16,7 @@ namespace Rendlio.Charts;
 /// its chart-type children and its <c>c:catAx</c>/<c>c:valAx</c>/<c>c:dateAx</c>, <c>c:legend</c>,
 /// <c>c:dispBlanksAs</c>, <c>c:spPr</c>, <c>c:txPr</c> — plus §2's series extraction: the name,
 /// the categories, the values, the sparse cached points and their format codes. <c>c:f</c> is
-/// read by nothing: §2's heading is "cached values only" and the Traceability table pins it.</para>
+/// kept and not followed: the host does that (FS-11 §3.6).</para>
 /// <para><b>What it does not do: apply a default, or write a report entry.</b> Every FS-05 default
 /// — §3.1's <c>gapWidth</c> 150, §4.3's legend position <c>r</c>, §6's <c>dispBlanksAs</c>
 /// <c>gap</c>, §7's fonts and colours — belongs to the renderer, because that is the section that
@@ -1434,10 +1434,9 @@ public static class ChartReader
         /// <para>§2 names four carriers: <c>c:strRef/c:strCache</c>, <c>c:numRef/c:numCache</c>,
         /// <c>c:multiLvlStrRef</c> and — by omission — nothing else. ECMA-376 admits two more that
         /// hold the same content inline rather than behind a reference, <c>c:numLit</c> and
-        /// <c>c:strLit</c>, and both are read here as the caches they are: §2's rule is "cached
-        /// values only", and a literal is a cached value with no formula in front of it. Reading
-        /// them is the difference between plotting such a series and reporting it as no-data
-        /// (FS-05 <b>Open 16</b>).</para>
+        /// <c>c:strLit</c>, and both are read here as the caches they are: a literal is a cached
+        /// value with no formula in front of it. Reading them is the difference between plotting
+        /// such a series and reporting it as no-data (FS-05 <b>Open 16</b>).</para>
         /// <para>The <b>first</b> <c>c:lvl</c> of a <c>c:multiLvlStrRef</c> is the innermost level, and the
         /// others follow from there outwards (§2).</para>
         /// </remarks>
@@ -1658,6 +1657,7 @@ public static class ChartReader
             uint crossAxis = 0;
             AxisPosition? position = null;
             bool? deleted = null;
+            bool? auto = null;
             AxisScaling scaling = new(null, null, null, false);
             LineStyle? gridlineLine = null;
             LineStyle? minorLine = null;
@@ -1722,6 +1722,10 @@ public static class ChartReader
                     case "delete":
                         // CT_Boolean: an element with no @val says true.
                         deleted = ChartXml.Flag(reader) ?? reader.GetAttribute("val") is null;
+                        return false;
+
+                    case "auto":
+                        auto = ChartXml.Flag(reader) ?? reader.GetAttribute("val") is null;
                         return false;
 
                     case "scaling":
@@ -1841,6 +1845,7 @@ public static class ChartReader
                 CrossesAt = crossesAt,
                 MinorGridlineLine = minorLine,
                 DeletedUnstated = deleted is null,
+                Auto = auto,
                 DisplayUnits = units,
                 BaseTimeUnit = baseTime,
                 MajorTimeUnit = majorTime,
@@ -1917,7 +1922,9 @@ public static class ChartReader
                 }
             });
 
-            return divisor > 0.0 ? new DisplayUnits(divisor, text, label) : null;
+            // One whose text is empty takes no room, as a title of that kind does (measured).
+            bool isEmpty = label?.Runs is { } runs && runs.All(static run => run.Text.Length == 0);
+            return divisor > 0.0 ? new DisplayUnits(divisor, text, isEmpty ? null : label) : null;
         }
 
         private static AxisScaling ReadScaling(XmlReader reader)

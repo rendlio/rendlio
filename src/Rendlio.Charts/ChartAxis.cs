@@ -120,7 +120,7 @@ public sealed record AxisScaling(double? Min, double? Max, double? LogBase, bool
 /// <param name="FormatCode"><c>@formatCode</c>, verbatim, for the FS-02 engine.</param>
 /// <param name="SourceLinked">
 /// <c>@sourceLinked</c>. §5: when set (or when the element is absent altogether) the format comes
-/// from the first cached point that has one; when clear, <paramref name="FormatCode"/> is used
+/// from the first cell of the axis, be it empty; when clear, <paramref name="FormatCode"/> is used
 /// directly.
 /// </param>
 public sealed record NumberFormat(string FormatCode, bool SourceLinked);
@@ -198,6 +198,12 @@ public sealed record ChartAxis(
     /// (FS-05 §4.9).
     /// </summary>
     public bool DeletedUnstated { get; init; }
+
+    /// <summary>
+    /// <c>c:auto</c> — whether the categories say if they stand on a time scale, whichever of the two elements the file
+    /// wrote (FS-05 §5.2) — or <see langword="null"/> when absent, which says yes.
+    /// </summary>
+    public bool? Auto { get; init; }
 
     /// <summary><c>c:dispUnits</c> — the unit the labels are written in — or <see langword="null"/>.</summary>
     public DisplayUnits? DisplayUnits { get; init; }

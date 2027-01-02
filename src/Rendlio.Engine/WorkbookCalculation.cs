@@ -17,7 +17,7 @@ namespace Rendlio.Engine;
 /// The formula engine, or <see langword="null"/> for the native one beside the assembly.
 /// </param>
 /// <param name="Culture">
-/// What the run writes numbers and dates in, for the texts a chart takes from calculated cells, or
+/// What the run writes numbers and dates in, for the texts that charts and linked shapes take from cells, or
 /// <see langword="null"/> for <c>en-US</c>.
 /// </param>
 public sealed record WorkbookCalculationRequest(
@@ -102,7 +102,7 @@ internal static class WorkbookCalculation
     /// Whether every formula has 0 for its result, texts and dates as well: what XlsxWriter and the streaming
     /// writers of Apache POI and NPOI save, which calculate nothing.
     /// </summary>
-    private static bool HasZerosOnly(WorkbookModel workbook) =>
+    internal static bool HasZerosOnly(WorkbookModel workbook) =>
         (workbook.Detections.FullCalcOnLoad || workbook.Detections.ResultsOfNoExcel)
         && FormulaCells(workbook).All(static cell => cell.Value is Model.CellValue.Number { Value: 0 });
 

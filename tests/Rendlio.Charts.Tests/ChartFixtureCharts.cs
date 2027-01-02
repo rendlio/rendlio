@@ -334,8 +334,7 @@ internal static class ChartFixtureCharts
                 LineSamples: true),
             NoCacheSeries = ["gamma"],
         },
-        // Ours on the right: Excel labels this axis from the cells, which carry no date format.
-        Scatter(6, "Dates", 83.0, left: 50.5, bottom: 54.8),
+        Scatter(6, "Dates", 82.6, left: 50.5, bottom: 54.8),
     ];
 
     /// <summary>A filled marker is a fill and an edge; the x and the star of <c>SmoothMarker</c> are strokes alone.</summary>
@@ -523,7 +522,6 @@ internal static class ChartFixtureCharts
 
     private static IReadOnlyList<ChartExpectation> NumFmtSourceLinked =>
     [
-        // Ours: the cached code is a currency one and the cells carry none, which is what Excel re-reads.
         NumFmt(0, "Linked", 1, 126.60, 56.3, "linked to the cache", "revenue", 3, new(0.0, 3500.0, 500.0, Labels("$0.00", "$500.00", "$1,000.00", "$1,500.00", "$2,000.00", "$2,500.00", "$3,000.00", "$3,500.00"))),
         NumFmt(0, "Linked", 2, 373.44, 40.7, "explicit 0.0%", "share", 3, new(0.0, 0.9, 0.1, Labels("0.0%", "10.0%", "20.0%", "30.0%", "40.0%", "50.0%", "60.0%", "70.0%", "80.0%", "90.0%"))),
         NumFmt(1, "Dates", 1, 141.12, 28.4, "no numFmt anywhere", "ratio", 4, new(0.0, 1.4, 0.2, Labels("0", "0.2", "0.4", "0.6", "0.8", "1", "1.2", "1.4"))),

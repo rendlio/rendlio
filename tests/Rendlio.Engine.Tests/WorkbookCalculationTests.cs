@@ -23,11 +23,11 @@ public sealed partial class WorkbookCalculationTests
     private const string Zero = """<c r="B2"><f>A1*2</f><v>0</v></c>""";
 
     /// <summary>What stands in a workbook whose results an Excel of today calculated.</summary>
-    private const string Version = """<fileVersion appName="xl" lastEdited="7"/>""";
-    private const string Calculation = """<calcPr calcId="191029"/>""";
+    internal const string Version = """<fileVersion appName="xl" lastEdited="7"/>""";
+    internal const string Calculation = """<calcPr calcId="191029"/>""";
 
     /// <summary>A drawing with the chart of the workbook at D4.</summary>
-    private const string ChartFrame = """
+    internal const string ChartFrame = """
         <xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
         <xdr:oneCellAnchor><xdr:from><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="900000" cy="400000"/>
         <xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Chart"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>
@@ -247,10 +247,11 @@ public sealed partial class WorkbookCalculationTests
         series.Categories.Points.Select(static point => (point.Idx, point.Number, point.FormatCode)).ShouldBe(
             [(0, 42, null), (2, 6, null), (3, 7, null), (4, 8, "0%")]);
 
-        // A workbook that prints its saved results prints the chart as it was saved, too.
+        // A workbook that prints its saved results draws the chart from those.
         (loaded, _) = Load(Package(rows.Replace("%B2%", Saved, StringComparison.Ordinal)
             .Replace("<f>1</f>", "<v>1</v>", StringComparison.Ordinal), Calculation, ChartOverB, version: Version), RecalcMode.Auto);
-        loaded.Charts.Values.Single().PlotArea.Plots[0].Series[0].Values!.Points.ShouldHaveSingleItem().Number.ShouldBe(99);
+        loaded.Charts.Values.Single().PlotArea.Plots[0].Series[0].Values!.Points.Select(static point => point.Number)
+            .ShouldBe([1, 7, null, 1, 0]);
     }
 
     /// <summary>
@@ -469,7 +470,7 @@ public sealed partial class WorkbookCalculationTests
         string texts = ChartOverB.Replace("S!$A$1:$A$6", string.Join(',', Enumerable.Repeat("S!$C$3:$C$1002", 500)), StringComparison.Ordinal);
         (LoadedWorkbook Loaded, CompatibilityReport Report) one = Load(Package(rows, chart: texts, drawing: ChartFrame), RecalcMode.Auto);
 
-        Values(one).ShouldBe([6]);
+        Values(one).ShouldBe([1], "the texts took all there was");
         one.Loaded.Charts.Values.ShouldHaveSingleItem().PlotArea.Plots[0].Series[0].Categories!.Points.ShouldBeEmpty();
 
         string Over(string values) => series.Replace("S!$B$1:$B$6", values, StringComparison.Ordinal);
@@ -481,7 +482,7 @@ public sealed partial class WorkbookCalculationTests
         }
     }
 
-    /// <summary>Of a copy that stays nothing is said where it is not printed, or where no formula was calculated.</summary>
+    /// <summary>Of a copy that stays nothing is said where it is not printed, or where Excel made it with the results.</summary>
     [Fact]
     public void A_copy_that_stays_is_told_of_where_it_is_printed_and_can_be_old()
     {
@@ -489,7 +490,11 @@ public sealed partial class WorkbookCalculationTests
         string tiles = Shapes("[0]!Counted", "F");
 
         Kept(tiles, RecalcMode.Auto).ShouldBe(2, "alone, and in a group");
-        Kept(tiles, RecalcMode.Off).ShouldBe(0);
+        Kept(tiles, RecalcMode.Off).ShouldBe(2, "no Excel saved the results, and so none made the copy");
+        KeptCopies(Load(Package(Saved, names + Calculation, drawing: tiles, version: Version), RecalcMode.Off).Report).ShouldBeEmpty();
+        KeptCopies(Load(Package(Missing, names + Calculation, drawing: tiles, version: Version), RecalcMode.Auto).Report).Count.ShouldBe(2, "new results");
+        KeptCopies(Load(Package(Saved, names + Calculation.Replace("/>", " fullCalcOnLoad=\"1\"/>", StringComparison.Ordinal), drawing: tiles, version: Version), RecalcMode.Off).Report)
+            .Count.ShouldBe(2, "the file asks for new results");
         Kept(tiles.Replace("<xdr:clientData/>", """<xdr:clientData fPrintsWithSheet="0"/>""", StringComparison.Ordinal), RecalcMode.Auto).ShouldBe(0);
         Kept(tiles.Replace("name=\"Tile\"", "name=\"Tile\" hidden=\"1\"", StringComparison.Ordinal), RecalcMode.Auto).ShouldBe(0);
 
@@ -525,7 +530,7 @@ public sealed partial class WorkbookCalculationTests
 
         var texts = new CellTexts(workbook, loaded.Styles, null, CultureSpec.EnUs);
         var cells = new WorkbookCells(workbook);
-        ChartValues.FromCells(loaded.Charts, workbook, cells, new NamedCells(workbook), texts, governor, new ReportBuilder(EngineWarnings.Messages))
+        ChartValues.FromCells(loaded.Charts, workbook, cells, new NamedCells(workbook), texts, governor, new ReportBuilder(EngineWarnings.Messages), CellCopies.Of(workbook, isCalculated: true))
             .Values.Single().PlotArea.Plots[0].Series[0].Values!.PtCount.ShouldBe(points);
     }
 
@@ -620,7 +625,10 @@ public sealed partial class WorkbookCalculationTests
         (LoadedWorkbook saved, _) = Load(package, RecalcMode.Off);
 
         TextsOf(loaded).ShouldBe([expected, expected], "alone, and in a group");
-        TextsOf(saved).ShouldAllBe(static text => !text.Contains("84", StringComparison.Ordinal) && text.Contains("old", StringComparison.Ordinal));
+
+        // Without a calculation B2 has no result: its copy stays, and every other cell is read all the same.
+        string left = expected.Replace("84.0 kg", "old", StringComparison.Ordinal);
+        TextsOf(saved).ShouldBe([left, left]);
 
         static string[] TextsOf(LoadedWorkbook loaded) =>
         [
@@ -865,7 +873,7 @@ public sealed partial class WorkbookCalculationTests
     }
 
     /// <summary>Where a chart or a shape stands that is reported to keep the copy the file holds.</summary>
-    private static IReadOnlyList<ReportLocation> KeptCopies(CompatibilityReport report)
+    internal static IReadOnlyList<ReportLocation> KeptCopies(CompatibilityReport report)
     {
         FeatureEntry? entry = report.Features.SingleOrDefault(
             static one => one.Id == Features.F_REC_ProfileViolation && one.Status == FeatureStatus.Unsupported);
@@ -873,7 +881,7 @@ public sealed partial class WorkbookCalculationTests
         return entry?.Locations ?? [];
     }
 
-    private static string Names(params (string Name, string Text)[] names) =>
+    internal static string Names(params (string Name, string Text)[] names) =>
         $"<definedNames>{string.Concat(names.Select(static name => $"<definedName name=\"{name.Name}\">{SecurityElement.Escape(name.Text)}</definedName>"))}</definedNames>";
 
     private static CellValue B2(LoadedWorkbook loaded) =>
@@ -881,12 +889,12 @@ public sealed partial class WorkbookCalculationTests
 
     private static WorkbookModel Workbook() => Load(Package(Saved), RecalcMode.Off).Loaded.Workbook;
 
-    private static IRecalcEngine Calculated() => new CellEngine([]);
+    internal static IRecalcEngine Calculated() => new CellEngine([]);
 
     private static IRecalcEngine Fancy() =>
         new CellEngine([new FormulaCall(new FunctionCall("FANCY", []), 1, new SheetCell(0, new CellRef(2, 2)))]);
 
-    private static (LoadedWorkbook Loaded, CompatibilityReport Report) Load(
+    internal static (LoadedWorkbook Loaded, CompatibilityReport Report) Load(
         byte[] bytes, RecalcMode mode, CultureSpec? culture = null)
     {
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
@@ -901,7 +909,7 @@ public sealed partial class WorkbookCalculationTests
             RendlioBuild.Engine, new InputInfo(new string('0', 64), 0, null), [], ReportMode.Convert, 1, loaded.Formulas, Timings.Zero)));
     }
 
-    private static ConversionRunResult Convert(byte[] bytes, RecalcMode mode, Func<IRecalcEngine?> engine)
+    internal static ConversionRunResult Convert(byte[] bytes, RecalcMode mode, Func<IRecalcEngine?> engine)
     {
         using var directory = new OutputDirectory();
         string path = directory.PathTo("in.xlsx");
@@ -954,9 +962,9 @@ public sealed partial class WorkbookCalculationTests
     /// One sheet as a program writes it. <paramref name="cells"/> is the row 2, or whole rows, and
     /// <paramref name="format"/> the number format of the cells with <c>s="1"</c>; <c>s="2"</c> is a day.
     /// </summary>
-    private static byte[] Package(
+    internal static byte[] Package(
         string cells, string properties = "", string? chart = null, string format = "0%", int hiddenColumn = 0,
-        string version = "", string? drawing = null)
+        string version = "", string? drawing = null, int columnStyle = 0)
     {
         const string main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         const string office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -965,7 +973,8 @@ public sealed partial class WorkbookCalculationTests
         string rows = cells.StartsWith("<row", StringComparison.Ordinal)
             ? cells
             : $"""<row r="1"><c r="A1"><v>42</v></c></row><row r="2">{cells}</row>""";
-        string columns = hiddenColumn == 0 ? string.Empty : $"""<cols><col min="{hiddenColumn}" max="{hiddenColumn}" hidden="1"/></cols>""";
+        string columns = columnStyle != 0 ? $"""<cols><col min="2" max="3" style="{columnStyle}"/></cols>"""
+            : hiddenColumn == 0 ? string.Empty : $"""<cols><col min="{hiddenColumn}" max="{hiddenColumn}" hidden="1"/></cols>""";
         var parts = new Dictionary<string, string>
         {
             ["[Content_Types].xml"] = $"""

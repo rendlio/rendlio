@@ -21,16 +21,30 @@ internal sealed class CellTexts(WorkbookModel workbook, StyleTable styles, Regio
 
     private readonly NumberFormatEngine _engine = new();
 
-    /// <summary>The number format of a cell, and General for one that is not there.</summary>
+    /// <summary>The number format of a cell.</summary>
     /// <param name="cell">The cell.</param>
     /// <returns>The code.</returns>
-    internal string FormatOf(Cell? cell)
+    internal string FormatOf(Cell cell) => FormatOf(cell.XfIndex ?? StyleTable.DefaultStyleIndex);
+
+    /// <summary>The number format of a cell format, and General for one that is not there.</summary>
+    /// <param name="style">Its index.</param>
+    /// <returns>The code.</returns>
+    internal string FormatOf(int style)
     {
-        int id = cell?.XfIndex is { } index && index >= 0 && index < styles.CellFormats.Count
-            ? styles.CellFormats[index].NumberFormatId
-            : 0;
+        int id = style >= 0 && style < styles.CellFormats.Count ? styles.CellFormats[style].NumberFormatId : 0;
         return BuiltInFormatCodes.Resolve(styles.NumberFormats, id, regional).Code;
     }
+
+    /// <summary>Whether a format writes a day, a month or a year in one of its sections, which makes a number a date for Excel.</summary>
+    /// <param name="format">The code.</param>
+    internal bool WritesDays(string format) =>
+        Compiled(format).Sections.Any(static section => section.Tokens.Any(static token =>
+            token is DateToken
+            {
+                Field: not (DateField.Hour or DateField.Minute or DateField.Second or DateField.SubSecond
+                or DateField.AmPm or DateField.ApShort
+                or DateField.ElapsedHour or DateField.ElapsedMinute or DateField.ElapsedSecond)
+            }));
 
     /// <summary>What a cell shows where it is as wide as it needs to be.</summary>
     /// <param name="cell">The cell.</param>
@@ -38,9 +52,7 @@ internal sealed class CellTexts(WorkbookModel workbook, StyleTable styles, Regio
     /// <returns>The text, empty for a cell that shows nothing.</returns>
     internal string Of(Cell cell, string noDay = NoDay)
     {
-        CompiledFormat format = _engine.Compile(
-            FormatOf(cell), culture, workbook.DateSystem == DateSystem.Date1904, styles.Palette.LegacyValues);
-        FormatResult result = _engine.Format(Compose(cell.Value), format);
+        FormatResult result = _engine.Format(Compose(cell.Value), Compiled(FormatOf(cell)));
         bool isNoDay = result.Segments is [OutFill { Ch: '#' }] || result.Diagnostics.Any(static one =>
             one.Kind is DiagnosticKind.NegativeDateUnder1900 or DiagnosticKind.DateSerialOutOfRange);
         return isNoDay ? noDay : Joined(result);
@@ -67,6 +79,9 @@ internal sealed class CellTexts(WorkbookModel workbook, StyleTable styles, Regio
 
         return text.ToString();
     }
+
+    private CompiledFormat Compiled(string format) =>
+        _engine.Compile(format, culture, workbook.DateSystem == DateSystem.Date1904, styles.Palette.LegacyValues);
 
     private static FormatValue Compose(ModelValue value) => value switch
     {

@@ -1,8 +1,8 @@
 # CHT/numfmt-sourcelinked
 
 **Exercises:** FS-05 **§5**'s axis-number-format paragraph, one arm per chart — `c:numFmt
-@sourceLinked="1"` over a cache whose points carry a `formatCode`, an explicit `@formatCode` used
-directly, an absent `c:numFmt` over a cache that states no code at all (→ General) — and **§2**'s
+@sourceLinked="1"` over cells in a currency format, an explicit `@formatCode` used
+directly, an absent `c:numFmt` over cells without a format, whose cache states no code at all (→ General) — and **§2**'s
 numeric categories, a date code over serial values drawn as dates in the workbook's 1900 date system.
 Every label goes through FS-02's engine.
 
@@ -13,11 +13,10 @@ and `F-CHT-series-colors`.
 ## Intent
 
 **Each arm is built so that the other arms would draw something else**: the linked axis states
-`formatCode="General"` beside `sourceLinked="1"` while its cache states a currency code, so reading the
-attribute rather than the cache would draw `3500` where §5 draws `$3,500.00`; the explicit axis states a
+`formatCode="General"` beside `sourceLinked="1"` while its cells and their cache have a currency code, so reading the
+attribute rather than the cells would draw `3500` where §5 draws `$3,500.00`; the explicit axis states a
 percentage over a `General` cache, so linking would draw `0.9` where §5 draws `90.0%`; and the absent
-case's cache states **no** code, which is the only way to reach §5's "else General" — a cache that said
-`General` would be the linked arm reaching the same string by another route.
+case's cache states **no** code over cells that have none.
 
 ### The workbook
 
@@ -28,8 +27,10 @@ Two sheets, two charts each.
   (0-based 5 and 22): **(50.4, 126.6) → (362.88, 358.92)** and **(50.4, 373.44) → (362.88, 605.76)**.
 - **`Dates`** — a header row and four months written as their serials, **45292, 45323, 45352, 45383**;
   `ratio` holds **0.35, 1.2, 0.8, 0.65** and `orders` **120, 95, 140, 110**. Frames at rows 7 and 24:
-  **(50.4, 141.12) → (362.88, 373.44)** and **(50.4, 387.96) → (362.88, 620.28)**. The grid's cells carry no number
-  format, so the sheet shows the serials; the chart's caches are what say they are dates.
+  **(50.4, 141.12) → (362.88, 373.44)** and **(50.4, 387.96) → (362.88, 620.28)**.
+
+The cells have the number formats that the charts' caches state: `"$"#,##0.00` for `revenue`, `mmm yyyy` for the
+months, and none for the others. A chart takes its formats from the cells (§2), here as in Excel.
 
 The package states no `workbookPr/@date1904`, so FS-02 reads every serial in the **1900** system.
 
@@ -49,15 +50,15 @@ one-run `c:title`, no legend, a `c:catAx` at `b` and a `c:valAx` at `l` with `c:
 
 ### Which code each axis takes
 
-§5: "`c:numFmt @sourceLinked=1` (or element absent) → formatCode of the first cached point that has
-one, else General; explicit `@formatCode` → used directly."
+§5: "`c:numFmt @sourceLinked=1` (or element absent) → the format of the axis's **first cell**";
+"explicit `@formatCode` → used directly."
 
 | chart | value axis | its code |
 |---|---|---|
-| `Linked 1` | linked | the cache's first point's **`"$"#,##0.00`** — the attribute's `General` is not read |
-| `Linked 2` | explicit | **`0.0%`**, whatever the cache says |
-| `Dates 1` | absent, and no point has a code | **General** |
-| `Dates 2` | absent, and the cache's code is `General` | **General**, by the linked route |
+| `Linked 1` | linked | the first cell's **`"$"#,##0.00`** — the attribute's `General` is not read |
+| `Linked 2` | explicit | **`0.0%`**, whatever the cells have |
+| `Dates 1` | absent, and the first cell has no format | **General** |
+| `Dates 2` | absent, and the first cell has no format | **General** |
 
 And §2 for the categories: "`numCache` → formatted per its formatCode" — so both `Dates` charts' category
 labels are the serials through **`mmm yyyy`**, whether the category axis says so (`Dates 2`) or not
@@ -92,9 +93,6 @@ the engine to them within half a point.
 | `Dates 1` | 28.4 | 40.8 | 11.0 | 25.1 |
 | `Dates 2` | 31.0 | 40.8 | 11.0 | 25.1 |
 
-`Linked 1`'s left margin is the engine's own number: the cached code is a currency one and the cells
-carry none, and Excel labels this axis from the cells.
-
 ### §3.1 — the bars
 
 `m = 1`, `g = 1.5`: `b = S / 2.5`, each bar centred in its slot. One series each, no `c:spPr`: every bar
@@ -124,7 +122,7 @@ sequence order.
 ### Desktop Excel verdict
 
 `spec/excel-verdicts.json` carries the row: **`opens`**, probed with the probe verb on the committed
-bytes at Excel 16.0.20430. Nothing in it is meant to be refused — four ordinary clustered column
+bytes at Excel 16.0.20625. Nothing in it is meant to be refused — four ordinary clustered column
 charts, two of them over date categories.
 
 ## Assertions

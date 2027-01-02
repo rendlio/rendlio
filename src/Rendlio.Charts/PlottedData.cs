@@ -434,6 +434,9 @@ internal sealed record PlottedSeries(
     /// </summary>
     internal Func<int, LegendItem>? Varied { get; init; }
 
+    /// <summary>What §9's legend calls the points of a scatter: their x values, or <see langword="null"/> where those are no numbers.</summary>
+    internal CategoryLabels? PointNames { get; init; }
+
     /// <summary>What a <c>c:dPt</c> states for its own bar, by point, or <see langword="null"/> for no such point.</summary>
     internal IReadOnlyDictionary<NumberKey, PointLook>? PointLooks { get; init; }
 
@@ -638,9 +641,9 @@ internal readonly record struct LinePointLook(LineStroke? Stroke, SeriesMarker? 
 /// FS-05 §2's series extraction and §6's blank handling, over the model §1–§2 built.
 /// </summary>
 /// <remarks>
-/// <b>Cached values only.</b> §2's whole premise is that <c>c:f</c> is never evaluated, so every
-/// number here came out of a <c>c:numCache</c> and every label out of a <c>c:strCache</c>. A series
-/// whose cache is absent is not an error and not a zero: it is §2's no-data series, which
+/// <b>No reference is followed here.</b> Every number and every label is a point of the model: one of
+/// the cells', where the host read them (FS-11 §3.6), or else one of the file's own copy. A series
+/// that has neither is not an error and not a zero: it is §2's no-data series, which
 /// <see cref="PlottedSeries.HasCache"/> carries and the caller reports with W4001.
 /// </remarks>
 internal static class PlottedData

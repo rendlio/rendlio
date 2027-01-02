@@ -20,7 +20,7 @@ public sealed class RegionalSystemFormatConversionTests
 
     private const string Chart = "CHT/date-axis";
 
-    /// <summary>The code the charts of that workbook state for their date axis.</summary>
+    /// <summary>The number format of the cells below the charts of that workbook, which their date axes follow.</summary>
     private const string AxisCode = @"yyyy\-mm\-dd";
 
     private static RegionalProfile Romanian { get; } = new(
@@ -62,7 +62,7 @@ public sealed class RegionalSystemFormatConversionTests
             "<c:baseTimeUnit val=\"days\"/>",
             "<c:baseTimeUnit val=\"days\"/><c:majorUnit val=\"1\"/><c:majorTimeUnit val=\"years\"/>",
             scratch.PathTo("yearly.xlsx"));
-        string path = RewrittenFile(yearly, "xl/charts/chart", AxisCode, "[$-F800]", scratch.PathTo("axis.xlsx"));
+        string path = RewrittenFile(yearly, "xl/styles.xml", AxisCode, "[$-F800]", scratch.PathTo("axis.xlsx"));
 
         using ConversionRunResult stated = Convert(path, Romanian, "ro-RO");
         using ConversionRunResult pinned = Convert(path, profile: null, "ro-RO");

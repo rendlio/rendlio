@@ -38,14 +38,13 @@ public sealed record CachePoint(int? Idx, double? Number, string? Text, string? 
 }
 
 /// <summary>
-/// One <c>c:cat</c>, <c>c:val</c>, <c>c:xVal</c> or <c>c:yVal</c> — a reference whose cached
-/// values are the only thing FS-05 §2 ever reads.
+/// One <c>c:cat</c>, <c>c:val</c>, <c>c:xVal</c> or <c>c:yVal</c> — a reference and its points, as the
+/// file holds them or as the cells have them (FS-05 §2).
 /// </summary>
 /// <remarks>
-/// <para><b>What is plotted are the points, and never <see cref="Reference"/>.</b> §2's heading is
-/// "Series data extraction (cached values only)", and the reference is to a range in a workbook this
-/// module is not handed. It is kept for the one run in which the points are out of date: when the
-/// formulas of the workbook were calculated (FS-11 §3.6), the host reads them from the cells again.</para>
+/// <para><b>What is plotted are the points, and never <see cref="Reference"/>,</b> which is to a range
+/// in a workbook this module is not handed. It is kept for the host: as Excel does, that reads the
+/// points from the cells again before the chart is drawn (FS-11 §3.6).</para>
 /// <para><b>The points of a multi-level reference are its innermost names</b> (§2's <c>c:multiLvlStrRef</c>
 /// rule), and the names round them are <see cref="OuterLevels"/>.</para>
 /// </remarks>

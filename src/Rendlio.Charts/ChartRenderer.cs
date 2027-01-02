@@ -1104,14 +1104,9 @@ internal sealed partial class ChartPlanBuilder
     private static double InUnit(double value, double unit) => value / unit is var part && double.IsFinite(part) ? part : value;
 
     /// <summary>
-    /// §5: <c>@sourceLinked=1</c> or no <c>c:numFmt</c> at all → the <c>formatCode</c> of the first cached point
-    /// whose value the axis carries, in document order, else General; an explicit <c>@formatCode</c> is used
-    /// directly.
+    /// §5: <c>@sourceLinked=1</c> or no <c>c:numFmt</c> at all → the format of the first cell whose value the axis
+    /// carries, in document order, else General; an explicit <c>@formatCode</c> is used directly.
     /// </summary>
-    /// <remarks>
-    /// "The first cached point that has one": a point's own <c>@formatCode</c> is asked before the
-    /// cache's <c>c:formatCode</c>, which is what a point that states none inherits.
-    /// </remarks>
     private static string? AxisFormatCode(ChartAxis? axis, IEnumerable<DataRef?> caches)
     {
         if (axis?.NumberFormat is { SourceLinked: false, FormatCode: { Length: > 0 } stated })
@@ -1119,29 +1114,17 @@ internal sealed partial class ChartPlanBuilder
             return stated;
         }
 
-        foreach (DataRef? cache in caches)
-        {
-            if (cache is not { HasCache: true } values)
-            {
-                continue;
-            }
-
-            foreach (CachePoint point in values.Points)
-            {
-                if ((point.FormatCode ?? values.FormatCode) is { Length: > 0 } code)
-                {
-                    return code;
-                }
-            }
-
-            if (values.FormatCode is { Length: > 0 } cacheCode)
-            {
-                return cacheCode;
-            }
-        }
-
-        return null;
+        return caches.Where(static cache => cache is { HasCache: true }).Select(static cache => FirstFormat(cache!)).FirstOrDefault(static code => code is not null);
     }
+
+    /// <summary>
+    /// The format of the first cell of a reference, be it empty: the cache's <c>c:formatCode</c>, for a point states one
+    /// of its own only where it has another. A cache without one gives that of its first point that has one.
+    /// </summary>
+    private static string? FirstFormat(DataRef cells) =>
+        new[] { cells.Points.FirstOrDefault(static point => point.Idx == 0)?.FormatCode, cells.FormatCode }
+            .Concat(cells.Points.Select(static point => point.FormatCode))
+            .FirstOrDefault(static code => code is { Length: > 0 });
 
     /// <summary>
     /// One number as a chart writes it: FS-02's engine, with what a chart makes of a cell's alignment (measured, FS-05
@@ -1314,7 +1297,7 @@ internal sealed partial class ChartPlanBuilder
     /// </summary>
     private List<TextSegment> TitleSegments(string text, TextProps? props)
     {
-        if (_chart.Title?.Runs is not { Count: > 0 } runs)
+        if (_chart.Title?.WrittenRuns is not { } runs)
         {
             ReportDecorated(props, ChartConstruct.Title);
             double sizePt = ChartText.Size(props, StyledTitleSizePt);
@@ -1401,15 +1384,9 @@ internal sealed partial class ChartPlanBuilder
             return null;
         }
 
-        if (_chart.Title?.Runs is { Count: > 0 } runs)
+        if (_chart.Title?.WrittenRuns is { } runs)
         {
-            var text = new System.Text.StringBuilder();
-            foreach (ChartTextRun run in runs)
-            {
-                text.Append(run.Text);
-            }
-
-            return text.Length > 0 ? text.ToString() : null;
+            return string.Concat(runs.Select(static run => run.Text));
         }
 
         if (_chart.AutoTitleDeleted && _chart.Title is null)
@@ -1417,26 +1394,12 @@ internal sealed partial class ChartPlanBuilder
             return null;
         }
 
-        // "autoTitleDeleted=0 and exactly one series with a name (title = that name)" — counted over
-        // the whole plot area, because the rule is about the chart having one thing to be named
-        // after and a combo's second plot is another series.
-        string? only = null;
-        int named = 0;
-        foreach (ChartPlot plot in _chart.PlotArea.Plots)
-        {
-            foreach (ChartSeries series in plot.Series)
-            {
-                if (series.Name is { Length: > 0 } name)
-                {
-                    named++;
-                    only = name;
-                }
-            }
-        }
+        // The chart is named after its one series, over the whole plot area: a combo's second plot is another one.
+        string? only = SeriesCount == 1 ? _chart.PlotArea.Plots.SelectMany(static plot => plot.Series).Single().Name : null;
 
         // A c:title that states no text is a title all the same: the one series' name, or Excel's own
         // words where there is no one series to name the chart after.
-        return named == 1 ? only : _chart.Title is not null ? ChartDefaults.UntitledChart : null;
+        return only is { Length: > 0 } ? only : _chart.Title is not null ? ChartDefaults.UntitledChart : null;
     }
 
     /// <summary>§4 step 7's title, painted after the axes and before the legend.</summary>

@@ -198,7 +198,7 @@ conversion, and a `diagnose` with it, draws all eight, and §12's sentence is le
 | `chart4` (line with markers) | drawn, §3.2, §3.6 and §8 — its smoothed curve, its markers, both axes, in the rectangle its manual layout states (§4.5) | nothing of its own; its deleted labels request nothing |
 | `chart5` (percent-stacked line) | drawn, §3.2 — each value as its share of its category | nothing of its own |
 | `chart6` (scatter) | drawn, §3.5 — the curve of a series that states no `c:smooth` (§3.6), on two value axes, without markers, because its symbol is `none`; its labels but the one a `c:delete` takes off | nothing of its own |
-| `chart7` (area + line) | drawn, §5.1 — the area on the pair its `c:areaChart` names, the line, a curve because it states no `c:smooth` (§3.6), on the second pair beside it | its `c:dateAx` stands over names and is laid out as a category axis: **W4017** and `F-CHT-date-axis` `approximated` |
+| `chart7` (area + line) | drawn, §5.1 — the area on the pair its `c:areaChart` names, the line, a curve because it states no `c:smooth` (§3.6), on the second pair beside it; its `c:dateAx` stands over names and is a category axis, as in Excel (§5.2) | nothing of its own |
 | `chart8` (doughnut) | drawn, §3.7 | nothing of its own |
 
 The package declares no theme, so every drawn chart is in the colours, the face and the lines of Excel's

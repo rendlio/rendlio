@@ -90,7 +90,8 @@ What does not work yet, or is not built:
   second axes and data labels. The current source draws those too, dates to scale, and pie, doughnut, area,
   scatter, radar and stock charts, a 3-D pie as a flat one. Any other kind, such as a bubble, a surface or
   a 3-D column chart, leaves an empty place; trend lines, error bars and a data table are left out of a chart that is
-  drawn. The report names all of this;
+  drawn. The report names all of this. And 1.0.2 draws a chart from the copy of its cells that the file holds beside it,
+  so one that openpyxl wrote, without that copy, is an empty frame; the current source reads the cells, as Excel does;
 - 1.0.2 does not convert a workbook saved as "Strict Open XML Spreadsheet"; the current source does;
 - not everything the first milestone lists (M1 in [`spec/features.yaml`](spec/features.yaml)) meets
   its bar yet; of what is drawn, charts and pictures are the weakest;

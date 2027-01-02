@@ -509,8 +509,7 @@ internal sealed partial class ChartPlanBuilder
         stated is { } value && Math.Abs(value) <= ChartDefaults.LayoutReach ? value : null;
 
     /// <summary>
-    /// The text and look of an axis's title, or of the label of its display units; <see langword="null"/>
-    /// for one whose runs are all empty.
+    /// The text and look of an axis's title, or of the label of its display units.
     /// </summary>
     /// <param name="stated">The element.</param>
     /// <param name="automatic">What Excel writes when it states no text.</param>
@@ -520,18 +519,10 @@ internal sealed partial class ChartPlanBuilder
     /// in the theme's minor face. A title of several differently styled runs is drawn in its first run's
     /// look throughout, and said.
     /// </remarks>
-    private AxisTitle? TitleOf(ChartTitle stated, string automatic, double? drawnDeg)
+    private AxisTitle TitleOf(ChartTitle stated, string automatic, double? drawnDeg)
     {
-        IReadOnlyList<ChartTextRun> runs = stated.Runs is { Count: > 0 } own
-            ? own
-            : [new ChartTextRun(automatic, null) { HasParagraphDefaults = true }];
-
+        IReadOnlyList<ChartTextRun> runs = stated.WrittenRuns ?? [new ChartTextRun(automatic, null) { HasParagraphDefaults = true }];
         string text = string.Concat(runs.Select(static run => run.Text)).Replace('\n', ' ');
-        if (text.Length == 0)
-        {
-            return null;
-        }
-
         TextSegment look = TitleRunLook(runs[0], OverChart(stated.TxPr), ChartDefaults.TextSizePt);
         if (runs.Skip(1).Any(run => run.Props != runs[0].Props && run.Text.Trim().Length > 0))
         {

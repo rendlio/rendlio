@@ -288,7 +288,7 @@ internal sealed partial class ChartPlanBuilder
 
                 pairs = [.. pairs.Select(pair => (pair.Plots.InOrder(places), pair.Axes))];
                 _dateFormat = standing.Select(static one => one.Categories).FirstOrDefault(static one => one is { HasCache: true }) is { } cells
-                    ? cells.Points.Select(static point => point.FormatCode).FirstOrDefault(static code => code is { Length: > 0 }) ?? cells.FormatCode
+                    ? FirstFormat(cells)
                     : null;
                 standing = [.. Standing(pairs.Select(static pair => pair.Plots))];
             }
@@ -311,7 +311,9 @@ internal sealed partial class ChartPlanBuilder
             });
         }
 
-        categories = CategoryLabels.Of(standing, count, FormatNumber);
+        // On an axis of months or years a point is named as its slot is, by the first day of it (measured).
+        DateAxis? scale = dates;
+        categories = CategoryLabels.Of(standing, count, (value, format) => FormatNumber(scale?.BeginOf(value) ?? value, format));
         bool errors = standing.Any(static one => one.Categories is { } names && names.Points.Any(static point => point.NotAvailable));
         foreach (AxisGroup group in groups)
         {
@@ -614,7 +616,7 @@ internal sealed partial class ChartPlanBuilder
     }
 
     /// <summary>
-    /// §5's number format of a pair's value axis: the axis's own, or that of the first cached value on it — which for
+    /// §5's number format of a pair's value axis: the axis's own, or that of the first cell of its values — which for
     /// shares of a whole is a percentage whatever the cells say (measured, §3.1).
     /// </summary>
     private static string? ValueFormatCode(AxisGroup group) =>

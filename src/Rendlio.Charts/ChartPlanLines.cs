@@ -492,7 +492,10 @@ internal sealed partial class ChartPlanBuilder
         return (start + ((end - before) / 6.0), end - ((after - start) / 6.0));
     }
 
-    /// <summary>The turning points of the curves through some runs, along one coordinate, in its own units.</summary>
+    /// <summary>
+    /// What the curves through some runs count with for an axis, along one coordinate, in its own units: a third and two
+    /// thirds of the way from one point to the next (measured, §3.6). A turn that lies between those is not looked at.
+    /// </summary>
     private static IEnumerable<double> CurveReach(IEnumerable<List<LineVertex>> runs, Func<LineVertex, double> of)
     {
         foreach (List<LineVertex> run in runs)
@@ -502,17 +505,9 @@ internal sealed partial class ChartPlanBuilder
                 double p0 = of(run[at]);
                 double p3 = of(run[at + 1]);
                 (double p1, double p2) = Controls(run, at, of);
-
-                // Where the cubic Bézier's derivative a·t² + b·t + c is zero.
-                double a = p3 - p0 + (3.0 * (p1 - p2));
-                double b = 2.0 * (p0 - (2.0 * p1) + p2);
-                double c = p1 - p0;
-                double root = Math.Sqrt(Math.Max(0.0, (b * b) - (4.0 * a * c)));
-                foreach (double t in a == 0.0 ? [-c / b] : new[] { (-b + root) / (2.0 * a), (-b - root) / (2.0 * a) })
+                foreach (double value in new[] { ((8.0 * p0) + (12.0 * p1) + (6.0 * p2) + p3) / 27.0, (p0 + (6.0 * p1) + (12.0 * p2) + (8.0 * p3)) / 27.0 })
                 {
-                    double s = 1.0 - t;
-                    double value = (s * s * s * p0) + (3.0 * s * s * t * p1) + (3.0 * s * t * t * p2) + (t * t * t * p3);
-                    if (t > 0.0 && t < 1.0 && double.IsFinite(value))
+                    if (double.IsFinite(value))
                     {
                         yield return value;
                     }

@@ -410,13 +410,13 @@ internal static partial class ChartFixtures
             {
                 categories.Labels is { } labels
                     ? RenderCell.Label(labels[category])
-                    : RenderCell.Value(categories.Numbers![category]),
+                    : RenderCell.Value(categories.Numbers![category], categories.FormatCode),
             };
 
             foreach (SeriesData one in series)
             {
                 row.Add(category < one.Values.Count && one.Values[category] is { } value
-                    ? RenderCell.Value(value)
+                    ? RenderCell.Value(value, one.FormatCode)
                     : RenderCell.Blank);
             }
 

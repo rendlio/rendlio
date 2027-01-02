@@ -96,6 +96,9 @@ internal sealed class DateAxis
     /// <summary>Which slot a date stands in, counted from the axis's first; a number outside the calendar has the slot of its nearer end.</summary>
     internal int SlotOf(double serial) => Number(Math.Clamp(serial, 0.0, EndOfDates - 1.0), Unit, _date1904) - First;
 
+    /// <summary>The first day of the month or the year a date stands for on an axis of those, and the date itself on one of days.</summary>
+    internal double BeginOf(double serial) => Unit == TimeUnit.Days || !IsDate(serial) ? serial : Begin(serial, Unit, _date1904);
+
     /// <summary>
     /// The base unit of an axis that states none: the widest that keeps the two nearest dates apart (measured on
     /// days, weeks, months and years).

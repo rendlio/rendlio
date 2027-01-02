@@ -30,14 +30,20 @@ internal sealed record RenderSheet(
     int FrameColumn = 0,
     int? FrameTopRow = null);
 
-/// <summary>One cell of a render fixture's grid — a label, a number, an error or nothing, never a formula.</summary>
+/// <summary>One cell of a render fixture's grid — a label, a number, an error, a formula nobody calculated, or nothing.</summary>
 /// <param name="Text">The inline string, or <see langword="null"/> for a numeric or error cell.</param>
 /// <param name="Number">The number, or <see langword="null"/> for a string or error cell.</param>
 /// <param name="Error">
 /// The error value (<c>#N/A</c>), or <see langword="null"/> for every other cell — what a series
 /// cache quoting the cell writes as a <c>c:v</c> that is not a number.
 /// </param>
-internal readonly record struct RenderCell(string? Text, double? Number, string? Error = null)
+/// <param name="Format">
+/// The number format, or <see langword="null"/> for <c>General</c>. A chart takes the formats of its axes and its names
+/// from the cells (FS-05 §2), so a cache that states one stands over cells that have it.
+/// </param>
+/// <param name="Formula">A formula without a result, as a program writes it that does not calculate, or <see langword="null"/>.</param>
+internal readonly record struct RenderCell(
+    string? Text, double? Number, string? Error = null, string? Format = null, string? Formula = null)
 {
     /// <summary>
     /// A cell the sheet does not write. Not a label without letters: desktop Excel plots a text as zero,
@@ -52,8 +58,15 @@ internal readonly record struct RenderCell(string? Text, double? Number, string?
 
     /// <summary>A numeric cell.</summary>
     /// <param name="number">Its value.</param>
+    /// <param name="format">Its number format, of which <c>General</c> is none.</param>
     /// <returns>The cell.</returns>
-    internal static RenderCell Value(double number) => new(null, number);
+    internal static RenderCell Value(double number, string? format = null) =>
+        new(null, number, Format: format == "General" ? null : format);
+
+    /// <summary>A cell whose formula was not calculated.</summary>
+    /// <param name="formula">The formula.</param>
+    /// <returns>The cell.</returns>
+    internal static RenderCell Uncalculated(string formula) => new(null, null, Formula: formula);
 
     /// <summary>An error cell.</summary>
     /// <param name="error">Its error value, e.g. <c>#N/A</c>.</param>
@@ -136,6 +149,11 @@ internal static partial class ChartFixtures
     /// <returns>The container bytes, packed stored (<c>spec/fixtures/README.md</c> §4).</returns>
     private static byte[] BuildRenderPackage(IReadOnlyList<RenderSheet> sheets, bool date1904 = false)
     {
+        IReadOnlyList<string> formats =
+        [
+            .. sheets.SelectMany(static sheet => sheet.Rows).SelectMany(static row => row)
+                .Select(static cell => cell.Format).OfType<string>().Distinct(StringComparer.Ordinal),
+        ];
         var entries = new List<ZipEntrySpec>
         {
             ZipEntrySpec.Text("[Content_Types].xml", RenderContentTypes(sheets)),
@@ -147,7 +165,7 @@ internal static partial class ChartFixtures
         for (int at = 0; at < sheets.Count; at++)
         {
             string index = (at + 1).ToString(CultureInfo.InvariantCulture);
-            entries.Add(ZipEntrySpec.Text($"xl/worksheets/sheet{index}.xml", RenderWorksheet(sheets[at])));
+            entries.Add(ZipEntrySpec.Text($"xl/worksheets/sheet{index}.xml", RenderWorksheet(sheets[at], formats: formats)));
             entries.Add(ZipEntrySpec.Text(
                 $"xl/worksheets/_rels/sheet{index}.xml.rels",
                 RenderWorksheetRels(index)));
@@ -172,7 +190,7 @@ internal static partial class ChartFixtures
         }
 
         entries.Add(ZipEntrySpec.Text("xl/theme/theme1.xml", RenderTheme()));
-        entries.Add(ZipEntrySpec.Text("xl/styles.xml", RenderStyles()));
+        entries.Add(ZipEntrySpec.Text("xl/styles.xml", RenderStyles(formats)));
         return ZipBuilder.BuildStored(entries);
     }
 
@@ -289,7 +307,8 @@ internal static partial class ChartFixtures
     /// of <c>CHT/chartsheet-chart</c>, whose chart lives on the chartsheet beside it and which
     /// therefore has no drawing part and no <c>.rels</c> to name one.
     /// </param>
-    private static string RenderWorksheet(RenderSheet sheet, bool drawing = true)
+    /// <param name="formats">The number formats of the workbook, as <see cref="RenderStyles"/> wrote them.</param>
+    private static string RenderWorksheet(RenderSheet sheet, bool drawing = true, IReadOnlyList<string>? formats = null)
     {
         var xml = new StringBuilder();
         xml.Append(Prologue);
@@ -311,7 +330,14 @@ internal static partial class ChartFixtures
             {
                 string reference = ColumnName(column + 1) + (row + 1).ToString(CultureInfo.InvariantCulture);
                 RenderCell cell = sheet.Rows[row][column];
-                if (cell.Text is { } text)
+                string style = cell.Format is { } format ? $" s=\"{(formats ?? []).TakeWhile(one => one != format).Count() + 1}\"" : string.Empty;
+                if (cell.Formula is { } formula)
+                {
+                    xml.Append(
+                        CultureInfo.InvariantCulture,
+                        $"""<c r="{reference}"><f>{formula}</f></c>""");
+                }
+                else if (cell.Text is { } text)
                 {
                     xml.Append(
                         CultureInfo.InvariantCulture,
@@ -321,7 +347,7 @@ internal static partial class ChartFixtures
                 {
                     xml.Append(
                         CultureInfo.InvariantCulture,
-                        $"""<c r="{reference}"><v>{Number(number)}</v></c>""");
+                        $"""<c r="{reference}"{style}><v>{Number(number)}</v></c>""");
                 }
                 else if (cell.Error is { } error)
                 {
@@ -383,17 +409,25 @@ internal static partial class ChartFixtures
     }
 
     /// <summary>
-    /// The style table, deliberately minimal: nothing in a render fixture is a cell-style claim.
+    /// The style table, deliberately minimal: a number format is all that a cell of a render fixture may have.
     /// Calibri 11 so the Normal face is the one every other fixture resolves (FS-06 §3).
     /// </summary>
-    private static string RenderStyles() =>
+    /// <param name="formats">The number formats of the cells, each a style of its own after the first.</param>
+    private static string RenderStyles(IReadOnlyList<string>? formats = null) =>
         Prologue
         + $"""<styleSheet xmlns="{OoxmlNamespaces.SpreadsheetMl}">"""
+        + (formats is { Count: > 0 }
+            ? $"<numFmts count=\"{formats.Count}\">"
+                + string.Concat(formats.Select(static (code, at) => $"""<numFmt numFmtId="{164 + at}" formatCode="{System.Security.SecurityElement.Escape(code)}"/>"""))
+                + "</numFmts>"
+            : string.Empty)
         + """<fonts count="1"><font><sz val="11"/><name val="Calibri"/><family val="2"/><scheme val="minor"/></font></fonts>"""
         + """<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>"""
         + """<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"""
         + """<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>"""
-        + """<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>"""
+        + $"""<cellXfs count="{(formats?.Count ?? 0) + 1}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>"""
+        + string.Concat((formats ?? []).Select(static (_, at) => $"""<xf numFmtId="{164 + at}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>"""))
+        + "</cellXfs>"
         + """<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>"""
         + """<dxfs count="0"/><tableStyles count="0"/>"""
         + "</styleSheet>";

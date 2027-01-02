@@ -202,11 +202,11 @@ public sealed class ChartFixtureTests
         run.All(ChartWarnings.DataLabelsApproximated).Select(static warning => warning.Location?.ObjectId)
             .ShouldBe(["Pie 1"]);
 
-        // chart7: its c:dateAx stands over names, so it is a category axis (W4017).
+        // chart7: its c:dateAx stands over names, so it is a category axis, as in Excel: nothing is owed (§5.2).
         run.All(ChartWarnings.ChartTypeNotSupported).ShouldBeEmpty();
         run.All(ChartWarnings.SecondaryAxisSeriesNotRendered).ShouldBeEmpty();
-        run.All(ChartWarnings.DateAxisTreatedAsCategory).ShouldHaveSingleItem();
-        run.Feature(Features.F_CHT_DateAxis).Status.ShouldBe(FeatureStatus.Approximated);
+        run.All(ChartWarnings.DateAxisTreatedAsCategory).ShouldBeEmpty();
+        run.Reports(Features.F_CHT_DateAxis).ShouldBeFalse();
 
         run.Report.Features.ShouldNotContain(static entry => entry.Status == FeatureStatus.Unsupported);
         run.Report.Result.ExitCode.ShouldBe(1);

@@ -277,21 +277,20 @@ public static class WorkbookLoading
             part => chartModels.TryGetValue(part, out ChartSpace? chart) ? chart.PictureParts : []);
 
         // FS-11, over the finished model and with the package still open: the results of the formulas, as
-        // they were saved or calculated. A chart and a linked shape hold a copy of the cells they show, and
-        // that is of no use once the cells are calculated.
+        // they were saved or calculated.
         (workbook, FormulaReport formulas, bool isCalculated) =
             WorkbookCalculation.Apply(package, graph, governor, report, workbook, calculation);
 
         // FS-01 §4.6: how far a print area goes that is a formula, and which cells a name stands for, can be results too.
         var names = new NamedCells(workbook);
         workbook = WorkbookReader.WithPrintAreas(workbook, names, report);
-        if (isCalculated)
-        {
-            var texts = new CellTexts(workbook, intake.Styles, regional, calculation?.Culture ?? CultureSpec.EnUs);
-            var cells = new WorkbookCells(workbook);
-            chartModels = ChartValues.FromCells(chartModels, workbook, cells, names, texts, governor, report);
-            workbook = ShapeTexts.FromCells(workbook, cells, names, texts, governor, report);
-        }
+        var texts = new CellTexts(workbook, intake.Styles, regional, calculation?.Culture ?? CultureSpec.EnUs);
+
+        // §3.6: a chart and a linked shape hold a copy of the cells they show, and Excel reads the cells again.
+        var cells = new WorkbookCells(workbook);
+        var copies = CellCopies.Of(workbook, isCalculated);
+        chartModels = ChartValues.FromCells(chartModels, workbook, cells, names, texts, governor, report, copies);
+        workbook = ShapeTexts.FromCells(workbook, cells, names, texts, governor, report, copies);
 
         // FS-12 §3.1 step 8, once the last part anything is printed from has been read. The parts
         // read above were held against their checksums as they were opened; this is the rest of the

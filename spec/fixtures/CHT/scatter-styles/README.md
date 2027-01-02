@@ -81,11 +81,10 @@ the engine to them within half a point.
 |---|---|---|---|---|---|
 | the five style sheets and `None` | 20.8 | 40.8 | 71.6 | 25.1 | (71.2684, 210.9582) 219.6446 × 166.4647 |
 | `TextX` | 20.8 | 40.8 | 79.5 | 25.1 | (71.2684, 210.9582) 211.7638 × 166.4647 |
-| `Dates` | 50.5 | 40.8 | 82.7 | 54.8 | (101.0166, 210.9582) 179.2153 × 136.7165 |
+| `Dates` | 50.5 | 40.8 | 82.6 | 54.8 | (101.0166, 210.9582) 179.2153 × 136.7165 |
 
-`TextX`'s legend holds a wider name, `gamma`. `Dates` carries an axis title on each axis. Its right margin
-is the engine's own number: Excel labels that axis from the cells, which carry no date format, and half
-of the last label stands outside the plot.
+`TextX`'s legend holds a wider name, `gamma`. `Dates` carries an axis title on each axis, and half of the
+last label of its x axis stands outside the plot.
 
 ### §5 — both axes
 
@@ -158,13 +157,14 @@ take §3.5's ordinals: point `idx` is placed at x = `idx + 1`, and **W4009** is 
 — twice. The horizontal scale is §5's over the ordinals, 1 … 6 (beta's `idx` 5 is 6), so 0 … 8 at 2 as
 on the style sheets.
 
-`gamma`'s `c:yVal` carries a `c:f` and no cache: §2's no-data series, **W4001**. It keeps its legend
+`gamma`'s `c:yVal` carries a `c:f` and no cache, and its cells are formulas that nobody calculated: §2's
+no-data series, **W4001**. Excel calculates them on opening and draws the points. It keeps its legend
 entry — a line sample and §8's cycle at index 2, a triangle, in accent3 — and plots nothing.
 
 ### §5's number formats — `Dates`
 
-The x cache carries `c:formatCode` `d-mmm` and the axis `c:numFmt formatCode="d-mmm"
-sourceLinked="1"`, so §5's `sourceLinked` arm takes the cache's code (FS-05 OPEN-39(q)) and FS-02
+The cells of the x values are in `d-mmm`, as their cache says, and the axis states `c:numFmt
+formatCode="d-mmm" sourceLinked="1"`, so §5's `sourceLinked` arm takes the cells' code (FS-05 OPEN-39(q)) and FS-02
 formats each tick with it — on the **1904** date system, because the workbook says so. The data
 2 … 22 (beta's `idx` 3, 16, is not plotted) runs 0 … 25 at 5 — `rough = 2.31`, `u = 5` — and beside the legend and
 the upright axis's title there is room for the five divisions (§5 step 7):
@@ -193,7 +193,8 @@ smaller there.
 `input.xlsx`, converted: **W4014** once (`LineMarker 1`, `'picture'`), **W4009** twice and **W4001** once
 (`TextX 1`), and **W4022** once (`Dates 1`) — beside the face substitution's W5002. `features[]`
 carries `F-CHT-markers` `approximated` (W4014), `F-CHT-scatter` `approximated` (W4009's coercion) and
-`F-CHT-series-colors` `approximated` (W4001); everything else is `rendered`, which FS-09 §6 keeps out of a
+`F-CHT-series-colors` `approximated` (W4001), and `F-REC-missing-cache` `skipped` for `gamma`'s formulas (W6001, and
+W6107 where no formula engine is there); everything else is `rendered`, which FS-09 §6 keeps out of a
 convert report. Nothing is `unsupported`, so the run ends at FS-09 §4's `warnings`, exit 1.
 
 `none.xlsx`, converted: no W40xx code and no `F-CHT-*` row — everything it carries is drawn — exit 0.
@@ -210,7 +211,7 @@ the generator. The goldens are `expected.ir.json` (`input.xlsx`) and `none.expec
 
 ### Desktop Excel verdicts
 
-`spec/excel-verdicts.json` carries both rows, probed at Excel 16.0.20430:
+`spec/excel-verdicts.json` carries both rows, `input.xlsx` probed at Excel 16.0.20625 and `none.xlsx` at 16.0.20430:
 
 | workbook | verdict | why |
 |---|---|---|

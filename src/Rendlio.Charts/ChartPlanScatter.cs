@@ -87,12 +87,11 @@ internal sealed partial class ChartPlanBuilder
         {
             if (one.Varied is { } varied && one.Scatter is { } values)
             {
-                // A point of a scatter is named by its x.
+                // A point of a scatter is named by its x, as its cell shows it.
                 int count = (int)Math.Min(values.Count, int.MaxValue);
-                var xs = values.Points.ToDictionary(static point => new NumberKey(point.Idx), static point => point.X);
                 items.AddRange(PointItems(
                     count,
-                    slot => FormatNumber(xs.TryGetValue(slot, out double x) ? x : slot + 1.0, null),
+                    slot => one.PointNames is { } names ? names[slot] : FormatNumber(slot + 1.0, null),
                     inner,
                     varied));
             }
@@ -454,6 +453,9 @@ internal sealed partial class ChartPlanBuilder
         {
             Line = look,
             Varied = PointsListed(look, one),
+            PointNames = PlottedData.IsNumericX(one.XValues)
+                ? CategoryLabels.Of([one with { Categories = one.XValues }], (int)Math.Min(values.Count, int.MaxValue), FormatNumber)
+                : null,
             Scatter = values,
         };
     }
