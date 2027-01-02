@@ -247,9 +247,13 @@ internal static class ChartValues
                 return range;
             }
 
-            return Areas(range!.Reference) is { } areas ? Texts(range, [[.. areas.SelectMany(static area => area.Cells)]])
-                : Follow(range.Reference) is { Kind: NameTargetKind.Error } ? Shown(range, [], count: 0)
-                : range;
+            if (Areas(range!.Reference) is not { } areas)
+            {
+                return Follow(range.Reference) is { Kind: NameTargetKind.Error } ? Shown(range, [], count: 0) : range;
+            }
+
+            Cell?[] cells = [.. areas.SelectMany(static area => area.Cells)];
+            return Stays(range, cells) || !MayDraw(cells) ? range : Texts(range, [cells]);
         }
 
         /// <summary>Whether labels follow a reference: it states a sheet, or the workbook of a name, which a part of a table does not.</summary>
@@ -314,7 +318,7 @@ internal static class ChartValues
             && categories.Points.Any(static point => point.Number is not null)
             && categories.Points.All(point => point.Number is null || texts.WritesDays(point.FormatCode ?? categories.FormatCode ?? string.Empty));
 
-        private ChartSeries Series(ChartSeries series, bool hasNames, bool hasCategories) => series with
+        private ChartSeries Series(ChartSeries series, bool hasNames, bool hasCategories) => WithLabels(series) with
         {
             Name = NameOf(series, hasNames),
             Categories = Categories(series.Categories, series.Values, hasCategories),

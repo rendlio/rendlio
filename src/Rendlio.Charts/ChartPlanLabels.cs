@@ -1128,8 +1128,8 @@ internal sealed class SeriesLabels
     internal string CellText(int idx) => _cells.GetValueOrDefault(idx, string.Empty);
 
     /// <summary>
-    /// Whether a label shows cells of which the chart holds no copy, which a program that writes one may leave out. Of a
-    /// workbook whose formulas were calculated it has been made again (FS-11 §3.6).
+    /// Whether a label shows cells of which the chart holds no copy, which a program that writes one may leave out, and that
+    /// could not be read in its place (FS-11 §3.6).
     /// </summary>
     internal bool LacksCopy
     {

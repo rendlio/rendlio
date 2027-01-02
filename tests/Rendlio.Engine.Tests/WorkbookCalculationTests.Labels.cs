@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Reflection;
 using Rendlio.Charts;
+using Rendlio.Ooxml;
 using Rendlio.Report;
 
 namespace Rendlio.Engine.Tests;
@@ -129,7 +130,8 @@ public sealed partial class WorkbookCalculationTests
             .Replace($"<c15:dlblFieldTableCache>{OldText}</c15:dlblFieldTableCache>", string.Empty, StringComparison.Ordinal)
             .Replace("<c:val>", $"<c:cat><c:numRef><c:f>S!$B$1:$B$3</c:f>{numbers}</c:numRef></c:cat><c:val>", StringComparison.Ordinal);
 
-        Copies(RecalcMode.Off).ShouldBe([(false, false, null, string.Empty), (false, false, null, string.Empty), (false, false, null, string.Empty), (true, true, "0.00", string.Empty)]);
+        // B1 and B2 have no result there: a list without a copy shows the cell beside them, and what has a copy keeps it.
+        Copies(RecalcMode.Off).ShouldBe([(true, false, null, "kg"), (false, false, null, string.Empty), (false, false, null, string.Empty), (true, true, "0.00", string.Empty)]);
         Copies(RecalcMode.Auto).ShouldBe([(true, false, null, "11 84 kg"), (true, false, null, "84"), (true, false, null, "84"), (true, false, null, "11 84 kg")]);
 
         (bool HasCache, bool IsNumeric, string? FormatCode, string Texts)[] Copies(RecalcMode mode)
@@ -145,15 +147,18 @@ public sealed partial class WorkbookCalculationTests
     }
 
     /// <summary>
-    /// A calculated workbook shows no copy the file holds: a chart with cells in every place the model has for them, and
-    /// all of them are read again. A new place for cells makes this fail until the chart here has it, and until it is filled.
+    /// A workbook shows no copy the file holds, be it calculated or without a formula: a chart with cells in every place the
+    /// model has for them, and all of them are read again. A new place for cells makes this fail until the chart here has it,
+    /// and until it is filled. Only over a formula without a result that nothing calculates a copy stays.
     /// </summary>
-    [Fact]
-    public void No_copy_of_cells_in_a_chart_stays_in_a_calculated_workbook()
+    [Theory]
+    [InlineData("<f>1</f>")]
+    [InlineData("<v>11</v>")]
+    public void No_copy_of_cells_in_a_chart_stays(string cell)
     {
-        byte[] package = Package(LabelRows, LabelNames, ChartOfCells);
+        byte[] package = Package(LabelRows.Replace("<f>1</f>", cell, StringComparison.Ordinal), LabelNames, ChartOfCells);
 
-        ChartSpace saved = Load(package, RecalcMode.Off).Loaded.Charts.Values.ShouldHaveSingleItem();
+        ChartSpace saved = InTheFile(package);
         (string Place, DataRef Cells)[] copies = [.. Model(saved).Where(static one => one.Value is DataRef).Select(static one => (one.Place, (DataRef)one.Value))];
         copies.Select(static one => one.Place).Distinct().Order(StringComparer.Ordinal).ShouldBe(
             PlacesOfCells().Order(StringComparer.Ordinal), "the chart of this test has cells in every place for them");
@@ -162,6 +167,37 @@ public sealed partial class WorkbookCalculationTests
         ChartSpace calculated = Load(package, RecalcMode.Auto).Loaded.Charts.Values.ShouldHaveSingleItem();
         Model(calculated).Where(static one => one.Value is "old" or 99.0).Select(static one => one.Place).ShouldBeEmpty();
         Model(calculated).Count(static one => one.Value is DataRef).ShouldBe(copies.Length);
+
+        ChartSpace uncalculated = Load(package, RecalcMode.Off).Loaded.Charts.Values.ShouldHaveSingleItem();
+        Model(uncalculated).Count(static one => one.Value is "old").ShouldBe(cell.Contains("<f>", StringComparison.Ordinal) ? Model(saved).Count(static one => one.Value is "old") : 0);
+    }
+
+    /// <summary>The labels count with the values in what the charts of a workbook may draw.</summary>
+    [Fact]
+    public void Labels_from_cells_count_as_points()
+    {
+        string rows = string.Concat(Enumerable.Range(1, 1000).Select(static row => $"<row r=\"{row}\"><c r=\"B{row}\"><v>{row}</v></c></row>"));
+        string range = $"<c:extLst><c:ext uri=\"x\" xmlns:c15=\"{Microsoft}\"><c15:datalabelsRange><c15:f>S!$B$1:$B$1000</c15:f></c15:datalabelsRange></c:ext></c:extLst>";
+        string chart = LabelledChart(string.Empty, range);
+        int from = chart.IndexOf("<c:ser>", StringComparison.Ordinal);
+        string series = chart[from..(chart.IndexOf("</c:ser>", StringComparison.Ordinal) + "</c:ser>".Length)];
+
+        (LoadedWorkbook loaded, CompatibilityReport report) = Load(
+            Package(rows, chart: chart.Insert(from, string.Concat(Enumerable.Repeat(series, 599))), drawing: ChartFrame), RecalcMode.Auto);
+
+        // Its three values are empty cells, which count as one each.
+        loaded.Charts.Values.Single().PlotArea.Plots[0].Series.Select(static one => one.LabelRange!.HasCache)
+            .ShouldBe(Enumerable.Range(0, 600).Select(static at => at < 4_194_304 / 8_003));
+        KeptCopies(report).Count.ShouldBe(1);
+    }
+
+    /// <summary>The chart as its part has it, before anything is read from cells.</summary>
+    private static ChartSpace InTheFile(byte[] bytes)
+    {
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var package = GuardedPackage.Open(new MemoryStream(bytes), governor);
+        var report = new ReportBuilder(EngineWarnings.Messages);
+        return ChartReader.Read(package, OpcPartGraph.Build(package, governor, report), governor, report, theme: null).Values.ShouldHaveSingleItem();
     }
 
     private const string OldText = """<c:ptCount val="1"/><c:pt idx="0"><c:v>old</c:v></c:pt>""";
