@@ -112,7 +112,7 @@ public sealed class NumberKeyTests
     [Fact]
     public void Looks_of_frames_stand_apart_whose_effects_places_or_boxes_have_one_sum()
     {
-        var look = new FrameLook("ink", ShapeEffects.None, null, null, null, EngineTransform.Identity, new IrRect(0, 0, 9, 9), 1.0);
+        var look = new FrameLook("ink", ShapeEffects.None, null, null, null, EngineTransform.Identity, new IrRect(0, 0, 9, 9), null, 1.0, 0, true, false);
         int[] firsts = [.. Enumerable.Range(1, Count)];
         Longest(firsts.Select(static first => new Plain(first, -first * Step, 0, 0, 0))).ShouldBe(Count);
 
@@ -121,6 +121,8 @@ public sealed class NumberKeyTests
         Longest(firsts.Select(first => look with { Effects = new ShapeEffects { InnerShadow = new ShapeShadow(null, 0, 0, 0, first, -first * Step) } }))
             .ShouldBeLessThan(ByChance);
         Longest(firsts.Select(first => look with { Effects = new ShapeEffects { Reflection = Mirrored(first, -first * Step) } })).ShouldBeLessThan(ByChance);
+        Longest(firsts.Select(first => look with { Effects = new ShapeEffects { Light = new ShapeLight(LightRig.ThreePoint, first, -first * Step) } }))
+            .ShouldBeLessThan(ByChance);
         Longest(firsts.Select(first => look with { Shadow = (uint)first, InnerShadow = (uint)(-first * Step) })).ShouldBeLessThan(ByChance);
 
         double[] numbers = [.. Enumerable.Range(0x40F00000, Count).Select(static high => Number(high, high ^ 0x12345678))];
@@ -143,7 +145,7 @@ public sealed class NumberKeyTests
         const long least = (1L << 62) - 256;
         Enumerable.Range(0, side).Select(static at => (double)(least + at)).Distinct().Count().ShouldBe(1);
 
-        var look = new FrameLook("ink", ShapeEffects.None, null, null, null, EngineTransform.Identity, new IrRect(0, 0, 9, 9), 1.0);
+        var look = new FrameLook("ink", ShapeEffects.None, null, null, null, EngineTransform.Identity, new IrRect(0, 0, 9, 9), null, 1.0, 0, true, false);
         (long First, long Second)[] pairs = [.. Enumerable.Range(0, Count).Select(static at => (least + (at / side), least + (at % side)))];
         (string Kind, Func<long, long, ShapeEffects> Of)[] kinds =
         [
@@ -154,10 +156,21 @@ public sealed class NumberKeyTests
                 Reflection = new ShapeReflection(first, 0, 0, 0, 0, second, 0, 0, RectangleAlignment.Bottom, true),
             }),
             ("glow and soft edge", static (first, second) => new ShapeEffects { Glow = new ShapeGlow(null, first), SoftEdge = second }),
+            ("bevel", static (first, second) => new ShapeEffects { Depth = new ShapeDepth(Bevel: new ShapeBevel(first, second, BevelPreset.Circle)) }),
         ];
 
         kinds.Where(kind => Longest(pairs.Select(pair => look with { Effects = kind.Of(pair.First, pair.Second) })) >= ByChance)
             .Select(static kind => kind.Kind).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Looks_of_letters_stand_apart_whose_lines_or_effects_have_one_sum()
+    {
+        int[] firsts = [.. Enumerable.Range(1, Count)];
+        Longest(firsts.Select(static first => new LetterLook((uint)first, null, Rendlio.Model.ShapeLine.Empty with { Width = first, MiterLimit = -first * Step }, null)))
+            .ShouldBeLessThan(ByChance);
+        Longest(firsts.Select(static first => new LetterLook(0xFFu, null, null, new ShapeEffects { Shadow = new ShapeShadow(null, 0, first, -first * Step) })))
+            .ShouldBeLessThan(ByChance);
     }
 
     [Fact]

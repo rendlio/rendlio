@@ -20,9 +20,9 @@ internal sealed class SheetWindows
     {
         _columns =
         [
-            .. windows.GroupBy(static window => (window.X, window.W)).Select(static column => (
-                column.Key.X,
-                column.Key.X + column.Key.W,
+            .. windows.GroupBy(static window => ((NumberKey)window.X, (NumberKey)window.W)).Select(static column => (
+                column.Key.Item1.Number,
+                column.Key.Item1.Number + column.Key.Item2.Number,
                 column.Select(static window => window.Y).Order().ToArray(),
                 column.Select(static window => window.Y + window.H).Order().ToArray())),
         ];

@@ -47,7 +47,10 @@ internal readonly record struct FrameLook(
         KeyHash.Of(Box.Y),
         KeyHash.Of(Box.W),
         KeyHash.Of(Box.H),
-        KeyHash.Of(Scale));
+        Mirror is { } mirror ? KeyHash.Of(KeyHash.Of(mirror.X), KeyHash.Of(mirror.Y), KeyHash.Of(mirror.W), KeyHash.Of(mirror.H)) : 0,
+        KeyHash.Of(Scale),
+        KeyHash.Of(Turned),
+        (Filled ? 1 : 0) | (Letters ? 2 : 0));
 
     /// <summary>The digest of what a frame draws before its effects.</summary>
     /// <param name="ops">What it draws.</param>
@@ -194,8 +197,9 @@ internal readonly record struct FrameLook(
         }
     }
 
-    // Distances and radii are whole numbers of 64 bits, and a file may state any of them.
-    private static int HashOf(ShapeEffects effects) => KeyHash.Of(
+    /// <summary>The hash of effects without their colours.</summary>
+    /// <param name="effects">The effects. Distances, radii and bevels are whole numbers of 64 bits, and a file may state any of them.</param>
+    internal static int HashOf(ShapeEffects effects) => KeyHash.Of(
         HashCode.Combine(effects.HasOtherEffect, effects.HasScene3D, effects.HasShape3D),
         HashOf(effects.Shadow),
         HashOf(effects.InnerShadow),
@@ -213,6 +217,13 @@ internal readonly record struct FrameLook(
                 mirrored.ScaleY,
                 (int)mirrored.Alignment,
                 mirrored.RotatesWithShape ? 1 : 0)
+            : 0,
+        effects.Light is { } light ? KeyHash.Of((int)light.Rig, light.Direction, light.Latitude, light.Longitude, light.Revolution) : 0,
+        effects.Depth is { } depth
+            ? KeyHash.Of(
+                (int)depth.Material,
+                depth.Solid ? 1 : 0,
+                depth.Bevel is { } bevel ? KeyHash.Of(KeyHash.Of(bevel.Width), KeyHash.Of(bevel.Height), (int)bevel.Preset) : 0)
             : 0);
 
     private static int HashOf(ShapeShadow? shadow) => shadow is null

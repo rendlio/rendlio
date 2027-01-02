@@ -36,6 +36,13 @@ internal sealed record LetterLook(uint Rgba, ShapeFill? Fill, ShapeLine? Line, S
     /// <summary>Whether a text in one colour shows it.</summary>
     internal bool IsPlain => Fill is null && Line is null && Effects is null;
 
+    /// <inheritdoc/>
+    public override int GetHashCode() => KeyHash.Of(
+        (int)Rgba,
+        Fill?.GetHashCode() ?? 0,
+        Line is null ? 0 : KeyHash.Of(KeyHash.Of(Line.Width ?? -1), Line.MiterLimit ?? -1, (Line with { Width = null, MiterLimit = null }).GetHashCode()),
+        Effects is { } effects ? KeyHash.Of(FrameLook.HashOf(effects), effects.GetHashCode()) : 0);
+
     /// <summary>The look a run states.</summary>
     /// <param name="properties">Its properties.</param>
     /// <param name="fontColour">The frame's <c>a:fontRef</c> colour.</param>

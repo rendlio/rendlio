@@ -25,7 +25,7 @@ public sealed class TableKeyTests
         "CellFonts._outlines", "CfDuplicateKeys._patterns", "CfPivotGroups.Bounds", "CfPivotGroups.ItemsOf", "ExcelTextWidths._drawn",
         "IrLinks.WithPages", "NativeRecalcEngine.WriteDefinedNames", "NumericFields.GroupBoundaries", "PdfBytes.XrefOffsets",
         "PdfSharpEmitter._fonts", "PdfSharpEmitter._images", "PdfSharpEmitter._pageTileNumbers", "Pieces.Stretch", "PngImageDraw._decoded",
-        "SlicerReader.Captions", "SubsetUse.Subroutines", "TextDecorator._metrics", "TextFaces._read", "TextFaces._synthetic",
+        "ShapeTextLayout.ByLook", "SlicerReader.Captions", "SubsetUse.Subroutines", "TextDecorator._metrics", "TextFaces._read", "TextFaces._synthetic",
         "TextShaper.KernStretches", "TextShaper._metrics", "TextShaper._shapingFonts", "WorkbookConversion.Convert", "WorkbookConversion.Payloads",
         "WorkbookReader.ReadWithParts",
     ];
@@ -52,7 +52,7 @@ public sealed class TableKeyTests
         "BuiltInFormatCodes.ReservedAliases", "CategoryLabels..cctor", "CellCheckBoxes.None", "CultureData.ByLocaleId", "ExcelFonts.Load",
         "LocaleNames.Load", "PaperSizes..cctor", "PaperSizes.Table", "RegionalComposer.Compose", "ShapingFeatures..cctor", "CellContentLayout.Uneven",
         "FitTitles..ctor", "HeaderFooterComposer._recordOf", "JpegWriter.WriteQuantization", "ShapeTextRules.Bullets",
-        "SignAdvances.Read", "StyledTable._placeIds", "TiffDecoder.CountPages",
+        "SignAdvances.Read", "StyledTable._placeIds", "TextEnvelope..ctor", "TiffDecoder.CountPages",
     ];
 
     private static readonly Dictionary<short, OpCode> Codes = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
