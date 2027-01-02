@@ -93,6 +93,7 @@ public class Fs07EmitterContractTests
         nameof(PdfImageOutcome),
         nameof(PdfImageReport),
         nameof(PdfNotdefPlaceholders),
+        nameof(PdfPageContentException),
         nameof(PdfProfile),
         nameof(PdfSharpEmitter),
         nameof(PdfSizeBudget),

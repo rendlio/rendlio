@@ -68,8 +68,11 @@ public sealed class ShapeRenderFixtureTests
     /// <param name="Pictures">
     /// How many <c>image</c> ops it owes: a fill that is painted, over its rectangle and at most a pixel more, or a shadow.
     /// </param>
+    /// <param name="Fewer">
+    /// How many of <paramref name="Fills"/> are not on the second strip: a page has the outlined runs whose letters it shows.
+    /// </param>
     private sealed record Expect(
-        string Name, IrRect Bounds, int Fills, int Strokes, bool Spans = true, int Texts = 0, int Pictures = 0);
+        string Name, IrRect Bounds, int Fills, int Strokes, bool Spans = true, int Texts = 0, int Pictures = 0, int Fewer = 0);
 
     /// <summary>
     /// <c>LAY/shapes-basic</c>: fifteen frames, thirteen of which draw, each on the page and at the
@@ -214,9 +217,9 @@ public sealed class ShapeRenderFixtureTests
             }
         }
 
-        // `Vertical 270` has the sheet's one outlined run, once on each strip, and nothing else on the
-        // sheet is a fill.
-        pages.Select(static page => page.Sum(static frame => frame.Fills)).ShouldBe([1, 0, 1, 0]);
+        // `Vertical 270` has the sheet's one outlined run, on the strip that shows its letters, and nothing else on
+        // the sheet is a fill. The strip before it shows half the width of the box's line and no letter.
+        pages.Select(static page => page.Sum(static frame => frame.Fills)).ShouldBe([0, 0, 1, 0]);
 
         // The first band is the first three boxes of the declaration, at the three rectangles A2:D6,
         // E2:H6 and I2:L6, with their bodies' runs: one, eight — §7.3's three paragraphs of mixed
@@ -378,7 +381,7 @@ public sealed class ShapeRenderFixtureTests
             new Expect("Text Rot270", Rect(4, 7, 6, 10), 1, 1),
             new Expect("Body Rot90", WithItsBody(Rect(7, 7, 9, 10)), 1, 1, Spans: false),
             new Expect("Upright Rotated", Rect(10, 7, 12, 10), 0, 1, Texts: 1),
-            new Expect("Across The Break", Turned(Rect(1, 13, 13, 16), 1200000), 2, 1));
+            new Expect("Across The Break", Turned(Rect(1, 13, 13, 16), 1200000), 2, 1, Fewer: 1));
 
         // The box and its body rect, 7.2 pt in at both sides, turned by a quarter about the box's centre.
         static IrRect WithItsBody(IrRect box) => box with
@@ -388,7 +391,7 @@ public sealed class ShapeRenderFixtureTests
         };
 
         // §10.1's "drawn clipped on each page it reaches", and the frame the fixture carries for it:
-        // the two halves are the same ink at the same sheet position, one page apart.
+        // the two halves are the same shape at the same sheet position, one page apart. Its text ends on the first.
         Painted first = pages[0][^1];
         Painted second = pages[1][^1];
         second.Bounds.W.ShouldBe(first.Bounds.W, TolerancePt);
@@ -404,13 +407,13 @@ public sealed class ShapeRenderFixtureTests
     }
 
     /// <summary>
-    /// FS-19 §7.5's W4208 is counted off the plan, once for the sheet — so <c>Across The Break</c>,
+    /// FS-19 §7.5's W4208 is counted off the plan, once for the sheet — so <c>Body Rot90</c>,
     /// whose turned body two pages draw, is one run on the count and not two.
     /// </summary>
     /// <remarks>
     /// Four turned bodies of one run each: <c>Text Rot90</c>, <c>Text Rot270</c>, <c>Body Rot90</c> and
     /// <c>Across The Break</c>. <c>Upright Rotated</c>'s body is level — §7.5's <c>@upright</c> — and
-    /// is drawn as text, so it is not counted. Five would be the break counted once per page, which
+    /// is drawn as text, so it is not counted. Five would be a run counted once per page, which
     /// FS-03 §8.6's W3017, the row this one mirrors, never does for a cell either.
     /// </remarks>
     [Fact]
@@ -1333,7 +1336,11 @@ public sealed class ShapeRenderFixtureTests
         Frames(pages[0], [.. sheet.Where(static frame => frame.Bounds.X < Cut - TolerancePt)]);
         Frames(pages[1], [.. sheet
             .Where(static frame => frame.Bounds.X + frame.Bounds.W > Cut + TolerancePt)
-            .Select(static frame => frame with { Bounds = frame.Bounds with { X = frame.Bounds.X - (StripColumns * ShapeFixtures.ColumnWidthPt) } })]);
+            .Select(static frame => frame with
+            {
+                Bounds = frame.Bounds with { X = frame.Bounds.X - (StripColumns * ShapeFixtures.ColumnWidthPt) },
+                Fills = frame.Fills - frame.Fewer,
+            })]);
     }
 
     /// <summary>Every frame of one page, in order, against its name, rectangle and op counts.</summary>

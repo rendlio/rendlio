@@ -24,11 +24,12 @@ internal readonly record struct RotatedContent(IReadOnlyList<IrOp> Ops, int Runs
 /// <para>
 /// <b>Two callers, one plumbing.</b> FS-03 §8.6 step 5 turns an angled cell and FS-19 §7.5 turns a
 /// shape's text body, and both do it by the same route — FS-06 §13's outline of every glyph the
-/// shaper placed, each point moved and then mapped, one <c>fillPath</c> per run. What differs is
-/// only the frame: a cell's block is placed by step 3's <see cref="RotatedPlacement"/>
+/// shaper placed, each point moved and then mapped, one <c>fillPath</c> per run. What differs is the
+/// frame: a cell's block is placed by step 3's <see cref="RotatedPlacement"/>
 /// (<see cref="CellBlockFrame"/>), and a text body by the shape's own composed transform
-/// (<see cref="ShapeTextFrame"/>). So the frame is the seam and the walk over runs, glyphs and rule
-/// rects is <see cref="RotatedRuns"/>' alone.
+/// (<see cref="ShapeTextFrame"/>). So the frame is the seam, and what becomes of a glyph and of a rule
+/// rect is <see cref="RotatedRuns"/>' alone; which of a body's letters a page is given, where the body
+/// stands on several pages, is <see cref="TurnedText"/>'s.
 /// </para>
 /// <para>
 /// <b>Two members, because the cell's arithmetic is kept exactly.</b> A glyph point is
@@ -95,9 +96,10 @@ internal readonly record struct ShapeTextFrame(ShapeTransform Transform) : IOutl
 
 /// <summary>
 /// FS-03 §8.6 step 5: an angled cell's ops with step 3's transform baked into their coordinates —
-/// glyph outlines as <c>fillPath</c>, because the IR carries no transform (FS-08 §3.2). FS-19 §7.5
-/// takes the same route for a turned shape's text body, through
-/// <see cref="Flatten{TFrame}(IReadOnlyList{IrOp}, TFrame, CellFonts, IrRect?, Action, Func{ResolvedFont, double})"/>.
+/// glyph outlines as <c>fillPath</c>, because the IR carries no transform (FS-08 §3.2). The letters of a
+/// shape that are drawn as outlines (FS-19 §7.7) take the same route through
+/// <see cref="Flatten{TFrame}(IReadOnlyList{IrOp}, TFrame, CellFonts, IrRect?, Action, Func{ResolvedFont, double})"/>,
+/// and a turned body (§7.5) letter by letter through <see cref="Add{TFrame}"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -160,7 +162,7 @@ internal static class RotatedRuns
 
     /// <summary>
     /// Flattens ops laid out in any frame <see cref="IOutlineFrame"/> can map — §8.6 step 5's walk,
-    /// asked for by FS-19 §7.5's turned text body as well as by an angled cell.
+    /// asked for by FS-19 §7.7's letters as well as by an angled cell.
     /// </summary>
     /// <typeparam name="TFrame">The frame's type — a struct, so the map is not boxed per point.</typeparam>
     /// <param name="ops">The ops, as FS-06 §6 and §8 produced them, in the frame's own coordinates.</param>
@@ -278,17 +280,31 @@ internal static class RotatedRuns
                 continue;
             }
 
-            // The outline's own origin is the glyph's, so the offset of every one of its points is
-            // where that glyph was placed — less where a cell's block starts, for §8.6's frame.
-            (double dxPt, double dyPt) = frame.Offset(origins[at].XPt, origins[at].YPt);
-
-            foreach (IrPathSeg segment in glyph)
-            {
-                path.Add(Mapped(segment, frame, dxPt, dyPt, lean));
-            }
+            Add(path, glyph, origins[at], frame, lean);
         }
 
         return path;
+    }
+
+    /// <summary>Adds one letter's outline to a path, turned.</summary>
+    /// <typeparam name="TFrame">The frame's type.</typeparam>
+    /// <param name="path">The path.</param>
+    /// <param name="glyph">The outline, with the glyph's origin at <c>(0, 0)</c>.</param>
+    /// <param name="origin">Where the glyph was placed, in the frame's own coordinates.</param>
+    /// <param name="frame">Where its points go.</param>
+    /// <param name="lean">How far it leans, as a share of its height.</param>
+    internal static void Add<TFrame>(
+        List<IrPathSeg> path, IReadOnlyList<IrPathSeg> glyph, GlyphOrigin origin, TFrame frame, double lean)
+        where TFrame : struct, IOutlineFrame
+    {
+        // The outline's own origin is the glyph's, so the offset of every one of its points is
+        // where that glyph was placed — less where a cell's block starts, for §8.6's frame.
+        (double dxPt, double dyPt) = frame.Offset(origin.XPt, origin.YPt);
+
+        foreach (IrPathSeg segment in glyph)
+        {
+            path.Add(Mapped(segment, frame, dxPt, dyPt, lean));
+        }
     }
 
     /// <summary>Whether a letter stands outside of what the page shows, with all its ink.</summary>
@@ -345,7 +361,7 @@ internal static class RotatedRuns
     /// closing edge, so there is no fourth <c>L</c> back to the start: the spelling
     /// <see cref="GlyphOutlineSource"/> uses for a contour, kept here so one path can hold both.
     /// </remarks>
-    private static List<IrPathSeg> Quadrilateral<TFrame>(IrRect rect, TFrame frame)
+    internal static List<IrPathSeg> Quadrilateral<TFrame>(IrRect rect, TFrame frame)
         where TFrame : struct, IOutlineFrame
     {
         (double leftPt, double topPt) = frame.Offset(rect.X, rect.Y);

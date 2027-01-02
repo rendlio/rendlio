@@ -101,10 +101,10 @@ box 166.68 × 72.48 pt, and that of a box a quarter turn exchanges (79.68 × 181
 | 6 | `Text Rot270` | 270°, the shape's | the body rect, 65.28 pt | one `fillPath`; first glyph at (245.5536, 246.0000) on page 1, reading up | `rendered` |
 | 7 | `Body Rot90` | 90°, the body's own `@rot` | the body rect, 166.68 pt, which turns with the text (OPEN-48) — so the line begins above the shape | one `fillPath` per page; first glyph at (528.8664, 130.0200) on page 1, reading down; the frame lies across the cut, so page 2 draws the same ink 482.88 pt to the left | `rendered` |
 | 8 | `Upright Rotated` | 0°: `@upright` cancels the shape's 90° | the shape's box as it stands on the page, with its insets, 166.68 pt (§7.5) | **`text`**: baseline at **187.5936** on page 2 — 54 + 119.52 + 3.6 + 10.4736 — from x = 117.96 | `rendered` |
-| 9 | `Across The Break` | 20°, the shape's | the body rect, 770.28 pt | one `fillPath` per page it reaches; first glyph at (89.6394, 176.9419) on page 1, reading along (cos 20°, sin 20°); page 2 draws the same ink 482.88 pt to the left | `rendered` |
+| 9 | `Across The Break` | 20°, the shape's | the body rect, 770.28 pt | one `fillPath`, on page 1; first glyph at (89.6394, 176.9419), reading along (cos 20°, sin 20°); page 2 shows the shape 482.88 pt further left and none of its letters, so it has none | `rendered` |
 
-**W4208 says 4**, once for the sheet: the four turned bodies' four runs. `Across The Break` is drawn
-on two pages and counted once, because the count is taken from the frames and not from the pages —
+**W4208 says 4**, once for the sheet: the four turned bodies' four runs. `Body Rot90`'s is on
+two pages and counted once, because the count is taken from the frames and not from the pages —
 FS-03 §8.6's W3017 cadence — and `Upright Rotated`'s run is `text`, which the code does not count.
 
 ## The cell

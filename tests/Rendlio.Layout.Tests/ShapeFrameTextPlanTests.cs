@@ -162,11 +162,14 @@ public sealed class ShapeFrameTextPlanTests
     {
         TextBody body = Body(Paragraph(null, Run("Mirror")));
 
-        IReadOnlyList<IrOp> grouped = Painted(Plan(Group(
-            Unturned() with { FlipHorizontal = true },
-            Member("Member", body, Unturned() with { Rotation = 5400000 }))).ShouldNotBeNull());
-
+        // The member stands on its side, and a page is given the letters that it shows.
         var onItsSide = new IrRect(25.0, -25.0, 50.0, 100.0);
+        IReadOnlyList<IrOp> grouped = Plan(Group(
+                Unturned() with { FlipHorizontal = true },
+                Member("Member", body, Unturned() with { Rotation = 5400000 })))
+            .ShouldNotBeNull()
+            .Paint(new FrameTransform(0.0, 0.0, 1.0), onItsSide);
+
         IReadOnlyList<IrOp> threeQuarters = PaintedText(TextBox(body, Rect, Unturned() with { Rotation = 16200000 }), onItsSide);
         IReadOnlyList<IrOp> quarter = PaintedText(TextBox(body, Rect, Unturned() with { Rotation = 5400000 }), onItsSide);
 

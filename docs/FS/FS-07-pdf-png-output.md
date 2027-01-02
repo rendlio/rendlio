@@ -141,6 +141,8 @@ IR: origin top-left, +y down, points. PDF: origin bottom-left, +y up. Every page
 | TextRun | `BT  /F<id> size Tf  [w w  [] 0 d  1 J  1 j  2 Tr]  [gs] rg  [RG]  1 0 c -1 x y Tm  <gids…> Tj …  [0 Tr] ET` | see below; the bracketed operators and `c` are FS-06 §14's and are absent for a font that synthesises nothing |
 | Image | `q  w 0 0 -h x y+h cm  /Im<id> Do  Q` | §6 |
 
+**How large the content of a page may be.** `PdfSharpEmitter.MaxPageContentBytes` says it, and the conversion sets it from FS-12 §5's `RENDLIO_MAX_PAGE_CONTENT`. A page that would have more ends the emission with a `PdfPageContentException`, which carries the page's number and the limit: this assembly knows no limits of a run and no warning codes, so the conversion makes W8116 and exit 4 of it. Nothing is written of such a document.
+
 **Stroke caps and joins are the op's own, and none of the six is approximated.** FS-08 §3.1 admits three caps and three joins, `Rendlio.Ir` ships all six, and both back-ends draw the one the op asked for. The two operands are written from `IrStrokePathOp.Cap` and `IrStrokePathOp.Join` by the mapping below — ISO 32000-1 §8.4.3.3 and §8.4.3.4 enumerate the `J` and `j` operands in the order the IR enums declare their values, so the mapping is total in both directions and neither back-end has a value it cannot express:
 
 | IR value | PDF operand (§4) | Skia (§11) |

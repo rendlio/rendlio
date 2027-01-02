@@ -129,6 +129,12 @@ public static class SecurityWarnings
     public const string EditedPixelsExceeded = "W8115";
 
     /// <summary>
+    /// The content of one page of a PDF is larger than the cap allows (§5; FS-07 §4). Raised by
+    /// <c>Rendlio.Render.Pdf</c>'s host while the page is written.
+    /// </summary>
+    public const string PageContentExceeded = "W8116";
+
+    /// <summary>
     /// The FS-12 warning-code table, verbatim. Compose it with the other modules' tables
     /// through <see cref="WarningMessageTable.Combine"/> before handing the result to
     /// <see cref="ReportBuilder"/>.
@@ -177,5 +183,8 @@ public static class SecurityWarnings
         new(
             EditedPixelsExceeded,
             "Edited pictures and painted effects total {0} pixels; limit is {1} (RENDLIO_MAX_EDITED_PIXELS)"),
+        new(
+            PageContentExceeded,
+            "The content of page {0} of the PDF exceeds {1} bytes (RENDLIO_MAX_PAGE_CONTENT)"),
     ]);
 }

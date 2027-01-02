@@ -567,8 +567,8 @@ public sealed class ShapeTextLayoutTests
             LayoutTransform.Rotate(thirtyDegrees, TextRect),
             chain);
 
-        laid.Ops.ShouldNotBeEmpty();
-        laid.Ops.ShouldAllBe(static op => op is IrFillPathOp);
+        laid.Ops.ShouldBeEmpty();
+        Outlines(laid).ShouldHaveSingleItem();
         laid.OutlinedRuns.ShouldBe(1);
         laid.Clip.ShouldBeNull("clipRect is axis-aligned, so a turned body's clip is the approximation §7.4 names");
     }
@@ -1229,9 +1229,9 @@ public sealed class ShapeTextLayoutTests
         calls.ShouldBeGreaterThan(letters / 10_000);
     }
 
-    /// <summary>A turned text is outlines, and making those takes longer than shaping: the host is asked there too.</summary>
+    /// <summary>The letters of a turned text are gone over once more, to see how far they reach: the host is asked there too.</summary>
     [Fact]
-    public void A_turned_text_asks_while_its_letters_become_outlines()
+    public void A_turned_text_asks_while_its_letters_are_measured()
     {
         const long thirtyDegrees = 1_800_000;
         TextBody twelve = Body(
@@ -1247,7 +1247,8 @@ public sealed class ShapeTextLayoutTests
         {
             int calls = 0;
             using var stage = ShapeTextStage.Create(new ReportBuilder(LayoutStageMessages.Messages), checkpoint: () => calls++);
-            stage.Layout.Lay(new ShapeTextSite(twelve, TextRect, place, chain, FontColour: null, Where)).Ops.Count.ShouldBe(12);
+            ShapeTextResult laid = stage.Layout.Lay(new ShapeTextSite(twelve, TextRect, place, chain, FontColour: null, Where));
+            (laid.Ops.Count + laid.OutlinedRuns).ShouldBe(12);
             return calls;
         }
     }
@@ -1504,7 +1505,7 @@ public sealed class ShapeTextLayoutTests
             new ShapeTextSite(body, TextRect, LayoutTransform.Identity, TextOrientation.Level, FontColour: null, Where));
 
         laid.OutlinedRuns.ShouldBe(1);
-        IrFillPathOp path = laid.Ops.ShouldHaveSingleItem().ShouldBeOfType<IrFillPathOp>();
+        IrFillPathOp path = Outlines(laid).ShouldHaveSingleItem();
 
         // Three letters, one contour each, straight edges alone: the H has twelve, the A three, the l four.
         path.Path.Count(static segment => segment.Cmd == 'M').ShouldBe(3);
@@ -1656,8 +1657,7 @@ public sealed class ShapeTextLayoutTests
         ShapeTextResult turned = Lay(Body(BodyProperties.Default with { Rotation = (int)TextOrientation.HalfTurn }, underlined));
 
         turned.OutlinedRuns.ShouldBe(1, "the underline is the run's rule, not a second run");
-        turned.Ops.ShouldAllBe(static op => op is IrFillPathOp);
-        IrFillPathOp[] paths = [.. turned.Ops.Cast<IrFillPathOp>()];
+        IrFillPathOp[] paths = Outlines(turned);
         paths.Length.ShouldBe(2);
         paths.ShouldAllBe(static path => path.Rgba == 0xC00000FFu);
 
@@ -1742,6 +1742,10 @@ public sealed class ShapeTextLayoutTests
             FontColour: null,
             Where));
     }
+
+    /// <summary>What a page without an end shows of a turned body, in sheet points.</summary>
+    private static IrFillPathOp[] Outlines(ShapeTextResult laid) =>
+        [.. laid.Turned.ShouldNotBeNull().On(new FrameTransform(0.0, 0.0, 1.0), new IrRect(-1e5, -1e5, 2e5, 2e5)).Cast<IrFillPathOp>()];
 
     /// <summary>An op's shaped advance: the sum of its glyphs' advances.</summary>
     private static double Advance(IrTextOp op) => op.Glyphs.Sum(static glyph => glyph.AdvPt);

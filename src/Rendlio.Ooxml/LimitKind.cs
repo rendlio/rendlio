@@ -78,6 +78,12 @@ public enum LimitKind
     /// </summary>
     EditedPixels,
 
+    /// <summary>
+    /// Bytes of the content of one page of a PDF, before it is packed, <c>RENDLIO_MAX_PAGE_CONTENT</c> (W8116). FS-12's
+    /// own row, enforced by <c>Rendlio.Render.Pdf</c> while the page is written.
+    /// </summary>
+    PageContent,
+
     /// <summary>Wall-clock timeout, <c>RENDLIO_TIMEOUT</c> (W8109).</summary>
     Timeout,
 

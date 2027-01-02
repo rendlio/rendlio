@@ -296,6 +296,64 @@ public sealed class HostileWorkbookTests
         more.ShouldBeLessThanOrEqualTo(1);
     }
 
+    /// <summary>
+    /// FS-19 §7.5: a turned text is outlines, and a page is given those of the letters that it shows. A quarter of a million
+    /// letters in one line, or in lines below each other, were a page of a hundred megabytes, and four times as many ended
+    /// the run as a bug of the engine.
+    /// </summary>
+    [Theory]
+    [InlineData("wrap=\"none\"")]
+    [InlineData("")]
+    public void A_turned_text_costs_what_its_pages_show(string body)
+    {
+        string runs = Repeat($"<a:r><a:t>{Repeat("lorem ", 5_461)}</a:t></a:r>", 8);
+
+        using ConversionRunResult run = Convert(
+            Drawn, drawing: Box("X", body, " rot=\"600000\"").Replace("<a:r><a:t>X</a:t></a:r>", runs, StringComparison.Ordinal));
+
+        run.Outcome.Failure.ShouldBeNull();
+        run.Pdf.Length.ShouldBeLessThan(200_000);
+        run.Report.Warnings.ShouldContain(static warning => warning.Code == ShapeWarnings.ShapeRunsOutlined);
+    }
+
+    /// <summary>
+    /// FS-12 §5: a page whose content is larger than it may be ends the run like every other limit, and the report says which
+    /// page of the document it is, and of which sheet. Here the second sheet's page has 1,840 bytes and the first one's 902.
+    /// </summary>
+    /// <param name="split">Whether each sheet is a document of its own.</param>
+    /// <param name="pages">The pages that are asked for, or all.</param>
+    /// <param name="page">The number the page has in its document.</param>
+    [Theory]
+    [InlineData(false, null, 2)]
+    [InlineData(false, "2", 1)]
+    [InlineData(true, null, 1)]
+    public void A_page_with_too_much_content_ends_the_run_and_is_named(bool split, string? pages, int page)
+    {
+        string path = Path.Combine(RepoPaths.Fixture("LAY/cli-range-override"), "input.xlsx");
+        ConvertOptions options = ConversionRun.Options(pages: pages) with { SplitSheets = split };
+
+        Converted(ResourceLimits.Defaults.MaxPageContentBytes).ExitCode.ShouldBeLessThan(2);
+
+        ConversionOutcome refused = Converted(1_400);
+        refused.ExitCode.ShouldBe(4);
+        refused.Failure.ShouldBeOfType<ResourceLimitException>().Kind.ShouldBe(LimitKind.PageContent);
+        refused.Report.Result.Status.ShouldBe(ReportStatus.ResourceLimit);
+        ReportWarning warning = refused.Report.Warnings.Single(static entry => entry.Code == SecurityWarnings.PageContentExceeded);
+        warning.Message.ShouldBe($"The content of page {page} of the PDF exceeds 1400 bytes (RENDLIO_MAX_PAGE_CONTENT)");
+        warning.Location.ShouldNotBeNull().Sheet.ShouldBe("Other");
+
+        ConversionOutcome Converted(long most)
+        {
+            using var folder = new OutputDirectory();
+            ResourceLimits limits = ResourceLimits.Defaults with { MaxPageContentBytes = most };
+            using var governor = new ResourceGovernor(limits, CancellationToken.None);
+            ConversionOutcome outcome = Governed(path, folder, options, limits, governor);
+
+            folder.FileNames().Count.ShouldBe(outcome.Failure is not null ? 0 : split ? 2 : 1, "no document, whole or partial");
+            return outcome;
+        }
+    }
+
     [Fact]
     public void Many_shapes_without_a_text_ask_for_the_limits_too()
     {

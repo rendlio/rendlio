@@ -53,8 +53,8 @@ internal readonly record struct ShapeTextClip(IrRect Rect, bool Horizontal, bool
 
 /// <summary>What laying one body out produced.</summary>
 /// <param name="Ops">
-/// The body's ops in sheet points, in paint order: <c>text</c> ops and FS-06 §8's rule
-/// <c>fillRect</c>s for a level body, and §7.5's <c>fillPath</c> outlines for a turned one.
+/// The ops of a level body in sheet points, in paint order: <c>text</c> ops and FS-06 §8's rule
+/// <c>fillRect</c>s. None for a turned one.
 /// </param>
 /// <param name="Clip">§7.4's clip, or <see langword="null"/> where the body is not clipped.</param>
 /// <param name="OutlinedRuns">How many text runs became a <c>fillPath</c> — W4208's <c>{count}</c>.</param>
@@ -73,6 +73,9 @@ internal sealed record ShapeTextResult(
     bool Uncounted,
     bool InsideKorean)
 {
+    /// <summary>The body where it is turned, in the place of the ops (§7.5), or <see langword="null"/>.</summary>
+    internal TurnedText? Turned { get; init; }
+
     /// <summary>The letters that are drawn as outlines, beside or in place of the ops (§7.7), or <see langword="null"/>.</summary>
     internal LaidLetters? Letters { get; init; }
 
@@ -91,7 +94,7 @@ internal sealed record ShapeTextResult(
 /// <c>TextShaper</c>", so the division is <see cref="CellLines"/> — the one greedy fill in this
 /// assembly — over the body rect's width, the shaping is the conversion's own
 /// <see cref="TextShaper"/>, the rules are its <see cref="TextDecorator"/>, a turned body's outlines
-/// are <see cref="RotatedRuns"/>' walk over FS-06 §13's service, and the page scale is
+/// are <see cref="TurnedText"/>'s, over FS-06 §13's service, and the page scale is
 /// <see cref="PageContent.Place(IrOp, double, double, double)"/>'s, applied at emission. Nothing in
 /// this type derives a break class, a glyph position, an outline or a scale. <c>Rendlio.Text</c> is a
 /// family-shared contract (FS-00 §14): only its public surface is used.
@@ -274,19 +277,7 @@ internal sealed partial class ShapeTextLayout
             laid = Coloured(laid, looks, unseen: net == 0, allUnseen: false);
         }
 
-        IReadOnlyList<IrOp> ops;
-        int outlined = 0;
-        if (net == 0)
-        {
-            ops = Translated(laid, dx, dy);
-        }
-        else
-        {
-            RotatedContent turned = RotatedRuns.Flatten(
-                laid, new ShapeTextFrame(turn), _fonts, checkpoint: _shaper.Checkpoint, slant: ShapeTextRules.Slant);
-            ops = turned.Ops;
-            outlined = turned.Runs;
-        }
+        TurnedText? turned = net == 0 ? null : new TurnedText(laid, turn, _fonts, _shaper.Checkpoint);
 
         ShapeTextClip? clip = null;
         if (cuts)
@@ -305,8 +296,13 @@ internal sealed partial class ShapeTextLayout
         }
 
         // A turned text is outlines in any case, and those of letters with a look count with the others.
-        outlined += net == 0 || letters is null ? 0 : letters.Groups.Count(static group => !group.Written);
-        return new ShapeTextResult(ops, clip, outlined, uncounted, insideKorean) { Letters = letters, Unwarped = warp != TextWarpKind.None };
+        int outlined = turned is null ? 0 : turned.Runs + (letters?.Groups.Count(static group => !group.Written) ?? 0);
+        return new ShapeTextResult(turned is null ? Translated(laid, dx, dy) : [], clip, outlined, uncounted, insideKorean)
+        {
+            Letters = letters,
+            Turned = turned is { IsEmpty: false } ? turned : null,
+            Unwarped = warp != TextWarpKind.None,
+        };
     }
 
     /// <summary>

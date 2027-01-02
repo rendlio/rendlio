@@ -89,6 +89,10 @@
       "description": "overrides the pixels of edited pictures (workbook total) limit; a breach raises W8115"
     },
     {
+      "name": "RENDLIO_MAX_PAGE_CONTENT",
+      "description": "overrides the content of one PDF page limit; a breach raises W8116"
+    },
+    {
       "name": "RENDLIO_TIMEOUT",
       "description": "the wall-clock timeout limit; a breach raises W8109. Whole seconds; the environment form of --timeout"
     },

@@ -312,6 +312,13 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     public long MaxImagePixels { get; init; } = PdfImageXObject.MaxPixels;
 
     /// <summary>
+    /// The most bytes the content of one page may have before it is packed (FS-12 §5's <c>RENDLIO_MAX_PAGE_CONTENT</c>);
+    /// as many as one array holds until a conversion says otherwise, and never more. A page that outgrows it ends the
+    /// emission with a <see cref="PdfPageContentException"/> out of the call that would have written more.
+    /// </summary>
+    public long MaxPageContentBytes { get; init; } = Array.MaxLength;
+
+    /// <summary>
     /// Creates an emitter for one document, compressing through FS-07 §8.4's in-tree Flate.
     /// </summary>
     /// <param name="document">
@@ -859,7 +866,7 @@ public sealed class PdfSharpEmitter : IPdfEmitter
 
         // The same table the objects above were written from, so a `gs` operand in the stream and
         // a key in the page's resources cannot spell one alpha two ways.
-        _openContent = new PdfContentWriter(heightPt, _extGStates);
+        _openContent = new PdfContentWriter(heightPt, _extGStates, MaxPageContentBytes, _pagesBegun + 1);
         _pageFonts.Clear();
         _pageImages.Clear();
         _pageTiles.Clear();

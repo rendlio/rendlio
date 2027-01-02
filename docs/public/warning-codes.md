@@ -2,7 +2,7 @@
 
 <!-- Written by PublicWarningCodesTests from the code; do not edit. -->
 
-These are the 184 codes that the engine has for `warnings[]` of a compatibility report. A few of them
+These are the 185 codes that the engine has for `warnings[]` of a compatibility report. A few of them
 are no longer raised, or not yet. `convert` and `diagnose` raise the same ones over the same workbook.
 
 Words in braces are filled in when the message is written: with a place in the workbook, a part, a font,
@@ -277,3 +277,4 @@ A limit that was hit, or a container that was refused.
 | W8113 | error | `Pagination reached {n} pages; limit is {max} (RENDLIO_MAX_PAGES)` |
 | W8114 | error | `Print-area grids total {n} rows and columns; limit is {max} (RENDLIO_MAX_GRID_ENTRIES)` |
 | W8115 | error | `Edited pictures and painted effects total {n} pixels; limit is {max} (RENDLIO_MAX_EDITED_PIXELS)` |
+| W8116 | error | `The content of page {n} of the PDF exceeds {max} bytes (RENDLIO_MAX_PAGE_CONTENT)` |

@@ -760,7 +760,11 @@ internal sealed partial class ShapeFramePainter
         }
 
         (ImmutableArray<ShapePaintOp> letters, ShownText? shown) = laid.Letters is { } outlined ? Lettered(outlined, laid.Clip, pages, where) : ([], null);
-        return (laid.Ops.Count > 0 || !letters.IsEmpty ? new ShapeTextOp(laid.Ops, laid.Clip) { Letters = letters } : null, shown);
+        return (
+            laid.Ops.Count > 0 || laid.Turned is not null || !letters.IsEmpty
+                ? new ShapeTextOp(laid.Ops, laid.Clip) { Turned = laid.Turned, Letters = letters }
+                : null,
+            shown);
     }
 
     /// <summary>

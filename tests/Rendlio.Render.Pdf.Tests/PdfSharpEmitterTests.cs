@@ -28,6 +28,57 @@ public class PdfSharpEmitterTests
     }
 
     [Fact]
+    public void A_page_with_more_content_than_it_may_have_ends_the_document_and_is_named()
+    {
+        // Each page is counted by itself: the first one is as large as the second would be before its last line.
+        Assert.Equal(2, Refused(mostBytes: Written(rectangles: 3)));
+        Assert.Equal(1, Refused(mostBytes: Written(rectangles: 3) - 1));
+        Assert.Equal(0, Refused(mostBytes: Written(rectangles: 4)));
+        Assert.Equal(0, Refused(mostBytes: long.MaxValue));
+
+        using var unlimited = new PdfSharpEmitter(Document());
+        Assert.Equal(Array.MaxLength, unlimited.MaxPageContentBytes);
+
+        static long Written(int rectangles)
+        {
+            var page = new PdfContentWriter(144.0, PdfExtGStateTable.Empty);
+            for (int at = 0; at < rectangles; at++)
+            {
+                page.FillRect(new IrRect(1.0, 2.0, 3.0, 4.0), 0x4472C4FFu);
+            }
+
+            return page.ToUtf8Bytes().Length;
+        }
+
+        // The number of the page that is refused, or 0.
+        static int Refused(long mostBytes)
+        {
+            using var emitter = new PdfSharpEmitter(Document()) { MaxPageContentBytes = mostBytes };
+            emitter.BeginDoc(Meta(), PdfProfile.Pdf17, true);
+            try
+            {
+                foreach (int rectangles in new[] { 3, 4 })
+                {
+                    emitter.BeginPage(216.0, 144.0);
+                    for (int at = 0; at < rectangles; at++)
+                    {
+                        emitter.FillRect(new IrRect(1.0, 2.0, 3.0, 4.0), 0x4472C4FFu);
+                    }
+
+                    emitter.EndPage();
+                }
+
+                return 0;
+            }
+            catch (PdfPageContentException large)
+            {
+                Assert.Equal(mostBytes, large.MaxBytes);
+                return large.Page;
+            }
+        }
+    }
+
+    [Fact]
     public void A_null_document_is_refused()
     {
         // The document is what FS-07 §5's table is collected from, and there is no constructor

@@ -331,6 +331,46 @@ public sealed class PdfContentWriterTests
     }
 
     [Fact]
+    public void A_stream_has_as_many_bytes_as_it_may_and_not_one_more()
+    {
+        // FS-12 §5's RENDLIO_MAX_PAGE_CONTENT. The prefix is 18 bytes and a Save or a Restore is two.
+        var stream = new PdfContentWriter(144.0, PdfExtGStateTable.Empty, mostBytes: 22, page: 3);
+        stream.Save();
+        stream.Restore();
+
+        Assert.Equal(22, stream.ToUtf8Bytes().Length);
+
+        PdfPageContentException error = Assert.Throws<PdfPageContentException>(() => stream.FillRect(Unit, OpaqueBlue));
+
+        Assert.Equal(3, error.Page);
+        Assert.Equal(22, error.MaxBytes);
+        Assert.Equal("The content of page 3 exceeds 22 bytes.", error.Message);
+        Assert.Equal("1 0 0 -1 0 144 cm\nq\nQ\n", stream.ToStreamText());
+    }
+
+    [Fact]
+    public void A_stream_that_may_not_even_have_its_prefix_is_refused_before_it_is_begun()
+    {
+        Assert.Throws<PdfPageContentException>(() => new PdfContentWriter(144.0, PdfExtGStateTable.Empty, mostBytes: 17));
+        Assert.Equal(18, new PdfContentWriter(144.0, PdfExtGStateTable.Empty, mostBytes: 18).ToUtf8Bytes().Length);
+    }
+
+    [Fact]
+    public void A_long_stream_is_its_lines_one_after_the_other()
+    {
+        // The bytes are made from the pieces the text is kept in, and no piece holds a stream of this length.
+        const int times = 50_000;
+        var stream = new PdfContentWriter(144.0, PdfExtGStateTable.Empty);
+        for (int at = 0; at < times; at++)
+        {
+            stream.Save();
+            stream.Restore();
+        }
+
+        Assert.Equal("1 0 0 -1 0 144 cm\n" + string.Concat(Enumerable.Repeat("q\nQ\n", times)), System.Text.Encoding.ASCII.GetString(stream.ToUtf8Bytes()));
+    }
+
+    [Fact]
     public void Nesting_tracks_depth_and_returns_to_zero()
     {
         var stream = new PdfContentWriter(10.0, PdfExtGStateTable.Empty);

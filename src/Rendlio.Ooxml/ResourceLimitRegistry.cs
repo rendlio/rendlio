@@ -76,6 +76,10 @@ public static class ResourceLimitRegistry
         // per-sheet count bounds how many a small file can ask for; Rendlio.Layout charges each one's
         // pixels against a workbook total before it decodes.
         new(LimitKind.EditedPixels, "RENDLIO_MAX_EDITED_PIXELS", SecurityWarnings.EditedPixelsExceeded),
+
+        // FS-07 §4's operators of one page. They stand in memory as a whole until the page is packed, and nothing
+        // before them bounds how many a page has; Rendlio.Render.Pdf looks at each line it writes.
+        new(LimitKind.PageContent, "RENDLIO_MAX_PAGE_CONTENT", SecurityWarnings.PageContentExceeded),
         new(LimitKind.Timeout, "RENDLIO_TIMEOUT", SecurityWarnings.TimeoutExceeded),
         new(LimitKind.Memory, "RENDLIO_MAX_MEMORY", SecurityWarnings.MemoryCapExceeded),
 

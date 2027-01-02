@@ -1347,6 +1347,12 @@ with three of its five lines gone. It did not re-grow.
   §3.2), so this is the only route the frozen IR allows. This module counts those runs with its own
   per-sheet code, **W4208**, which mirrors FS-03's **W3017** rather than sharing it: the two are
   different populations and a reader must be able to tell a turned *cell* from a turned *shape*.
+  **A page is given the letters that it shows and no others**: an outline is a thousand times as long as the letter in the
+  file, and a line that does not wrap runs on beyond the page for as long as its text is. A workbook of 4 KB with twenty runs
+  of 32,766 letters in one line was a page of 295 MB, of which 21 letters were to be seen; it is 20 KB (2027-01-02). The body
+  is measured once, when the frame is planned, and that says which pages have it and how many runs W4208 counts; whether a
+  page shows a letter is asked with a box that every letter of its run fits in, so a letter at the edge is there whole and the page's
+  clip cuts it.
 - **Slanted letters of a face without an italic** lean in an outline as well, each about its own origin (FS-06 §14.2): in a
   turned body, and where letters have a look or a warp (§7.7). The lean is 0.34 of the height, Excel's own, where the face is
   the file's, or one that has letters which the file's lacks; it is FS-06 §14.2's 12° where the face stands for another family,
@@ -1474,8 +1480,8 @@ of its own outline.
   it, an upright body's where it stands on the page, and the glyphs turn about that point by the net angle.
 - **Emission.** At a net turn of zero the map is a translation, so the body is `text` ops, scaled
   onto each page by `PageContent.Place` — the method that scales cell text, so there is one scaling
-  rule and not two. Any other turn is §7.5's outline route: `RotatedRuns`' placement walk over FS-06
-  §13, one `fillPath` per run and a decoration's rules as `fillPath`s, counted per frame and raised as
+  rule and not two. Any other turn is §7.5's outline route: `TurnedText` over FS-06 §13, on each page one
+  `fillPath` per run that the page shows and a decoration's rules as `fillPath`s, counted per frame and raised as
   **W4208** once per sheet carrying the sheet's count — decided from the frames, so a turned body a
   page break cuts is counted once.
 - **Clip.** The lines are counted while they are placed, before `@anchor`; a line that is left out is not

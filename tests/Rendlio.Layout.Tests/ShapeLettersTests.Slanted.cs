@@ -88,7 +88,8 @@ public sealed partial class ShapeLettersTests
                     })
                 .OfType<ShapeTextOp>().ShouldHaveSingleItem();
             return LongestSide(fill is null
-                ? drawn.Ops.OfType<IrFillPathOp>().ShouldHaveSingleItem().Path
+                ? drawn.Turned.ShouldNotBeNull().On(new FrameTransform(0.0, 0.0, 1.0), new IrRect(-1e5, -1e5, 2e5, 2e5))
+                    .ShouldHaveSingleItem().ShouldBeOfType<IrFillPathOp>().Path
                 : drawn.Letters.OfType<ShapeFillOp>().ShouldHaveSingleItem().Segments);
         }
     }

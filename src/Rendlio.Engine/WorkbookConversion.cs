@@ -683,8 +683,9 @@ public static class WorkbookConversion
                 {
                     TrackNativeBytes = governor.AddTrackedNativeBytes,
                     MaxImagePixels = governor.Limits.MaxImagePixels,
+                    MaxPageContentBytes = governor.Limits.MaxPageContentBytes,
                 };
-                byte[] pdf = IrPlayback.Play(document, emitter, meta, pdfProfile, payloads, checkpoint);
+                byte[] pdf = Play(document, emitter, meta, pdfProfile, payloads, checkpoint, page => SheetOf(layout, selectedPages[page - 1]));
 
                 // FS-07 §12, on the bytes EndDoc returned and before they are written: the budget is
                 // a report entry and never a refusal, so the same bytes go on to the scope either
@@ -1113,11 +1114,10 @@ public static class WorkbookConversion
         DocumentIr kept = IrLinks.WithPages(layout.Ir, pages, out IReadOnlyList<int> lost);
         foreach (int page in lost)
         {
-            int next = 0;
             report.Add(
                 Features.F_PARSE_Hyperlinks,
                 FeatureStatus.Skipped,
-                ReportLocation.ForSheet(layout.PageMaps.First(map => page < (next += map.PageCount)).SheetName),
+                ReportLocation.ForSheet(SheetOf(layout, page + 1)),
                 HyperlinkDetails.LeadsNowhere);
         }
 
@@ -1348,6 +1348,7 @@ public static class WorkbookConversion
             {
                 documents.Add(new SplitDocument(
                     map.SheetIndex,
+                    map.SheetName,
                     SplitName(stem, map),
                     format == OutputFormat.Png ? null : PdfExtension,
                     KeepPages(layout, [.. Enumerable.Range(offset, map.PageCount)], report)));
@@ -1515,6 +1516,48 @@ public static class WorkbookConversion
                 governor);
     }
 
+    /// <summary>
+    /// Writes one document. A page of it that outgrows <see cref="ResourceLimits.MaxPageContentBytes"/> ends the run as
+    /// every other limit does (FS-12 §5): the emitter knows no limits of a run, and no sheets.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="emitter">Its emitter.</param>
+    /// <param name="meta">What it says of itself.</param>
+    /// <param name="profile">The profile.</param>
+    /// <param name="payloads">The subset of each font.</param>
+    /// <param name="checkpoint">What the playback asks the governor with.</param>
+    /// <param name="sheetOf">The name of the sheet that a page of the document is of; pages are numbered from 1.</param>
+    /// <returns>The bytes of the file.</returns>
+    /// <exception cref="ResourceLimitException">The content of a page has more bytes than it may: W8116, exit 4.</exception>
+    private static byte[] Play(
+        DocumentIr document,
+        PdfSharpEmitter emitter,
+        PdfDocMeta meta,
+        PdfProfile profile,
+        IReadOnlyDictionary<int, PdfFontPayload> payloads,
+        Action checkpoint,
+        Func<int, string> sheetOf)
+    {
+        try
+        {
+            return IrPlayback.Play(document, emitter, meta, profile, payloads, checkpoint);
+        }
+        catch (PdfPageContentException large)
+        {
+            throw ResourceLimitException.At(
+                ReportLocation.ForSheet(sheetOf(large.Page)), LimitKind.PageContent, large.Page, large.MaxBytes);
+        }
+    }
+
+    /// <summary>The name of the sheet that a page of the run is of.</summary>
+    /// <param name="layout">The run's pages, and which of them are whose.</param>
+    /// <param name="page">The page's number among all of them, from 1.</param>
+    private static string SheetOf(LayoutResult layout, int page)
+    {
+        int next = 0;
+        return layout.PageMaps.First(map => page <= (next += map.PageCount)).SheetName;
+    }
+
     /// <summary>The PDF-family arm of <see cref="WriteSplit"/>: one document per sheet.</summary>
     private static int WriteSplitDocuments(
         Dictionary<int, string> sheetOutputs,
@@ -1557,9 +1600,10 @@ public static class WorkbookConversion
             {
                 TrackNativeBytes = governor.AddTrackedNativeBytes,
                 MaxImagePixels = governor.Limits.MaxImagePixels,
+                MaxPageContentBytes = governor.Limits.MaxPageContentBytes,
             })
             {
-                pdf = IrPlayback.Play(split.Document, emitter, meta, profile, payloads, checkpoint);
+                pdf = Play(split.Document, emitter, meta, profile, payloads, checkpoint, _ => split.SheetName);
 
                 PdfSizeBudget.Record(pdf, report);
                 PdfNotdefPlaceholders.Record(emitter.NotdefPlaceholders, report);
@@ -1993,6 +2037,7 @@ public static class WorkbookConversion
     /// The sheet's index in the workbook — the key FS-09 §2's <c>sheets[].output</c> is filled by,
     /// and what <see cref="Name"/> carries in its second segment.
     /// </param>
+    /// <param name="SheetName">The sheet's name, for the report.</param>
     /// <param name="Name">The document's name without an extension, FS-10 §2's <c>{stem}-{NN}-{sheet}</c>.</param>
     /// <param name="Extension">
     /// <c>.pdf</c> for a PDF-family run, or <see langword="null"/> for a raster one — where the
@@ -2005,6 +2050,7 @@ public static class WorkbookConversion
     /// </param>
     private sealed record SplitDocument(
         int SheetIndex,
+        string SheetName,
         string Name,
         string? Extension,
         DocumentIr Document)

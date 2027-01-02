@@ -90,8 +90,7 @@ internal sealed record ShapeStrokeOp(
 
 /// <summary>One shape's text body (FS-19 §7), laid out in sheet points.</summary>
 /// <param name="Ops">
-/// The body's <c>text</c> ops and FS-06 §8 rule <c>fillRect</c>s, or §7.5's <c>fillPath</c> outlines,
-/// in paint order — <see cref="ShapeTextResult.Ops"/>.
+/// The body's <c>text</c> ops and FS-06 §8 rule <c>fillRect</c>s, in paint order — <see cref="ShapeTextResult.Ops"/>.
 /// </param>
 /// <param name="Clip">§7.4's clip, or <see langword="null"/> where the body is not clipped.</param>
 /// <remarks>
@@ -101,6 +100,9 @@ internal sealed record ShapeStrokeOp(
 /// </remarks>
 internal sealed record ShapeTextOp(IReadOnlyList<IrOp> Ops, ShapeTextClip? Clip) : ShapePaintOp
 {
+    /// <summary>The body where it is turned, in the place of the ops (§7.5), or <see langword="null"/>.</summary>
+    internal TurnedText? Turned { get; init; }
+
     /// <summary>What its letters draw as outlines, beneath the ops and inside the same clip (§7.7).</summary>
     internal ImmutableArray<ShapePaintOp> Letters { get; init; } = [];
 }
@@ -220,6 +222,14 @@ internal sealed class ShapeFramePlan : IChartFramePlan
                         }
                     }
 
+                    foreach (IrRect turned in text.Turned?.Ink ?? [])
+                    {
+                        if (Within(turned, text.Clip) is IrRect inked)
+                        {
+                            Add(inked);
+                        }
+                    }
+
                     if (InkOf(text.Letters) is IrRect outlines && Within(outlines, text.Clip) is IrRect shown)
                     {
                         Add(shown);
@@ -331,7 +341,7 @@ internal sealed class ShapeFramePlan : IChartFramePlan
     /// Whether a body has a line on a part of a page. Measured (FS-19 §10.1): a shape that a page break cuts has its
     /// text on the pages that its letters reach or nearly reach, and not on the others; one that cuts its text at its frame has
     /// it only where the frame itself reaches. Behind the clip nobody would see it there, and a search would find it all the
-    /// same. No search finds a turned text, which is outlines: it stays as it is.
+    /// same. No search finds a turned text, which is outlines: each page has those of its letters that it shows.
     /// </summary>
     private static bool Reaches(ShapeTextOp text, FrameTransform transform, IrRect region)
     {
@@ -405,7 +415,8 @@ internal sealed class ShapeFramePlan : IChartFramePlan
     /// </remarks>
     private static void Text(List<IrOp> emitted, ShapeTextOp text, FrameTransform transform, IrRect region)
     {
-        if (text.Ops.Count == 0 && text.Letters.IsEmpty)
+        IReadOnlyList<IrOp> ops = text.Turned?.On(transform, region) ?? text.Ops;
+        if (ops.Count == 0 && text.Letters.IsEmpty)
         {
             return;
         }
@@ -422,7 +433,7 @@ internal sealed class ShapeFramePlan : IChartFramePlan
         }
 
         Paint(emitted, OnPage(text.Letters, transform, region), transform, region);
-        foreach (IrOp op in text.Ops)
+        foreach (IrOp op in ops)
         {
             // A page ends with the line that its foot cuts; those behind it are the next page's (§10.1).
             IrOp placed = PageContent.Place(op, transform.OriginXPt, transform.OriginYPt, transform.Scale);
@@ -443,6 +454,17 @@ internal sealed class ShapeFramePlan : IChartFramePlan
 
     /// <summary>How much of an outline a page has to show to be given it, in points: nobody sees less, and two sums may differ by it.</summary>
     private const double SeenPt = 0.001;
+
+    /// <summary>
+    /// Whether a part of a page shows something of a box. Of one that stays clear of it, or only touches it, it does not.
+    /// </summary>
+    /// <param name="box">The box, in sheet points.</param>
+    /// <param name="transform">Sheet points → the page's points.</param>
+    /// <param name="region">The part, in the page's points.</param>
+    internal static bool IsShown(IrRect box, FrameTransform transform, IrRect region) =>
+        transform.Map(box) is var at
+        && at.X + SeenPt < region.X + region.W && region.X + SeenPt < at.X + at.W
+        && at.Y + SeenPt < region.Y + region.H && region.Y + SeenPt < at.Y + at.H;
 
     /// <summary>
     /// The letters that a page shows: the outlines of a word across twenty pages are long, and most of those pages show one letter
@@ -492,9 +514,7 @@ internal sealed class ShapeFramePlan : IChartFramePlan
 
                 ImmutableArray<IrPathSeg> run = path[from..next];
                 if (!PathBounds.TryMeasure(run, out IrRect bounds)
-                    || (transform.Map(new IrRect(bounds.X - by, bounds.Y - by, bounds.W + (2.0 * by), bounds.H + (2.0 * by))) is var at
-                        && at.X + SeenPt < region.X + region.W && region.X + SeenPt < at.X + at.W
-                        && at.Y + SeenPt < region.Y + region.H && region.Y + SeenPt < at.Y + at.H))
+                    || IsShown(new IrRect(bounds.X - by, bounds.Y - by, bounds.W + (2.0 * by), bounds.H + (2.0 * by)), transform, region))
                 {
                     near.AddRange(run);
                 }

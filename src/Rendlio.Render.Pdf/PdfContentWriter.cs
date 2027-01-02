@@ -81,6 +81,10 @@ internal sealed class PdfContentWriter
 
     private readonly PdfExtGStateTable _extGStates;
 
+    private readonly long _mostBytes;
+
+    private readonly int _page;
+
     /// <summary>
     /// The alpha established in each open graphics-state scope, innermost last — index 0 is the
     /// page's own scope, so <c>Count - 1</c> is the save depth and there is one representation of
@@ -119,6 +123,10 @@ internal sealed class PdfContentWriter
     /// <see cref="PdfExtGStateTable"/>. A document that paints nothing translucent passes
     /// <see cref="PdfExtGStateTable.Empty"/>, which is what <c>Collect</c> returns for one.
     /// </param>
+    /// <param name="mostBytes">
+    /// The most bytes the stream may have (FS-12 §5). More than one array holds count as that many.
+    /// </param>
+    /// <param name="page">The page's number in the document, for the refusal of a stream that has more.</param>
     /// <exception cref="ArgumentNullException"><paramref name="extGStates"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="pageHeightPt"/> is not finite. The check is delegated: the height reaches the
@@ -127,12 +135,17 @@ internal sealed class PdfContentWriter
     /// parameter, not this one. Re-validating here would be a second copy of one rule, and the rule
     /// belongs where every operand passes.
     /// </exception>
-    internal PdfContentWriter(double pageHeightPt, PdfExtGStateTable extGStates)
+    /// <exception cref="PdfPageContentException">
+    /// <paramref name="mostBytes"/> is less than the prefix, as from every other method here once the stream has more.
+    /// </exception>
+    internal PdfContentWriter(double pageHeightPt, PdfExtGStateTable extGStates, long mostBytes = long.MaxValue, int page = 1)
     {
         ArgumentNullException.ThrowIfNull(extGStates);
 
         _pageHeightPt = pageHeightPt;
         _extGStates = extGStates;
+        _mostBytes = Math.Min(mostBytes, Array.MaxLength);
+        _page = page;
         Sequence(FlipPrefix(pageHeightPt));
     }
 
@@ -873,15 +886,22 @@ internal sealed class PdfContentWriter
         open = false;
     }
 
-    /// <summary>
-    /// The stream as text, ready to be deflated and handed over as a stream object.
-    /// </summary>
+    /// <summary>The stream as text, to be read.</summary>
     /// <returns>The operator text, LF-terminated lines.</returns>
+    /// <exception cref="InvalidOperationException">As <see cref="ToUtf8Bytes"/>.</exception>
+    internal string ToStreamText() => Encoding.UTF8.GetString(ToUtf8Bytes());
+
+    /// <summary>
+    /// The stream as the bytes a PDF stream object carries, ready to be deflated. ASCII by construction — every operator
+    /// and operand this type writes is ASCII, so a byte is a character and the encoding cannot introduce one that varies.
+    /// </summary>
+    /// <returns>The bytes.</returns>
     /// <exception cref="InvalidOperationException">
     /// A <see cref="Save"/> is still unmatched. An unclosed <c>q</c> leaves the graphics state
     /// pushed at the end of the page — malformed, and invisible until a later page renders wrong.
     /// </exception>
-    internal string ToStreamText()
+    /// <remarks>Piece by piece and not through a string of the whole, which a page can outgrow before its bytes do.</remarks>
+    internal byte[] ToUtf8Bytes()
     {
         if (SaveDepth != 0)
         {
@@ -891,16 +911,15 @@ internal sealed class PdfContentWriter
                 + "UnbalancedSave, so a document reaching here was never validated.");
         }
 
-        return _text.ToString();
-    }
+        byte[] bytes = new byte[_text.Length];
+        int at = 0;
+        foreach (ReadOnlyMemory<char> chunk in _text.GetChunks())
+        {
+            at += Encoding.UTF8.GetBytes(chunk.Span, bytes.AsSpan(at));
+        }
 
-    /// <summary>
-    /// The stream as the bytes a PDF stream object carries. ASCII by construction — every operator
-    /// and operand this type writes is ASCII, so the encoding cannot introduce a byte that varies.
-    /// </summary>
-    /// <returns>The UTF-8 (hence ASCII) bytes of <see cref="ToStreamText"/>.</returns>
-    /// <exception cref="InvalidOperationException">A <see cref="Save"/> is still unmatched.</exception>
-    internal byte[] ToUtf8Bytes() => Encoding.UTF8.GetBytes(ToStreamText());
+        return bytes;
+    }
 
     /// <summary>
     /// Writes the <c>[gs]</c> half of a FS-07 §4 paint row: the document's <c>ExtGState</c> for this
@@ -1336,5 +1355,13 @@ internal sealed class PdfContentWriter
     /// and read badly, which is the whole of the reason for the rename.
     /// </remarks>
     /// <param name="operators">The sequence.</param>
-    private void Sequence(string operators) => _text.Append(operators).Append('\n');
+    private void Sequence(string operators)
+    {
+        if (_text.Length + (long)operators.Length + 1 > _mostBytes)
+        {
+            throw new PdfPageContentException(_page, _mostBytes);
+        }
+
+        _text.Append(operators).Append('\n');
+    }
 }
