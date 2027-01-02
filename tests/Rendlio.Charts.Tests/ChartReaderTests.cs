@@ -655,14 +655,13 @@ public sealed class ChartReaderTests
     }
 
     [Fact]
-    public void A_multi_level_category_keeps_its_leaf_level()
+    public void Names_in_several_levels_are_read_from_the_innermost_outwards()
     {
-        // §2: "c:multiLvlStrRef → leaf level only, W4009". Which c:lvl carries the leaf is not
-        // stated (FS-05 Open 16) and this module reads the first.
         ChartSpace? model = ChartRun.Model(Wrap("""
             <c:plotArea><c:barChart><c:ser><c:cat><c:multiLvlStrRef><c:multiLvlStrCache>
             <c:ptCount val="2"/>
             <c:lvl><c:pt idx="0"><c:v>Jan</c:v></c:pt><c:pt idx="1"><c:v>Feb</c:v></c:pt></c:lvl>
+            <c:lvl/>
             <c:lvl><c:pt idx="0"><c:v>2026</c:v></c:pt></c:lvl>
             </c:multiLvlStrCache></c:multiLvlStrRef></c:cat></c:ser></c:barChart></c:plotArea>
             """));
@@ -674,14 +673,31 @@ public sealed class ChartReaderTests
         categories.HasCache.ShouldBeTrue();
         categories.PtCount.ShouldBe(2);
         categories.Points.Select(static point => point.Text).ShouldBe(["Jan", "Feb"]);
+        categories.OuterLevels.Select(static level => string.Join(' ', level.Select(static point => $"{point.Idx}:{point.Text}"))).ShouldBe(["", "0:2026"]);
 
-        // Names of a single level have none that is left out.
+        // Names of a single level are a plain list of names.
         model = ChartRun.Model(Wrap("""
             <c:plotArea><c:barChart><c:ser><c:cat><c:multiLvlStrRef><c:multiLvlStrCache>
             <c:ptCount val="1"/><c:lvl><c:pt idx="0"><c:v>Jan</c:v></c:pt></c:lvl>
             </c:multiLvlStrCache></c:multiLvlStrRef></c:cat></c:ser></c:barChart></c:plotArea>
             """));
-        model.ShouldNotBeNull().PlotArea.Plots[0].Series[0].Categories.ShouldNotBeNull().MultiLevel.ShouldBeFalse();
+        categories = model.ShouldNotBeNull().PlotArea.Plots[0].Series[0].Categories.ShouldNotBeNull();
+        categories.MultiLevel.ShouldBeFalse();
+        categories.OuterLevels.ShouldBeEmpty();
+    }
+
+    /// <summary>A flag without its value is on, one that is not there is not stated, and a distance is kept as the file has it.</summary>
+    [Theory]
+    [InlineData("", null, null)]
+    [InlineData("""<c:lblOffset val="250"/><c:noMultiLvlLbl val="1"/>""", 250, true)]
+    [InlineData("""<c:lblOffset val="-7"/><c:noMultiLvlLbl/>""", -7, true)]
+    [InlineData("""<c:lblOffset val="wide"/><c:noMultiLvlLbl val="0"/>""", null, false)]
+    [InlineData("""<c:lblOffset/><c:noMultiLvlLbl val="perhaps"/>""", null, false)]
+    public void An_axis_says_how_far_its_names_stand_and_whether_their_levels_have_rows(string xml, int? offset, bool? noLevels)
+    {
+        ChartAxis axis = ChartRun.Model(Wrap($"<c:plotArea><c:catAx><c:axId val=\"1\"/>{xml}</c:catAx></c:plotArea>")).ShouldNotBeNull().PlotArea.Axes.ShouldHaveSingleItem();
+
+        (axis.LabelOffset, axis.NoMultiLevelLabels).ShouldBe((offset, noLevels));
     }
 
     [Fact]

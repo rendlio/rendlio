@@ -20,12 +20,6 @@ public sealed class PivotButtonsFixtureTests
     private const double Near = 2.25;
 
     /// <summary>
-    /// Excel writes both levels of the category names into the legend of this one, and this engine the inner one: only where
-    /// its buttons end is alike.
-    /// </summary>
-    private const string TwoLevels = "PieTwo";
-
-    /// <summary>
     /// Under the legend of this one, which has not room for all of its names, Excel leaves the height of one more row free,
     /// and this engine does not: its buttons stand that much lower.
     /// </summary>
@@ -66,11 +60,7 @@ public sealed class PivotButtonsFixtureTests
             (our.X + our.Width).ShouldBe(excel.X + excel.Width, Near, which);
             double lower = sheet == RowFree && our.Name is "Kind" or "Ship" or "Values" ? NamesPt : 0.0;
             our.Y.ShouldBe(excel.Y + lower, 1.5, which);
-            if (sheet != TwoLevels)
-            {
-                our.X.ShouldBe(excel.X, Near, which);
-            }
-
+            our.X.ShouldBe(excel.X, Near, which);
             our.Height.ShouldBe(excel.Height, 0.1, which);
             our.SizePt.ShouldBe(excel.SizePt, 0.5, which);
         }

@@ -91,11 +91,14 @@ public sealed class FixtureWorksheetOrderTests
     /// <para><b><c>LAY/cell-check-boxes</c> and <c>LAY/form-controls</c></b> were saved by Excel too. Their tests read the
     /// sheets through the intake, by <c>r:id</c>, and take nothing but the styles from the parse by position
     /// (<c>PrintedGridFixtureTests.Lay</c>).</para>
+    /// <para><b><c>CHT/category-levels</c></b> was made by Excel as well. Its one reader converts it whole and takes the
+    /// pages in the order of the sheets (<c>CategoryLevelsFixtureTests</c> in <c>Rendlio.Charts.Tests</c>).</para>
     /// </remarks>
     private static readonly string[] Swapped =
     [
         "CF/defined-name-today/input.xlsx",
         "CHT/bubble/input.xlsx",
+        "CHT/category-levels/input.xlsx",
         "CHT/data-labels-defaults/input.xlsx",
         "CHT/date-axis/input.xlsx",
         "CHT/doughnut-ofpie/input.xlsx",

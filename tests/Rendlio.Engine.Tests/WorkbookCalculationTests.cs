@@ -658,22 +658,23 @@ public sealed partial class WorkbookCalculationTests
     }
 
     /// <summary>
-    /// What Excel 16.0.20625 writes for categories in several columns and rows (2026-12-31): the direction of
+    /// What Excel 16.0.20625 writes for categories in several columns and rows (2026-12-31 and 2027-01-01): the direction of
     /// the values says whether a column or a row is a level, and what is hidden is none.
     /// </summary>
     [Theory]
-    [InlineData("S!$A$2:$B$6", "S!$D$2:$D$6", true, "one two four seven")]
-    [InlineData("S!$A$2:$C$3", "S!$D$2:$D$3", true, "i ii")]
-    [InlineData("S!$A$2:$C$3", "S!$A$7:$C$7", true, "A two ii")]
-    [InlineData("S!$A$2:$C$4", "S!$D$2:$D$4", true, "i ii iii")]
-    [InlineData("S!$A$2:$C$4", "S!$A$7:$C$7", true, "B four iii")]
-    [InlineData("S!$A$2:$B$4", "S!$A$7:$B$7", true, "B four")]
-    [InlineData("S!$F$2:$G$6", "S!$D$2:$D$6", false, "A A B ")]
-    [InlineData("S!$G$2:$H$6", "S!$D$2:$D$6", false, "10 20 40 70")]
-    [InlineData("S!$H$2:$I$6", "S!$D$2:$D$6", true, "Jan 2026 Feb 2026 Mar 2026 May 2026")]
-    [InlineData("S!$A$2:$C$2", "S!$A$7:$C$7", false, "A one i")]
-    [InlineData("(S!$A$2:$B$3,S!$A$4:$B$6)", "S!$D$2:$D$6", true, "one two four seven")]
-    public void Categories_in_several_columns_and_rows_are_levels(string categories, string values, bool hasLevels, string names)
+    [InlineData("S!$A$2:$B$6", "S!$D$2:$D$6", true, "one two four seven", "A A B ")]
+    [InlineData("S!$A$2:$C$3", "S!$D$2:$D$3", true, "i ii", "one two|A A")]
+    [InlineData("S!$A$2:$C$3", "S!$A$7:$C$7", true, "A two ii", "A one i")]
+    [InlineData("S!$A$2:$C$4", "S!$D$2:$D$4", true, "i ii iii", "one two four|A A B")]
+    [InlineData("S!$A$2:$C$4", "S!$A$7:$C$7", true, "B four iii", "A two ii|A one i")]
+    [InlineData("S!$A$2:$B$4", "S!$A$7:$B$7", true, "B four", "A two|A one")]
+    [InlineData("S!$F$2:$G$6", "S!$D$2:$D$6", false, "A A B ", "")]
+    [InlineData("S!$G$2:$H$6", "S!$D$2:$D$6", false, "10 20 40 70", "")]
+    [InlineData("S!$H$2:$I$6", "S!$D$2:$D$6", true, "Jan 2026 Feb 2026 Mar 2026 May 2026", "10 20 40 70")]
+    [InlineData("S!$A$2:$C$2", "S!$A$7:$C$7", false, "A one i", "")]
+    [InlineData("(S!$A$2:$B$3,S!$A$4:$B$6)", "S!$D$2:$D$6", true, "one two four seven", "A A B ")]
+    [InlineData("(S!$A$2:$C$3,S!$B$4:$C$6)", "S!$D$2:$D$6", true, "i ii iii v", "one two four seven|A A  ")]
+    public void Categories_in_several_columns_and_rows_are_levels(string categories, string values, bool hasLevels, string names, string outer)
     {
         // Row 5 and column G are hidden, column E is empty, and column I holds months.
         string[][] cells =
@@ -696,8 +697,12 @@ public sealed partial class WorkbookCalculationTests
 
         DataRef drawn = loaded.Charts.Values.Single().PlotArea.Plots[0].Series[0].Categories!;
         drawn.MultiLevel.ShouldBe(hasLevels);
-        string.Join(' ', Enumerable.Range(0, drawn.PtCount!.Value).Select(at => drawn.Points.SingleOrDefault(one => one.Idx == at))
-            .Select(static one => one?.Text ?? one?.Number?.ToString(CultureInfo.InvariantCulture))).ShouldBe(names);
+        Joined(drawn.Points).ShouldBe(names);
+        string.Join('|', drawn.OuterLevels.Select(Joined)).ShouldBe(outer);
+
+        string Joined(IReadOnlyList<CachePoint> level) =>
+            string.Join(' ', Enumerable.Range(0, drawn.PtCount!.Value).Select(at => level.SingleOrDefault(one => one.Idx == at))
+                .Select(static one => one?.Text ?? one?.Number?.ToString(CultureInfo.InvariantCulture)));
 
         static string CellOf(string text, int column, int row)
         {

@@ -481,6 +481,12 @@ public sealed class Fs06Open2ProbeEvidenceTests
     ];
 
     /// <summary>
+    /// The workbook of FS-05 §5.3 (RE-1971): charts over names in several levels, made by Excel itself, and beside them its
+    /// own page of each. It has nothing to say on a row height.
+    /// </summary>
+    private static readonly string[] Fs05CategoryLevels = ["CHT/category-levels/input.xlsx"];
+
+    /// <summary>
     /// The workbooks of FS-03 §8.11 and §14.4 (RE-1926): check boxes in cells and form controls, which only Excel
     /// makes as Excel does. They have nothing to say on a row height.
     /// </summary>
@@ -550,6 +556,7 @@ public sealed class Fs06Open2ProbeEvidenceTests
                     .Concat(Fs01StrictForm)
                     .Concat(Fs01RichValues)
                     .Concat(PivotTables)
+                    .Concat(Fs05CategoryLevels)
                     .Concat(Fs03FormControls)
                     .Concat(Fs19Diagrams)
                     .Order(StringComparer.Ordinal),
@@ -558,7 +565,7 @@ public sealed class Fs06Open2ProbeEvidenceTests
                 + "in Fs03Open1MdwProbes, ExcelAuthoredElsewhere, Fs05M4ChartProbes, "
                 + "Fs05Open13ChartEx, Fs05M6FamilyProbes, Fs03Open57AutoFitColumn, "
                 + "Fs11CertificationFixtures, Fs03PictureCrop, Fs03GroupedPictures, Fs01Tables, Fs01StrictForm, "
-                + "Fs01RichValues, PivotTables, Fs03FormControls or Fs19Diagrams with the reason "
+                + "Fs01RichValues, PivotTables, Fs05CategoryLevels, Fs03FormControls or Fs19Diagrams with the reason "
                 + "it had to be one — the point of the equality is that nobody can add one silently, "
                 + "not that the set is frozen. This sweep's EIGHT are still the only Excel readings "
                 + "of a default ROW HEIGHT in this repository, and all eight were authored at "

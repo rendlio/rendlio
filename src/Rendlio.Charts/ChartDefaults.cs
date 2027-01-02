@@ -497,6 +497,31 @@ internal static class ChartDefaults
     /// <remarks>A bound on the work, not a measurement.</remarks>
     internal const int MaxLabelsSearched = 5000;
 
+    /// <summary>§5.3: the most levels of names that are drawn round the categories' own.</summary>
+    /// <remarks>A bound on the work, not a measurement: a chart as high as a page has no room for more.</remarks>
+    internal const int MaxOuterLevels = 32;
+
+    /// <summary>§2: how many characters of a category's name Excel keeps.</summary>
+    internal const int MaxCategoryName = 256;
+
+    /// <summary>§5.3: how many times the width of its categories a name has under a plot once the names of its level do not fit theirs.</summary>
+    internal const double WideLevelFactor = 5.0;
+
+    /// <summary>§5: the least that each 100 of a <c>c:lblOffset</c> move an axis's labels away from it, in points: a quarter of their line otherwise.</summary>
+    internal const double LeastLabelOffsetPt = 3.0;
+
+    /// <summary>§5: the largest <c>c:lblOffset</c>.</summary>
+    internal const int MaxLabelOffset = 1000;
+
+    /// <summary>§5.3: what the row of one level of names has beyond its gap to the axis and its lines, in points.</summary>
+    internal const double LevelPadPt = 0.75;
+
+    /// <summary>§5.3: how much nearer to the chart's edge the last level's row ends than a single row of labels, in points.</summary>
+    internal const double LevelEdgePt = 1.5;
+
+    /// <summary>§5.3: the least a plot is high over names in several levels, in points: they slide out under a low chart.</summary>
+    internal const double MinPlotOverLevelsPt = 6.0;
+
     /// <summary>§5: the most lines a category beside a <c>barDir="bar"</c> plot is wrapped to.</summary>
     /// <remarks>A bound on the work, not a measurement: Excel takes as many as the slot has room for.</remarks>
     internal const int MaxSideLabelLines = 64;

@@ -423,7 +423,7 @@ internal sealed partial class ChartPlanBuilder
                         foreach ((int slot, double value, _) in MarkerPoints(drawn, drawn.SlotCount, BoundarySkip(group.Slots.Length, drawn.SlotCount)))
                         {
                             (double x, double y) = (group.Slots.Centre(slot), LabelPosition(plotRect, transposed: false, group.Scale, value));
-                            PaintPointLabel(plotRect, labels, slot, categories[slot], own.GetValueOrDefault(slot), x, y);
+                            PaintPointLabel(plotRect, labels, slot, categories.Whole(slot), own.GetValueOrDefault(slot), x, y);
                         }
 
                         break;
@@ -476,7 +476,7 @@ internal sealed partial class ChartPlanBuilder
         double slack = (most - least) * 1e-9;
         foreach ((int slot, double from, double to) in BarSpans(one, StatedCrossing(group.Axes.Category, scale)))
         {
-            if (labels.At(slot) is not { } spec || BoxOf(spec, labels, slot, categories[slot], values[slot], share: null) is not { } box)
+            if (labels.At(slot) is not { } spec || BoxOf(spec, labels, slot, categories.Whole(slot), values[slot], share: null) is not { } box)
             {
                 continue;
             }
@@ -585,7 +585,7 @@ internal sealed partial class ChartPlanBuilder
             double foot = from == 0.0 ? Y(from) : Uncut(from);
             if ((_chart.LabelsOverMax || (IsOn(plotRect, x, Uncut(to))))
                 && labels.At(slot) is { } spec
-                && BoxOf(spec, labels, slot, categories[slot], values.GetValueOrDefault(slot), share: null) is { } box)
+                && BoxOf(spec, labels, slot, categories.Whole(slot), values.GetValueOrDefault(slot), share: null) is { } box)
             {
                 PlaceOf(spec, "ctr", ["ctr"]);
 
@@ -787,7 +787,7 @@ internal sealed partial class ChartPlanBuilder
                     spec,
                     labels,
                     slice.Slot,
-                    categories[slice.Slot],
+                    categories.Whole(slice.Slot),
                     slice.Value,
                     spec.Format is null or ChartDefaults.PercentFormat ? share : slice.Share,
                     narrow);

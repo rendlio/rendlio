@@ -1435,9 +1435,8 @@ public static class ChartReader
         /// values only", and a literal is a cached value with no formula in front of it. Reading
         /// them is the difference between plotting such a series and reporting it as no-data
         /// (FS-05 <b>Open 16</b>).</para>
-        /// <para>A <c>c:multiLvlStrRef</c> keeps its <b>first</b> <c>c:lvl</c>, which is §2's leaf
-        /// level as this module reads it — the section says "leaf level only" and does not say
-        /// which element carries it (FS-05 <b>Open 16</b>).</para>
+        /// <para>The <b>first</b> <c>c:lvl</c> of a <c>c:multiLvlStrRef</c> is the innermost level, and the
+        /// others follow from there outwards (§2).</para>
         /// </remarks>
         private DataRef ReadDataRef(XmlReader reader)
         {
@@ -1526,14 +1525,13 @@ public static class ChartReader
         }
 
         /// <summary>
-        /// Reads a <c>c:multiLvlStrCache</c>, keeping its first <c>c:lvl</c>. One that has no other is a plain
+        /// Reads a <c>c:multiLvlStrCache</c>, whose first <c>c:lvl</c> is the innermost. One that has no other is a plain
         /// list of names.
         /// </summary>
         private DataRef ReadMultiLevelCache(XmlReader reader)
         {
             int? count = null;
-            List<CachePoint> points = [];
-            int levels = 0;
+            List<List<CachePoint>> levels = [];
 
             ChartXml.Children(reader, () =>
             {
@@ -1548,13 +1546,12 @@ public static class ChartReader
                         count ??= ChartXml.Integer(reader);
                         return false;
 
-                    case "lvl":
-                        if (++levels > 1)
-                        {
-                            return false;
-                        }
-
-                        ReadPoints(reader, numeric: false, points);
+                    // One more than is drawn round the innermost is enough to say so.
+                    case "lvl" when levels.Count <= ChartDefaults.MaxOuterLevels + 1:
+                        _checkpoints.Advance();
+                        List<CachePoint> names = [];
+                        ReadPoints(reader, numeric: false, names);
+                        levels.Add(names);
                         return true;
 
                     default:
@@ -1562,7 +1559,10 @@ public static class ChartReader
                 }
             });
 
-            return new DataRef(true, false, MultiLevel: levels > 1, count, null, points);
+            return new DataRef(true, false, MultiLevel: levels.Count > 1, count, null, levels is [var innermost, ..] ? innermost : [])
+            {
+                OuterLevels = [.. levels.Skip(1)],
+            };
         }
 
         /// <summary>Reads a <c>c:strCache</c>, <c>c:numCache</c>, <c>c:strLit</c> or <c>c:numLit</c>.</summary>
@@ -1675,6 +1675,8 @@ public static class ChartReader
             TimeUnit? majorTime = null;
             int? labelSkip = null;
             int? markSkip = null;
+            int? labelOffset = null;
+            bool? noLevels = null;
             LineStyle? line = null;
             TextProps? txPr = null;
             bool look = false;
@@ -1785,6 +1787,14 @@ public static class ChartReader
                         markSkip = ChartXml.Integer(reader);
                         return false;
 
+                    case "lblOffset":
+                        labelOffset = ChartXml.Integer(reader);
+                        return false;
+
+                    case "noMultiLvlLbl":
+                        noLevels = ChartXml.Flag(reader) ?? reader.GetAttribute("val") is null;
+                        return false;
+
                     case "spPr":
                         (_, line) = Shape(reader);
                         look = true;
@@ -1831,6 +1841,8 @@ public static class ChartReader
                 DisplayUnits = units,
                 BaseTimeUnit = baseTime,
                 MajorTimeUnit = majorTime,
+                LabelOffset = labelOffset,
+                NoMultiLevelLabels = noLevels,
             };
         }
 

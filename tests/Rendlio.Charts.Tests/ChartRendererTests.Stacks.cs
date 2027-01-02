@@ -148,6 +148,17 @@ public sealed partial class ChartRendererTests
         Report().Warnings.ShouldNotContain(static warning => warning.Code.StartsWith("W40", StringComparison.Ordinal));
     }
 
+    /// <summary>One that states no line is black, in a chart too whose axes are grey because Excel wrote it (measured).</summary>
+    [Fact]
+    public void Series_lines_without_a_line_of_their_own_are_black()
+    {
+        ChartPlot plot = ColumnPlot() with { Grouping = Grouping.Stacked, Overlap = 100, Decorations = ["serLines"] };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(plot, Axes()) with { LastEditedByExcel2007 = true });
+
+        ops.OfType<IrLineOp>().Count(static line => line.Rgba == 0x000000FF).ShouldBe(4, "two series between three bars");
+    }
+
     /// <summary>Series lines between bars that stand side by side have no rule (OPEN-35): none is drawn, and the report says so.</summary>
     [Fact]
     public void Series_lines_between_bars_that_do_not_stack_are_named()

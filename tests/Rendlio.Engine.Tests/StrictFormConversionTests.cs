@@ -126,6 +126,7 @@ public sealed class StrictFormConversionTests
     [InlineData("CF/data-bar-x14")]
     [InlineData("CF/icon-sets-newer")]
     [InlineData("CF/sparkline-axes")]
+    [InlineData("CHT/category-levels")]
     [InlineData("CHT/chartsheet-chart")]
     [InlineData("CHT/data-labels-defaults")]
     [InlineData("CHT/date-axis")]

@@ -21,8 +21,7 @@ namespace Rendlio.Engine;
 /// one, and texts where one is not. Such a text, a title and the name of a series are what the cell shows:
 /// <c>Jan 2026</c>, not <c>46023</c>. Categories in several columns and rows are names of several levels, one
 /// to a column beside values that go down and one to a row beside values that go across. The last of them is
-/// the innermost, which is the one that is drawn (FS-05 §2). There are as many of them as the longest series has
-/// points.</para>
+/// the innermost (FS-05 §2). There are as many of them as the longest series has points.</para>
 /// <para>The cells can be named: <c>[0]!Sales</c>, <c>Data!Sales</c>, <c>Orders[Amount]</c>
 /// (<see cref="NamedCells.Follow"/>). Of a name that is not there Excel keeps the copy. Of what is no reference, a
 /// name without its sheet or cells that are gone, it keeps the values and the title and drops the categories and the
@@ -39,6 +38,9 @@ internal static class ChartValues
     /// a thousand times. A long text counts as several.
     /// </summary>
     private const long MostCells = 4L * CellRef.MaxRow;
+
+    /// <summary>How many levels of names are read round the innermost: one more than a chart draws, which then says so.</summary>
+    private const int MostOuterLevels = 33;
 
     /// <summary>The charts with their points taken from the cells.</summary>
     /// <param name="charts">The charts by the name of their part.</param>
@@ -120,10 +122,15 @@ internal static class ChartValues
         /// <summary>How many names one category has here: one where the range is a single row or column.</summary>
         internal int Levels(bool goAcross) => !_isBlock ? 1 : goAcross ? _rows.Length : _columns.Length;
 
-        /// <summary>The last of the levels: a row for categories that go across, and else a column.</summary>
-        internal IEnumerable<Cell?> Innermost(bool goAcross) => goAcross
-            ? _columns.Select(column => _sheet.At(new CellRef(_rows[^1], column)))
-            : _rows.Select(row => _sheet.At(new CellRef(row, _columns[^1])));
+        /// <summary>One of the levels: a row for categories that go across, and else a column.</summary>
+        /// <param name="level">Which one, counted from the last, which is the innermost.</param>
+        /// <param name="goAcross">Whether the categories go across.</param>
+        /// <returns>A cell for each category, and none of them where there are fewer levels here than in another range.</returns>
+        internal IEnumerable<Cell?> Level(int level, bool goAcross) =>
+            level > 0 && level >= Levels(goAcross) ? Level(0, goAcross).Select(static _ => (Cell?)null)
+            : Levels(goAcross) <= 1 ? Cells
+            : goAcross ? _columns.Select(column => _sheet.At(new CellRef(_rows[^(level + 1)], column)))
+            : _rows.Select(row => _sheet.At(new CellRef(row, _columns[^(level + 1)])));
     }
 
     private sealed class ChartCells(
@@ -165,8 +172,16 @@ internal static class ChartValues
 
         private static DataRef? Cut(DataRef? names, int longest) =>
             names is { PtCount: { } count } && count > longest
-                ? names with { PtCount = longest, Points = [.. names.Points.Where(point => point.Idx is null || point.Idx < longest)] }
+                ? names with
+                {
+                    PtCount = longest,
+                    Points = Before(names.Points, longest),
+                    OuterLevels = [.. names.OuterLevels.Select(level => Before(level, longest))],
+                }
                 : names;
+
+        private static CachePoint[] Before(IReadOnlyList<CachePoint> points, int longest) =>
+            [.. points.Where(point => point.Idx is null || point.Idx < longest)];
 
         /// <summary>The chart of a pivot table, whose points are the table's, with the cells that its labels name.</summary>
         internal ChartSpace FillLabels(ChartSpace chart) => chart with
@@ -201,7 +216,7 @@ internal static class ChartValues
                 return range;
             }
 
-            return Areas(range!.Reference) is { } areas ? Texts(range, [.. areas.SelectMany(static area => area.Cells)], hasLevels: false)
+            return Areas(range!.Reference) is { } areas ? Texts(range, [[.. areas.SelectMany(static area => area.Cells)]])
                 : Follow(range.Reference) is { Kind: NameTargetKind.Error } ? Shown(range, [], count: 0)
                 : range;
         }
@@ -303,12 +318,12 @@ internal static class ChartValues
             {
                 // A name whose formula gives an error is one point, and its value is 1.
                 return data is not null && Follow(data.Reference) is { Kind: NameTargetKind.Error }
-                    ? data with { HasCache = true, IsNumeric = true, MultiLevel = false, PtCount = 1, FormatCode = null, Points = [new CachePoint(0, 1, null, null)] }
+                    ? data with { HasCache = true, IsNumeric = true, MultiLevel = false, PtCount = 1, FormatCode = null, Points = [new CachePoint(0, 1, null, null)], OuterLevels = [] }
                     : data;
             }
 
             return data.IsNumeric ? Numbers(data, [.. areas.SelectMany(static area => area.Cells)])
-                : Texts(data, [.. areas.SelectMany(static area => area.Cells)], hasLevels: false);
+                : Texts(data, [[.. areas.SelectMany(static area => area.Cells)]]);
         }
 
         /// <summary>The categories, whose levels are told apart by the direction of the values beside them.</summary>
@@ -319,17 +334,18 @@ internal static class ChartValues
                 return Follow(data?.Reference)?.Kind switch
                 {
                     NameTargetKind.NoReference => null,
-                    NameTargetKind.Error => Texts(data!, [null], hasLevels: false),
+                    NameTargetKind.Error => Texts(data!, [[null]]),
                     _ => data,
                 };
             }
 
             bool goAcross = GoesAcross(values?.Reference) ?? GoesAcross(data.Reference) ?? false;
-            bool hasLevels = areas.Any(area => area.Levels(goAcross) > 1);
-            Cell?[] cells = [.. areas.SelectMany(area => area.Levels(goAcross) > 1 ? area.Innermost(goAcross) : area.Cells)];
-            return !hasLevels && cells.All(static cell => cell?.Value is null or ModelValue.Blank or ModelValue.Number)
-                ? Numbers(data, cells)
-                : Texts(data, cells, hasLevels);
+            int outer = Math.Clamp(areas.Max(area => area.Levels(goAcross)) - 1, 0, MostOuterLevels);
+            Cell?[][] levels = [.. Enumerable.Range(0, outer + 1)
+                .Select(level => areas.SelectMany(area => area.Level(level, goAcross)).ToArray())];
+            return outer == 0 && levels[0].All(static cell => cell?.Value is null or ModelValue.Blank or ModelValue.Number)
+                ? Numbers(data, levels[0])
+                : Texts(data, levels);
         }
 
         /// <summary>Whether a list goes across the sheet, or <see langword="null"/> where it is as wide as high.</summary>
@@ -363,10 +379,41 @@ internal static class ChartValues
                 PtCount = cells.Length,
                 FormatCode = format,
                 Points = points,
+                OuterLevels = [],
             };
         }
 
-        private DataRef Texts(DataRef data, Cell?[] cells, bool hasLevels)
+        /// <summary>The same reference with the texts of its cells.</summary>
+        /// <param name="data">The reference.</param>
+        /// <param name="levels">The cells of each level of names, the innermost first; of a plain list one.</param>
+        private DataRef Texts(DataRef data, Cell?[][] levels)
+        {
+            var found = new CachePoint[levels.Length][];
+            for (int level = 0; level < levels.Length; level++)
+            {
+                if (TextsOf(levels[level]) is not { } points)
+                {
+                    KeepsACopy = true;
+                    return data;
+                }
+
+                found[level] = points;
+            }
+
+            return data with
+            {
+                HasCache = true,
+                IsNumeric = false,
+                MultiLevel = levels.Length > 1,
+                PtCount = levels[0].Length,
+                FormatCode = null,
+                Points = found[0],
+                OuterLevels = found[1..],
+            };
+        }
+
+        /// <summary>What cells show, or <see langword="null"/> where that is more than can still be read.</summary>
+        private CachePoint[]? TextsOf(Cell?[] cells)
         {
             List<CachePoint> points = [];
             for (int i = 0; i < cells.Length; i++)
@@ -375,15 +422,14 @@ internal static class ChartValues
                 {
                     if (!allowance.Take(text.Length / 32))
                     {
-                        KeepsACopy = true;
-                        return data;
+                        return null;
                     }
 
                     points.Add(new CachePoint(i, null, text, null));
                 }
             }
 
-            return Shown(data, points, cells.Length) with { MultiLevel = hasLevels };
+            return [.. points];
         }
 
         /// <summary>The cells of a reference, or <see langword="null"/> for one whose points stay as they are.</summary>

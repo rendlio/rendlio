@@ -47,6 +47,7 @@ public sealed partial class ChartRendererTests
         drawn.Title!.Overlay.ShouldBe(!excel2007);
         drawn.MajorTickMark.ShouldBe(excel2007 ? TickMark.Outside : TickMark.Cross);
         drawn.MinorTickMark.ShouldBe(excel2007 ? TickMark.None : TickMark.Cross);
+        drawn.NoMultiLevelLabels.ShouldBe(!excel2007);
         complete.PlotArea.Plots[0].VaryColors.ShouldBe(!excel2007);
         complete.PlotArea.Plots[0].Series[0].Smooth.ShouldBe(!excel2007);
         complete.PlotArea.Plots[0].Series[0].InvertIfNegative.ShouldBe(!excel2007);
@@ -59,7 +60,8 @@ public sealed partial class ChartRendererTests
         // A pie varies whoever wrote it, and nothing stated is changed.
         ChartUnstated.Complete(unstated with { PlotArea = unstated.PlotArea with { Plots = [PiePlot(series) with { VaryColors = null }] } })
             .PlotArea.Plots[0].VaryColors.ShouldBeNull();
-        ChartSpace stated = Chart(ColumnPlot(), Axes()) with { LastEditedByExcel2007 = excel2007 };
+        ChartAxis[] statedAxes = [.. Axes().Select(one => one with { NoMultiLevelLabels = excel2007 })];
+        ChartSpace stated = Chart(ColumnPlot(), statedAxes) with { LastEditedByExcel2007 = excel2007 };
         ChartUnstated.Complete(stated).PlotArea.Axes.ShouldBe(stated.PlotArea.Axes);
     }
 
@@ -324,13 +326,13 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// §2: of names in several levels the innermost is drawn, and the axis or the legend that shows it says so.
+    /// §5.3: of names in more levels than are drawn the innermost alone is, and the axis or the legend that shows it says so.
     /// Where neither shows names, nothing is left out.
     /// </summary>
     [Fact]
     public void Levels_of_names_that_are_not_drawn_are_named()
     {
-        var names = new DataRef(true, false, true, 2, null, [new CachePoint(0, null, "one", null), new CachePoint(1, null, "two", null)]);
+        DataRef names = Levels(2, [.. Enumerable.Repeat<(int, string)[]>([(0, "one"), (1, "two")], ChartDefaults.MaxOuterLevels + 2)]);
         ChartSeries series = Series(0, "sales", [10.0, 20.0]) with { Categories = names };
         ChartPlot columns = ColumnPlot() with { Series = [series] };
 

@@ -44,7 +44,7 @@ internal sealed partial class ChartPlanBuilder
                 if (one.Varied is { } varied)
                 {
                     // Points are listed from the first, whichever way the bars run.
-                    items.AddRange(PointItems(categories.Count, slot => categories[slot], inner, varied));
+                    items.AddRange(PointItems(categories.Count, categories.Whole, inner, varied));
                     if (_chart.Legend is not null)
                     {
                         ReportLevels(categories, ChartConstruct.Legend);

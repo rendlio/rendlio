@@ -398,7 +398,7 @@ internal sealed partial class ChartPlanBuilder
 
         CategoryLabels labels = NamesOf(pies[0]);
         ReportLevels(labels, ChartConstruct.Legend);
-        return PointItems(labels.Count, slot => labels[slot], inner, pies[0].Rings[0].Look);
+        return PointItems(labels.Count, labels.Whole, inner, pies[0].Rings[0].Look);
     }
 
     /// <summary>

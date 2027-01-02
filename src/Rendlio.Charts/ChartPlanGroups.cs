@@ -418,6 +418,9 @@ internal sealed partial class ChartPlanBuilder
         bool onTicks = first.Axes.Value?.CrossBetween is { } stated
             ? stated == CrossBetween.MidCat && first.Plots.Members.All(static member => member.Family != PlotFamily.Bar)
             : groups.SelectMany(static group => group.Plots.Members).All(static member => member.Family == PlotFamily.Area);
+
+        // Names in several levels have slots to stand in, whatever the value axis says of the points (measured).
+        onTicks &= dates is not null || !HasLevelRows(first.Axes.Category, categories);
         CategorySlots slots = new(default, transposed, Reversed: false, dates?.Count ?? categories.Count, onTicks)
         {
             Dates = dates,
@@ -462,6 +465,10 @@ internal sealed partial class ChartPlanBuilder
             if (group.Category is { } named)
             {
                 named.Names = group.Names;
+                if (dates is null)
+                {
+                    TakeLevels(named, group.Names ?? categories);
+                }
             }
         }
 

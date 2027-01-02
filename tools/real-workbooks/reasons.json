@@ -255,14 +255,6 @@
     "wordsMissing": 0,
     "wordsExtra": 0
   },
-  "PUB-0238": {
-    "reason": "The second row of the chart's labels, the years, is missing",
-    "area": "charts",
-    "likeness": 95.6,
-    "pages": 9,
-    "wordsMissing": 3,
-    "wordsExtra": 0
-  },
   "PUB-0255": {
     "reason": "The rows are almost twice as high: 974 pages instead of 550",
     "area": "column widths and row heights",

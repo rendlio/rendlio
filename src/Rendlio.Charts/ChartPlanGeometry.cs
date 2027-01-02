@@ -328,7 +328,8 @@ internal sealed partial class ChartPlanBuilder
     /// </summary>
     private void PaintSeriesLines(IrRect plotRect, AxisGroup group, PlotSeries plot, BarSet bars, LineStyle? line, List<IrOp> body)
     {
-        uint color = LineColorOf(line, LineColor, ChartConstruct.Stacked).Value;
+        // One that states no colour has the theme's dark one, whoever wrote the part, where an axis may have a grey (measured).
+        uint color = LineColorOf(line, _style.Dark, ChartConstruct.Stacked).Value;
         double width = Width(line?.WidthPt, LineWidthPt);
         double[]? dash = DashOf(line?.Dash, width);
         for (int j = 0; j < plot.Series.Count; j++)

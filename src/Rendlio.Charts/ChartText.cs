@@ -287,6 +287,7 @@ internal sealed class ChartText
         List<string> lines = [];
         int lineStart = -1;
         int lineEnd = -1;
+        bool whole = false;
 
         foreach (LineBreakUnit unit in LineBreaker.Units(text, _context.Shaper.Checkpoint))
         {
@@ -297,6 +298,9 @@ internal sealed class ChartText
 
             if (lineStart < 0)
             {
+                // What stands before the next line break is one line where it fits whole: asked once, and not word by word.
+                int end = text.IndexOf('\n', unit.Start);
+                whole = MeasureUpTo(Trimmed(text, unit.Start, end < 0 ? text.Length : end), key, sizePt, widthPt) <= widthPt;
                 Begin(unit.Start, unit.Start + unit.Length);
             }
             else
@@ -306,7 +310,7 @@ internal sealed class ChartText
                 // Measured on the candidate line with its trailing spaces trimmed, which is what
                 // §8.5 fits: a break opportunity carries the space in front of it, and a line
                 // rejected for the width of a space it would not have drawn wraps one unit early.
-                if (MeasureUpTo(Trimmed(text, lineStart, candidateEnd), key, sizePt, widthPt) <= widthPt)
+                if (whole || MeasureUpTo(Trimmed(text, lineStart, candidateEnd), key, sizePt, widthPt) <= widthPt)
                 {
                     lineEnd = candidateEnd;
                 }

@@ -31,9 +31,8 @@ and writes the answers.
 ## Assertions
 
 `tests/Rendlio.Charts.Tests/PivotButtonsFixtureTests.cs`: ours are the same buttons in the same order, with the same
-colour and weight, at most 2.25 pt away and half a point in the size of the letters. In `PieTwo` only their right ends
-are compared: Excel writes both levels of the names into that legend, and this engine the inner one. A legend of
-several rows has the names of Excel's. On `LegendTwo` its buttons stand one row of names higher in Excel, which leaves
-that much free under a legend that has not room for all of its names; the test knows that.
+colour and weight, at most 2.25 pt away and half a point in the size of the letters. A legend of several rows has the
+names of Excel's. On `LegendTwo` its buttons stand one row of names higher in Excel, which leaves that much free under a
+legend that has not room for all of its names; the test knows that.
 
 **No golden `expected.ir.json`:** the answers are Excel's, and a second file of ours would only repeat them.

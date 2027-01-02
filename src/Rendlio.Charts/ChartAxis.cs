@@ -207,6 +207,19 @@ public sealed record ChartAxis(
 
     /// <summary><c>c:majorTimeUnit/@val</c> — what <see cref="MajorUnit"/> counts on a date axis — or <see langword="null"/> when absent.</summary>
     public TimeUnit? MajorTimeUnit { get; init; }
+
+    /// <summary>
+    /// <c>c:lblOffset/@val</c> — how far from the axis its names stand, in hundredths of what is usual — or
+    /// <see langword="null"/> when absent, which is 100 (FS-05 §5).
+    /// </summary>
+    public int? LabelOffset { get; init; }
+
+    /// <summary>
+    /// <c>c:noMultiLvlLbl</c> — whether the names of a category in several levels are written under each other in one label,
+    /// and no level has a row of its own (FS-05 §5.3) — or <see langword="null"/> when absent: what Excel then draws
+    /// depends on <see cref="ChartSpace.LastEditedByExcel2007"/> (FS-05 §4.9).
+    /// </summary>
+    public bool? NoMultiLevelLabels { get; init; }
 }
 
 /// <summary>What a date axis counts in (FS-05 §5.2), the finest first.</summary>

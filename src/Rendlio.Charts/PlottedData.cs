@@ -164,8 +164,11 @@ internal sealed class CategoryLabels
     /// <summary>A plot with no categories.</summary>
     internal static CategoryLabels None { get; } = new([], 0, 0, hasOuterLevels: false);
 
-    /// <summary>Whether these are the innermost of several levels of names, and the others are left out (§2).</summary>
+    /// <summary>Whether these are the innermost of more levels of names than are drawn, and the others are left out (§2).</summary>
     internal bool HasOuterLevels { get; }
+
+    /// <summary>The names round these, where the chart has them in several levels (§5.3).</summary>
+    internal CategoryLevels Outer { get; private init; } = CategoryLevels.None;
 
     /// <summary>§2's <c>n</c>.</summary>
     internal int Count { get; }
@@ -224,7 +227,24 @@ internal sealed class CategoryLabels
 
     /// <summary>The same labels on an axis that goes on past the last category, for a scatter's points: nothing is written there (measured).</summary>
     /// <param name="count">How many slots the axis has to have.</param>
-    internal CategoryLabels Extended(int count) => count <= Count ? this : new CategoryLabels(_stated, count, _named, HasOuterLevels);
+    internal CategoryLabels Extended(int count) => count <= Count ? this : new CategoryLabels(_stated, count, _named, HasOuterLevels) { Outer = Outer };
+
+    /// <summary>What a legend or a data label calls a category: its name with those of all its levels (§5.3).</summary>
+    /// <param name="slot">The slot, 0-based.</param>
+    internal string Whole(int slot) => Outer.Whole(slot, this[slot]);
+
+    /// <summary>The same labels, each with the names of all its levels in one line, for a chart that has no rows for them (§5.3).</summary>
+    internal CategoryLabels InFull() => Outer.Count == 0 ? this : new CategoryLabels(
+        Enumerable.Range(0, Count).Select(slot => (Slot: slot, Name: Whole(slot))).Where(static one => one.Name.Length > 0).ToDictionary(static one => one.Slot, static one => one.Name),
+        Count,
+        _named,
+        HasOuterLevels);
+
+    /// <summary>The same labels with the names of all their levels in one, for an axis that says so (§5.3).</summary>
+    internal CategoryLabels Stacked()
+    {
+        return new CategoryLabels(Outer.Stacked(_stated), Count, _named, HasOuterLevels);
+    }
 
     /// <summary>
     /// §2's category labels: strings from a <c>strCache</c>, numbers formatted per their
@@ -278,7 +298,8 @@ internal sealed class CategoryLabels
             }
         }
 
-        return new CategoryLabels(labels, count, series.Any(PlottedData.NamesCells) ? 0 : count, categories?.MultiLevel == true);
+        CategoryLevels outer = categories is null ? CategoryLevels.None : CategoryLevels.Of(categories, count);
+        return new CategoryLabels(labels, count, series.Any(PlottedData.NamesCells) ? 0 : count, categories?.MultiLevel == true && outer.Count == 0) { Outer = outer };
     }
 
     /// <summary>

@@ -1343,6 +1343,7 @@ public sealed class WorkbookProbeReaderTests
     /// </remarks>
     private static readonly Dictionary<string, string> LaterBuilds = new(StringComparer.Ordinal)
     {
+        ["spec/fixtures/CHT/category-levels/input.xlsx"] = "30625",
         ["spec/fixtures/CHT/pivot-field-buttons/input.xlsx"] = "30625",
         ["spec/fixtures/IMG/grouped-pictures/input.xlsx"] = "30625",
         ["spec/fixtures/IMG/picture-crop/input.xlsx"] = "30430",
@@ -1369,11 +1370,12 @@ public sealed class WorkbookProbeReaderTests
     /// <remarks>
     /// The wrapper holds the folder a workbook was saved in, and
     /// <c>tools/oracle-probe/fs11-format-eval-certify.ps1</c>, <c>fs01-strict-form.ps1</c>, <c>fs01-pivot-paint.py</c>,
-    /// <c>fs03-form-controls.ps1</c> and <c>fs19-diagrams.py</c> take it out whole.
+    /// <c>fs05-category-levels.py</c>, <c>fs03-form-controls.ps1</c> and <c>fs19-diagrams.py</c> take it out whole.
     /// So nothing drops in these, and they say nothing about FS-13 <c>OPEN-26</c>.
     /// </remarks>
     private static readonly HashSet<string> WrapperTakenOut = new(StringComparer.Ordinal)
     {
+        "spec/fixtures/CHT/category-levels/input.xlsx",
         "spec/fixtures/CHT/pivot-field-buttons/input.xlsx",
         "spec/fixtures/LAY/cell-check-boxes/input.xlsx",
         "spec/fixtures/LAY/form-control-entries-legacy/input.xlsx",

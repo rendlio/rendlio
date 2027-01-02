@@ -46,8 +46,8 @@ public sealed record CachePoint(int? Idx, double? Number, string? Text, string? 
 /// "Series data extraction (cached values only)", and the reference is to a range in a workbook this
 /// module is not handed. It is kept for the one run in which the points are out of date: when the
 /// formulas of the workbook were calculated (FS-11 §3.6), the host reads them from the cells again.</para>
-/// <para><b>A multi-level reference keeps its leaf level only</b> (§2's <c>c:multiLvlStrRef</c>
-/// rule), which is what <see cref="MultiLevel"/> records having happened.</para>
+/// <para><b>The points of a multi-level reference are its innermost names</b> (§2's <c>c:multiLvlStrRef</c>
+/// rule), and the names round them are <see cref="OuterLevels"/>.</para>
 /// </remarks>
 /// <param name="HasCache">
 /// Whether the reference carried a <c>c:numCache</c> or <c>c:strCache</c> at all. <b>False is
@@ -59,8 +59,7 @@ public sealed record CachePoint(int? Idx, double? Number, string? Text, string? 
 /// <see cref="CachePoint.Text"/>; a numeric cache's carry <see cref="CachePoint.Number"/>.
 /// </param>
 /// <param name="MultiLevel">
-/// Whether the names have more than one level, as a <c>c:multiLvlStrRef</c> has them, of which the
-/// innermost alone is kept (§2). The flag is what lets the renderer say so without re-reading the part.
+/// Whether the names have more than one level, as a <c>c:multiLvlStrRef</c> has them (§2).
 /// </param>
 /// <param name="PtCount">
 /// <c>c:ptCount/@val</c> — how many points the cache declares, which §2 makes the category count
@@ -89,6 +88,12 @@ public sealed record DataRef(
     /// the chart itself.
     /// </summary>
     public string? Reference { get; init; }
+
+    /// <summary>
+    /// The names round the innermost ones, as years are round their months: a list for each level, the one next to the
+    /// innermost first. A name counts for every category from its own to the next name's.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<CachePoint>> OuterLevels { get; init; } = [];
 
     /// <summary>The texts of all the points, a blank between them: what a label shows that is linked to these cells (FS-05 §4.8).</summary>
     /// <param name="most">How many characters of it are wanted at most; the points behind them are not looked at.</param>

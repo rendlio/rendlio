@@ -48,18 +48,19 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// The categories of a pivot chart with two row fields have names on two levels. Where they are shown, the report says that
-    /// the outer ones are missing.
+    /// The categories of a pivot chart have a level of names for each of its row fields. Where they are shown and have more
+    /// levels than are drawn, the report says that the outer ones are missing.
     /// </summary>
     [Theory]
     [InlineData("axis", Features.F_CHT_AxisCategory, FeatureStatus.Approximated)]
     [InlineData("no axis", Features.F_CHT_AxisCategory, FeatureStatus.Rendered)]
-    [InlineData("one level", Features.F_CHT_AxisCategory, FeatureStatus.Rendered)]
+    [InlineData("most levels", Features.F_CHT_AxisCategory, FeatureStatus.Rendered)]
     [InlineData("pie", Features.F_CHT_Legend, FeatureStatus.Approximated)]
     public void Names_of_categories_on_outer_levels_are_told_where_they_are_missing(string chart, string feature, FeatureStatus said)
     {
         ChartSeries series = chart == "pie" ? PieSeries(0, "s", [1.0, 2.0]) : Series(0, "s", [1.0, 2.0]);
-        series = series with { Categories = series.Categories! with { MultiLevel = chart != "one level" } };
+        int levels = ChartDefaults.MaxOuterLevels + (chart == "most levels" ? 1 : 2);
+        series = series with { Categories = Levels(2, [.. Enumerable.Repeat<(int, string)[]>([(0, "one"), (1, "two")], levels)]) };
         ChartAxis[] axes = [Axes()[0] with { Deleted = chart == "no axis" }, Axes()[1]];
 
         Plan(chart == "pie" ? Chart(PiePlot(series)) with { Legend = RightLegend() } : Chart(ColumnPlot() with { Series = [series] }, axes)).ShouldNotBeNull();

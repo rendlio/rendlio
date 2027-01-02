@@ -386,6 +386,14 @@
       "excelBuild": "16.0.20430"
     },
     {
+      "path": "spec/fixtures/CHT/category-levels/input.xlsx",
+      "sha256": "2588e6bfbeeacc3ff246e7da7c30b5d8801fe1a49b11f6785d5f416d5dcff81e",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CHT/category-levels/README.md §Excel verdict — 39 charts that Excel made itself, with who made them and the printer taken out. Observed, not argued: desktop Excel 16.0.20625 opened the committed file and exported its pages on 2027-01-01 (tools/oracle-probe/fs05-category-levels.py).",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/CHT/chartex/input.xlsx",
       "sha256": "0ffc22853adc80e7bf3ace7afd47176f4623434202f8bf498d5c2c542f8c0f6f",
       "verdict": "opens",

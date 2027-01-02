@@ -107,7 +107,7 @@ internal sealed partial class ChartPlanBuilder
         }
 
         string? own = axes[0].Category is { NumberFormat: { SourceLinked: false, FormatCode: { Length: > 0 } stated } } ? stated : null;
-        CategoryLabels names = categories = CategoryLabels.Of(standing, count, (value, code) => FormatNumber(value, own ?? code));
+        CategoryLabels names = categories = CategoryLabels.Of(standing, count, (value, code) => FormatNumber(value, own ?? code)).InFull();
         groups.ForEach(group => group.Category = group.Category is { } plan ? plan with { Nameless = names.AreEmpty } : null);
         return groups;
     }

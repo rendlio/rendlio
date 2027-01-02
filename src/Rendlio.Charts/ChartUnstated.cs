@@ -58,6 +58,7 @@ internal static class ChartUnstated
         MajorTickMark = axis.MajorTickMark ?? (excel2007 ? TickMark.Outside : TickMark.Cross),
         MinorTickMark = axis.MinorTickMark ?? (excel2007 ? TickMark.None : TickMark.Cross),
         Title = Complete(axis.Title, excel2007),
+        NoMultiLevelLabels = axis.NoMultiLevelLabels ?? !excel2007,
     };
 
     private static ChartPlot Complete(ChartPlot plot, bool excel2007) => plot with
