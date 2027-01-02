@@ -8,32 +8,55 @@ namespace Rendlio.Layout.Tests;
 public sealed class SheetWindowsTests
 {
     /// <summary>
-    /// Two pages of 100 by 100 points, one below the other. What stands on one counts once, and what the break cuts twice; of
-    /// many letters in a part that is longer than a page, each counts for the page it is on, and those at its edges for two.
+    /// Two pages of 100 by 100 points, one below the other. What stands on one counts once, and what the break cuts twice; what
+    /// only touches a page is not on it.
     /// </summary>
-    /// <param name="top">Where the part begins.</param>
+    /// <param name="top">Where the box begins.</param>
     /// <param name="high">How high it is.</param>
-    /// <param name="letter">How high a letter of it is.</param>
-    /// <param name="shown">How many pages show one on the average.</param>
+    /// <param name="shown">How many pages show some of it.</param>
     [Theory]
-    [InlineData(10.0, 10.0, 10.0, 1.0)]
-    [InlineData(90.0, 20.0, 20.0, 2.0)]
-    [InlineData(0.0, 200.0, 10.0, 1.1)]
-    [InlineData(0.0, 200.0, 200.0, 2.0)]
-    [InlineData(100.0, 50.0, 50.0, 1.0)]
-    [InlineData(150.0, 100.0, 10.0, 0.6)]
-    [InlineData(300.0, 50.0, 50.0, 0.0)]
-    [InlineData(50.0, 0.0, 0.0, 1.0)]
-    [InlineData(250.0, 0.0, 0.0, 0.0)]
-    public void A_letter_counts_on_every_page_that_shows_it(double top, double high, double letter, double shown)
+    [InlineData(10.0, 10.0, 1)]
+    [InlineData(90.0, 20.0, 2)]
+    [InlineData(-50.0, 300.0, 2)]
+    [InlineData(90.0, 10.0, 1)]
+    [InlineData(100.0, 50.0, 1)]
+    [InlineData(150.0, 100.0, 1)]
+    [InlineData(200.0, 50.0, 0)]
+    [InlineData(-50.0, 50.0, 0)]
+    [InlineData(50.0, 0.0, 1)]
+    [InlineData(250.0, 0.0, 0)]
+    public void A_box_counts_on_every_page_that_shows_it(double top, double high, int shown)
     {
         var windows = new SheetWindows([new IrRect(0.0, 0.0, 100.0, 100.0), new IrRect(0.0, 100.0, 100.0, 100.0)]);
 
-        windows.Showing(new IrRect(10.0, top, 50.0, high), 5.0, letter).ShouldBe(shown, 1e-9);
+        windows.Count(new IrRect(10.0, top, 50.0, high)).ShouldBe(shown);
 
         // And so it is from left to right.
         var beside = new SheetWindows([new IrRect(0.0, 0.0, 100.0, 100.0), new IrRect(100.0, 0.0, 100.0, 100.0)]);
-        beside.Showing(new IrRect(top, 10.0, high, 50.0), letter, 5.0).ShouldBe(shown, 1e-9);
+        beside.Count(new IrRect(top, 10.0, high, 50.0)).ShouldBe(shown);
+    }
+
+    /// <summary>Pages that lie over one another in any way, as several print areas do, count as many as each of them alone.</summary>
+    [Fact]
+    public void Pages_that_overlap_count_one_by_one()
+    {
+        // Places on a grid of ten points, so that many edges meet.
+        IrRect[] windows = [.. Enumerable.Range(0, 120).Select(static at => new IrRect(at * 7 % 5 * 10.0, at * 11 % 13 * 10.0, ((at % 3) + 1) * 10.0, ((at % 4) + 1) * 10.0))];
+        var all = new SheetWindows(windows);
+        IrRect[] boxes =
+        [
+            .. from x in Enumerable.Range(-1, 10)
+               from y in Enumerable.Range(-1, 20)
+               from size in Enumerable.Range(1, 4)
+               select new IrRect(x * 10.0, y * 10.0, size * 10.0, (5 - size) * 10.0),
+        ];
+
+        foreach (IrRect box in boxes)
+        {
+            all.Count(box).ShouldBe(windows.Count(window => new SheetWindows([window]).Count(box) == 1), box.ToString());
+        }
+
+        boxes.Select(all.Count).Distinct().Count().ShouldBeGreaterThan(20);
     }
 
     /// <summary>
@@ -69,16 +92,16 @@ public sealed class SheetWindowsTests
 
         var windows = SheetWindows.Of(pages, metrics);
 
-        On(1, 1).ShouldBe(across * down, 1e-9);
-        On(1, 26).ShouldBe(down, 1e-9);
-        On(200, 1).ShouldBe(across, 1e-9);
-        On(200, 26).ShouldBe(1.0, 1e-9);
+        On(1, 1).ShouldBe(across * down);
+        On(1, 26).ShouldBe(down);
+        On(200, 1).ShouldBe(across);
+        On(200, 26).ShouldBe(1);
 
         // A point in the middle of a cell.
-        double On(int row, int column)
+        int On(int row, int column)
         {
             IrRect cell = DrawingLayer.Bounds(metrics, column, column, row, row);
-            return windows.Showing(new IrRect(cell.X + (cell.W / 2.0), cell.Y + (cell.H / 2.0), 0.0, 0.0), 0.0, 0.0);
+            return windows.Count(new IrRect(cell.X + (cell.W / 2.0), cell.Y + (cell.H / 2.0), 0.0, 0.0));
         }
     }
 }

@@ -6,10 +6,24 @@ namespace Rendlio.Layout;
 /// What the pages of a sheet show of it: each its own cells, and the rows and the columns that it repeats. What is drawn
 /// over a page break stands in the document once for every one of them.
 /// </summary>
-/// <param name="windows">What each page shows, in sheet points.</param>
-internal sealed class SheetWindows(IReadOnlyList<IrRect> windows)
+internal sealed class SheetWindows
 {
-    private readonly IReadOnlyList<IrRect> _windows = windows;
+    // By the columns that they show: where the windows over them begin, and where they end, each from the top down.
+    private readonly (double Left, double Right, double[] Tops, double[] Bottoms)[] _columns;
+
+    /// <summary>Some windows.</summary>
+    /// <param name="windows">What each page shows, in sheet points.</param>
+    internal SheetWindows(IReadOnlyList<IrRect> windows)
+    {
+        _columns =
+        [
+            .. windows.GroupBy(static window => (window.X, window.W)).Select(static column => (
+                column.Key.X,
+                column.Key.X + column.Key.W,
+                column.Select(static window => window.Y).Order().ToArray(),
+                column.Select(static window => window.Y + window.H).Order().ToArray())),
+        ];
+    }
 
     /// <summary>The windows of a sheet's pages.</summary>
     /// <param name="sheet">The sheet, paginated.</param>
@@ -44,28 +58,33 @@ internal sealed class SheetWindows(IReadOnlyList<IrRect> windows)
         return new SheetWindows(windows);
     }
 
-    /// <summary>How many windows show a letter that stands somewhere in a part of the sheet, on the average.</summary>
-    /// <param name="part">The part, in sheet points.</param>
-    /// <param name="width">How wide the letter is.</param>
-    /// <param name="height">How high it is.</param>
-    /// <returns>One where a single page shows all of the part; less where some of it is on no page.</returns>
-    internal double Showing(IrRect part, double width, double height)
+    /// <summary>How many windows show something of a box. What only touches one is not in it.</summary>
+    /// <param name="box">The box, in sheet points.</param>
+    internal int Count(IrRect box)
     {
-        double shown = 0.0;
-        foreach (IrRect window in _windows)
+        int shown = 0;
+        foreach ((double left, double right, double[] tops, double[] bottoms) in _columns)
         {
-            shown += Share(part.X, part.W, window.X, window.W, width) * Share(part.Y, part.H, window.Y, window.H, height);
+            if (box.X < right && left < box.X + box.W)
+            {
+                // Those that begin above its foot, without those that end above its head.
+                shown += Before(tops, box.Y + box.H, orAt: false) - Before(bottoms, box.Y, orAt: true);
+            }
         }
 
         return shown;
     }
 
-    // Which share of the letters along one side a window shows, those that its edges cut among them.
-    private static double Share(double from, double length, double start, double extent, double letter)
+    // How many of some rising numbers are less than one, or as much.
+    private static int Before(double[] rising, double number, bool orAt)
     {
-        double common = Math.Min(from + length, start + extent) - Math.Max(from, start);
-        return length > 0.0
-            ? common > 0.0 ? Math.Min(1.0, (common + letter) / length) : 0.0
-            : common >= 0.0 ? 1.0 : 0.0;
+        (int from, int to) = (0, rising.Length);
+        while (from < to)
+        {
+            int middle = (from + to) / 2;
+            (from, to) = rising[middle] < number || (orAt && rising[middle] == number) ? (middle + 1, to) : (from, middle);
+        }
+
+        return from;
     }
 }

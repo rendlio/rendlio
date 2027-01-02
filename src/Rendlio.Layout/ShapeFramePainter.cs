@@ -535,6 +535,7 @@ internal sealed partial class ShapeFramePainter
             : effects.Reflection is null && _ops.Skip(first).Any(static op => op is ShapeFillOp { Rgba: var ink } && (ink & 0xFFu) == 0xFFu)
                 ? ThrownLetters.Beyond
             : ThrownLetters.All;
+        (double X, double Y)? moved = effects.Shadow is { } shadow ? MovedAlone(shadow, place, box) : null;
         (ShapeTextOp? letters, ShownText? shown) = (null, null);
         if (written && textBox is (IrRect own, int turn))
         {
@@ -549,6 +550,7 @@ internal sealed partial class ShapeFramePainter
                 outerTurn.Then(TextOrientation.Of(flipH: false, flipV: false, turned)),
                 fontColour,
                 thrown,
+                moved,
                 where);
         }
         else if (written)
@@ -560,7 +562,7 @@ internal sealed partial class ShapeFramePainter
                 NoteText(ShapeTextRule.BodyRectangle, where);
             }
 
-            (letters, shown) = Text(text!, textRect, box.W, place, orientation, fontColour, thrown, where);
+            (letters, shown) = Text(text!, textRect, box.W, place, orientation, fontColour, thrown, moved, where);
         }
 
         Looks(first, effects, inks, place, box, new FrameBody(placed, orientation.Turned, filled), text: shown);
@@ -672,6 +674,7 @@ internal sealed partial class ShapeFramePainter
     /// <param name="turn">What the frame chain, this shape's own flip and rotation included, turns the body by.</param>
     /// <param name="fontColour">The frame's <c>a:fontRef</c> colour.</param>
     /// <param name="thrown">Which letters the shadow or the reflection of the shape shows.</param>
+    /// <param name="moved">How far a shadow of the shape moves them that is the shape again, or null.</param>
     /// <param name="where">The shape's location — the member's, inside a group.</param>
     /// <returns>The text, or null where none is drawn; and what the shape's effects show of it, or null.</returns>
     private (ShapeTextOp? Text, ShownText? Shown) Text(
@@ -682,6 +685,7 @@ internal sealed partial class ShapeFramePainter
         TextOrientation turn,
         ShapeColor? fontColour,
         ThrownLetters thrown,
+        (double X, double Y)? moved,
         ReportLocation where)
     {
         _textReached = true;
@@ -713,11 +717,12 @@ internal sealed partial class ShapeFramePainter
             Letters = tooMany ? null : new LettersAsked(adjusts, thrown, _pictures?.Governor),
         };
         ShapeTextResult laid = layout.Lay(site);
+        LetterPages? pages = null;
         if (laid.Letters is { } standing && _pictures is { } sources)
         {
             // And again when it is known where they stand, before they are painted: each page that shows a letter has it whole.
-            double spread = sources.Windows is { } windows ? ShapeTextLayout.Spread(standing, windows.Value, sources.Governor) : 1.0;
-            if (!sources.Images.Edits.Dress(looks * spread))
+            pages = sources.Windows is { } windows ? new LetterPages(windows.Value, standing.Thrown ? moved : null) : null;
+            if (!sources.Images.Edits.Dress(looks * (pages?.Spread(standing, sources.Governor) ?? 1.0)))
             {
                 tooMany = true;
                 laid = layout.Lay(site with { Letters = null, Again = true });
@@ -753,7 +758,7 @@ internal sealed partial class ShapeFramePainter
             NoteText(ShapeTextRule.Korean, where);
         }
 
-        (ImmutableArray<ShapePaintOp> letters, ShownText? shown) = laid.Letters is { } outlined ? Lettered(outlined, laid.Clip, where) : ([], null);
+        (ImmutableArray<ShapePaintOp> letters, ShownText? shown) = laid.Letters is { } outlined ? Lettered(outlined, laid.Clip, pages, where) : ([], null);
         return (laid.Ops.Count > 0 || !letters.IsEmpty ? new ShapeTextOp(laid.Ops, laid.Clip) { Letters = letters } : null, shown);
     }
 
@@ -1520,6 +1525,12 @@ internal sealed partial class ShapeFramePainter
         };
     }
 
+    /// <summary>How wide <see cref="Stroke(ShapeLine?, ShapeGeometry?, ShapeTransform, ReportLocation)"/> draws a line, in points; zero where it draws none.</summary>
+    /// <param name="line">The line, or null.</param>
+    internal static double DrawnWidthPt(ShapeLine? line) => line is null or { Fill: null or ShapeFill.NoFill } ? 0.0
+        : line.Width == 0 ? HairlinePt
+        : Math.Max(0.0, (line.Width ?? DefaultLineWidthEmu) / EmuPerPoint);
+
     /// <summary>§5.1's array in sheet points, or empty for a continuous stroke.</summary>
     /// <remarks>
     /// <b>An array of nothing but zeros is emitted as no array at all.</b> Every entry below is a
@@ -2103,8 +2114,8 @@ internal sealed partial class ShapeFramePainter
         Rule.ManyStrips =>
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"The compound lines (@cmpd) of this workbook have more than {PictureEdits.MostPieces:#,0} corners and dashes together; ")
-            + "those that come after that many are drawn as one line.",
+                $"The compound lines (@cmpd), and the dashed lines around letters that have a gradient, a pattern or an effect, have more than {PictureEdits.MostPieces:#,0} corners and dashes together in this workbook; ")
+            + "of those that come after that many, a compound line is drawn as a single one and a dashed one without its dashes.",
         Rule.Effects =>
             "The shape carries a look that is not drawn: a blur, a fill overlay, a preset shadow, a reflection "
             + "that is not mirrored straight down, an effect of a whole group, the scene of a diagram, a camera "

@@ -203,8 +203,8 @@ internal sealed class PictureEdits
     private const long HeldShare = 8;
 
     /// <summary>
-    /// The most corners and dashes the compound lines of a workbook have together: each is some fifty points of a path on
-    /// every page that shows it.
+    /// The most corners and dashes that the compound lines of a workbook and the dashed ones around letters that are painted have
+    /// together: each is some fifty points of a path on every page that shows it.
     /// </summary>
     internal const long MostPieces = 100_000;
 
@@ -490,7 +490,7 @@ internal sealed class PictureEdits
         }
     }
 
-    /// <summary>Counts what a compound line is cut into, before it is.</summary>
+    /// <summary>Counts what a compound line is cut into, or a dashed one around letters, before it is.</summary>
     /// <param name="pieces">How many corners and dashes it has.</param>
     /// <returns>Whether the workbook still has room for them. If not, they are not counted.</returns>
     internal bool Cut(double pieces)

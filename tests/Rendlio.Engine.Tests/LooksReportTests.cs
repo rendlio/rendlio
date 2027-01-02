@@ -359,6 +359,60 @@ public sealed class LooksReportTests
     }
 
     /// <summary>
+    /// Letters that stand together in a column that every page repeats have all their looks on each of them, also where their line ends
+    /// fifty pages farther to the right: then the text is plain and reported.
+    /// </summary>
+    /// <param name="repeated">Whether every page repeats the first column.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Letters_in_a_repeated_column_count_on_every_page_wherever_their_line_ends(bool repeated)
+    {
+        const string look = """<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill><a:latin typeface="Arial"/></a:rPr><a:t>""";
+        string body = $"""<xdr:txBody><a:bodyPr wrap="none" lIns="0" tIns="0"/><a:p><a:r><a:rPr lang="en-US" sz="100">{look}{new string('a', 400)}</a:t></a:r><a:r><a:rPr lang="en-US" sz="10000">{look}{new string(' ', 400)}</a:t></a:r><a:r><a:rPr lang="en-US" sz="100">{look}a</a:t></a:r></a:p></xdr:txBody>""";
+        using ConversionRunResult run = HostileWorkbookTests.Convert(
+            """<sheetViews><sheetView workbookViewId="0"/></sheetViews><cols><col min="1" max="60" width="45" customWidth="1"/></cols><sheetData><row r="1"><c r="A1"><v>1</v></c><c r="BH1"><v>1</v></c></row></sheetData><drawing r:id="rId1"/>""",
+            Styles,
+            names: repeated ? """<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">S!$A:$A</definedName></definedNames>""" : string.Empty,
+            drawing: $"""<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="1270000" cy="1270000"/>{Shape(NoFill, body)}<xdr:clientData/></xdr:absoluteAnchor>""",
+            emitIr: true);
+
+        run.Outcome.Failure.ShouldBeNull();
+        DocumentIr document = IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)));
+        document.Pages.Count.ShouldBeGreaterThan(25);
+        document.Pages[0].Ops.OfType<IrFillPathOp>().Any().ShouldBe(!repeated);
+        string[] said = [.. run.Report.Warnings.Where(static warning => warning.Code == ShapeWarnings.TextApproximated).Select(static warning => warning.Message)];
+        said.Length.ShouldBe(repeated ? 1 : 0);
+        said.ShouldAllBe(static message => message.Contains("more than 100,000 looks on all pages together", StringComparison.Ordinal));
+        Approximated(run, Features.F_LAY_Textbox).ShouldBe(repeated ? 1 : 0);
+    }
+
+    /// <summary>
+    /// A text that its frame cuts throws a shadow of what is left of it, and every dash around its letters is an outline there. A file
+    /// of three kilobytes can ask for more of them than memory holds: the line is drawn without them then, and the report says so once.
+    /// </summary>
+    /// <param name="letters">How many letters there are, each with some 10,000 dashes.</param>
+    /// <param name="dashed">Whether the line keeps its dashes.</param>
+    [Theory]
+    [InlineData(5, true)]
+    [InlineData(40, false)]
+    public void Dashes_around_letters_that_are_too_many_for_their_shadow_are_left_out_and_reported(int letters, bool dashed)
+    {
+        string body = $"""<xdr:txBody><a:bodyPr wrap="none" horzOverflow="clip" vertOverflow="clip"/><a:p><a:r><a:rPr lang="en-US" sz="4000"><a:ln w="76"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:prstDash val="sysDot"/></a:ln><a:latin typeface="Arial"/></a:rPr><a:t>{new string('a', letters)}</a:t></a:r></a:p></xdr:txBody>""";
+        using ConversionRunResult run = Convert(
+            Shape(NoFill + """<a:effectLst><a:outerShdw blurRad="0" dist="76200" dir="0"><a:srgbClr val="000000"/></a:outerShdw></a:effectLst>""", body), emitIr: true);
+
+        run.Outcome.Failure.ShouldBeNull();
+        (Page(run).Ops.OfType<IrStrokePathOp>().ShouldHaveSingleItem().Dash is not null).ShouldBe(dashed);
+        string[] said = [.. run.Report.Warnings.Where(static warning => warning.Code == ShapeWarnings.LineApproximated).Select(static warning => warning.Message)];
+        said.Length.ShouldBe(dashed ? 0 : 1);
+        said.ShouldAllBe(static message => message.Contains("the line around letters drawn without its dashes", StringComparison.Ordinal));
+        run.Report.Features.Count(static entry => entry.Id == Features.F_LAY_Shape && entry.Detail?.Contains("more than 100,000 corners and dashes", StringComparison.Ordinal) == true)
+            .ShouldBe(dashed ? 0 : 1);
+        run.Outcome.ExitCode.ShouldBe(dashed ? 0 : 1);
+    }
+
+    /// <summary>
     /// A computer that writes a comma in its numbers, or has an I without a dot, prints the same pages down to the
     /// pixels, and says the same of them: diagrams, shadows, reflections, gradients, bevels and letters.
     /// </summary>

@@ -156,6 +156,14 @@ public sealed partial class ShapeLettersTests
         On(new IrRect(0.0, 0.0, 60.0, 200.0)).ShouldBeInRange(3, all / 3);
         On(new IrRect(0.0, 300.0, 600.0, 200.0)).ShouldBe(0);
 
+        // Nor those that only touch it: a page that ends where the letters begin, or above them.
+        IrRect ink = plan.Ink.ShouldNotBeNull();
+        (double left, double top) = (ink.X - (lined ? 4.5 : 0.0), ink.Y - (lined ? 4.5 : 0.0));
+        On(new IrRect(left - 50.0, 0.0, 50.0, 200.0)).ShouldBe(0);
+        On(new IrRect(left - 50.0, 0.0, 50.01, 200.0)).ShouldBe(1);
+        On(new IrRect(0.0, top - 50.0, 600.0, 50.0)).ShouldBe(0);
+        On(new IrRect(0.0, top - 50.0, 600.0, 50.01)).ShouldBeGreaterThan(0);
+
         int On(IrRect page) => plan.Paint(new FrameTransform(0.0, 0.0, 1.0), page).Sum(static op => Runs(
             op switch { IrFillPathOp fill => fill.Path, IrStrokePathOp stroke => stroke.Path, _ => [] }).Length);
     }
@@ -212,7 +220,7 @@ public sealed partial class ShapeLettersTests
     {
         var windows = new SheetWindows([.. Enumerable.Range(0, pages).Select(static page => new IrRect(0.0, page * 500.0, 500.0, 500.0))]);
 
-        ShapeTextLayout.Spread(Standing(high), windows, governor: null).ShouldBe(spread, 0.01);
+        new LetterPages(windows, thrown: null).Spread(Standing(high), governor: null).ShouldBe(spread, 0.01);
 
         // One letter, given at a tenth of its size.
         static LaidLetters Standing(double high) => new(
@@ -249,8 +257,8 @@ public sealed partial class ShapeLettersTests
         // Two looks and eleven.
         Of(plain, At(50.0, dressed.Fill)).ShouldBe(((2.0 * 1.0) + (11.0 * 9.0)) / 13.0, 1e-9);
 
-        double Of(params LetterGroup[] groups) => ShapeTextLayout.Spread(
-            new LaidLetters(groups, Layout.ShapeTransform.Identity, Thrown: false, default), windows, governor: null);
+        double Of(params LetterGroup[] groups) => new LetterPages(windows, thrown: null).Spread(
+            new LaidLetters(groups, Layout.ShapeTransform.Identity, Thrown: false, default), governor: null);
 
         static LetterGroup At(double top, ModelShapeFill? fill) => new(
             new LetterLook(0xFFu, fill, Line: null, Effects: null),

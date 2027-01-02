@@ -16,17 +16,18 @@ internal sealed partial class ShapeFramePainter
     /// <summary>What the letters of a body draw, beneath the text that is written there.</summary>
     /// <param name="letters">The letters.</param>
     /// <param name="clip">Where the frame cuts them (§7.4), or null.</param>
+    /// <param name="pages">How many pages draw them, or null where nobody counts.</param>
     /// <param name="where">The location the shape's own entries are written at.</param>
     /// <returns>What is drawn, and what the shadow and the reflection of the shape show, or null where they show no letter.</returns>
     private (ImmutableArray<ShapePaintOp> Drawn, ShownText? Shown) Lettered(
-        LaidLetters letters, ShapeTextClip? clip, ReportLocation where)
+        LaidLetters letters, ShapeTextClip? clip, LetterPages? pages, ReportLocation where)
     {
         int first = _ops.Count;
         List<ShapePaintOp> thrown = [];
         foreach (LetterGroup group in letters.Groups)
         {
             int from = _ops.Count;
-            Letters(group, letters.ToSheet, where);
+            Letters(group, letters, clip, pages, where);
             if (group.Written)
             {
                 thrown.AddRange(_ops.Skip(from));
@@ -85,11 +86,14 @@ internal sealed partial class ShapeFramePainter
             return op;
         }
 
-        IrRect? ink = ShapeFramePlan.InkOf([op]);
-        IrRect? left = ink is { } all ? ShapeFramePlan.Within(all, at) : null;
-        if (left is null || left == ink)
+        if (ShapeFramePlan.InkOf([op]) is not { } ink || ShapeFramePlan.Within(ink, at) is null)
         {
-            return left is null ? null : op;
+            return null;
+        }
+
+        if (!ShapeFramePlan.IsCut(ink, at))
+        {
+            return op;
         }
 
         return op switch
@@ -143,12 +147,12 @@ internal sealed partial class ShapeFramePainter
             }
 
             ImmutableArray<IrPathSeg> run = path[from..next];
-            if (!PathBounds.TryMeasure(run, out IrRect bounds) || ShapeFramePlan.Within(bounds, clip) is not { } left)
+            if (!PathBounds.TryMeasure(run, out IrRect bounds) || ShapeFramePlan.Within(bounds, clip) is null)
             {
                 continue;
             }
 
-            kept.AddRange(left == bounds
+            kept.AddRange(!ShapeFramePlan.IsCut(bounds, clip)
                 ? run
                 : Segments(
                     [
@@ -163,8 +167,14 @@ internal sealed partial class ShapeFramePainter
     }
 
     /// <summary>The fill and the line of letters of one look.</summary>
-    private void Letters(LetterGroup group, ShapeTransform toSheet, ReportLocation where)
+    /// <param name="group">The letters.</param>
+    /// <param name="letters">All letters of the text.</param>
+    /// <param name="clip">Where the frame cuts them, or null.</param>
+    /// <param name="pages">How many pages draw them, or null where nobody counts.</param>
+    /// <param name="where">The location the shape's own entries are written at.</param>
+    private void Letters(LetterGroup group, LaidLetters letters, ShapeTextClip? clip, LetterPages? pages, ReportLocation where)
     {
+        ShapeTransform toSheet = letters.ToSheet;
         LetterLook look = group.Look;
         ImmutableArray<ShapeSubpath> local = [new ShapeSubpath(group.Outline, GeometryPathFill.Norm, Stroke: true)];
         ImmutableArray<ShapeSubpath> placed = PathTransform.Apply(local, toSheet);
@@ -197,6 +207,21 @@ internal sealed partial class ShapeFramePainter
             toSheet,
             geometry: null,
             where);
+
+        // A page writes a dashed line as a line and its dashes. What paints it or cuts it makes an outline of every dash.
+        if ((source is not null || letters.Thrown || look.Effects is { HasDrawn: true })
+            && !stroke.DashPt.IsDefaultOrEmpty
+            && _pictures?.Images.Edits.Cut(
+                pages?.Dashes(group, toSheet, stroke.DashPt, letters.Thrown ? clip : null) ?? StrokeOutline.Pieces(placed[0].Segments, stroke.DashPt)) == false)
+        {
+            stroke = stroke with { DashPt = [] };
+            Note(Rule.ManyStrips, FeatureStatus.Approximated);
+            Warn(
+                ShapeWarnings.LineApproximated,
+                [where.ObjectId ?? string.Empty, "the line around letters drawn without its dashes, as the workbook has more corners and dashes of such lines than are drawn"],
+                where);
+        }
+
         Draw(new ShapeStrokeOp(placed[0].Segments, stroke, Ends: false), ink, source, where);
     }
 }

@@ -113,12 +113,6 @@ internal sealed partial class ShapeTextLayout
     /// </summary>
     private const int GradientLooks = 10;
 
-    /// <summary>
-    /// The largest side of a letter, in points, whose looks count once on a page: ten inches. The sides that a curve is cut
-    /// into grow as the root of its size.
-    /// </summary>
-    private const double LargeLetterPt = 720.0;
-
     /// <summary>Whether a body has more letters than are drawn as outlines.</summary>
     /// <param name="body">The body.</param>
     internal static bool HasTooManyLetters(TextBody body) =>
@@ -147,7 +141,11 @@ internal sealed partial class ShapeTextLayout
         return looks;
     }
 
-    private static int LooksOfEach(ShapeFill? fill, bool lined, ShapeEffects? stated)
+    /// <summary>How many looks one letter has that is drawn so, without those of its shape and its warp.</summary>
+    /// <param name="fill">Its fill, or null for a colour.</param>
+    /// <param name="lined">Whether it has a line around it.</param>
+    /// <param name="stated">Its effects, or null.</param>
+    internal static int LooksOfEach(ShapeFill? fill, bool lined, ShapeEffects? stated)
     {
         int ink = fill is ShapeFill.Gradient ? GradientLooks : 1;
         int line = lined ? 1 : 0;
@@ -159,71 +157,6 @@ internal sealed partial class ShapeTextLayout
             + (effects.Glow is null ? 0 : 1)
             + (effects.SoftEdge is null ? 0 : 1)
             + (effects.Reflection is null ? 0 : ink + line);
-    }
-
-    /// <summary>
-    /// How often the looks of a body's letters count: once for every page that shows the letter, because each has it whole,
-    /// and a letter of more than ten inches as often again as the root of its size says. A warp makes one as high as its
-    /// frame, and that may be a hundred pages.
-    /// </summary>
-    /// <param name="laid">The letters.</param>
-    /// <param name="windows">What the pages of the sheet show of it.</param>
-    /// <param name="governor">The run's governor, whose clock runs on.</param>
-    /// <returns>The average over all looks: one where every letter stands on one page.</returns>
-    internal static double Spread(LaidLetters laid, SheetWindows windows, ResourceGovernor? governor)
-    {
-        double looks = 0.0;
-        double spread = 0.0;
-        foreach (LetterGroup group in laid.Groups)
-        {
-            governor?.Checkpoint(PipelineStage.Layout);
-            (int runs, IrRect part, double width, double height) = Runs(group.Outline, laid.ToSheet);
-            double each = runs * (1.0 + LooksOfEach(group.Look.Fill, group.Look.Line is not null, group.Look.Effects));
-            looks += each;
-            spread += each
-                * Math.Max(1.0, windows.Showing(part, width, height))
-                * Math.Sqrt(Math.Max(1.0, Math.Max(width, height) / LargeLetterPt));
-        }
-
-        return looks > 0.0 ? spread / looks : 1.0;
-    }
-
-    /// <summary>
-    /// The runs of an outline on the sheet: how many they are, what they cover together, and how wide and how high one is on
-    /// the average.
-    /// </summary>
-    private static (int Count, IrRect Part, double Width, double Height) Runs(ImmutableArray<IrPathSeg> outline, ShapeTransform toSheet)
-    {
-        int count = 0;
-        (double width, double height) = (0.0, 0.0);
-        (double left, double top) = (double.PositiveInfinity, double.PositiveInfinity);
-        (double right, double bottom) = (double.NegativeInfinity, double.NegativeInfinity);
-        for (int from = 0, next; from < outline.Length; from = next)
-        {
-            (double x, double y) = (double.PositiveInfinity, double.PositiveInfinity);
-            (double endX, double endY) = (double.NegativeInfinity, double.NegativeInfinity);
-            for (next = from; next < outline.Length && (next == from || outline[next].Cmd != 'M'); next++)
-            {
-                double[] args = outline[next].Args;
-                for (int at = 0; at + 1 < args.Length; at += 2)
-                {
-                    (double onX, double onY) = toSheet.Apply(args[at], args[at + 1]);
-                    (x, endX) = (Math.Min(x, onX), Math.Max(endX, onX));
-                    (y, endY) = (Math.Min(y, onY), Math.Max(endY, onY));
-                }
-            }
-
-            if (endX >= x && endY >= y)
-            {
-                count++;
-                width += endX - x;
-                height += endY - y;
-                (left, right) = (Math.Min(left, x), Math.Max(right, endX));
-                (top, bottom) = (Math.Min(top, y), Math.Max(bottom, endY));
-            }
-        }
-
-        return count > 0 ? (count, new IrRect(left, top, right - left, bottom - top), width / count, height / count) : default;
     }
 
     private static long Letters(TextRun run) => run switch

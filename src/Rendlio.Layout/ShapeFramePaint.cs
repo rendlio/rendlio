@@ -257,6 +257,12 @@ internal sealed class ShapeFramePlan : IChartFramePlan
         return right > left && bottom > top ? new IrRect(left, top, right - left, bottom - top) : null;
     }
 
+    /// <summary>Whether a text's clip takes something of a box away that a page could show.</summary>
+    /// <param name="box">The box.</param>
+    /// <param name="clip">The clip, or null.</param>
+    internal static bool IsCut(IrRect box, ShapeTextClip? clip) =>
+        Within(box, clip) is not { } left || left.W < box.W - SeenPt || left.H < box.H - SeenPt;
+
     /// <summary>Whether an op is a text that is there to be found, and drawn as outlines beside it.</summary>
     private static bool IsUnseen(IrOp op) => op is IrTextOp text && (text.Rgba & 0xFFu) == 0;
 
@@ -432,9 +438,15 @@ internal sealed class ShapeFramePlan : IChartFramePlan
         }
     }
 
+    /// <summary>How far a pointed corner of a line stands out, in its widths: ten half ones at the most.</summary>
+    internal const double PointReach = 5.0;
+
+    /// <summary>How much of an outline a page has to show to be given it, in points: nobody sees less, and two sums may differ by it.</summary>
+    private const double SeenPt = 0.001;
+
     /// <summary>
     /// The letters that a page shows: the outlines of a word across twenty pages are long, and most of those pages show one letter
-    /// or none. An outline that stays clear of the page covers nothing there under either fill rule.
+    /// or none. An outline that stays clear of the page, or only touches it, covers nothing there under either fill rule.
     /// </summary>
     private static ImmutableArray<ShapePaintOp> OnPage(ImmutableArray<ShapePaintOp> letters, FrameTransform transform, IrRect region)
     {
@@ -451,8 +463,7 @@ internal sealed class ShapeFramePlan : IChartFramePlan
 
                     break;
 
-                // A pointed corner stands out by ten half widths at the most.
-                case ShapeStrokeOp stroke when Near(stroke.Segments, 5.0 * stroke.Style.WidthPt) is var segments:
+                case ShapeStrokeOp stroke when Near(stroke.Segments, PointReach * stroke.Style.WidthPt) is var segments:
                     if (!segments.IsEmpty)
                     {
                         shown.Add(stroke with { Segments = segments });
@@ -482,8 +493,8 @@ internal sealed class ShapeFramePlan : IChartFramePlan
                 ImmutableArray<IrPathSeg> run = path[from..next];
                 if (!PathBounds.TryMeasure(run, out IrRect bounds)
                     || (transform.Map(new IrRect(bounds.X - by, bounds.Y - by, bounds.W + (2.0 * by), bounds.H + (2.0 * by))) is var at
-                        && at.X <= region.X + region.W && region.X <= at.X + at.W
-                        && at.Y <= region.Y + region.H && region.Y <= at.Y + at.H))
+                        && at.X + SeenPt < region.X + region.W && region.X + SeenPt < at.X + at.W
+                        && at.Y + SeenPt < region.Y + region.H && region.Y + SeenPt < at.Y + at.H))
                 {
                     near.AddRange(run);
                 }

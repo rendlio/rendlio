@@ -817,8 +817,8 @@ in multiples of the width and scale with it automatically, which is what makes r
 with a gradient or a pattern is no `strokePath`, which takes one `rgba` (FS-08 §3.1): it is painted as
 pixels inside its own outline and goes to the page as an `image` op, as §6's effects do. The strips of a compound line are
 `fillPath`s: `StrokeOutline.Strips` cuts them out of the outline of the line, anew for each page and only what the page shows. A
-workbook has at most 100,000 corners and dashes of such lines together; those that come after are drawn as one line, `approximated`
-with **W4215**.
+workbook has at most 100,000 corners and dashes of such lines and of the dashed ones around letters that are painted (§7.7) together;
+of those that come after, a compound line is drawn as one line and a dashed one without its dashes, `approximated` with **W4215**.
 
 **A `@val` outside `ST_PresetLineDashVal` is drawn continuous** and raises W4206, because §5.1 measured
 the eleven the type admits and states no array for a twelfth.
@@ -1599,11 +1599,17 @@ letter.
 **How many letters have a look.** A text of more than 5,000 letters has none at all: it stands level in its plain colour, and the shadow
 and the reflection of its shape leave it out. So is one that brings the letters of the workbook to more than 100,000 looks on all
 pages together. A letter has one for its fill, its outline, each of its effects, the shadow or reflection of its shape and its warp, and ten
-for a gradient. They count once for every page that shows the letter, in the rows and columns that the pages repeat as well, because each
-of these pages has it whole; and for a letter that is larger than ten inches as often again as the root of its size says, since
-its curves are cut finer. So 277 titles of thirty letters with a gradient, an outline and a shadow are drawn, or one in a row that 277
+for a gradient. They count once for every page that draws the letter, in the rows and columns that the pages repeat as well, because each
+of these pages has it whole: one that shows some of it or of its line, whose pointed corners stand out by five widths, or that a
+shadow without a blur moves it to, which is the letter once more. Each letter of a line counts for itself. One that is larger than ten
+inches counts as often again as the root of its size says, since its curves are cut finer. So 277 titles of thirty letters with a gradient, an outline and a shadow are drawn, or one in a row that 277
 pages repeat. They are counted twice: as if each letter stood on one page before an outline is made, and with their pages before one is
 painted. **W4209** says what is left out, and a vertical text among them is reported as §7.5 has it.
+
+**How many dashes around letters are painted.** A dashed line around letters is a `strokePath` with its dashes, however many they are. But
+one with a gradient or a pattern, and one that an effect of the letters or of their shape shows, is painted or cut as the outlines of
+its dashes. These count with the corners and dashes of compound lines (§5), and where the frame cuts a text whose shape throws a
+shadow without a blur, on every page that has it. Beyond the limit the line is drawn without its dashes.
 
 **How it is drawn.** `ShapeTextLetters` makes outlines of the letters (FS-06 §13) and bends or places them, and
 `ShapeFramePainter.Letters` paints them with the fills, the lines and the effects a shape has; a gradient of letters is

@@ -682,14 +682,9 @@ internal sealed partial class ShapeFramePainter
     {
         ShapeTransform move = Moved(shadow, place, box);
         double blur = shadow.BlurRadius / EmuPerPoint;
-        bool keepsItsShape = shadow is
-        {
-            ScaleX: ShapeShadow.Whole, ScaleY: ShapeShadow.Whole, SkewX: 0, SkewY: 0,
-        };
 
         // Without a blur the shadow of a plain shape is the shape again, in one colour.
-        if (blur == 0.0
-            && keepsItsShape
+        if (IsMovedAlone(shadow)
             && drawn.Count <= MostShadowPaths
             && drawn.TrueForAll(op => Strength(op) is { } alpha && (drawn.Count == 1 || (alpha & (byte)rgba) == 0xFF)))
         {
@@ -873,6 +868,18 @@ internal sealed partial class ShapeFramePainter
         ShapeTransform moved = Moved(shadow, back is null ? Bounds(own, place) : own);
         return back is null ? moved : ShapeTransform.Compose(place, ShapeTransform.Compose(moved, back.Value));
     }
+
+    private static bool IsMovedAlone(ShapeShadow shadow) => shadow is
+    {
+        BlurRadius: 0, ScaleX: ShapeShadow.Whole, ScaleY: ShapeShadow.Whole, SkewX: 0, SkewY: 0,
+    };
+
+    /// <summary>How far a shadow moves a shape that it leaves as it is, or null for one that is blurred, scaled or leaning.</summary>
+    /// <param name="shadow">The shadow.</param>
+    /// <param name="place">What takes the shape's box to the sheet.</param>
+    /// <param name="box">The box.</param>
+    internal static (double X, double Y)? MovedAlone(ShapeShadow shadow, ShapeTransform place, IrRect box) =>
+        IsMovedAlone(shadow) && Moved(shadow, place, box) is var move ? (move.E, move.F) : null;
 
     private static ShapeTransform Moved(ShapeShadow shadow, IrRect bounds)
     {
