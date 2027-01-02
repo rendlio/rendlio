@@ -3,14 +3,14 @@
   "engine": "1.0.2",
   "excel": "16.0.20625.20254-CC",
   "fontProfile": "ofl-only",
-  "state": "515b858c5858f0eae84b3ec30cd6b23d40cbfc38",
+  "state": "546e60f8e4ab0f80cd6b836bffef5a3ec5c08d67",
   "summary": {
     "files": 360,
     "compared": 336,
-    "likeness": 95.7,
+    "likeness": 95.8,
     "samePages": 331,
     "everyWord": 279,
-    "acceptable": 252,
+    "acceptable": 255,
     "nothingToPrint": 15,
     "notInExcel": 9,
     "notMeasured": 0
@@ -19,7 +19,7 @@
   "reasons": [
     {
       "kind": "word",
-      "files": 46
+      "files": 47
     },
     {
       "kind": "drawing",
@@ -35,22 +35,18 @@
     },
     {
       "kind": "extra word",
-      "files": 6
+      "files": 4
     },
     {
       "kind": "pages",
       "files": 4
     },
     {
-      "kind": "start",
-      "files": 3
+      "kind": "paper",
+      "files": 1
     },
     {
       "kind": "rows",
-      "files": 2
-    },
-    {
-      "kind": "paper",
       "files": 1
     }
   ],
@@ -262,7 +258,7 @@
     {
       "id": "PUB-0018",
       "outcome": "compared",
-      "likeness": 93.9,
+      "likeness": 94.2,
       "excelPages": 4,
       "pages": 4,
       "wordsMissing": 126,
@@ -1378,7 +1374,7 @@
     {
       "id": "PUB-0111",
       "outcome": "compared",
-      "likeness": 91.1,
+      "likeness": 96.2,
       "excelPages": 84,
       "pages": 84,
       "wordsMissing": 20436,
@@ -2422,14 +2418,14 @@
     {
       "id": "PUB-0198",
       "outcome": "compared",
-      "likeness": 98.6,
+      "likeness": 98.9,
       "excelPages": 116,
       "pages": 116,
       "wordsMissing": 10,
       "wordsExtra": 11,
       "band": "D",
-      "reasonKind": "rows",
-      "reason": "from \u0027D\u0027 on, words stand 8 pt too low"
+      "reasonKind": "word",
+      "reason": "C-TEXT-MISSING: oracle \u0027I\u0027 is not in the candidate, at (67.824, 266.57) pt"
     },
     {
       "id": "PUB-0199",
@@ -2542,7 +2538,7 @@
     {
       "id": "PUB-0208",
       "outcome": "compared",
-      "likeness": 85.9,
+      "likeness": 86.6,
       "excelPages": 5,
       "pages": 5,
       "wordsMissing": 129,
@@ -4030,38 +4026,38 @@
     {
       "id": "PUB-0332",
       "outcome": "compared",
-      "likeness": 96.2,
+      "likeness": 98.7,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
-      "reasonKind": "extra word",
-      "reason": "C-TEXT-EXTRA: candidate \u0027h\u0027 at (314.728, 136.335) pt is not in the oracle"
+      "band": "A",
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0333",
       "outcome": "compared",
-      "likeness": 96.5,
+      "likeness": 99,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
-      "reasonKind": "extra word",
-      "reason": "C-TEXT-EXTRA: candidate \u0027h\u0027 at (438.035, 136.336) pt is not in the oracle"
+      "band": "A",
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0334",
       "outcome": "compared",
-      "likeness": 92.8,
+      "likeness": 97.1,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
-      "reasonKind": "extra word",
-      "reason": "C-TEXT-EXTRA: candidate \u0027h\u0027 at (314.728, 138.855) pt is not in the oracle"
+      "band": "A",
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0335",
@@ -4138,38 +4134,38 @@
     {
       "id": "PUB-0341",
       "outcome": "compared",
-      "likeness": 93,
+      "likeness": 98.9,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027s\u0027, stands 7 pt too low"
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0342",
       "outcome": "compared",
-      "likeness": 92.5,
+      "likeness": 98.3,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027s\u0027, stands 7 pt too low"
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0343",
       "outcome": "compared",
-      "likeness": 79.4,
+      "likeness": 86.3,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "D",
-      "reasonKind": "start",
-      "reason": "the first word, \u0027s\u0027, stands 11 pt too low"
+      "reasonKind": "extra word",
+      "reason": "C-TEXT-EXTRA: candidate \u0027invoice\u0027 at (152.018, 250.182) pt is not in the oracle"
     },
     {
       "id": "PUB-0344",
@@ -4306,14 +4302,14 @@
     {
       "id": "PUB-0355",
       "outcome": "compared",
-      "likeness": 67.6,
+      "likeness": 65.9,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "D",
       "reasonKind": "columns",
-      "reason": "from \u0027a\u0027 on, words stand 16 pt too far left"
+      "reason": "from \u0027a\u0027 on, words stand 18 pt too far right"
     },
     {
       "id": "PUB-0356",
@@ -4366,14 +4362,14 @@
     {
       "id": "PUB-0360",
       "outcome": "compared",
-      "likeness": 90.2,
+      "likeness": 83.4,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "B",
       "reasonKind": "columns",
-      "reason": "from \u0027paragraph\u0027 on, words stand 8 pt too far left"
+      "reason": "from \u0027paragraph\u0027 on, words stand 5 pt too far right"
     }
   ]
 }

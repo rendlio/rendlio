@@ -1,0 +1,3521 @@
+{
+  "schemaVersion": 1,
+  "generatedAtUtc": "2027-01-02T01:50:42Z",
+  "engine": {
+    "version": "1.0.2"
+  },
+  "oracle": {
+    "excelBuild": "16.0.20625.20254",
+    "channel": "CC"
+  },
+  "rubricVersion": "1.0.0",
+  "run": {
+    "date": "2027-01-02",
+    "previous": "2027-01-01",
+    "state": "546e60f8e4ab0f80cd6b836bffef5a3ec5c08d67"
+  },
+  "profiles": {
+    "ms-fonts": {
+      "files": 0,
+      "bands": {
+        "A": 0,
+        "B": 0,
+        "C": 0,
+        "D": 0
+      },
+      "acceptablePct": null,
+      "g1": {
+        "denominator": 0,
+        "acceptable": 0,
+        "pct": null
+      },
+      "honestFlagging": {
+        "files": 0,
+        "pass": 0,
+        "pct": null
+      },
+      "perArea": {
+        "PARSE": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "STY": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "NUM": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "LAY": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "CF": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "CHT": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "IMG": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "TXT": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "PDF": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "PNG": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "REC": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "LIC": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "SEC": {
+          "files": 0,
+          "acceptablePct": null
+        }
+      },
+      "perFile": []
+    },
+    "ofl-only": {
+      "files": 335,
+      "bands": {
+        "A": 238,
+        "B": 17,
+        "C": 12,
+        "D": 68
+      },
+      "acceptablePct": 76.1,
+      "g1": {
+        "denominator": 287,
+        "acceptable": 233,
+        "pct": 81.2
+      },
+      "honestFlagging": {
+        "files": 48,
+        "pass": 48,
+        "pct": 100
+      },
+      "perArea": {
+        "PARSE": {
+          "files": 335,
+          "acceptablePct": 76.1
+        },
+        "STY": {
+          "files": 332,
+          "acceptablePct": 76.2
+        },
+        "NUM": {
+          "files": 335,
+          "acceptablePct": 76.1
+        },
+        "LAY": {
+          "files": 335,
+          "acceptablePct": 76.1
+        },
+        "CF": {
+          "files": 22,
+          "acceptablePct": 59.1
+        },
+        "CHT": {
+          "files": 27,
+          "acceptablePct": 51.9
+        },
+        "IMG": {
+          "files": 11,
+          "acceptablePct": 45.5
+        },
+        "TXT": {
+          "files": 335,
+          "acceptablePct": 76.1
+        },
+        "PDF": {
+          "files": 18,
+          "acceptablePct": 61.1
+        },
+        "PNG": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "REC": {
+          "files": 129,
+          "acceptablePct": 65.9
+        },
+        "LIC": {
+          "files": 0,
+          "acceptablePct": null
+        },
+        "SEC": {
+          "files": 18,
+          "acceptablePct": 61.1
+        }
+      },
+      "perFile": [
+        {
+          "id": "PUB-0001",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 19,
+          "majors": 0,
+          "minors": 1,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0003",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 2,
+          "majors": 1,
+          "minors": 2,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0006",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 6,
+          "majors": 0,
+          "minors": 0,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0007",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 6,
+          "majors": 0,
+          "minors": 0,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0008",
+          "band": "B",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 2,
+          "minors": 14,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0009",
+          "band": "B",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 2,
+          "minors": 14,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0010",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 36,
+          "majors": 3,
+          "minors": 12,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0011",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 6854,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0012",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 16,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0013",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0014",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 1,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0016",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 5,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0017",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 1,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0018",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 126,
+          "majors": 0,
+          "minors": 1,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0019",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 19,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0020",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 127,
+          "majors": 28,
+          "minors": 16,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0021",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 11,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0022",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 14,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0023",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 8,
+          "majors": 0,
+          "minors": 9,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0024",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 139,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0025",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 30,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0026",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 1,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0027",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 6,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0028",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 2,
+          "majors": 1,
+          "minors": 28,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0029",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 30,
+          "majors": 0,
+          "minors": 59,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0030",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 31,
+          "majors": 1,
+          "minors": 2,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0031",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 7,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0032",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 4,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0033",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 13,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0034",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 2,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0035",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 6,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0036",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 601,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0037",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 4,
+          "majors": 0,
+          "minors": 203,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0038",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 10,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0039",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 5,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0040",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 2,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0041",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 5,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0042",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 5,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0043",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 10,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0044",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 8,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0046",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 1,
+          "majors": 1,
+          "minors": 57,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0047",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 2,
+          "majors": 0,
+          "minors": 0,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0048",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 58,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0049",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 33,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0050",
+          "band": "C",
+          "acceptable": false,
+          "criticals": 0,
+          "majors": 8,
+          "minors": 10305,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0051",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 9,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0052",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0053",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 7,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0054",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 2,
+          "majors": 0,
+          "minors": 0,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0057",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 367,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0058",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 4,
+          "majors": 0,
+          "minors": 263,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0059",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 16386,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0060",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 1,
+          "majors": 0,
+          "minors": 18,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0061",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0062",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 1,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0063",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0064",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 16,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0065",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 13,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0066",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 40,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0067",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 2,
+          "majors": 0,
+          "minors": 0,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0068",
+          "band": "B",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 1,
+          "minors": 150,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0069",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 3,
+          "majors": 7,
+          "minors": 160,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0070",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 3,
+          "majors": 7,
+          "minors": 160,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0071",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 2,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0072",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 45,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0073",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 4,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0074",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 4,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0075",
+          "band": "B",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 1,
+          "minors": 1,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0077",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 11,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0078",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 6,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0079",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 6,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0080",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 5,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0081",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 24,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0082",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 5,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0083",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 2,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0084",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 7,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0085",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0086",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 2,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0088",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 5,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0089",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 7,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0090",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 11,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0091",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 974,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0092",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 13,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0093",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0094",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 8,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0095",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 2,
+          "majors": 0,
+          "minors": 1,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0096",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 5,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0097",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 9,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0098",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 1,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0099",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 70,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0100",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 2,
+          "majors": 0,
+          "minors": 221,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0101",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 2,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0102",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0103",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0104",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 4,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0105",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 4251,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0106",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0107",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 18,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0108",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 19,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0109",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 13,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0110",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 4,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0111",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 20749,
+          "majors": 9,
+          "minors": 819,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0112",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 63,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0113",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 4,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0114",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 19,
+          "majors": 0,
+          "minors": 24,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0115",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 25,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0116",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 12,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0117",
+          "band": "C",
+          "acceptable": false,
+          "criticals": 0,
+          "majors": 8,
+          "minors": 821,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0118",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 31,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0119",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 5,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0120",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0121",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 13,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0122",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 17,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0123",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 8,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0124",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 1,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0125",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 92,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0126",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0127",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 76,
+          "majors": 0,
+          "minors": 22,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0128",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 3,
+          "majors": 0,
+          "minors": 5,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0129",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 13,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0130",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 17,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0131",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 1,
+          "majors": 0,
+          "minors": 39,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0133",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 11887,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0134",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 6,
+          "majors": 0,
+          "minors": 1,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0135",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 25,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0136",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 2,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0137",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 10,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0138",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 16,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0139",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0140",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 2,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0141",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 4,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0142",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 182,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0143",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 8,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0144",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 35,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0145",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 7,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0146",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 25,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0147",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 25,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0148",
+          "band": "C",
+          "acceptable": false,
+          "criticals": 0,
+          "majors": 4,
+          "minors": 55,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0149",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0150",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 2,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0151",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 6,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0152",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 6,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0153",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 5,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0154",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 2,
+          "majors": 0,
+          "minors": 2,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0155",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 2,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0156",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 18,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0157",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 10,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0158",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 5,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0159",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 15,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0160",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 16,
+          "majors": 0,
+          "minors": 19,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0161",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 11,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0162",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 23,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0163",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 1,
+          "majors": 0,
+          "minors": 0,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0164",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 21,
+          "majors": 2,
+          "minors": 46,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0165",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 2,
+          "majors": 0,
+          "minors": 1,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0166",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 10,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0167",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 10,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0169",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 5,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0170",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 13,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0172",
+          "band": "C",
+          "acceptable": false,
+          "criticals": 0,
+          "majors": 3,
+          "minors": 1,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0173",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 17,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0175",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 25,
+          "majors": 15,
+          "minors": 3490,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0176",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 23,
+          "majors": 28,
+          "minors": 689,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0177",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 8,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0178",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 80,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0179",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 13,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0180",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 13,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0181",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 34,
+          "majors": 0,
+          "minors": 182,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0182",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 1,
+          "majors": 0,
+          "minors": 7,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0183",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 2,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0184",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 196,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0185",
+          "band": "B",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 2,
+          "minors": 10,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0186",
+          "band": "C",
+          "acceptable": false,
+          "criticals": 0,
+          "majors": 3,
+          "minors": 13,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0187",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 10,
+          "majors": 6,
+          "minors": 28,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0188",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 60,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0189",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 27,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0190",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 56,
+          "majors": 17,
+          "minors": 36,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0191",
+          "band": "C",
+          "acceptable": false,
+          "criticals": 0,
+          "majors": 16,
+          "minors": 1556,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0192",
+          "band": "B",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 1,
+          "minors": 362,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0193",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 66,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0194",
+          "band": "B",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 1,
+          "minors": 14,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0195",
+          "band": "B",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 2,
+          "minors": 19,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0196",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 58,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0197",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 29,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0198",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 16,
+          "majors": 1,
+          "minors": 3783,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0199",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 54,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0200",
+          "band": "C",
+          "acceptable": false,
+          "criticals": 0,
+          "majors": 9,
+          "minors": 42,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0201",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 13,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0203",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 4,
+          "majors": 1,
+          "minors": 2,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0204",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0205",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 41,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0206",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 36,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0207",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 2,
+          "majors": 0,
+          "minors": 0,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0208",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 205,
+          "majors": 7,
+          "minors": 76,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0209",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 744,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0210",
+          "band": "C",
+          "acceptable": false,
+          "criticals": 0,
+          "majors": 3,
+          "minors": 84,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0211",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 12,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0212",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 300,
+          "majors": 6,
+          "minors": 31,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0213",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 24,
+          "majors": 7,
+          "minors": 55,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0214",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 50,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0215",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 37,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0217",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 13,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0218",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 6,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0219",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 16,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0220",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 24,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0221",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 77,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0222",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 7,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0223",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 2,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0224",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 23,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0225",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 2,
+          "majors": 113,
+          "minors": 15987,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0226",
+          "band": "C",
+          "acceptable": false,
+          "criticals": 0,
+          "majors": 8,
+          "minors": 681,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0227",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 19,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0228",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 17,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0229",
+          "band": "B",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 1,
+          "minors": 8,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0230",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 12,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0231",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 42,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0232",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0233",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 2,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0234",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 624,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0235",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 6,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0236",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 11,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0237",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 27,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0238",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 3,
+          "majors": 12,
+          "minors": 361,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0239",
+          "band": "B",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 1,
+          "minors": 4,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0240",
+          "band": "B",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 1,
+          "minors": 3,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0241",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 24,
+          "majors": 4,
+          "minors": 12,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0242",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 74,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0243",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 5,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0244",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 11,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0245",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 19,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0246",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 65,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0247",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 58,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0248",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 59,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0249",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 2,
+          "majors": 1,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0250",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 1,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0251",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 15,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0252",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 5,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0253",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 2,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0254",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 2,
+          "majors": 0,
+          "minors": 32,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0255",
+          "band": "C",
+          "acceptable": false,
+          "criticals": 0,
+          "majors": 274,
+          "minors": 20827,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0256",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 4,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0257",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 1,
+          "majors": 0,
+          "minors": 9,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0258",
+          "band": "B",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 1,
+          "minors": 1,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0259",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 3,
+          "majors": 1,
+          "minors": 29,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0260",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 2,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0261",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 201,
+          "majors": 0,
+          "minors": 511,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0262",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 8,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0264",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 5,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0265",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 2,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0266",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 52,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0267",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 49,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0268",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 53,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0269",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 35,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0271",
+          "band": "C",
+          "acceptable": false,
+          "criticals": 0,
+          "majors": 8,
+          "minors": 681,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0272",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0273",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 5,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0274",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 13,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0275",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 8,
+          "majors": 0,
+          "minors": 33,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0276",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0277",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 108,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0278",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 3,
+          "majors": 0,
+          "minors": 1,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0279",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 40,
+          "majors": 1,
+          "minors": 14314,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0280",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0281",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 9,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0282",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 5,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0283",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 7,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0284",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 15,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0285",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0286",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 1,
+          "majors": 0,
+          "minors": 1,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0287",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 11,
+          "majors": 43,
+          "minors": 6136,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0288",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0291",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 15,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0292",
+          "band": "B",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 1,
+          "minors": 21,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0293",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 21,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0294",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 32,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0295",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0297",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 18,
+          "majors": 0,
+          "minors": 9,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0299",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 46,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0300",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 83,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0301",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 5,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0303",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 6,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0304",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 9,
+          "majors": 1,
+          "minors": 12,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0305",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 12,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0306",
+          "band": "B",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 1,
+          "minors": 9,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0307",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 23,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0308",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 38,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0309",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 24,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0310",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 1,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0311",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 3,
+          "majors": 0,
+          "minors": 1,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0312",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 433,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0313",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 11,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0314",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 21,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0315",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 30,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0316",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 10,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0317",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 10,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0318",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 2,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0319",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 2,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0321",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 6,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0322",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 6,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0323",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 6,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0325",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 127,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0326",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 1,
+          "majors": 0,
+          "minors": 1,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0328",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 5,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0329",
+          "band": "B",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 2,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0330",
+          "band": "B",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 2,
+          "minors": 4,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0331",
+          "band": "C",
+          "acceptable": false,
+          "criticals": 0,
+          "majors": 3,
+          "minors": 43,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0332",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 27,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0333",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 27,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0334",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 27,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0335",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 21,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0336",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 21,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0337",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 21,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0338",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 3,
+          "majors": 1,
+          "minors": 1,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0339",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 6,
+          "majors": 1,
+          "minors": 1,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0340",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 12,
+          "majors": 2,
+          "minors": 1,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0341",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 32,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0342",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 32,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0343",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 4,
+          "majors": 1,
+          "minors": 3,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0344",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 9,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0345",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 11,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0346",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 11,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0347",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 9,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0348",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 9,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0349",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 9,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0350",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 9,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0351",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 14,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0352",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 16,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0353",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 9,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0354",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 9,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0355",
+          "band": "D",
+          "acceptable": false,
+          "criticals": 6,
+          "majors": 1,
+          "minors": 1,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0356",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 9,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0357",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 7,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0358",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 25,
+          "g1": true,
+          "honestFlagging": null
+        },
+        {
+          "id": "PUB-0359",
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 9,
+          "g1": false,
+          "honestFlagging": "pass"
+        },
+        {
+          "id": "PUB-0360",
+          "band": "B",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 2,
+          "minors": 2,
+          "g1": true,
+          "honestFlagging": null
+        }
+      ]
+    }
+  },
+  "competitors": []
+}

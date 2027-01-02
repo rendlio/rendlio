@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAtUtc": "2027-01-01T18:48:10Z",
+  "generatedAtUtc": "2027-01-02T01:50:42Z",
   "engine": {
     "version": "1.0.2"
   },
@@ -10,9 +10,9 @@
   },
   "rubricVersion": "1.0.0",
   "run": {
-    "date": "2027-01-01",
-    "previous": "2026-12-31",
-    "state": "515b858c5858f0eae84b3ec30cd6b23d40cbfc38"
+    "date": "2027-01-02",
+    "previous": "2027-01-01",
+    "state": "546e60f8e4ab0f80cd6b836bffef5a3ec5c08d67"
   },
   "profiles": {
     "ms-fonts": {
@@ -93,38 +93,38 @@
     "ofl-only": {
       "files": 335,
       "bands": {
-        "A": 235,
+        "A": 238,
         "B": 17,
         "C": 12,
-        "D": 71
+        "D": 68
       },
-      "acceptablePct": 75.2,
+      "acceptablePct": 76.1,
       "g1": {
-        "denominator": 285,
-        "acceptable": 229,
-        "pct": 80.4
+        "denominator": 287,
+        "acceptable": 233,
+        "pct": 81.2
       },
       "honestFlagging": {
-        "files": 50,
-        "pass": 50,
+        "files": 48,
+        "pass": 48,
         "pct": 100
       },
       "perArea": {
         "PARSE": {
           "files": 335,
-          "acceptablePct": 75.2
+          "acceptablePct": 76.1
         },
         "STY": {
           "files": 332,
-          "acceptablePct": 75.3
+          "acceptablePct": 76.2
         },
         "NUM": {
           "files": 335,
-          "acceptablePct": 75.2
+          "acceptablePct": 76.1
         },
         "LAY": {
           "files": 335,
-          "acceptablePct": 75.2
+          "acceptablePct": 76.1
         },
         "CF": {
           "files": 22,
@@ -140,7 +140,7 @@
         },
         "TXT": {
           "files": 335,
-          "acceptablePct": 75.2
+          "acceptablePct": 76.1
         },
         "PDF": {
           "files": 18,
@@ -2008,7 +2008,7 @@
           "id": "PUB-0198",
           "band": "D",
           "acceptable": false,
-          "criticals": 22,
+          "criticals": 16,
           "majors": 1,
           "minors": 3783,
           "g1": true,
@@ -3226,31 +3226,31 @@
         },
         {
           "id": "PUB-0332",
-          "band": "D",
-          "acceptable": false,
-          "criticals": 4,
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
           "majors": 0,
-          "minors": 1,
+          "minors": 27,
           "g1": true,
           "honestFlagging": null
         },
         {
           "id": "PUB-0333",
-          "band": "D",
-          "acceptable": false,
-          "criticals": 4,
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
           "majors": 0,
-          "minors": 1,
+          "minors": 27,
           "g1": true,
           "honestFlagging": null
         },
         {
           "id": "PUB-0334",
-          "band": "D",
-          "acceptable": false,
-          "criticals": 6,
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
           "majors": 0,
-          "minors": 1,
+          "minors": 27,
           "g1": true,
           "honestFlagging": null
         },
@@ -3461,8 +3461,8 @@
           "criticals": 6,
           "majors": 1,
           "minors": 1,
-          "g1": false,
-          "honestFlagging": "pass"
+          "g1": true,
+          "honestFlagging": null
         },
         {
           "id": "PUB-0356",
@@ -3509,10 +3509,10 @@
           "band": "B",
           "acceptable": true,
           "criticals": 0,
-          "majors": 1,
+          "majors": 2,
           "minors": 2,
-          "g1": false,
-          "honestFlagging": "pass"
+          "g1": true,
+          "honestFlagging": null
         }
       ]
     }
