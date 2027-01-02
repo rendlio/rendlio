@@ -3,14 +3,14 @@
   "engine": "1.0.2",
   "excel": "16.0.20625.20254-CC",
   "fontProfile": "ofl-only",
-  "state": "546e60f8e4ab0f80cd6b836bffef5a3ec5c08d67",
+  "state": "bc9902e88b648702919c93a0d717e30efe1af4ab",
   "summary": {
     "files": 360,
     "compared": 336,
-    "likeness": 95.8,
+    "likeness": 95.9,
     "samePages": 331,
     "everyWord": 279,
-    "acceptable": 255,
+    "acceptable": 256,
     "nothingToPrint": 15,
     "notInExcel": 9,
     "notMeasured": 0
@@ -34,12 +34,12 @@
       "files": 6
     },
     {
-      "kind": "extra word",
+      "kind": "pages",
       "files": 4
     },
     {
-      "kind": "pages",
-      "files": 4
+      "kind": "extra word",
+      "files": 3
     },
     {
       "kind": "paper",
@@ -114,7 +114,7 @@
     {
       "id": "PUB-0006",
       "outcome": "compared",
-      "likeness": 92.9,
+      "likeness": 97.7,
       "excelPages": 11,
       "pages": 11,
       "wordsMissing": 8,
@@ -126,7 +126,7 @@
     {
       "id": "PUB-0007",
       "outcome": "compared",
-      "likeness": 93,
+      "likeness": 97.7,
       "excelPages": 11,
       "pages": 11,
       "wordsMissing": 8,
@@ -162,11 +162,11 @@
     {
       "id": "PUB-0010",
       "outcome": "compared",
-      "likeness": 92.6,
+      "likeness": 97.4,
       "excelPages": 10,
       "pages": 10,
       "wordsMissing": 10,
-      "wordsExtra": 26,
+      "wordsExtra": 27,
       "band": "D",
       "reasonKind": "word",
       "reason": "\u0027workbook\u0027 reads \u0027workbook.xlsx\u0027"
@@ -865,7 +865,7 @@
       "wordsExtra": 0,
       "band": "B",
       "reasonKind": "drawing",
-      "reason": "M-SSIM-FLOOR: page SSIM 0.95647 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2143890 window position(s)"
+      "reason": "M-SSIM-FLOOR: page SSIM 0.95646 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2143890 window position(s)"
     },
     {
       "id": "PUB-0069",
@@ -4158,14 +4158,14 @@
     {
       "id": "PUB-0343",
       "outcome": "compared",
-      "likeness": 86.3,
+      "likeness": 96.8,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
-      "reasonKind": "extra word",
-      "reason": "C-TEXT-EXTRA: candidate \u0027invoice\u0027 at (152.018, 250.182) pt is not in the oracle"
+      "band": "A",
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0344",

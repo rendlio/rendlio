@@ -1,16 +1,16 @@
 # Page 1 against Excel's page 1
 
-Written by `harness score`, never by hand. Rendlio Sheets 1.0.2, fonts `ofl-only`, against the PDFs of Excel 16.0.20625.20254-CC. State of the source: `546e60f8e4ab0f80cd6b836bffef5a3ec5c08d67` ([what that is](schema.md#the-state)).
+Written by `harness score`, never by hand. Rendlio Sheets 1.0.2, fonts `ofl-only`, against the PDFs of Excel 16.0.20625.20254-CC. State of the source: `bc9902e88b648702919c93a0d717e30efe1af4ab` ([what that is](schema.md#the-state)).
 
 **Alike** goes from 0 to 100: of everything that is on the two sheets, how much is the same in the same place. 100 is Excel's own page, 0 is an empty sheet or a page whose content stands somewhere else. White paper does not count.
 
 | | Files |
 |---|---:|
 | Compared | 336 |
-| **Alike, on average** | **95.8** |
+| **Alike, on average** | **95.9** |
 | As many pages as Excel | 331 |
 | Every word and number there, and no other | 279 |
-| Acceptable by [the rubric](../../docs/RUBRIC.md) | 255 |
+| Acceptable by [the rubric](../../docs/RUBRIC.md) | 256 |
 | Nothing to print, in Excel and here | 15 |
 | Not opened by Excel | 9 |
 | Not measured | 0 |
@@ -25,8 +25,8 @@ Read from the top left. Everything after the first difference is usually its con
 | drawing | 22 |
 | columns | 14 |
 | page break | 6 |
-| extra word | 4 |
 | pages | 4 |
+| extra word | 3 |
 | paper | 1 |
 | rows | 1 |
 
@@ -41,11 +41,11 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0003 | 92.1 | 2 | 2 | 0 / 0 | D | from '운영' on, words stand 5 pt too far left |
 | PUB-0004 | - | - | - | - | - | nothing to print |
 | PUB-0005 | - | - | - | - | - | nothing to print |
-| PUB-0006 | 92.9 | 11 | 11 | 8 / 24 | D | C-SHEET-PAGE-COUNT: sheet 'Hires by Function': oracle prints 0 page(s), candidate prints 1 |
-| PUB-0007 | 93.0 | 11 | 11 | 8 / 24 | D | C-SHEET-PAGE-COUNT: sheet 'Hires by Function': oracle prints 0 page(s), candidate prints 1 |
+| PUB-0006 | 97.7 | 11 | 11 | 8 / 24 | D | C-SHEET-PAGE-COUNT: sheet 'Hires by Function': oracle prints 0 page(s), candidate prints 1 |
+| PUB-0007 | 97.7 | 11 | 11 | 8 / 24 | D | C-SHEET-PAGE-COUNT: sheet 'Hires by Function': oracle prints 0 page(s), candidate prints 1 |
 | PUB-0008 | 96.3 | 2 | 2 | 0 / 0 | B | from 'test' on, words stand 11 pt too far right |
 | PUB-0009 | 96.3 | 2 | 2 | 0 / 0 | B | the first word, 'testdoc', stands 10 pt too far right |
-| PUB-0010 | 92.6 | 10 | 10 | 10 / 26 | D | 'workbook' reads 'workbook.xlsx' |
+| PUB-0010 | 97.4 | 10 | 10 | 10 / 27 | D | 'workbook' reads 'workbook.xlsx' |
 | PUB-0011 | 93.7 | 45 | 45 | 0 / 0 | A | - |
 | PUB-0012 | 98.5 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0013 | 98.0 | 1 | 1 | 0 / 0 | A | - |
@@ -103,7 +103,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0065 | 98.1 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0066 | 97.2 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0067 | 72.0 | 2 | 1 | 1 / 1 | D | '𝝊𝝋𝝌𝝍𝝎𝝏𝝐𝝑𝝒𝝓𝝔𝝕𝝖𝝗𝝘𝝙𝝚𝝛𝝜𝝝...' reads '                                        ...' |
-| PUB-0068 | 96.5 | 4 | 4 | 0 / 0 | B | M-SSIM-FLOOR: page SSIM 0.95647 is below RUBRIC §4's floor of 0.9700, over 2143890 window position(s) |
+| PUB-0068 | 96.5 | 4 | 4 | 0 / 0 | B | M-SSIM-FLOOR: page SSIM 0.95646 is below RUBRIC §4's floor of 0.9700, over 2143890 window position(s) |
 | PUB-0069 | 98.4 | 14 | 14 | 3 / 1 | D | C-TEXT-MISSING: oracle 'Soco/E' reads 'Soco/En' in the candidate, at (155.06, 363.53) pt |
 | PUB-0070 | 98.4 | 14 | 14 | 3 / 1 | D | C-TEXT-MISSING: oracle 'Soco/E' reads 'Soco/En' in the candidate, at (155.06, 363.53) pt |
 | PUB-0071 | 99.6 | 1 | 1 | 0 / 0 | A | - |
@@ -378,7 +378,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0340 | 89.1 | 2 | 2 | 12 / 6 | D | '10' is on page 2, Excel prints it on page 1 |
 | PUB-0341 | 98.9 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0342 | 98.3 | 1 | 1 | 0 / 0 | A | - |
-| PUB-0343 | 86.3 | 1 | 1 | 0 / 0 | D | C-TEXT-EXTRA: candidate 'invoice' at (152.018, 250.182) pt is not in the oracle |
+| PUB-0343 | 96.8 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0344 | 98.7 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0345 | 98.7 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0346 | 99.1 | 1 | 1 | 0 / 0 | A | - |

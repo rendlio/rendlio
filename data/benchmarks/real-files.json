@@ -2,24 +2,24 @@
   "day": "2027-01-02",
   "engine": "1.0.2",
   "excel": "16.0.20625",
-  "state": "546e60f8e4ab0f80cd6b836bffef5a3ec5c08d67",
+  "state": "bc9902e88b648702919c93a0d717e30efe1af4ab",
   "together": {
     "workbooks": 56,
-    "likeness": 94.8,
+    "likeness": 95.3,
     "alike": 35,
     "samePages": 56,
     "allWords": 38,
     "pages": 11351,
     "pagesAlike": 10860,
-    "pagesClose": 425,
-    "pagesDifferent": 66,
+    "pagesClose": 428,
+    "pagesDifferent": 63,
     "pagesMissing": 0,
     "pagesExtra": 0
   },
   "groups": {
     "ours": {
       "workbooks": 15,
-      "likeness": 95.9,
+      "likeness": 96,
       "alike": 14,
       "samePages": 15,
       "allWords": 15,
@@ -32,26 +32,26 @@
     },
     "corpus": {
       "workbooks": 41,
-      "likeness": 94.4,
+      "likeness": 95.1,
       "alike": 21,
       "samePages": 41,
       "allWords": 23,
       "pages": 11264,
       "pagesAlike": 10774,
-      "pagesClose": 424,
-      "pagesDifferent": 66,
+      "pagesClose": 427,
+      "pagesDifferent": 63,
       "pagesMissing": 0,
       "pagesExtra": 0
     },
     "hard": {
       "workbooks": 21,
-      "likeness": 88,
+      "likeness": 88.5,
       "alike": 1,
       "samePages": 20,
       "allWords": 3,
       "pages": 360,
-      "pagesAlike": 216,
-      "pagesClose": 123,
+      "pagesAlike": 212,
+      "pagesClose": 127,
       "pagesDifferent": 20,
       "pagesMissing": 0,
       "pagesExtra": 1
@@ -124,13 +124,13 @@
     {
       "id": "meeting-minutes",
       "title": "meeting-minutes",
-      "likeness": 94,
+      "likeness": 94.2,
       "excelPages": 2,
       "ourPages": 2,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "pages": {
-        "Minutes": "92.7 95.3"
+        "Minutes": "92.7 95.6"
       }
     },
     {
@@ -149,15 +149,15 @@
     {
       "id": "profit-and-loss-de",
       "title": "profit-and-loss-de",
-      "likeness": 96.3,
+      "likeness": 97.3,
       "excelPages": 3,
       "ourPages": 3,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "pages": {
-        "GuV": "97.2",
-        "Bilanz": "96.8",
-        "Erläuterungen": "94.8"
+        "GuV": "97.7",
+        "Bilanz": "97.4",
+        "Erläuterungen": "96.9"
       }
     },
     {
@@ -316,7 +316,7 @@
     {
       "id": "PUB-0006",
       "title": "45540_classic_Footer",
-      "likeness": 81.1,
+      "likeness": 90.3,
       "excelPages": 11,
       "ourPages": 11,
       "wordsMissing": 8,
@@ -324,19 +324,19 @@
       "first": "The columns are too narrow, so the centred page begins further right (seen at 36.6, look again)",
       "area": "column widths and row heights",
       "pages": {
-        "Profile of Class": "92.9 97.7 95.3",
-        "Hires by Function": "91.4",
-        "Top Six Functions": "88.1 19.0",
-        "Hires by Industry": "95.5",
-        "Top Five Industries": "84.4",
-        "Hires by Location": "90.3 44.1",
-        "Job Source": "93.2"
+        "Profile of Class": "97.7 97.7 95.3",
+        "Hires by Function": "95.9",
+        "Top Six Functions": "88.9 97.1",
+        "Hires by Industry": "97.8",
+        "Top Five Industries": "86.1",
+        "Hires by Location": "96.2 44.1",
+        "Job Source": "96.7"
       }
     },
     {
       "id": "PUB-0007",
       "title": "45540_classic_Header",
-      "likeness": 81.5,
+      "likeness": 90.8,
       "excelPages": 11,
       "ourPages": 11,
       "wordsMissing": 8,
@@ -344,13 +344,13 @@
       "first": "The columns are too narrow, so the centred page begins further right (seen at 37.2, look again)",
       "area": "column widths and row heights",
       "pages": {
-        "Profile of Class": "93.0 98.9 99.0",
-        "Hires by Function": "91.4",
-        "Top Six Functions": "88.1 19.0",
-        "Hires by Industry": "95.5",
-        "Top Five Industries": "84.4",
-        "Hires by Location": "90.3 44.1",
-        "Job Source": "93.2"
+        "Profile of Class": "97.7 98.9 99.0",
+        "Hires by Function": "95.9",
+        "Top Six Functions": "88.9 97.1",
+        "Hires by Industry": "97.8",
+        "Top Five Industries": "86.1",
+        "Hires by Location": "96.2 44.1",
+        "Job Source": "96.7"
       }
     },
     {
@@ -380,21 +380,21 @@
     {
       "id": "PUB-0010",
       "title": "45544",
-      "likeness": 75.5,
+      "likeness": 85.7,
       "excelPages": 10,
       "ourPages": 10,
       "wordsMissing": 10,
-      "wordsExtra": 26,
+      "wordsExtra": 27,
       "first": "The columns are too narrow, so the centred page begins further right (seen at 38.9, look again)",
       "area": "column widths and row heights",
       "pages": {
-        "Profile of Class": "92.6 71.9",
-        "Hires by Function": "91.4",
-        "Top Six Functions": "72.9 19.0",
-        "Hires by Industry": "95.5",
-        "Top Five Industries": "84.4",
-        "Hires by Location": "90.3 44.1",
-        "Job Source": "93.2"
+        "Profile of Class": "97.4 71.9",
+        "Hires by Function": "95.9",
+        "Top Six Functions": "73.9 97.1",
+        "Hires by Industry": "97.8",
+        "Top Five Industries": "86.1",
+        "Hires by Location": "96.2 44.1",
+        "Job Source": "96.7"
       }
     },
     {
@@ -548,7 +548,7 @@
       "pages": {
         "General": "96.1 94.8 94.7 96.0 95.8 95.7 95.8 95.8 95.7 95.8 95.8 95.7 95.8 95.7 95.8 94.4 94.3 95.8 95.6 95.6 95.6 95.6 95.6 95.7 95.7 95.5 95.7 95.6 95.9 94.6 94.6 95.8 95.6 95.6 95.7 95.6 95.6 95.7 95.7 95.5 95.7 95.6 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2 37.2",
         "Detailed_report": "97.7 97.7 97.7 90.2 90.1 90.2",
-        "Summary_report": "97.8 91.7",
+        "Summary_report": "97.9 91.7",
         "Detailed_graph": "7.1",
         "Summary_graph": "6.8"
       }
@@ -999,35 +999,35 @@
     {
       "id": "edge-airport-handbook",
       "title": "edge-airport-handbook",
-      "likeness": 85.4,
+      "likeness": 87,
       "excelPages": 10,
       "ourPages": 10,
       "wordsMissing": 633,
       "wordsExtra": 557,
-      "first": "sheet 'Welcome', page 1: from 'Rich' on, words stand 6 pt too high",
+      "first": "sheet 'Welcome', page 1: from 'three,' on, words stand 4 pt too far right",
       "pages": {
-        "Welcome": "78.7",
+        "Welcome": "95.5",
         "Phrases": "97.1 97.0 81.9 84.0 85.4 88.1",
         "Signs": "96.9",
         "العربية": "61.3",
-        "読み方": "83.1"
+        "読み方": "83.2"
       }
     },
     {
       "id": "edge-annual-report",
       "title": "edge-annual-report",
-      "likeness": 93.4,
+      "likeness": 93.5,
       "excelPages": 29,
       "ourPages": 29,
       "wordsMissing": 35,
       "wordsExtra": 1,
-      "first": "sheet 'Income', page 1: from '1' on, words stand 5 pt too high",
+      "first": "sheet 'Income', page 1: from 'Offices' on, words stand 4 pt too high",
       "pages": {
         "Cover": "97.9",
         "Contents": "98.0",
         "Key figures": "98.7",
         "Curve": "98.4",
-        "Income": "68.8",
+        "Income": "72.2",
         "Balance": "96.9",
         "Cash flow": "76.8 81.5",
         "Equity": "98.1",
@@ -1066,7 +1066,7 @@
     {
       "id": "edge-bare-weighbridge",
       "title": "edge-bare-weighbridge",
-      "likeness": 82.9,
+      "likeness": 83.1,
       "excelPages": 20,
       "ourPages": 20,
       "wordsMissing": 1518,
@@ -1076,8 +1076,8 @@
         "Tickets, March": "88.5 87.6 87.4 87.6 87.4 90.0",
         "Office": "23.4 34.1 11.6",
         "Goods": "97.2",
-        "Carriers": "95.1 93.4",
-        "Log": "95.7 95.6 96.0 96.0 97.9 97.9 97.9 98.5"
+        "Carriers": "95.0 93.4",
+        "Log": "96.4 96.6 96.7 96.7 97.9 97.9 97.9 98.5"
       }
     },
     {
@@ -1098,16 +1098,16 @@
     {
       "id": "edge-customs-form",
       "title": "edge-customs-form",
-      "likeness": 91.8,
+      "likeness": 92.2,
       "excelPages": 14,
       "ourPages": 14,
-      "wordsMissing": 8,
-      "wordsExtra": 88,
+      "wordsMissing": 10,
+      "wordsExtra": 67,
       "first": "sheet 'Rack', page 1: from '2222' on, words stand 4 pt too far left",
       "pages": {
         "Declaration": "95.4",
         "Warehouse": "96.9",
-        "Rack": "94.5 94.9 86.5 94.9 95.3 74.6 78.8 95.7 94.4 94.8 95.6 93.5"
+        "Rack": "95.3 95.2 86.6 95.5 95.7 74.7 78.8 96.1 95.1 95.2 95.8 94.5"
       }
     },
     {
@@ -1128,18 +1128,18 @@
     {
       "id": "edge-ferry-sales",
       "title": "edge-ferry-sales",
-      "likeness": 95.9,
+      "likeness": 97.1,
       "excelPages": 30,
       "ourPages": 30,
       "wordsMissing": 33,
-      "wordsExtra": 26,
+      "wordsExtra": 22,
       "first": "sheet 'Summary', page 1: from '100,000' on, words stand 6 pt too low",
       "pages": {
         "Summary": "83.2 84.0",
-        "By route": "97.2 97.2 97.1 97.2",
-        "Margin": "98.0 97.8 97.6 97.8 98.4 98.1 98.2 98.2",
-        "Price bands": "65.7 96.6",
-        "Months": "98.0",
+        "By route": "97.2 97.2 97.1 97.3",
+        "Margin": "98.4 98.1 98.1 98.2 98.4 98.1 98.2 98.2",
+        "Price bands": "97.7 97.8",
+        "Months": "98.1",
         "Own style": "97.0",
         "Chart data": "97.0",
         "Tickets": "98.1 98.8 98.1 98.8 98.1 98.8 98.1 98.8 98.1 98.8 98.1"
@@ -1165,14 +1165,14 @@
     {
       "id": "edge-lab-protocol-1904",
       "title": "edge-lab-protocol-1904",
-      "likeness": 82.8,
+      "likeness": 92.5,
       "excelPages": 3,
       "ourPages": 3,
       "wordsMissing": 8,
       "wordsExtra": 7,
       "first": "sheet 'Protocol', page 1: from 'protocol' on, words stand 13 pt too far left",
       "pages": {
-        "Protocol": "64.4",
+        "Protocol": "93.4",
         "Readings": "90.9 93.1"
       }
     },
@@ -1234,16 +1234,16 @@
     {
       "id": "edge-meter-round",
       "title": "edge-meter-round",
-      "likeness": 96,
+      "likeness": 93.5,
       "excelPages": 48,
       "ourPages": 48,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "first": "sheet 'Remarks', page 1: from 'was' on, words stand 4 pt too far right",
+      "first": "sheet 'Remarks', page 2: from 'shaft;' on, words stand 5 pt too far left",
       "pages": {
         "Readings": "98.8 97.6 97.3 97.5 97.4 97.6 97.6 97.3 97.5 97.4 97.5 97.6 97.4 97.6 97.3 97.5 97.6 97.4 97.5 97.3 97.6 97.6 97.4 97.6 97.3 97.5 97.6 97.5",
         "Rounds": "98.0 98.4",
-        "Remarks": "85.3 93.1 92.2 91.4 93.8 93.5 92.4 93.0 86.3 96.7 96.6 96.6 96.7 96.6 96.7 96.6",
+        "Remarks": "94.2 72.3 92.2 91.4 93.8 93.5 73.0 69.3 97.0 69.4 96.6 96.6 96.7 96.6 73.6 69.5",
         "Key": "92.9 92.7"
       }
     },
