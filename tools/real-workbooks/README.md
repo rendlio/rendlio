@@ -154,7 +154,8 @@ Known to be unfair, and left as it is: a header that asks for the time says when
 
 **Every workbook has an Excel of its own.** What an Excel has opened before can change how it divides the lines of the next
 workbook: printed after another one, two rows of `edge-meter-round` had a line more than in an Excel that was new
-(measured 2027-01-01, Excel 16.0.20625). PDFs that were made before that day are from an Excel that had printed others.
+(measured 2027-01-01, Excel 16.0.20625). Since 2 January 2027 all of Excel's PDFs are of this
+kind: every one was printed anew that day. Our own fifteen came out page for page as before, but for the day in three headers.
 
 What Excel says about a workbook is asked once and written into its `excel.json`, also that it does not open it.
 To have it asked again, delete that file. That Excel itself ended is no answer: then nothing is written, and the

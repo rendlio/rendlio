@@ -146,6 +146,11 @@ internal static class Table
             + " How it is measured, and how to repeat it:"
             + " [`tools/real-workbooks`](../../tools/real-workbooks/README.md).");
         Line(text);
+        // Excel's side was made anew that day. Both pairs of numbers are measured, one state of the source against each of the two.
+        Line(text, "Since 2 January 2027 each of Excel's pages here was printed by an Excel that had just started, because what an Excel has"
+            + " opened before can change where it divides a line. The same state of the source came to 95.6 against the older prints and to"
+            + " 95.6 against these" + (hard.Workbooks > 0 ? "; the hard workbooks to 88.7 and 88.9." : "."));
+        Line(text);
         Totals(text, table, Workbook.MakesTheNumber);
         Line(text);
         Line(text, "Alike: " + Number(PageResult.AlikeFrom) + " or more and every word and number on the page. Close: "
