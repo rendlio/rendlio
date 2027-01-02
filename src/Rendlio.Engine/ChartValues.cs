@@ -22,7 +22,7 @@ namespace Rendlio.Engine;
 /// left out and the others move up, and so is the total row of a table; an empty cell is a point that is not
 /// there; <c>TRUE</c> is 1, and every error but <c>#N/A</c> is 0, and so is a text among values. Among categories one
 /// text makes names of them all: what their cells show. Without one they are numbers, <c>TRUE</c> and the errors too
-/// (2027-01-02). A title and the name of a series are what the cell shows as well: <c>Jan 2026</c>, not <c>46023</c>.
+/// (2027-01-02), and dates stay dates where only texts without a letter follow them. A title and the name of a series are what the cell shows as well: <c>Jan 2026</c>, not <c>46023</c>.
 /// Categories in several columns and rows are names of several levels, one
 /// to a column beside values that go down and one to a row beside values that go across. The last of them is
 /// the innermost (FS-05 §2). There are as many of them as the longest series has points. Where they are texts, a
@@ -296,7 +296,7 @@ internal static class ChartValues
         /// The axes, the first one of categories with the number format that Excel gives it where the file states none. It is
         /// not that of the cells where the file holds a copy of them: of the series of the axis's first plot, the first one
         /// with a copy of its values says so, if it has one of its categories too, and the format is the one in that copy.
-        /// Excel itself always states a format; NPOI writes such files (2027-01-02, some seventy charts).
+        /// NPOI writes such files, and Excel none that has a copy of the categories (2027-01-02, some seventy charts).
         /// </summary>
         private static IEnumerable<ChartAxis> Written(PlotArea area)
         {
@@ -346,9 +346,9 @@ internal static class ChartValues
         private ChartSeries Series(ChartSeries series, bool hasNames, bool hasCategories) => WithLabels(series) with
         {
             Name = NameOf(series, hasNames),
-            Categories = Categories(series.Categories, series.Values, hasCategories),
+            Categories = Categories(series.Categories, series.Values, hasCategories, canEndEarly: true),
             Values = Values(series.Values),
-            XValues = Places(Categories(series.XValues, series.YValues, hasCategories: true)),
+            XValues = Places(Categories(series.XValues, series.YValues, hasCategories: true, canEndEarly: false)),
             YValues = Values(series.YValues),
         };
 
@@ -447,8 +447,11 @@ internal static class ChartValues
                 : Texts(data, [cells]);
         }
 
-        /// <summary>The categories, whose levels are told apart by the direction of the values beside them.</summary>
-        private DataRef? Categories(DataRef? data, DataRef? values, bool hasCategories)
+        /// <summary>
+        /// The categories, whose levels are told apart by the direction of the values beside them. Dates can end before the list
+        /// does (<see cref="DaysOf"/>), and the x values of a scatter cannot.
+        /// </summary>
+        private DataRef? Categories(DataRef? data, DataRef? values, bool hasCategories, bool canEndEarly)
         {
             if (data is null || Areas(data.Reference) is not { } areas)
             {
@@ -467,9 +470,17 @@ internal static class ChartValues
                 return data;
             }
 
-            if (areas.TrueForAll(area => area.Levels(goAcross) <= 1) && !Array.Exists(cells, static cell => cell is { Value: ModelValue.Text }))
+            if (areas.TrueForAll(area => area.Levels(goAcross) <= 1))
             {
-                return Numbers(data, areas, cells);
+                if (!Array.Exists(cells, static cell => cell is { Value: ModelValue.Text }))
+                {
+                    return Numbers(data, areas, cells);
+                }
+
+                if (canEndEarly && DaysOf(cells) is { } days)
+                {
+                    return Numbers(data, areas, days);
+                }
             }
 
             // Of texts Excel writes no level in which nothing is named, no category after the last that a level names, and no
@@ -488,6 +499,21 @@ internal static class ChartValues
             Cell?[] LevelOf(int level) => [.. areas.SelectMany(area => area.Level(level, goAcross)).Select(copies.InAChart)];
 
             bool IsNamed(Cell? cell) => TextOf(cell, LongestCategory).Length > 0;
+        }
+
+        /// <summary>
+        /// The dates of a list that goes on in texts without a letter, which a formula gives for the rows that are still empty:
+        /// Excel ends the list at the last cell that shows something. <see langword="null"/> where a cell before that is no date, be
+        /// it an empty one or <c>#N/A</c>: then the texts make names of all (2027-01-02, some hundred and ten charts).
+        /// </summary>
+        private Cell?[]? DaysOf(Cell?[] cells)
+        {
+            int count = Array.FindLastIndex(cells, static cell => cell is { Value: not ModelValue.Blank } && !IsWithoutALetter(cell)) + 1;
+            Cell?[] days = cells[..count];
+            return count > 0 && Array.TrueForAll(days, cell => cell is { Value: ModelValue.Number } && texts.WritesDays(texts.FormatOf(cell))) ? days : null;
+
+            static bool IsWithoutALetter(Cell cell) =>
+                cell.Value is ModelValue.Text text && text.Value.Runs.All(static run => run.Text.Length == 0);
         }
 
         /// <summary>The x values of a scatter, and none where all their cells are hidden: then its points stand at 1, 2, 3 and so on.</summary>

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Rendlio.Charts;
+using Rendlio.Ir;
 using Rendlio.Report;
 using static Rendlio.Engine.Tests.WorkbookCalculationTests;
 
@@ -271,6 +272,81 @@ public sealed class ChartCellsTests
         (places.IsNumeric, Points(places)).ShouldBe((areNumbers, expected));
 
         static string KindOf(string cell) => cell.EndsWith('b') ? "b" : cell[0] == '#' ? "e" : cell == "x" ? "str" : "n";
+    }
+
+    /// <summary>
+    /// Dates end at the last cell of their list that shows something, where a formula returns a text without a letter (<c>n</c>)
+    /// for the rows that are still empty: an axis of time over these alone. Anything else among them makes names of all, a place
+    /// without a cell (<c>-</c>) and a number without a day (<c>~</c>) too (2027-01-02, some hundred and ten charts). Names end at
+    /// the last of them, among the x values of a scatter too, and where there is none, there is no copy.
+    /// </summary>
+    [Theory]
+    [InlineData("46054 46056 n n", 2, "0:46054 1:46056")]
+    [InlineData("46056 46054 n -", 2, "0:46056 1:46054")]
+    [InlineData("46054 46056 - n", 2, "0:46054 1:46056")]
+    [InlineData("46054 n n n", 1, "0:46054")]
+    [InlineData("46054 46056 - -", 4, "0:46054 1:46056")]
+    [InlineData("46054 - 46056 n", null, "0:1 Feb 2:3 Feb")]
+    [InlineData("46054 n 46056 n", null, "0:1 Feb 2:3 Feb")]
+    [InlineData("n 46054 46056 n", null, "1:1 Feb 2:3 Feb")]
+    [InlineData("46054 46056 #N/A n", null, "0:1 Feb 1:3 Feb 2:#N/A")]
+    [InlineData("46054 46056 ~46057 n", null, "0:1 Feb 1:3 Feb 2:46057")]
+    [InlineData("46054 46056 x n", null, "0:1 Feb 1:3 Feb 2:x")]
+    [InlineData("n n n n", null, "")]
+    [InlineData("0.25 0.5 n n", null, "0:6:00 1:12:00", "h:mm")]
+    public void Dates_end_where_their_cells_show_nothing_more(string cells, int? count, string expected, string format = "d mmm")
+    {
+        string rows = string.Concat(cells.Split(' ').Select(static (cell, at) =>
+            $"<row r=\"{at + 2}\">{(cell == "-" ? "" : $"<c r=\"A{at + 2}\" s=\"{(cell[0] == '~' ? 0 : 1)}\" t=\"{KindOf(cell)}\"><v>{cell.Trim('~', 'n')}</v></c>")}<c r=\"B{at + 2}\"><v>{at + 1}</v></c></row>"));
+        string chart = Chart(Series(null, "S!$A$2:$A$5", "S!$B$2:$B$5", Nothing, Nothing), AxesWithoutFormat);
+
+        PlotArea drawn = Load(Package(rows, Calculation, chart, format: format), RecalcMode.Auto).Loaded.Charts.Values.Single().PlotArea;
+        DataRef? places = Load(Package(rows, Calculation, Scatter(chart), format: format), RecalcMode.Auto)
+            .Loaded.Charts.Values.Single().PlotArea.Plots[0].Series.ShouldHaveSingleItem().XValues;
+
+        ChartSeries series = drawn.Plots[0].Series.ShouldHaveSingleItem();
+        drawn.Axes[0].Kind.ShouldBe(count is null ? AxisKind.Category : AxisKind.Date);
+        series.Values!.PtCount.ShouldBe(4);
+        if (expected.Length == 0)
+        {
+            (series.Categories!.HasCache, places!.HasCache).ShouldBe((false, false), "no cell shows anything");
+            return;
+        }
+
+        DataRef categories = series.Categories!;
+        int? names = categories.Points[^1].Idx + 1;
+        (categories.IsNumeric, categories.PtCount, Points(categories)).ShouldBe((count is not null, count ?? names, expected));
+        (places!.IsNumeric, places.PtCount).ShouldBe((count == 4, count == 4 ? 4 : names), "a text makes names of all x values");
+
+        static string KindOf(string cell) => cell[0] == '#' ? "e" : cell is "x" or "n" ? "str" : "n";
+    }
+
+    /// <summary>
+    /// The first series says where the days end for the whole chart: of four columns two are drawn, as in Excel, so the report says
+    /// nothing. An axis that the file keeps to its texts (<c>c:auto</c> 0) has a place for every row.
+    /// </summary>
+    [Theory]
+    [InlineData("1", AxisKind.Date, 2)]
+    [InlineData("0", AxisKind.Category, 4)]
+    public void What_stands_behind_the_last_day_is_not_drawn(string auto, AxisKind kind, int columns)
+    {
+        string rows = string.Concat(Enumerable.Range(2, 4).Select(static row => $"<row r=\"{row}\">"
+            + (row < 4 ? $"<c r=\"A{row}\" s=\"2\"><v>{46050 + row}</v></c>" : $"<c r=\"A{row}\" s=\"2\" t=\"str\"><v></v></c>")
+            + $"<c r=\"B{row}\"><v>{row}</v></c><c r=\"C{row}\" s=\"2\"><v>{46050 + row}</v></c></row>"));
+        string axes = AxesWithoutFormat.Replace("<c:crossAx val=\"2\"/>", $"<c:crossAx val=\"2\"/><c:auto val=\"{auto}\"/>", StringComparison.Ordinal);
+        string frame = ChartFrame.Replace("cx=\"900000\" cy=\"400000\"", "cx=\"3600000\" cy=\"2160000\"", StringComparison.Ordinal);
+        string fill = "<c:spPr><a:solidFill xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><a:srgbClr val=\"12AB34\"/></a:solidFill></c:spPr>";
+        string first = Series(null, "S!$A$2:$A$5", "S!$B$2:$B$5", Nothing, Nothing).Replace("<c:cat>", fill + "<c:cat>", StringComparison.Ordinal);
+        byte[] package = Package(rows, Calculation, Chart(first + Series(null, "S!$C$2:$C$5", "S!$B$2:$B$5", Nothing, Nothing), axes), drawing: frame);
+
+        PlotArea drawn = Load(package, RecalcMode.Auto).Loaded.Charts.Values.Single().PlotArea;
+
+        drawn.Axes[0].Kind.ShouldBe(kind);
+        drawn.Plots[0].Series.Select(static one => one.Categories!.PtCount).ShouldBe([2, 4]);
+        using ConversionRunResult run = Convert(package, RecalcMode.Auto, Calculated, emitIr: true);
+        run.Report.Features.ShouldNotContain(static one => one.Id.StartsWith("F-CHT-", StringComparison.Ordinal) && one.Status != FeatureStatus.Rendered);
+        IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName))).Pages.SelectMany(static page => page.Ops)
+            .OfType<IrFillRectOp>().Count(static op => op.Rgba == 0x12AB34FFu).ShouldBe(columns);
     }
 
     /// <summary>

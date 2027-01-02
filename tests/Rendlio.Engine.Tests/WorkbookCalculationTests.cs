@@ -936,12 +936,12 @@ public sealed partial class WorkbookCalculationTests
             RendlioBuild.Engine, new InputInfo(new string('0', 64), 0, null), [], ReportMode.Convert, 1, loaded.Formulas, Timings.Zero)));
     }
 
-    internal static ConversionRunResult Convert(byte[] bytes, RecalcMode mode, Func<IRecalcEngine?> engine)
+    internal static ConversionRunResult Convert(byte[] bytes, RecalcMode mode, Func<IRecalcEngine?> engine, bool emitIr = false)
     {
         using var directory = new OutputDirectory();
         string path = directory.PathTo("in.xlsx");
         File.WriteAllBytes(path, bytes);
-        return new ConversionRunResult(ConversionRun.Options() with { Recalculate = mode }, path: path, engineFactory: engine);
+        return new ConversionRunResult(ConversionRun.Options() with { Recalculate = mode }, emitIr, path, engineFactory: engine);
     }
 
     private static CompatibilityReport Diagnose(byte[] bytes, RecalcMode mode, Func<IRecalcEngine?> engine)
