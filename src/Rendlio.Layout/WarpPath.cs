@@ -57,8 +57,8 @@ internal sealed class WarpPath
                     for (int step = 0; step <= StepsOnACurve; step++)
                     {
                         double t = (double)step / StepsOnACurve;
-                        (double x, double wayX) = OnCurve(pen.X, to[0], to[2], to[4], t);
-                        (double y, double wayY) = OnCurve(pen.Y, to[1], to[3], to[5], t);
+                        (double x, double wayX) = OnCubic(pen.X, to[0], to[2], to[4], t);
+                        (double y, double wayY) = OnCubic(pen.Y, to[1], to[3], to[5], t);
                         Add(steps, x, y, wayX, wayY);
                     }
 
@@ -126,7 +126,7 @@ internal sealed class WarpPath
     }
 
     /// <summary>One coordinate of a curve, and how it goes on there.</summary>
-    private static (double At, double Way) OnCurve(double from, double one, double two, double to, double t)
+    private static (double At, double Way) OnCubic(double from, double one, double two, double to, double t)
     {
         double rest = 1.0 - t;
         return (
