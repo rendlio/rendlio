@@ -30,23 +30,26 @@ internal sealed class ValueBlocks
     private readonly int[] _begins;
     private readonly (int First, int Last)[] _stretches;
     private readonly bool[] _holds = new bool[None + 1];
-    private readonly Dictionary<int, int[]> _byColumn = [];
-    private readonly Dictionary<(int Top, int Last), int[]> _byRows = [];
-    private readonly Dictionary<int, int> _asksOfColumn = [];
-    private readonly Dictionary<(int Top, int Last), int> _asksOfRows = [];
+
+    // Sorted and not hashed: where its pages begin is for the file to say, and it could choose numbers with one hash.
+    private readonly SortedDictionary<int, int[]> _byColumn = [];
+    private readonly SortedDictionary<(int Top, int Last), int[]> _byRows = [];
+    private readonly SortedDictionary<int, int> _asksOfColumn = [];
+    private readonly SortedDictionary<(int Top, int Last), int> _asksOfRows = [];
     private readonly int[] _parent;
     private readonly int[] _least;
     private long _kept;
 
     internal ValueBlocks(Sheet sheet, MergeIndex merges)
     {
-        Dictionary<int, List<(int First, int Last)>> merged = Merged(sheet);
+        List<(int First, int Last)>?[] merged = Merged(sheet);
         var rows = new List<int>(sheet.Rows.Count);
         var begins = new List<int>(sheet.Rows.Count + 1);
         var stretches = new List<(int First, int Last)>();
         List<(int First, int Last)> own = [];
-        foreach (Row row in sheet.Rows)
+        for (int at = 0; at < merged.Length; at++)
         {
+            Row row = sheet.Rows[at];
             own.Clear();
             foreach (Cell cell in row.Cells)
             {
@@ -56,7 +59,7 @@ internal sealed class ValueBlocks
                 }
             }
 
-            if (merged.TryGetValue(row.Index1, out List<(int First, int Last)>? ranges))
+            if (merged[at] is { } ranges)
             {
                 own.AddRange(ranges);
                 own.Sort();
@@ -361,9 +364,9 @@ internal sealed class ValueBlocks
     }
 
     // The columns of the merged ranges that hold a value, for each row of them that the sheet states.
-    private static Dictionary<int, List<(int First, int Last)>> Merged(Sheet sheet)
+    private static List<(int First, int Last)>?[] Merged(Sheet sheet)
     {
-        Dictionary<int, List<(int First, int Last)>> merged = [];
+        var merged = new List<(int First, int Last)>?[sheet.Rows.Count];
         int read = 0;
         foreach (CellRange merge in sheet.Merges)
         {
@@ -378,13 +381,7 @@ internal sealed class ValueBlocks
 
             for (; at < sheet.Rows.Count && sheet.Rows[at].Index1 <= merge.To.Row1 && read < MaxMergedRows; at++, read++)
             {
-                if (!merged.TryGetValue(sheet.Rows[at].Index1, out List<(int First, int Last)>? ranges))
-                {
-                    ranges = [];
-                    merged.Add(sheet.Rows[at].Index1, ranges);
-                }
-
-                ranges.Add((merge.From.Col1, merge.To.Col1));
+                (merged[at] ??= []).Add((merge.From.Col1, merge.To.Col1));
             }
         }
 
