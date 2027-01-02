@@ -1014,7 +1014,11 @@ outline: a shape without a fill throws the shadow of its line, a transparent pix
   without a fill throws the shadow of its text, and letters that reach over the edge of a full one throw theirs beyond it. What
   the frame cuts of the letters (§7.4) is in neither: they are cut where they stand, and what is left of them is moved or mirrored.
   Excel lays the shadow of the letters over that of the shape as a second one, so that it is darker where both fall on one
-  place; ours are one, and alike all over (2027-01-01, 16.0 build 20625). The
+  place; ours are one, and alike all over (2027-01-01, 16.0 build 20625).
+  A shadow that is scaled or leans (`@sx`, `@sy`, `@kx`, `@ky`: the gallery's "Offset: Center", which is scaled to 102 %, and its
+  perspective ones) shows no letter in Excel, while the scaled shadow of a run shows that run's own. Ours shows the letters in the
+  shadow of the shape as well, so that a shape without a fill has too much of it, and the report does not name it (2027-01-02, 16.0
+  build 20625). The
   reflection shows the shape with its shadow, its glow and its text, mirrored about the lower edge of the frame's own ink, or
   of its box where it prints none. It fades along the frame and the lines of the text together: a line counts from a quarter of
   its height above it to 0.48 of it below. Where `@dist` moves it down, it begins to fade halfway between the edge it
