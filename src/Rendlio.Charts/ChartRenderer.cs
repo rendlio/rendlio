@@ -244,6 +244,9 @@ internal sealed partial class ChartPlanBuilder
     private readonly Dictionary<ChartConstruct, Occurrence> _occurrences = [];
     private readonly List<IrOp> _ops = [];
 
+    /// <summary>How wide the line round the chart is, half of which lies inside the frame.</summary>
+    private double _borderPt;
+
     internal ChartPlanBuilder(
         ChartSpace chart,
         IrRect frame,
@@ -1212,6 +1215,7 @@ internal sealed partial class ChartPlanBuilder
             double width = Width(_chart.AreaLine?.WidthPt, LineWidthPt);
             Rgba color = LineColorOf(_chart.AreaLine, BorderColor, ChartConstruct.SeriesColors);
             _ops.Add(new IrStrokePathOp(outline, color.Value, width, DashOf(_chart.AreaLine?.Dash, width)));
+            _borderPt = width;
         }
 
         if (_chart.HasStylePart)

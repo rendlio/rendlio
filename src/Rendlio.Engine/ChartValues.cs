@@ -21,7 +21,9 @@ namespace Rendlio.Engine;
 /// one, and texts where one is not. Such a text, a title and the name of a series are what the cell shows:
 /// <c>Jan 2026</c>, not <c>46023</c>. Categories in several columns and rows are names of several levels, one
 /// to a column beside values that go down and one to a row beside values that go across. The last of them is
-/// the innermost (FS-05 §2). There are as many of them as the longest series has points.</para>
+/// the innermost (FS-05 §2). There are as many of them as the longest series has points. Where they are texts, a
+/// column or a row in which no cell shows anything is no level, the last name of any level is the last category, and where
+/// there is no name there is no copy (2027-01-02).</para>
 /// <para>The cells can be named: <c>[0]!Sales</c>, <c>Data!Sales</c>, <c>Orders[Amount]</c>
 /// (<see cref="NamedCells.Follow"/>). Of a name that is not there Excel keeps the copy. Of what is no reference, a
 /// name without its sheet or cells that are gone, it keeps the values and the title and drops the categories and the
@@ -340,12 +342,29 @@ internal static class ChartValues
             }
 
             bool goAcross = GoesAcross(values?.Reference) ?? GoesAcross(data.Reference) ?? false;
-            int outer = Math.Clamp(areas.Max(area => area.Levels(goAcross)) - 1, 0, MostOuterLevels);
-            Cell?[][] levels = [.. Enumerable.Range(0, outer + 1)
-                .Select(level => areas.SelectMany(area => area.Level(level, goAcross)).ToArray())];
-            return outer == 0 && levels[0].All(static cell => cell?.Value is null or ModelValue.Blank or ModelValue.Number)
-                ? Numbers(data, levels[0])
-                : Texts(data, levels);
+            if (areas.TrueForAll(area => area.Levels(goAcross) <= 1)
+                && LevelOf(0) is var only
+                && Array.TrueForAll(only, static cell => cell?.Value is null or ModelValue.Blank or ModelValue.Number))
+            {
+                return Numbers(data, only);
+            }
+
+            // Of texts Excel writes no level in which nothing is named, no category after the last that a level names, and no
+            // copy at all where there is no name.
+            var named = new SortedSet<int>(areas
+                .SelectMany(area => Enumerable.Range(0, area.Levels(goAcross)).Where(level => area.Level(level, goAcross).Any(IsNamed))));
+            Cell?[][] levels = [.. named.Take(MostOuterLevels + 1).Select(LevelOf)];
+            if (levels.Length == 0)
+            {
+                return data with { HasCache = false, IsNumeric = false, MultiLevel = true, PtCount = null, FormatCode = null, Points = [], OuterLevels = [] };
+            }
+
+            int count = levels.Max(level => Array.FindLastIndex(level, IsNamed)) + 1;
+            return Texts(data, [.. levels.Select(level => level[..count])]);
+
+            Cell?[] LevelOf(int level) => [.. areas.SelectMany(area => area.Level(level, goAcross))];
+
+            bool IsNamed(Cell? cell) => TextOf(cell, LongestCategory).Length > 0;
         }
 
         /// <summary>Whether a list goes across the sheet, or <see langword="null"/> where it is as wide as high.</summary>

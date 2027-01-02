@@ -1,4 +1,5 @@
 using Rendlio.Ir;
+using Rendlio.Model;
 
 namespace Rendlio.Charts.Tests;
 
@@ -103,6 +104,28 @@ public sealed partial class ChartRendererTests
         across.Length.ShouldBe(2);
         across[0].ShouldBe(0.0, 1e-9);
         across[1].ShouldBe(7.0, 1e-9);
+    }
+
+    /// <summary>
+    /// Excel draws the line round a chart last, so that what of the names reaches under it is not seen: they end at the inner
+    /// edge of the line, and at the frame where there is none (measured at 0.75, 3 and 8 pt).
+    /// </summary>
+    [Theory]
+    [InlineData(null, 0.375)]
+    [InlineData(8.0, 4.0)]
+    [InlineData(0.0, 0.0)]
+    [InlineData(1_000.0, 50.0)]
+    public void Names_round_others_end_at_the_line_round_the_chart(double? widthPt, double inset)
+    {
+        ChartSeries series = Series(0, "s", [1.0, 2.0, 3.0]) with { Categories = Levels(3, [(0, "a"), (1, "b"), (2, "c")], [(0, "North"), (2, "East")]) };
+        LineStyle? line = widthPt is { } width ? new LineStyle(Rgba.FromRgb(255, 0, 0), width, NoLine: width == 0.0, false, false) : null;
+
+        IReadOnlyList<IrOp> ops = PaintIn(300.0, 100.0, Chart(ColumnPlot() with { Series = [series] }, [Axes()[0] with { NoMultiLevelLabels = false }, Axes()[1]]) with { AreaLine = line });
+
+        IrRect frame = ops.OfType<IrFillRectOp>().First().Rect;
+        int north = ops.ToList().FindIndex(static op => op is IrTextOp { Unicode: "North" });
+        ops.Take(north).OfType<IrClipRectOp>().Last().Rect.ShouldBe(new IrRect(frame.X + inset, frame.Y + inset, frame.W - (2.0 * inset), frame.H - (2.0 * inset)));
+        ops.Skip(north).OfType<IrRestoreOp>().ShouldNotBeEmpty();
     }
 
     /// <summary>

@@ -172,7 +172,7 @@ internal sealed partial class ChartPlanBuilder
     /// </remarks>
     private static IEnumerable<LineBreakUnit> Pieces(string name)
     {
-        HashSet<int>? opportunities = null;
+        int[]? opportunities = null;
         bool korean = false;
         int start = 0;
         for (int at = 1; at < name.Length; at++)
@@ -182,7 +182,7 @@ internal sealed partial class ChartPlanBuilder
             if (before == '\n'
                 || ((IsBlank(before) || before is '-' or '\u2013' or '\u2014') && !IsBlank(next))
                 || (!korean && (before >= FirstWithoutBlanks || (next >= FirstWithoutBlanks && !IsKorean(next)))
-                    && (opportunities ??= [.. LineBreaker.Segment(name).Select(static unit => unit.Start)]).Contains(at)))
+                    && Array.BinarySearch(opportunities ??= [.. LineBreaker.Segment(name).Select(static unit => unit.Start)], at) >= 0))
             {
                 yield return new LineBreakUnit(start, at - start, before == '\n');
                 start = at;
@@ -202,7 +202,10 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>The first code unit of the scripts that are written without blanks between their words.</summary>
     private const char FirstWithoutBlanks = '\u2E80';
 
-    /// <summary>The names of an axis's levels round the categories' own, and the lines between all of them.</summary>
+    /// <summary>
+    /// The names of an axis's levels round the categories' own, and the lines between all of them. Excel ends them at the
+    /// chart's frame: a name wider than its group, and a row that a low chart has no room for (measured).
+    /// </summary>
     /// <param name="slots">The slots.</param>
     /// <param name="plan">The axis.</param>
     /// <param name="edge">What its labels stand beside.</param>
@@ -210,6 +213,15 @@ internal sealed partial class ChartPlanBuilder
     /// <param name="floorSkip">How many slots one point holds.</param>
     private void PaintLevels(CategorySlots slots, AxisPlan plan, double edge, AxisPen? pen, int floorSkip)
     {
+        if (plan.Rows.Count == 0)
+        {
+            return;
+        }
+
+        // Excel draws the line round the chart last, over what of them reaches under it (measured).
+        _ops.Add(new IrSaveOp());
+        _ops.Add(new IrClipRectOp(Deflate(_frame, Math.Min(_borderPt, Math.Min(_frame.W, _frame.H)) / 2.0)));
+
         // Away from the plot is down under it and left of it.
         double away = slots.Transposed == plan.Place.LabelsFar ? 1.0 : -1.0;
         double at = edge;
@@ -238,6 +250,8 @@ internal sealed partial class ChartPlanBuilder
 
             at += away * size;
         }
+
+        _ops.Add(new IrRestoreOp());
     }
 
     /// <summary>One name beside the plot, on end: its lines from the left to the right, the last of them where every name of the row ends.</summary>

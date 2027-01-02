@@ -108,18 +108,30 @@ internal sealed class CategoryLevels
 
     /// <summary>How many categories have a name of their own or are the first under one.</summary>
     /// <param name="innermost">The categories' own names.</param>
-    internal int Begun(IReadOnlyDictionary<int, string> innermost) =>
-        _names.SelectMany(static level => level).Select(static name => name.From)
-            .Union(innermost.Where(static one => one.Value.Length > 0).Select(static one => one.Key)).Count();
+    internal int Begun(IReadOnlyDictionary<int, string> innermost)
+    {
+        int[] begun =
+        [
+            .. _names.SelectMany(static level => level).Select(static name => name.From),
+            .. innermost.Where(static one => one.Value.Length > 0).Select(static one => one.Key),
+        ];
+        Array.Sort(begun);
+        return begun.Where((slot, at) => at == 0 || slot != begun[at - 1]).Count();
+    }
 
     /// <summary>
     /// What stands in one label of an axis that gives the levels no rows of their own: under the category's own name those
     /// that begin with it, from the inside outwards (measured).
     /// </summary>
     /// <param name="innermost">The categories' own names, those that have one.</param>
-    internal Dictionary<int, string> Stacked(IReadOnlyDictionary<int, string> innermost)
+    internal SortedDictionary<int, string> Stacked(IReadOnlyDictionary<int, string> innermost)
     {
-        var stacked = new Dictionary<int, string>(innermost);
+        var stacked = new SortedDictionary<int, string>();
+        foreach ((int slot, string name) in innermost)
+        {
+            stacked[slot] = name;
+        }
+
         foreach (LevelName name in _names.SelectMany(static level => level))
         {
             stacked[name.From] = stacked.TryGetValue(name.From, out string? inner) ? inner + "\n" + name.Text : name.Text;

@@ -658,7 +658,7 @@ public sealed partial class WorkbookCalculationTests
     }
 
     /// <summary>
-    /// What Excel 16.0.20625 writes for categories in several columns and rows (2026-12-31 and 2027-01-01): the direction of
+    /// What Excel 16.0.20625 writes for categories in several columns and rows (2026-12-31 to 2027-01-02): the direction of
     /// the values says whether a column or a row is a level, and what is hidden is none. A level without one name is none
     /// either, and the last name of any level is the last category that is counted.
     /// </summary>
@@ -669,16 +669,20 @@ public sealed partial class WorkbookCalculationTests
     [InlineData("S!$A$2:$C$4", "S!$D$2:$D$4", true, "i ii iii", "one two four|A A B")]
     [InlineData("S!$A$2:$C$4", "S!$A$7:$C$7", true, "B four iii", "A two ii|A one i")]
     [InlineData("S!$A$2:$B$4", "S!$A$7:$B$7", true, "B four", "A two|A one")]
-    [InlineData("S!$F$2:$G$6", "S!$D$2:$D$6", false, "A A B ", "")]
+    [InlineData("S!$F$2:$G$6", "S!$D$2:$D$6", false, "A A B", "")]
+    [InlineData("S!$F$2:$F$6", "S!$D$2:$D$6", false, "A A B", "")]
     [InlineData("S!$G$2:$H$6", "S!$D$2:$D$6", false, "10 20 40 70", "")]
     [InlineData("S!$H$2:$I$6", "S!$D$2:$D$6", true, "Jan 2026 Feb 2026 Mar 2026 May 2026", "10 20 40 70")]
     [InlineData("S!$A$2:$C$2", "S!$A$7:$C$7", false, "A one i", "")]
     [InlineData("(S!$A$2:$B$3,S!$A$4:$B$6)", "S!$D$2:$D$6", true, "one two four seven", "A A B ")]
     [InlineData("(S!$A$2:$C$3,S!$B$4:$C$6)", "S!$D$2:$D$6", true, "i ii iii v", "one two four seven|A A  ")]
+    [InlineData("(S!$D$2:$F$3,S!$A$4:$C$6)", "S!$D$2:$D$6", true, "A A iii v", "  four seven|10 20 B ")]
     [InlineData("S!$A$2:$B$6", "S!$D$2:$D$3", true, "one two", "A A")]
     [InlineData("S!$D$2:$F$6", "S!$D$2:$D$6", true, "A A B ", "10 20 40 70")]
     [InlineData("S!$A$2:$E$6", "S!$D$2:$D$6", true, "10 20 40 70", "i ii iii v|one two four seven|A A B ")]
     [InlineData("S!$A$2:$B$8", "S!$D$2:$D$8", true, "one two four seven 20", "A A B  10")]
+    [InlineData("S!$D$2:$E$6", "S!$D$2:$D$6", false, "10 20 40 70", "")]
+    [InlineData("S!$E$2:$F$6", "S!$D$2:$D$6", false, "A A B", "")]
     public void Categories_in_several_columns_and_rows_are_levels(string categories, string values, bool hasLevels, string names, string outer)
     {
         // Row 5 and column G are hidden, column E is empty, and column I holds months.
@@ -718,15 +722,52 @@ public sealed partial class WorkbookCalculationTests
         }
     }
 
-    /// <summary>Names out of thirty-three columns are all drawn; of one column more the innermost alone is, and the report says so.</summary>
+    /// <summary>Numbers stay numbers where a list of categories is put together of two.</summary>
+    [Fact]
+    public void Numbers_out_of_two_ranges_are_numbers()
+    {
+        string chart = ChartOverB.Replace("S!$A$1:$A$6", "(S!$A$1:$A$2,S!$A$4:$A$5)", StringComparison.Ordinal);
+        string rows = string.Concat(Enumerable.Range(1, 5).Select(static r => $"""<row r="{r}"><c r="A{r}"><v>{r}</v></c><c r="B{r}"><f>{r}</f></c></row>"""));
+
+        (LoadedWorkbook loaded, _) = Load(Package(rows, chart: chart), RecalcMode.Auto);
+
+        DataRef drawn = loaded.Charts.Values.Single().PlotArea.Plots[0].Series[0].Categories!;
+        drawn.IsNumeric.ShouldBeTrue();
+        drawn.Points.Select(static one => one.Number).ShouldBe([1.0, 2.0, 4.0, 5.0]);
+    }
+
+    /// <summary>Excel writes no copy of categories that are all without a name, be their cells empty or show nothing (2027-01-02).</summary>
     [Theory]
-    [InlineData(33, false)]
-    [InlineData(34, true)]
-    public void More_columns_of_names_than_a_chart_draws_are_told(int columns, bool isTold)
+    [InlineData("")]
+    [InlineData("""<c r="A1" t="str"><v></v></c><c r="B1" t="str"><v></v></c>""")]
+    public void Columns_without_a_name_give_no_copy(string cells)
+    {
+        string chart = ChartOverB.Replace("S!$A$1:$A$6", "S!$A$1:$B$2", StringComparison.Ordinal).Replace("S!$B$1:$B$6", "S!$C$1:$C$2", StringComparison.Ordinal);
+
+        (LoadedWorkbook loaded, _) = Load(
+            Package($"""<row r="1">{cells}<c r="C1"><v>1</v></c></row><row r="2"><c r="C2"><v>2</v></c><c r="D2"><f>1</f></c></row>""", chart: chart),
+            RecalcMode.Auto);
+
+        ChartSeries drawn = loaded.Charts.Values.Single().PlotArea.Plots[0].Series[0];
+        drawn.Values!.Points.Select(static one => one.Number).ShouldBe([1.0, 2.0]);
+        drawn.Categories.ShouldNotBeNull().HasCache.ShouldBeFalse();
+        (drawn.Categories.PtCount, drawn.Categories.Points.Count, drawn.Categories.OuterLevels.Count).ShouldBe((null, 0, 0));
+    }
+
+    /// <summary>
+    /// Names out of thirty-three columns are all drawn; of one column more the innermost alone is, and the report says so. A
+    /// column without a name is not counted, wherever it stands.
+    /// </summary>
+    [Theory]
+    [InlineData(33, 0, false)]
+    [InlineData(34, 0, true)]
+    [InlineData(40, 7, false)]
+    [InlineData(40, 6, true)]
+    public void More_columns_of_names_than_a_chart_draws_are_told(int columns, int unnamed, bool isTold)
     {
         string values = new CellRef(2, columns + 1).ToA1();
         IEnumerable<string> rows = Enumerable.Range(2, 2).Select(row =>
-            $"""<row r="{row}">{string.Concat(Enumerable.Range(1, columns).Select(column => $"""<c r="{new CellRef(row, column).ToA1()}" t="str"><v>n{column}</v></c>"""))}<c r="{new CellRef(row, columns + 1).ToA1()}"><v>{row}</v></c></row>""");
+            $"""<row r="{row}">{string.Concat(Enumerable.Range(1, columns).Where(column => column % 5 != 0 || column > 5 * unnamed).Select(column => $"""<c r="{new CellRef(row, column).ToA1()}" t="str"><v>n{column}</v></c>"""))}<c r="{new CellRef(row, columns + 1).ToA1()}"><v>{row}</v></c></row>""");
         string chart = ChartOverB.Replace("S!$A$1:$A$6", $"S!A2:{new CellRef(3, columns).ToA1()}", StringComparison.Ordinal)
             .Replace("S!$B$1:$B$6", $"S!{values}:{new CellRef(3, columns + 1).ToA1()}", StringComparison.Ordinal)
             .Replace("</c:barChart>", """</c:barChart><c:catAx><c:axId val="1"/><c:delete val="0"/><c:crossAx val="2"/><c:noMultiLvlLbl val="0"/></c:catAx><c:valAx><c:axId val="2"/><c:crossAx val="1"/></c:valAx>""", StringComparison.Ordinal);

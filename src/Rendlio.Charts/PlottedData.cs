@@ -150,10 +150,10 @@ internal sealed class CategoryLabels
     /// <summary>The one error a cache of numbers keeps, as an axis writes it.</summary>
     private const string NotAvailable = "#N/A";
 
-    private readonly Dictionary<int, string> _stated;
+    private readonly IReadOnlyDictionary<int, string> _stated;
     private readonly int _named;
 
-    private CategoryLabels(Dictionary<int, string> stated, int count, int named, bool hasOuterLevels)
+    private CategoryLabels(IReadOnlyDictionary<int, string> stated, int count, int named, bool hasOuterLevels)
     {
         _stated = stated;
         _named = named;
@@ -162,7 +162,7 @@ internal sealed class CategoryLabels
     }
 
     /// <summary>A plot with no categories.</summary>
-    internal static CategoryLabels None { get; } = new([], 0, 0, hasOuterLevels: false);
+    internal static CategoryLabels None { get; } = new(new SortedDictionary<int, string>(), 0, 0, hasOuterLevels: false);
 
     /// <summary>Whether these are the innermost of more levels of names than are drawn, and the others are left out (§2).</summary>
     internal bool HasOuterLevels { get; }

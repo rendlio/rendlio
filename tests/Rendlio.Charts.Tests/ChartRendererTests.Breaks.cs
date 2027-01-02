@@ -185,6 +185,22 @@ public sealed partial class ChartRendererTests
         PaintIn(200.0, 20.0, Under(names)).ShouldNotBeEmpty();
     }
 
+    /// <summary>So is one of its lines: what stands under it keeps its place beside lying bars that leave a name no room for a blank.</summary>
+    [Fact]
+    public void A_blank_between_two_line_breaks_is_an_empty_line()
+    {
+        string Drawn(string between)
+        {
+            using var one = new ChartRendererTests();
+            ChartSeries series = Named(["K", $"N\n{between}\nM"], [1.0, 2.0]);
+            return string.Join(';', one.PaintIn(30.0, 216.0, Chart(ColumnPlot() with { BarDir = BarDirection.Bar, Series = [series] }, Axes()))
+                .Select(static op => op is IrTextOp text ? $"{text.Unicode} {text.XPt} {text.YBaselinePt}" : op.ToString()));
+        }
+
+        Drawn("\u00A0").ShouldBe(Drawn(string.Empty));
+        Drawn("x").ShouldNotBe(Drawn(string.Empty));
+    }
+
     /// <summary>Columns over these names.</summary>
     private static ChartSpace Under(string[] names) =>
         Chart(ColumnPlot() with { Series = [Named(names, [.. Enumerable.Range(1, names.Length).Select(static at => (double)at)])] }, Axes());

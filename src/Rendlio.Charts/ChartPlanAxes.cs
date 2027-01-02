@@ -1092,6 +1092,7 @@ internal sealed partial class ChartPlanBuilder
 
             // Where not even a blank fits a line, every letter has its own, and so has the blank between two words (measured).
             int at = 0;
+            int before = lines.Count;
             foreach (string line in _text.Wrap(part, text.Font, text.SizePt, fit.CapPt, fit.Lines + 1))
             {
                 at = part.IndexOf(line, at, StringComparison.Ordinal) + line.Length;
@@ -1111,6 +1112,12 @@ internal sealed partial class ChartPlanBuilder
                 {
                     lines.Add(string.Empty);
                 }
+            }
+
+            // Blanks alone are a line without a letter, as they are where they fit.
+            if (lines.Count == before)
+            {
+                lines.Add(string.Empty);
             }
         }
 
