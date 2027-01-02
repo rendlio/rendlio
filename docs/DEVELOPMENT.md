@@ -91,6 +91,12 @@ is recorded in a form the suite enforces: it resolves every `runs-on:` through t
 `strategy.matrix`, fails on any it cannot resolve to a literal, and fails on a Windows or macOS
 runner that is not on the list — and equally on a list row that no longer matches any job.
 
+**The downloads themselves.** `release.yml` packs all four archives on Linux. `downloads.yml` starts them where their
+users do: after each release that is published, and by hand for any one, it takes the files from the release page on
+GitHub's own Windows, Linux (x64 and arm64) and macOS (arm64) machines, converts an invoice whose formulas have no saved
+result and looks for the numbers in the PDF. `python tools/try-download/try-download.py --help` does the same with a
+folder of files on your own computer.
+
 The class runs both ways: `File.Move(overwrite: true)` throws `UnauthorizedAccessException` on
 **Windows** only (RE-88, and why `src/Rendlio.Engine/TransientLockRetry.cs` exists). The `windows`
 leg is what sees that.

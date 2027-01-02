@@ -1,0 +1,100 @@
+# downloads.yml — the files of a release, started on the systems they are for
+#
+# release.yml packs every archive on Linux, for four systems. This takes the files of a published release the way a
+# stranger gets them, on GitHub's own machine of each kind, and tries them: unpack, start, convert an invoice whose
+# formulas have no saved result, and look for the numbers in the PDF. The package Rendlio.Sheets is tried in a new program,
+# from 1.1.0 on. tools/try-download/try-download.py says every step; it uses nothing else of this repository.
+#
+# It runs after each release that is published, and by hand for any one. Red = a download that does not work on its system.
+#
+# This workflow needs no secret and reads only. Keep it that way.
+
+name: downloads
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The release to try, such as v1.1.0. Empty: the latest one.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    name: ${{ matrix.rid }}
+    # The test workbooks are kept as releases too (test-workbooks-...), and no program is in those.
+    if: ${{ github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            file: zip
+            python: python
+          - os: ubuntu-latest
+            rid: linux-x64
+            file: tar.gz
+            python: python3
+          - os: ubuntu-24.04-arm
+            rid: linux-arm64
+            file: tar.gz
+            python: python3
+          - os: macos-latest
+            rid: osx-arm64
+            file: tar.gz
+            python: python3
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # For the program that is built with the package. The archives need no .NET, and that is part of what is tried.
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          global-json-file: global.json
+
+      - name: Fetch the files of the release
+        id: files
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          RID: ${{ matrix.rid }}
+          FILE: ${{ matrix.file }}
+        run: |
+          releases="https://github.com/$GITHUB_REPOSITORY/releases"
+          if [ -z "$TAG" ]; then
+            latest=$(curl -fsSIL --retry 5 -o /dev/null -w '%{url_effective}' "$releases/latest")
+            TAG="${latest##*/}"
+          fi
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::'$TAG' is not the tag of a release of ours"
+            exit 1
+          fi
+          version="${TAG#v}"
+          mkdir files
+          fetch() { curl -fsSL --retry 5 -o "files/$1" "$releases/download/$TAG/$1"; }
+          fetch SHA256SUMS.txt
+          fetch "rendlio-$version-$RID.$FILE"
+          library=""
+          if grep -qF "  Rendlio.Sheets.$version.nupkg" files/SHA256SUMS.txt; then
+            fetch "Rendlio.Sheets.$version.nupkg"
+            library="--library"
+          fi
+          ls -l files
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "library=$library" >> "$GITHUB_OUTPUT"
+
+      - name: Try them
+        env:
+          VERSION: ${{ steps.files.outputs.version }}
+          LIBRARY: ${{ steps.files.outputs.library }}
+          PYTHONIOENCODING: utf-8
+        run: ${{ matrix.python }} tools/try-download/try-download.py --files files --version "$VERSION" $LIBRARY

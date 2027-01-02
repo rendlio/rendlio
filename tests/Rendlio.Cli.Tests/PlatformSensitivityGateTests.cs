@@ -189,12 +189,15 @@ public sealed class PlatformSensitivityGateTests
     /// the whole suite on every pull request, <c>macos</c> once a week. <c>apps/**</c> still runs on
     /// Linux only, and a Windows desk still cannot see a Linux-only failure before CI does, so §6's
     /// checklist stands.</para>
+    /// <para><c>downloads.yml</c>'s <c>try</c> starts the files of a published release on the system each of
+    /// them is for. No test of this repository runs there, so it relaxes nothing either.</para>
     /// </remarks>
     private static readonly (string Workflow, string Job)[] NonLinuxLegs =
     [
         ("release.yml", "native-shim"),
         ("other-systems.yml", "windows"),
         ("other-systems.yml", "macos"),
+        ("downloads.yml", "try"),
     ];
 
     [Fact]
