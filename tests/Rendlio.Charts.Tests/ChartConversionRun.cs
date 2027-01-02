@@ -158,6 +158,10 @@ internal static class ChartConversionRun
     /// <returns>The absolute path.</returns>
     internal static string GoldenPath(string fixture) => RepoPaths.FixtureFile(fixture, GoldenName);
 
+    /// <summary>
+    /// Nothing is calculated: a formula without a result in one of these workbooks is there as a cell that no program has filled,
+    /// and it must stay one where the formula library is built too.
+    /// </summary>
     private static ConversionRequest Request(string path) => new()
     {
         Input = new InputInfo(
@@ -172,6 +176,7 @@ internal static class ChartConversionRun
             Dpi = ConvertOptions.DefaultDpi,
             Deterministic = true,
             ReferenceDate = ReferenceDate,
+            Recalculate = RecalcMode.Off,
         },
         Now = Instant,
         Entropy = EntropyBytes,
