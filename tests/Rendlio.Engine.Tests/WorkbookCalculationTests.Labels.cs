@@ -97,6 +97,54 @@ public sealed partial class WorkbookCalculationTests
     }
 
     /// <summary>
+    /// In a pivot chart every label that names cells follows them, those of a whole series and of a whole plot too, while its
+    /// values keep the copy. One that cannot be followed is told of there as in any chart.
+    /// </summary>
+    [Fact]
+    public void Every_kind_of_label_of_a_pivot_chart_follows_its_cells()
+    {
+        const string Pivot = """<c:pivotSource><c:name>[a]S!P</c:name><c:fmtId val="0"/></c:pivotSource><c:chart>""";
+        string chart = ChartOfCells.Replace("<c:chart>", Pivot, StringComparison.Ordinal);
+        string[] ofLabels = ["ChartSeries.LabelRange", "ChartTextRun.Cells", "DataLabels.Link"];
+
+        ChartSpace calculated = Load(Package(LabelRows, LabelNames, chart), RecalcMode.Auto).Loaded.Charts.Values.ShouldHaveSingleItem();
+        ILookup<string, DataRef> copies = Model(calculated).Where(static one => one.Value is DataRef).ToLookup(static one => one.Place, static one => (DataRef)one.Value);
+
+        ofLabels.Select(place => copies[place].Count()).ShouldBe([1, 2, 2], "a series and a plot have labels of both kinds");
+        ofLabels.SelectMany(place => copies[place]).SelectMany(static cells => cells.Points).ShouldAllBe(static point => point.Text == "11" || point.Text == "84");
+        copies["ChartSeries.Values"].ShouldHaveSingleItem().Points.ShouldHaveSingleItem().Number.ShouldBe(99);
+
+        string lost = LabelledChart(LinkedLabels("[0]!Five"), string.Empty).Replace("<c:chart>", Pivot, StringComparison.Ordinal);
+        KeptCopies(Load(Package(LabelRows, LabelNames, lost, drawing: ChartFrame), RecalcMode.Auto).Report).Count.ShouldBe(1);
+    }
+
+    /// <summary>A program often writes no copy: the calculated workbook has one for every label, and for categories that were numbers their texts.</summary>
+    [Fact]
+    public void Labels_without_a_copy_get_one_and_a_copy_of_numbers_becomes_one_of_texts()
+    {
+        string range = $"""<c:extLst><c:ext uri="x" xmlns:c15="{Microsoft}"><c15:datalabelsRange><c15:f>S!$B$1:$B$3</c15:f></c15:datalabelsRange></c:ext></c:extLst>""";
+        string numbers = OldNumbers.Replace("<c:ptCount", "<c:formatCode>0.00</c:formatCode><c:ptCount", StringComparison.Ordinal);
+        string chart = LabelledChart(LinkedLabels("S!$B$2"), range)
+            .Replace($"<c:strCache>{OldText}</c:strCache>", string.Empty, StringComparison.Ordinal)
+            .Replace($"<c15:dlblFieldTableCache>{OldText}</c15:dlblFieldTableCache>", string.Empty, StringComparison.Ordinal)
+            .Replace("<c:val>", $"<c:cat><c:numRef><c:f>S!$B$1:$B$3</c:f>{numbers}</c:numRef></c:cat><c:val>", StringComparison.Ordinal);
+
+        Copies(RecalcMode.Off).ShouldBe([(false, false, null, string.Empty), (false, false, null, string.Empty), (false, false, null, string.Empty), (true, true, "0.00", string.Empty)]);
+        Copies(RecalcMode.Auto).ShouldBe([(true, false, null, "11 84 kg"), (true, false, null, "84"), (true, false, null, "84"), (true, false, null, "11 84 kg")]);
+
+        (bool HasCache, bool IsNumeric, string? FormatCode, string Texts)[] Copies(RecalcMode mode)
+        {
+            ChartSeries series = Load(Package(LabelRows, LabelNames, chart, drawing: ChartFrame), mode).Loaded.Charts.Values.ShouldHaveSingleItem().PlotArea.Plots[0].Series[0];
+            IReadOnlyList<PointLabel> labels = series.Labels!.Points;
+            return
+            [
+                .. new[] { series.LabelRange, labels[0].Labels.Link, labels[1].Labels.Runs!.Single(static run => run.Field is "CELLREF").Cells, series.Categories }
+                    .Select(static cells => (cells!.HasCache, cells.IsNumeric, cells.FormatCode, string.Join(' ', cells.Points.Select(static point => point.Text)))),
+            ];
+        }
+    }
+
+    /// <summary>
     /// A calculated workbook shows no copy the file holds: a chart with cells in every place the model has for them, and
     /// all of them are read again. A new place for cells makes this fail until the chart here has it, and until it is filled.
     /// </summary>

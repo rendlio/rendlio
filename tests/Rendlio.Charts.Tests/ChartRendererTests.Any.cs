@@ -77,6 +77,63 @@ public sealed partial class ChartRendererTests
         }
     }
 
+    /// <summary>
+    /// Labels of any cells on the same charts: texts of blanks, of line ends, without a place to break and far too long, in
+    /// every way they can stand in their box and in frames of no size.
+    /// </summary>
+    /// <param name="family">The family of the chart's plot.</param>
+    [Theory]
+    [InlineData("pie")]
+    [InlineData("area")]
+    [InlineData("scatter")]
+    [InlineData("bar")]
+    [InlineData("combo")]
+    public void Labels_of_any_cells_are_drawn_and_drawn_the_same_again(string family)
+    {
+        string[] texts =
+        [
+            string.Empty, " ", "\n\n\n", "  two blanks\n first", "a\r\nb", new string('W', 60), string.Concat(Enumerable.Repeat("\U0001F642", 20)),
+            string.Concat(Enumerable.Repeat("日本語", 10)), string.Join(' ', Enumerable.Repeat("word", 50)), string.Join('\n', Enumerable.Repeat(" x ", 30)), "١٢٣ ٤٥٦",
+        ];
+        string?[] overflows = [null, "ellipsis", "clip", "overflow", "unheard-of"];
+        double?[] turns = [null, -90.0, 0.0, 45.0, 90.0, -33.0, 12.0];
+        ManualLayout?[] sizes = [null, null, new(null, null, null, 0.3, 0.1, null, null, null, null), new(null, null, null, 1e300, 1e-9, null, null, null, null)];
+
+        int cut = 0;
+        for (int number = 0; number < 2 * ChartsPerRow; number++)
+        {
+            string which = string.Create(CultureInfo.InvariantCulture, $"{family} {number}");
+            (ChartSpace chart, IrRect frame) = Oddity(family, number);
+            DataRef cells = Texts([.. Enumerable.Range(number, 4).Select(at => texts[at % texts.Length])]);
+            ChartTextRun field = new("[CELLREF]", new TextProps(null, number % 3 == 0 ? 20.0 : null, null, null, null, null, false, false)) { Field = "CELLREF", Cells = cells };
+            DataLabels labels = Off with
+            {
+                ShowRange = number % 4 == 3,
+                Link = number % 4 == 0 ? cells : number % 4 == 1 ? cells with { HasCache = false } : null,
+                Runs = number % 4 == 2 ? [field, new ChartTextRun("\n", null), field with { Field = "CELLRANGE" }, field] : null,
+                Body = new TextBody(turns[number % turns.Length], null, NoWrap: number % 9 == 8, overflows[number % overflows.Length]),
+                Size = sizes[number / 3 % sizes.Length],
+                Fill = Solid(Rgba.FromRgb(1, 2, 3)),
+            };
+            chart = chart with
+            {
+                PlotArea = chart.PlotArea with
+                {
+                    Plots = [.. chart.PlotArea.Plots.Select(plot => plot with { Series = [.. plot.Series.Select(one => one with { Labels = labels, LabelRange = cells })] })],
+                },
+            };
+
+            IReadOnlyList<IrOp> ops = OddOps(chart, frame, which);
+            Unbalanced(ops).ShouldBe(0, which);
+            ops.SelectMany(NumbersOf).Where(static value => !(Math.Abs(value) < FarthestPt)).ShouldBeEmpty(which);
+
+            OddOps(chart, frame, which).Select(Written).SequenceEqual(ops.Select(Written)).ShouldBeTrue(which);
+            cut += ops.OfType<IrTextOp>().Any(static op => op.Unicode.EndsWith('…')) ? 1 : 0;
+        }
+
+        cut.ShouldBeGreaterThan(0, "some of them have to be cut");
+    }
+
     /// <summary>One chart through a renderer of its own, so that nothing the chart before left behind can help.</summary>
     private static IReadOnlyList<IrOp> OddOps(ChartSpace chart, IrRect frame, string which)
     {

@@ -272,8 +272,63 @@ public sealed partial class ChartRendererTests
     [InlineData("1\n2\n3\n4\n5\n6\n7\n8\n  iiWWWWWW\nlast", "…")]
     [InlineData("1\n2\n3\n4\n5\n6\n7\n8\n iiWWWWWW\nlast", "…")]
     [InlineData("1\n2\n3\n4\n5\n6\n7\n8\n WWWWW\nlast", " WWWWW…")]
+    [InlineData("1\n2\n3\n4\n5\n6\n7\n8\n WWWWWWW\nlast", "…")]
     public void The_ellipsis_stands_where_the_text_was_cut(string text, string expected) =>
         LinesOf(text, null)[^1].Unicode.ShouldBe(expected);
+
+    /// <summary>What was cut off a line takes no room: the line stands in the middle of the others, and the box is as wide as what is drawn.</summary>
+    [Theory]
+    [InlineData("1\n2\n3\n4\n5\n6\n7\n8\nii WWWWWW\nlast", "ii…")]
+    [InlineData("1\n\n\n\n\n\n\n\n\n\nlast", "…")]
+    public void A_cut_line_is_as_wide_as_what_is_left_of_it(string text, string last)
+    {
+        DataLabels own = Off with { Link = Texts(text), Position = "ctr", Fill = Solid(Rgba.FromRgb(1, 2, 3)) };
+        ChartSeries series = Series(0, "one", [10.0]) with { Labels = Off with { Points = [new PointLabel(0, own)] } };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot() with { Series = [series] }, [Axes()[0], Axes()[1] with { Deleted = true }]));
+
+        IrTextOp[] lines = [.. ops.OfType<IrTextOp>().Where(static op => op.Unicode != "cat0")];
+        lines[^1].Unicode.ShouldBe(last);
+        IrRect box = Rects(ops, 0x010203FFu).ShouldHaveSingleItem();
+        box.W.ShouldBe(lines.Max(Advance) + 6.0, 0.001);
+        lines.ShouldAllBe(line => Math.Abs(line.XPt + (Advance(line) / 2.0) - box.X - (box.W / 2.0)) < 0.001);
+    }
+
+    /// <summary>The ellipsis looks like the letter before it, and not like the words it stands for.</summary>
+    [Fact]
+    public void The_ellipsis_looks_like_the_letter_before_it()
+    {
+        static TextProps In(Rgba colour) => new(null, 10.0, null, null, colour, null, false, false);
+        DataLabels own = Off with
+        {
+            Runs = [new ChartTextRun("1\n2\n3\n4\n5\n6\n7\n8\nii", In(Rgba.FromRgb(200, 0, 0))), new ChartTextRun(" WWWWWW\nlast", In(Rgba.FromRgb(0, 0, 200)))],
+            Position = "ctr",
+        };
+        ChartSeries series = Series(0, "one", [10.0]) with { Labels = Off with { Points = [new PointLabel(0, own)] } };
+
+        IrTextOp last = Paint(Chart(ColumnPlot() with { Series = [series] }, [Axes()[0], Axes()[1] with { Deleted = true }]))
+            .OfType<IrTextOp>().Last(static op => op.Unicode != "cat0");
+
+        last.Unicode.ShouldBe("ii…");
+        last.Rgba.ShouldBe(0xC80000FFu);
+    }
+
+    /// <summary>Each line takes the height of its own letters: of 10, 20 and 10 pt two lines stand in the room of three and a half of 10.</summary>
+    [Fact]
+    public void A_line_of_larger_letters_takes_more_of_the_room()
+    {
+        static ChartTextRun Of(string text, double sizePt) => new(text, new TextProps(null, sizePt, null, null, null, null, false, false));
+        DataLabels own = Off with
+        {
+            Runs = [Of("one\n", 10.0), Of("two\n", 20.0), Of("three\n", 10.0), Of("four", 10.0)],
+            Position = "ctr",
+            Size = new ManualLayout(null, null, null, 0.5, ((3.5 * Line10) + 3.0) / 240.0, null, null, null, null),
+        };
+        ChartSeries series = Series(0, "one", [10.0]) with { Labels = Off with { Points = [new PointLabel(0, own)] } };
+
+        Paint(Chart(ColumnPlot() with { Series = [series] }, [Axes()[0], Axes()[1] with { Deleted = true }]))
+            .OfType<IrTextOp>().Where(static op => op.Unicode != "cat0").Select(static op => op.Unicode).ShouldBe(["one", "two…"]);
+    }
 
     /// <summary>A label of a stated size has the lines that stand in it between its edges, and one line in every size.</summary>
     [Theory]
@@ -311,6 +366,7 @@ public sealed partial class ChartRendererTests
     [InlineData("Feb 20 kg", "Feb 20 kg")]
     [InlineData("Feb||20 kg", "Feb 20 kg")]
     [InlineData("", null)]
+    [InlineData("  ", null)]
     public void A_linked_label_is_the_text_of_its_cells(string cells, string? expected)
     {
         DataLabels own = Off with { Link = Texts(cells.Split('|')) };
@@ -381,6 +437,7 @@ public sealed partial class ChartRendererTests
     /// </summary>
     [Theory]
     [InlineData("range", true)]
+    [InlineData("range of one point", true)]
     [InlineData("field of the range", true)]
     [InlineData("linked", true)]
     [InlineData("field", true)]
@@ -394,6 +451,7 @@ public sealed partial class ChartRendererTests
         DataLabels labels = what switch
         {
             "range" => Off with { ShowRange = true },
+            "range of one point" => Off with { Points = [new PointLabel(0, Off with { ShowRange = true })] },
             "field of the range" => Point(own with { Runs = [new ChartTextRun("[CELLRANGE]", null) { Field = "CELLRANGE" }] }),
             "field" => Point(own with { Runs = [new ChartTextRun("[CELLREF]", null) { Field = "CELLREF", Cells = none }] }),
             "linked" => Point(own with { Link = none }),
@@ -812,6 +870,17 @@ public sealed partial class ChartRendererTests
         texts.Length,
         null,
         [.. texts.Select(static (text, at) => new CachePoint(at, null, text, null))]);
+
+    /// <summary>A label whose cells the file holds no copy of shows what its flags ask for, and is no empty one.</summary>
+    [Fact]
+    public void A_linked_label_without_a_copy_shows_what_its_flags_say()
+    {
+        DataLabels own = Off with { ShowValue = true, Link = Texts() with { HasCache = false, Reference = "S!$A$1" } };
+        ChartSeries series = Series(0, "one", [10.0]) with { Labels = Off with { Points = [new PointLabel(0, own)] } };
+
+        Paint(Chart(ColumnPlot() with { Series = [series] }, [Axes()[0], Axes()[1] with { Deleted = true }]))
+            .OfType<IrTextOp>().Select(static op => op.Unicode).ShouldBe(["10", "cat0"], ignoreOrder: true);
+    }
 
     /// <summary>A copy of cells that counts how many of them are looked at.</summary>
     private sealed class CountedPoints(int count, Func<int, string> text) : IReadOnlyList<CachePoint>

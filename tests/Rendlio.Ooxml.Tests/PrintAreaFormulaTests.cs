@@ -387,6 +387,8 @@ public sealed class PrintAreaFormulaTests
     [InlineData("MAX(COUNTA(OFFSET(S!$A$1,0,0,ROW(S!$A$9),1)))")]
     [InlineData("MAX(COUNTA(INDIRECT(\"S!A1:A\"&ROW(S!$A$2:$A$9))))")]
     [InlineData("LinesOf")]
+    [InlineData("AND(ROWS(OFFSET(S!$A$1,0,0,ROW(S!$A$2:$A$9),1))=2)+3")]
+    [InlineData("SUM(IFERROR(OFFSET(S!$F$1,ROW(S!$A$1:$A$3),0),1))")]
     [InlineData("MAX(ROW(S!$A$2:$A$9)*(S!$A$2:$A$9<>\"\"))")]
     [InlineData("ROWS(ROW(S!$A$2:$A$9))")]
     [InlineData("COUNT(MATCH(5,S!$F$1:$F$6,ROW(S!$A$1:$A$2)-1))")]

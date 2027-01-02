@@ -12,7 +12,7 @@ namespace Rendlio.Layout.Tests;
 /// <remarks>
 /// The rows stand one after the other, each a letter, with the times it is repeated: <c>.</c> states no height, <c>d</c> states
 /// the sheet's own, <c>e</c> 14.5 pt, <c>D</c> 15, <c>B</c> 29.25 and <c>C</c> 73.5; <c>f</c> is fixed at 10.5 pt, <c>s</c> at
-/// 15, <c>F</c> at 29.25, <c>H</c> at 73.5 and <c>l</c> at just a line; <c>x</c> is hidden and <c>-</c> is not in the file. A
+/// 15, <c>F</c> at 29.25, <c>H</c> at 73.5, <c>T</c> at 1,000 and <c>l</c> at just a line; <c>x</c> is hidden and <c>-</c> is not in the file. A
 /// <c>'</c> stands behind a row that holds a typed text of five lines. The rows behind the last one are not in the file either.
 /// A row with a typed text is as high above the limit as below it, so that among such rows Excel's pages do not tell which
 /// one is the last.
@@ -162,6 +162,27 @@ public sealed class FirstWindowTests
         Last(rows, window, SheetFormat.Unspecified with { DefaultRowHeightPt = defaultPt, ZeroHeight = true }, emptyPx).ShouldBe(last);
     }
 
+    /// <summary>A row is no higher than the 409.5 pt Excel makes of one, whatever the file says: 955 pixels, and eleven rows below it.</summary>
+    [Fact]
+    public void A_row_beyond_the_highest_there_is_leaves_room_for_others()
+    {
+        Last("T .*60", SheetWindow.Unspecified).ShouldBe(12);
+    }
+
+    /// <summary>A hidden row takes no room, but behind rows that have filled the window it is in it no more.</summary>
+    [Fact]
+    public void Hidden_rows_behind_a_gap_that_fills_the_window_are_not_in_it()
+    {
+        Last(". -*60 x*5 .*10", SheetWindow.Unspecified).ShouldBe(39);
+    }
+
+    /// <summary>A row that has a height has a pixel of the window at any zoom, so that a window ends, and the work on its rows with it.</summary>
+    [Fact]
+    public void A_window_has_no_more_rows_than_pixels()
+    {
+        Last(".*3", SheetWindow.Unspecified with { ZoomPercent = 10 }, SheetFormat.Unspecified with { DefaultRowHeightPt = 1.0, CustomHeight = true }).ShouldBe(1337);
+    }
+
     [Theory]
     [InlineData(CellRef.MaxRow, 100, 0, 0.0)]
     [InlineData(CellRef.MaxRow, 10, CellRef.MaxRow, 0.0)]
@@ -224,6 +245,7 @@ public sealed class FirstWindowTests
         'l' => PlainRow(index) with { HeightPt = LinePx * 72.0 / 168.0, CustomHeight = true },
         'F' => PlainRow(index) with { HeightPt = 29.25, CustomHeight = true },
         'H' => PlainRow(index) with { HeightPt = 73.5, CustomHeight = true },
+        'T' => PlainRow(index) with { HeightPt = 1000.0, CustomHeight = true },
         'x' => PlainRow(index) with { Hidden = true },
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "no such row"),
     };

@@ -532,6 +532,23 @@ public sealed class WorksheetReaderTests
             .ShouldBe(SheetWindow.Unspecified, "columns alone are divided");
     }
 
+    /// <summary>A length of the file has a point, also where the computer's language writes a comma and groups with the point.</summary>
+    [Fact]
+    public void A_pane_is_read_the_same_in_every_language()
+    {
+        CultureInfo before = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+            Window("<sheetView zoomScale=\"85\"><pane ySplit=\"2500.5\" topLeftCell=\"A30\"/></sheetView>")
+                .ShouldBe(new SheetWindow(1, 85, true, new LowerPane(30, 0, 2500.5 / 20.0)));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
     [Theory]
     [InlineData("topLeftCell=\"A0\"")]
     [InlineData("topLeftCell=\"A1048577\"")]

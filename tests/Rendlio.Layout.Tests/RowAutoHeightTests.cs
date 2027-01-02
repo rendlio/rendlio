@@ -141,6 +141,54 @@ public sealed class RowAutoHeightTests
         ];
     }
 
+    /// <summary>
+    /// What is turned and wraps counts in the window as high as its row is laid out for it, and a row that keeps its stored
+    /// height for such a number counts with that. 404 pixels are left under the fixed row.
+    /// </summary>
+    [Theory]
+    [InlineData(false, 6, 11)]
+    [InlineData(true, 4, 13)]
+    public void A_row_of_turned_lines_counts_in_the_window_as_high_as_it_becomes(bool isNumber, int lastTurned, int lastInWindow)
+    {
+        Cell calculated = TestSheets.Text("A1", "x", WrappedXf) with { SavedValue = CellValue.Blank.Instance };
+        var cells = new Measured(new AutoHeightCell(60, 4, OnBaseline: true)) { NumbersLackRoom = true };
+        Row fixedOne = Row(1) with { HeightPt = 400.0, CustomHeight = true };
+        Sheet sheet = Of(
+        [
+            fixedOne,
+            .. Enumerable.Range(2, lastTurned - 1).Select(place => isNumber
+                ? Row(place, Number("A1", 1, LargeSlantedLinesXf) with { Ref = new CellRef(place, 1) }) with { HeightPt = 30.0 }
+                : Row(place, TestSheets.Text("A1", "slanted", LargeSlantedLinesXf) with { Ref = new CellRef(place, 1) })),
+            .. Enumerable.Range(lastTurned + 1, 30).Select(place => Row(place, calculated with { Ref = new CellRef(place, 1) })),
+        ]);
+
+        int[] asked = [2, lastInWindow, lastInWindow + 1];
+        Pass(sheet, cells)
+            .Grow(Grid([.. asked.Select(static place => new RowMetric(place, 99.0, Hidden: false, AutoGrown: false))]), Range("A1", "C90"))
+            .Rows.Select(static row => Px(row.HeightPt)).ShouldBe([isNumber ? StoredPx : 60, 20, 60]);
+    }
+
+    /// <summary>
+    /// The window is one of the display, whatever the same row has on paper. Under the fixed row stand eleven rows of 34 pixels,
+    /// and of the twelfth there are 30: more than a line of the workbook's font, which has 20 there and 40 on paper.
+    /// </summary>
+    [Fact]
+    public void The_window_counts_the_pixels_of_the_display()
+    {
+        Cell calculated = TestSheets.Text("A1", "x", WrappedXf) with { SavedValue = CellValue.Blank.Instance };
+        Sheet sheet = Of(
+            [
+                Row(1) with { HeightPt = 400.0, CustomHeight = true },
+                .. Enumerable.Range(2, 89).Select(place => Row(place, calculated with { Ref = new CellRef(place, 1) })),
+            ],
+            columns: [StyledColumns(3, 3, LargeXf)]);
+        var twice = new PrintedGrid(DisplayDigitPx: 10, PrintedDigitPx: 20, DisplayLinePx: 20, PrintedLinePx: 40);
+
+        new RowAutoHeight(sheet, Table, new Measured(new AutoHeightCell(60, 4, OnBaseline: true)), ErrorDisplay.Displayed, twice, LayoutReport.Builder())
+            .Grow(Grid([.. Enumerable.Range(13, 2).Select(static place => new RowMetric(place, 99.0, Hidden: false, AutoGrown: false))]), Range("A1", "C90"))
+            .Rows.Select(static row => Px(row.HeightPt)).ShouldBe([2 * 34, 2 * 63]);
+    }
+
     /// <summary>A column in a larger font makes the rows higher that state no height, so that the window ends sooner.</summary>
     [Fact]
     public void A_column_in_a_larger_font_shortens_the_window()
@@ -399,6 +447,9 @@ public sealed class RowAutoHeightTests
         /// <summary>What is asked where nothing may be reported, or <see langword="null"/> for this one.</summary>
         internal Measured? Apart { get; init; }
 
+        /// <summary>Whether a number finds no room at its slant, so that it asks for nothing.</summary>
+        internal bool NumbersLackRoom { get; init; }
+
         public IAutoHeightCells Unreported => Apart ?? this;
 
         public ExcelLine? Line(int fontId, ReportLocation? drawnAt) => Lines[fontId];
@@ -408,7 +459,7 @@ public sealed class RowAutoHeightTests
             ArgumentNullException.ThrowIfNull(site);
             Asked.Add(site.Cell.Ref);
             RoomsPt.Add(site.HeightPt);
-            return text;
+            return NumbersLackRoom && site.Cell.Value is CellValue.Number ? null : text;
         }
     }
 }
