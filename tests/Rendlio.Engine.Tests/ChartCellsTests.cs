@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using Rendlio.Charts;
 using Rendlio.Ir;
 using Rendlio.Report;
@@ -56,6 +57,100 @@ public sealed class ChartCellsTests
         run.Report.Warnings.ShouldNotContain(static one => one.Code == ChartWarnings.SeriesHasNoCache);
         string.Join(' ', run.Report.Features.Where(static one => one.Id.StartsWith("F-CHT-", StringComparison.Ordinal)
             || one.Id.StartsWith("F-REC-", StringComparison.Ordinal)).Select(static one => one.Id + one.Detail)).ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// The cells of most charts stand on another sheet than the chart. They are read there whether that sheet is printed or not,
+    /// because it is hidden or was not asked for.
+    /// </summary>
+    [Theory]
+    [InlineData("visible", null, 2)]
+    [InlineData("visible", "S", 1)]
+    [InlineData("hidden", null, 1)]
+    [InlineData("veryHidden", "S", 1)]
+    public void The_cells_can_stand_on_a_sheet_that_does_not_print(string state, string? asked, int pages)
+    {
+        string axes = AxesWithoutFormat.Replace("<c:axPos", "<c:delete val=\"0\"/><c:axPos", StringComparison.Ordinal);
+        string chart = Chart(Series("Data!$B$1", "Data!$A$2:$A$4", "Data!$B$2:$B$4", Nothing, Nothing), axes);
+        string frame = ChartFrame.Replace("cx=\"900000\" cy=\"400000\"", "cx=\"3600000\" cy=\"2160000\"", StringComparison.Ordinal);
+        byte[] package = Changed(
+            Package("<row r=\"1\"/>", chart: chart, drawing: frame),
+            ("xl/workbook.xml", text => text.Replace(
+                "</sheets>", $"""<sheet name="Data" sheetId="2" state="{state}" r:id="rId3"/></sheets>""", StringComparison.Ordinal)),
+            ("xl/_rels/workbook.xml.rels", static text => text.Replace(
+                "</Relationships>",
+                """
+                <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>
+                """,
+                StringComparison.Ordinal)),
+            ("[Content_Types].xml", static text => text.Replace(
+                "</Types>",
+                """
+                <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>
+                """,
+                StringComparison.Ordinal)),
+            ("xl/worksheets/sheet2.xml", static _ => $"""
+                <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{Shares}</sheetData></worksheet>
+                """));
+        using var directory = new OutputDirectory();
+        string path = directory.PathTo("in.xlsx");
+        File.WriteAllBytes(path, package);
+
+        using ConversionRunResult run = ConversionRun.Run(
+            asked is null ? null : ConversionRun.Options() with { Sheets = [asked] }, emitIr: true, path: path);
+
+        IReadOnlyList<IrPage> printed = IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName))).Pages;
+        printed.Count.ShouldBe(pages);
+        List<string> words = [.. printed[0].Ops.OfType<IrTextOp>().Select(static op => op.Unicode)];
+        words.Where(static text => text.Contains('/', StringComparison.Ordinal)).ShouldBe(["2/1/2026", "3/1/2026", "4/1/2026"]);
+        words.ShouldContain("60%");
+        run.Report.Warnings.ShouldNotContain(static one => one.Code == ChartWarnings.SeriesHasNoCache);
+    }
+
+    /// <summary>The cells of a chart are found in a sheet whose rows and cells stand in no order, which no Excel writes.</summary>
+    [Fact]
+    public void Rows_and_cells_may_stand_in_any_order()
+    {
+        const string rows = """
+            <row r="4"><c r="B4" s="1"><v>0.25</v></c><c r="A4" s="2"><v>46113</v></c></row>
+            <row r="2"><c r="B2" s="1"><v>0.35</v></c><c r="A2" s="2"><v>46054</v></c></row>
+            <row r="1"><c r="B1" t="str"><v>Share</v></c></row>
+            <row r="3"><c r="C3"><v>7</v></c><c r="A3" s="2"><v>46082</v></c><c r="B3" s="1"><v>0.5</v></c></row>
+            """;
+
+        ChartSeries series = Drawn(rows, Series("S!$B$1", "S!$A$2:$A$4", "S!$B$2:$B$4", Nothing, Nothing), Calculation).ShouldHaveSingleItem();
+
+        series.Name.ShouldBe("Share");
+        (Points(series.Values), series.Values!.FormatCode).ShouldBe(("0:0.35 1:0.5 2:0.25", "0%"));
+        (Points(series.Categories), series.Categories!.FormatCode).ShouldBe(("0:46054 1:46082 2:46113", "m/d/yyyy"));
+    }
+
+    /// <summary>
+    /// A hidden column takes its point with it and no other, however the file writes the spans: up to the last column of a sheet,
+    /// side by side, or one within another. The chart goes over B2:E2.
+    /// </summary>
+    [Theory]
+    [InlineData("1-1 6-16384", "0:1 1:2 2:3 3:4")]
+    [InlineData("5-16384", "0:1 1:2 2:3")]
+    [InlineData("3-3", "0:1 1:3 2:4")]
+    [InlineData("3-3 4-4", "0:1 1:4")]
+    [InlineData("3-5 4-4", "0:1")]
+    [InlineData("2-5", null)]
+    public void Only_the_points_of_hidden_columns_are_left_out(string hidden, string? expected)
+    {
+        string columns = string.Concat(hidden.Split(' ').Select(static span => span.Split('-'))
+            .Select(static span => $"""<col min="{span[0]}" max="{span[1]}" hidden="1"/>"""));
+        byte[] package = Changed(
+            Package(
+                """<row r="2"><c r="B2"><v>1</v></c><c r="C2"><v>2</v></c><c r="D2"><v>3</v></c><c r="E2"><v>4</v></c></row>""",
+                Calculation,
+                Chart(Series(null, null, "S!$B$2:$E$2", Nothing, Nothing)),
+                version: WorkbookCalculationTests.Version),
+            ("xl/worksheets/sheet1.xml", text => text.Replace("<sheetData>", $"<cols>{columns}</cols><sheetData>", StringComparison.Ordinal)));
+
+        IReadOnlyList<ChartSeries> series = Load(package, RecalcMode.Off).Loaded.Charts.Values.Single().PlotArea.Plots[0].Series;
+
+        series.Select(static one => Points(one.Values)).ShouldBe(expected is null ? [] : [expected]);
     }
 
     /// <summary>
@@ -571,6 +666,36 @@ public sealed class ChartCellsTests
         string kind = textCopy == OldText ? "strRef" : "numRef";
         string named = categories is null ? "" : $"<c:cat><c:{kind}><c:f>{categories}</c:f>{textCopy}</c:{kind}></c:cat>";
         return $"<c:ser><c:idx val=\"0\"/>{told}{named}<c:val><c:numRef><c:f>{values}</c:f>{copy}</c:numRef></c:val></c:ser>";
+    }
+
+    /// <summary>A package with the text of some parts changed. One that is not there begins empty.</summary>
+    private static byte[] Changed(byte[] package, params (string Part, Func<string, string> Change)[] changes)
+    {
+        using var bytes = new MemoryStream();
+        bytes.Write(package);
+        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            foreach ((string part, Func<string, string> change) in changes)
+            {
+                string before = string.Empty;
+                if (zip.GetEntry(part) is { } entry)
+                {
+                    using (var reader = new StreamReader(entry.Open()))
+                    {
+                        before = reader.ReadToEnd();
+                    }
+
+                    entry.Delete();
+                }
+
+                string after = change(before);
+                after.ShouldNotBe(before, part);
+                using var writer = new StreamWriter(zip.CreateEntry(part).Open());
+                writer.Write(after);
+            }
+        }
+
+        return bytes.ToArray();
     }
 
     private static string? Points(DataRef? data) => data is null
