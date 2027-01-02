@@ -31,8 +31,8 @@ public sealed class TableKeyTests
     ];
 
     /// <summary>
-    /// Rows, columns and the places of a chart's categories. None is above 1,048,576, so that about a thousand at the most
-    /// can come to one place of a table.
+    /// Rows, columns, the places of a chart's categories and the dots of a picture. None is above 1,048,576, so that about a
+    /// thousand at the most can come to one place of a table.
     /// </summary>
     private static readonly string[] OfTheGrid =
     [
@@ -40,7 +40,7 @@ public sealed class TableKeyTests
         "ChartPlanBuilder.PaintBarLabels", "ChartPlanBuilder.PaintLabels", "ChartPlanBuilder.ReadRing", "ConditionalFormatLayer.Page",
         "DrawingLayer.GrownHeights", "EdgesUnderText._edges", "GridlinePage._seamColumns", "GridlinePage._seamRows", "HeadingLayer._letters",
         "LeaningCells..ctor", "LeaningCells.Slanted", "LeaningCells._asked", "LeaningCells._columnBeside", "LeaningCells._rowBeside",
-        "MergedCellsReader._bands", "PageContent._measured", "PivotTitles.On", "Recalculation.WithMore", "RowAutoHeight._baselines",
+        "MergedCellsReader._bands", "PageContent._measured", "PivotTitles.On", "Recalculation.WithMore", "RepeatedPictures._held", "RowAutoHeight._baselines",
         "RowAutoHeight._heights", "SheetCells..ctor", "SheetPaginator.Paginate", "Stacks.Of", "StyledPivot._columns", "StyledPivot._looks",
         "StyledTable._columns", "StyledTable._looks",
     ];
@@ -51,7 +51,7 @@ public sealed class TableKeyTests
         "BuiltInFormatCodes..cctor", "BuiltInFormatCodes.BuildReservedAliases", "BuiltInFormatCodes.MachineComposedIds", "BuiltInFormatCodes.Pinned",
         "BuiltInFormatCodes.ReservedAliases", "CategoryLabels..cctor", "CellCheckBoxes.None", "CultureData.ByLocaleId", "ExcelFonts.Load",
         "LocaleNames.Load", "PaperSizes..cctor", "PaperSizes.Table", "RegionalComposer.Compose", "ShapingFeatures..cctor", "CellContentLayout.Uneven",
-        "FitTitles..ctor", "HeaderFooterComposer._recordOf", "JpegWriter.WriteQuantization", "RepeatedPictures._held", "ShapeTextRules.Bullets",
+        "FitTitles..ctor", "HeaderFooterComposer._recordOf", "JpegWriter.WriteQuantization", "ShapeTextRules.Bullets",
         "StyledTable._placeIds", "TiffDecoder.CountPages",
     ];
 
@@ -81,8 +81,11 @@ public sealed class TableKeyTests
         tables.ShouldContain(static table => table.Place == "ChartPlanBuilder.ReadLook" && table.Key.Name == "NumberKey");
         tables.ShouldContain(static table => table.Key.Name == "FrameLook");
 
-        HashSet<string> known = [.. CountedByUs, .. OfTheGrid, .. OursOrShort];
-        tables.Where(table => HashOf(table.Key) != Hash.Mixed && !known.Contains(table.Place))
+        // What a number of our own stands beside in a key is looked at all the same.
+        HashSet<string> counted = [.. CountedByUs, .. OfTheGrid];
+        tables.Where(table => HashOf(table.Key) != Hash.Mixed
+                && !OursOrShort.Contains(table.Place)
+                && !(counted.Contains(table.Place) && Members(table.Key).All(static member => HashOf(member) != Hash.Chosen)))
             .Select(static table => $"{table.Place}, by {table.Key}")
             .Distinct()
             .Order(StringComparer.Ordinal)
@@ -123,9 +126,9 @@ public sealed class TableKeyTests
             return Hash.Whole;
         }
 
-        if (type.IsGenericType && type.Name.StartsWith("ValueTuple`", StringComparison.Ordinal))
+        if (IsTuple(type))
         {
-            return Stir(type.GenericTypeArguments.Select(HashOf));
+            return Stir(Members(type).Select(HashOf));
         }
 
         // By reference; what stands behind an abstract one is what is kept.
@@ -151,6 +154,10 @@ public sealed class TableKeyTests
             : asked.Contains(typeof(HashCode)) ? Stir(members)
             : Hash.Chosen;
     }
+
+    private static bool IsTuple(Type type) => type.IsGenericType && type.Name.StartsWith("ValueTuple`", StringComparison.Ordinal);
+
+    private static Type[] Members(Type key) => IsTuple(key) ? key.GenericTypeArguments : [key];
 
     private static Hash Stir(IEnumerable<Hash> members) => members.Sum(static member => (int)member) > 1 ? Hash.Chosen : Hash.Mixed;
 
