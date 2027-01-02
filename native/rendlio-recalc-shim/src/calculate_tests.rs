@@ -623,11 +623,12 @@ fn a_formula_of_one_operator_over_and_over_ends_nothing() {
         ("A1-", "C1=-5458"),
         ("A2+1%+", "C1=4110.65"),
         ("--1-", "C1=-2047"),
+        ("A1:", "C1=2"),
     ] {
         let all = on_a_small_stack(move || below_c1(&[chain(part, 8_192)]).results().unwrap());
         assert!(all[0].contains(expected), "{part}: {}", &all[0][..40.min(all[0].len())]);
     }
-    for part in ["-", "+", "A1,", "A1 ", "A1:", "(", "@", "2^", "NOT(", "{"] {
+    for part in ["-", "+", "A1,", "A1 ", "(", "@", "2^", "NOT(", "{"] {
         let refused = on_a_small_stack(move || {
             below_c1(&[chain(part, 8_192)]).open().refused.first().cloned()
         });

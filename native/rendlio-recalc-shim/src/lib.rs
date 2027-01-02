@@ -868,12 +868,17 @@ fn read_names(
 /// text, and every rule would silently match nothing.
 pub(crate) fn parse_formula(text: &str) -> Result<ASTNode, String> {
     let text = brackets::to_the_letter(text);
-    if text.starts_with('=') {
+    let tree = if text.starts_with('=') {
         formualizer_parse::parse(text.as_ref())
     } else {
         formualizer_parse::parse(format!("={text}"))
     }
-    .map_err(|e| format!("{e:?}"))
+    .map_err(|e| format!("{e:?}"))?;
+    if text.contains('[') {
+        tables::apart_from_cells(&tree)
+    } else {
+        Ok(tree)
+    }
 }
 
 /// The engine kinds that carry FS-01 §4.3's ordinals on the wire.

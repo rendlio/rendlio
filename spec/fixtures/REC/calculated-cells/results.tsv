@@ -3719,5 +3719,17 @@ Stock	H8	SUM([0]!Stock[Quantity])+SUM(Jan!Stock[Quantity])	n:23
 Stock	H9	SUM(Stock[[#Data],[#Totals],Quantity])	n:23
 Stock	H10	COUNTA(Stock[[#All],Item:[Quantity]])	n:10
 Stock	H11	COUNTA(Stock[Item:Quantity])+SUM(Stock[Item:Quantity])	e:Ref
+Stock	H12	SUM(C4:Stock[[#Totals],[Price, net]])	n:110.83333333333333
+Stock	H13	SUM(Stock[Quantity]:C5)	n:393.3333333333333
+Stock	H14	SUM(Jan!B2:Stock[Quantity])	e:Value
+Stock	H15	COUNT(Jan!B2:Stock[Quantity])	n:0
+Stock	H16	SUM(B2:Stock[Nowhere])	e:Ref
+Stock	H17	SUM(D4:B2:C3)	n:815.875
 Stock	J2:J4	[Quantity]*2	e:Ref	e:Ref	e:Ref
 Stock	K2:K4	Stock[Quantity]*2	n:8	n:2	n:13
+Stock	L2	SUM(B$2:Stock[[#This Row],[Quantity]])	n:4
+Stock	L3	SUM(B$2:Stock[[#This Row],[Quantity]])	n:5
+Stock	L4	SUM(B$2:Stock[[#This Row],[Quantity]])	n:11.5
+Stock	M2	SUM(Stock[[#Headers],[Quantity]]:Stock[[#This Row],[Quantity]])	n:4
+Stock	M3	SUM(Stock!B$2:[[#This Row],Quantity])	e:Ref
+Stock	M4	B$4:Stock[[#This Row],[Quantity]]	n:6.5

@@ -14,6 +14,8 @@
 //!
 //! * a reference that names no table, `[Amount]`, is one to the table its formula stands in, the header and
 //!   the totals with it. Outside of every table it is `#REF!`, and in a defined name wherever that is read;
+//! * a range can end in a table, `C$3:Sales[[#This Row],[Amount]]` as a running total has it, and begin in one.
+//!   It is the block around both of its ends;
 //! * `[#Headers]` and `[#Totals]` add nothing to the other parts of a reference where the table has no such
 //!   row, and are `#REF!` alone;
 //! * a table or a column that is not there is `#REF!`. Names are the same by the rules of a language and not
@@ -22,9 +24,12 @@
 use std::collections::{HashMap, HashSet};
 
 use formualizer_common::{ExcelErrorKind, LiteralValue};
-use formualizer_parse::parser::{ASTNode, ASTNodeType, ReferenceType, SpecialItem, TableSpecifier};
+use formualizer_parse::parser::{
+    ASTNode, ASTNodeType, ReferenceType, SpecialItem, TableReference, TableSpecifier,
+};
 
 use crate::brackets;
+use crate::cells::Block;
 use crate::corrections::{error, literal};
 use crate::reanchor::map_children;
 
@@ -111,6 +116,33 @@ enum Not {
     Known(String),
 }
 
+/// `tree` with every range that ends in a table as the range it is. The parser takes the cell and the colon of
+/// `C$3:Sales[[#This Row],[Amount]]` for the front of the table's name, and no name has a colon.
+pub fn apart_from_cells(tree: &ASTNode) -> Result<ASTNode, String> {
+    let mut failed = None;
+    let tree = walk(tree, &mut |reference, original| {
+        let ReferenceType::Table(said) = reference else {
+            return None;
+        };
+        let (begin, name) = said.name.rsplit_once(':')?;
+        // The sheet stands before the name in the formula alone.
+        let sheet = original.split_once(&said.name).map_or("", |(sheet, _)| sheet);
+        let left = match formualizer_parse::parse(format!("={sheet}{begin}")) {
+            Ok(left) => left,
+            Err(why) => {
+                failed.get_or_insert(format!("{why:?}"));
+                return None;
+            }
+        };
+        let table = TableReference { name: name.to_string(), specifier: said.specifier.clone() };
+        let (original, reference) = (name.to_string(), ReferenceType::Table(table));
+        let right = ASTNode::new(ASTNodeType::Reference { original, reference }, None);
+        let (op, left, right) = (":".to_string(), Box::new(left), Box::new(right));
+        Some(ASTNode::new(ASTNodeType::BinaryOp { op, left, right }, None))
+    });
+    failed.map_or(Ok(tree), Err)
+}
+
 /// `tree` with every table reference written out, or the first that cannot be. The formula stands `at` one
 /// cell and was written for `from`, the first of those that share it.
 pub fn write_out(
@@ -140,7 +172,47 @@ pub fn write_out(
             }
         }
     });
-    failed.map_or(Ok(tree), Err)
+    failed.map_or_else(|| Ok(joined(&tree, sheets, at.sheet)), Err)
+}
+
+/// `node`, a formula on the sheet `own`, with every range between two references as the block around both. An
+/// error at one of the ends is the answer, the first before the second, and a range between two sheets is
+/// `#VALUE!`. One that begins or ends in a function stays as it is, and is refused.
+fn joined(node: &ASTNode, sheets: &[String], own: usize) -> ASTNode {
+    let node = map_children(node, &mut |child| joined(child, sheets, own));
+    let ASTNodeType::BinaryOp { op, left, right } = &node.node_type else {
+        return node;
+    };
+    if op != ":" {
+        return node;
+    }
+    let is_error =
+        |end: &ASTNode| matches!(end.node_type, ASTNodeType::Literal(LiteralValue::Error(_)));
+    let block = |end: &ASTNode| {
+        let ASTNodeType::Reference { reference, .. } = &end.node_type else {
+            return None;
+        };
+        let block = Block::of(reference)?;
+        let sheet = match &block.sheet {
+            Some(name) => sheets.iter().position(|sheet| is_same(sheet, name))?,
+            None => own,
+        };
+        Some((sheet, block))
+    };
+    match (block(left), block(right)) {
+        _ if is_error(left) => left.as_ref().clone(),
+        (Some(_), _) if is_error(right) => right.as_ref().clone(),
+        (Some((a, _)), Some((b, _))) if a != b => literal(error(ExcelErrorKind::Value)),
+        (Some((sheet, a)), Some((_, b))) => block_of(
+            &sheets[sheet],
+            (a.top.min(b.top), a.left.min(b.left)),
+            (
+                (a.top + a.rows).max(b.top + b.rows) - 1,
+                (a.left + a.columns).max(b.left + b.columns) - 1,
+            ),
+        ),
+        _ => node,
+    }
 }
 
 /// What a defined name says, which stands in no table: a reference in it that names none is `#REF!`.
@@ -369,7 +441,12 @@ fn cells(
     let (top, bottom) = span.ok_or(Not::There)?;
     let (left, right) = columns.unwrap_or((table.left, table.right));
 
-    let sheet = Some(sheets[table.sheet].clone());
+    Ok(block_of(&sheets[table.sheet], (top, left), (bottom, right)))
+}
+
+/// The cells of `sheet` from the one in the corner at the top to the other.
+fn block_of(sheet: &str, (top, left): (u32, u32), (bottom, right): (u32, u32)) -> ASTNode {
+    let sheet = Some(sheet.to_string());
     let reference = if (top, left) == (bottom, right) {
         ReferenceType::Cell { sheet, row: top, col: left, row_abs: true, col_abs: true }
     } else {
@@ -385,7 +462,7 @@ fn cells(
             end_col_abs: true,
         }
     };
-    Ok(ASTNode::new(ASTNodeType::Reference { original: String::new(), reference }, None))
+    ASTNode::new(ASTNodeType::Reference { original: String::new(), reference }, None)
 }
 
 /// What stands between the brackets: which rows, and from which column to which.
@@ -637,6 +714,41 @@ mod tests {
         // Cells that share a formula share the table of the first of them, which is none here.
         assert_eq!(said_at("SUM([Amount])", (5, 4), (1, 4)).unwrap(), "=SUM(#REF!)");
         assert_eq!(said_at("[[#This Row],[Amount]]", (6, 4), (5, 4)).unwrap(), "=Lines!$D$6");
+    }
+
+    /// A running total begins in a cell and ends in the table.
+    #[test]
+    fn a_range_to_a_table_is_the_block_around_both_ends() {
+        for (text, expected) in [
+            ("SUM(D$4:Sales[[#This Row],[Amount]])", "=SUM(Lines!$D$4:$D$5)"),
+            ("SUM(D$4:[[#This Row],Amount])", "=SUM(Lines!$D$4:$D$5)"),
+            ("SUM(lines!$F$1:Sales[Amount])", "=SUM(Lines!$D$1:$F$8)"),
+            ("SUM('Lines'!B12:C10:Sales[Amount])", "=SUM(Lines!$B$4:$D$12)"),
+            ("SUM(Sales[[#Headers],[Item]]:Sales[[#This Row],[Amount]])", "=SUM(Lines!$B$3:$D$5)"),
+            ("SUM(Sales[Amount]:D$2)", "=SUM(Lines!$D$2:$D$8)"),
+            ("SUM(A1:Sales[#Headers]:A9)", "=SUM(Lines!$A$1:$F$9)"),
+            ("D$5:Sales[[#This Row],[Amount]]", "=Lines!$D$5"),
+            ("SUM(Other!D4:Sales[Amount])", "=SUM(#VALUE!)"),
+            ("SUM(D4:Sales[Price])", "=SUM(#REF!)"),
+            ("SUM(Other!D4:Sales[Price])", "=SUM(#REF!)"),
+            ("SUM(Sales[Price]:first)", "=SUM(#REF!)"),
+            // The name and the function have still to say what they are, and there is no such sheet.
+            ("SUM(first:Sales[Price])", "=SUM(first:#REF!)"),
+            ("SUM(INDEX(D:D,4):Sales[Price])", "=SUM(INDEX(D:D,4):#REF!)"),
+            ("SUM(Nowhere!D4:Sales[Amount])", "=SUM(Nowhere!D4:Lines!$D$4:$D$8)"),
+        ] {
+            assert_eq!(said(text, 5).unwrap(), expected, "{text}");
+        }
+        for text in ["SUM(:Sales[Amount])", "SUM(D4::Sales[Amount])"] {
+            assert!(crate::parse_formula(text).is_err(), "{text}");
+        }
+        // A cell without a sheet is one of the sheet its formula stands on.
+        let tree = crate::parse_formula("D4:Sales[Amount]").unwrap();
+        let (sheets, there) =
+            (["Lines", "Other"].map(str::to_string), Place { sheet: 1, row: 5, column: 4 });
+        let tree =
+            write_out(&tree, &Tables::of(vec![sales()], &sheets), &sheets, there, there).unwrap();
+        assert_eq!(formualizer_parse::pretty::canonical_formula(&tree), "=#VALUE!");
     }
 
     /// Somebody switches the total row off, and the formulas that name it stay in the cells.
