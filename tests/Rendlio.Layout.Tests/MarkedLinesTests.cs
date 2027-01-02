@@ -73,21 +73,13 @@ public sealed class MarkedLinesTests
         int[][] lines = Lines(expected);
         int[][] drawn = Drawn(ours, page: 0);
 
-        // The heading that is longer than the two columns it is centred across is cut at their edge yet, and its line begins
-        // there (OPEN-73): the report says so, and nothing of the other 69.
-        string?[] called = [.. LayoutReport.Seal(report).Features.Where(static entry => entry.Status != FeatureStatus.Rendered).SelectMany(static entry => entry.Locations).Select(static at => at.Ref)];
-        called.ShouldBeSubsetOf(["C11"]);
+        LayoutReport.Seal(report).Features.Where(static entry => entry.Status != FeatureStatus.Rendered).ShouldBeEmpty();
 
         drawn.Length.ShouldBe(lines.Length);
         List<int[]> left = [.. drawn];
         foreach (int[] there in lines)
         {
             string where = $"the line from {there[0]} to {there[2]} at {there[1]}";
-            if (called.Length > 0 && there[1] == HeadingLine)
-            {
-                continue;
-            }
-
             int[] here = left.Find(box => Math.Abs(box[1] - there[1]) <= 2 && Math.Abs(box[0] - there[0]) <= 2).ShouldNotBeNull(where);
             _ = left.Remove(here);
             here[2].ShouldBeInRange(there[2] - 2, there[2] + 2, where);
@@ -129,9 +121,6 @@ public sealed class MarkedLinesTests
 
     /// <summary>The underline of a run of two letters is shorter, and every line of a cell in this fixture is longer.</summary>
     private const double OwnUnderlinePt = 18.0;
-
-    /// <summary>The y of the line under the statement's overlong heading, C11, in Excel's print.</summary>
-    private const int HeadingLine = 2313;
 
     private static int[][] Lines(JsonElement page) =>
         [.. page.GetProperty("lines").EnumerateArray().Select(static box => box.EnumerateArray().Select(static side => side.GetInt32()).ToArray())];

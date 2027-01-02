@@ -661,22 +661,21 @@ public sealed class CellTextOnPaperTests
     }
 
     [Theory]
-    [InlineData("B1", "a heading longer than its column", HorizontalAlignment.CenterContinuous, "General", true)]
-    [InlineData("A1", "a heading longer than its column", HorizontalAlignment.CenterContinuous, "General", false)]
-    [InlineData("B1", "short", HorizontalAlignment.CenterContinuous, "General", false)]
-    [InlineData("B1", "a text longer than its column", HorizontalAlignment.Fill, "General", false)]
-    [InlineData("B1", "ab", HorizontalAlignment.Fill, "General", false)]
-    [InlineData("B1", 5.0, HorizontalAlignment.Fill, "0\" kg\"", false)]
-    [InlineData("B1", 5.0, HorizontalAlignment.Fill, "0", false)]
-    public void An_accounting_underline_that_lies_otherwise_in_Excel_is_reported(
-        string cell, object value, HorizontalAlignment horizontal, string code, bool reported)
+    [InlineData("B1", "a heading longer than its column", HorizontalAlignment.CenterContinuous, "General")]
+    [InlineData("B1", "tbnoeldnbtr", HorizontalAlignment.CenterContinuous, "General")]
+    [InlineData("A1", "a heading longer than its column", HorizontalAlignment.CenterContinuous, "General")]
+    [InlineData("B1", "short", HorizontalAlignment.CenterContinuous, "General")]
+    [InlineData("B1", "a text longer than its column", HorizontalAlignment.Fill, "General")]
+    [InlineData("B1", "ab", HorizontalAlignment.Fill, "General")]
+    [InlineData("B1", 5.0, HorizontalAlignment.Fill, "0\" kg\"")]
+    [InlineData("B1", 5.0, HorizontalAlignment.Fill, "0")]
+    public void An_accounting_underline_that_lies_as_in_Excel_is_not_reported(
+        string cell, object value, HorizontalAlignment horizontal, string code)
     {
         FontRecord underlined = FontRecord.Default with { Underline = UnderlineKind.SingleAccounting };
 
-        FeatureEntry? entry = Print(100, 10, 30, new Spec(cell, value, Plain with { Horizontal = horizontal }, underlined, Code: code))
-            .Entry(Features.F_TXT_Underline, CellContentLayout.AccountingUnderlineDetail);
-
-        (entry?.Status == FeatureStatus.Approximated).ShouldBe(reported);
+        Print(100, 10, 30, new Spec(cell, value, Plain with { Horizontal = horizontal }, underlined, Code: code))
+            .Entry(Features.F_TXT_Underline, CellContentLayout.AccountingUnderlineDetail).ShouldBeNull();
     }
 
     [Theory]

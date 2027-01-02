@@ -337,10 +337,9 @@ internal sealed partial class CellContentLayout
     /// <summary>The detail of the entry a text has whose accounting underline is not as in Excel yet (measured).</summary>
     internal const string AccountingUnderlineDetail =
         "Excel prints raised or lowered text that has an accounting underline about a fifth larger than here, "
-        + "and a row that is fitted to it can be up to 3 pt higher or lower. Under a heading that is longer than the columns it "
-        + "is centred across such a line begins further left in Excel, as the heading does. Excel can draw two lines more that are "
-        + "left out here: one at the foot of a cell with a double underline whose lines are spread over its height, and one on "
-        + "the next page under a text that is repeated across the edge of a page.";
+        + "and a row that is fitted to it can be up to 3 pt higher or lower. Excel can draw two lines more that are left out "
+        + "here: one at the foot of a cell with a double underline whose lines are spread over its height, and one on the next "
+        + "page under a text that is repeated across the edge of a page.";
 
     /// <summary>
     /// The detail every <c>F-LAY-shrink</c> <c>approximated</c> occurrence carries — §8.7 step 4's
@@ -1489,7 +1488,6 @@ internal sealed partial class CellContentLayout
         bool AsInExcel() => horizontal.Kind switch
         {
             _ when site.Format.Alignment.Vertical is VerticalAlignment.Distributed => font.Underline != UnderlineKind.DoubleAccounting,
-            HorizontalKind.CenterContinuous => spill.LeftColumns > 0 || acrossPt is null || reachedPt <= 0.0,
             HorizontalKind.Fill => filledPt is not double run || site.PaintLimit is not IrRect page || run <= page.X + page.W + tolerance,
             _ => true,
         };
@@ -1907,7 +1905,7 @@ internal sealed partial class CellContentLayout
     /// <param name="text">Where the text stands; in a cell that wraps, where its number would stand without that.</param>
     /// <param name="widthPt">The width of the cell, or of the columns its text is centred across.</param>
     /// <param name="overLeftPt">How wide the cells are that the text runs over on its left.</param>
-    /// <param name="across">Whether it is centred across columns; its line keeps its length then, where the text begins further left (OPEN-73).</param>
+    /// <param name="across">Whether it is centred across columns; its line keeps its length then, where the text begins further left (measured).</param>
     /// <param name="margins">What the text leaves free beside it.</param>
     /// <param name="pixelPt">One printer pixel at the size the cell is laid out in.</param>
     /// <param name="takenPt">What an icon or a button takes off the left side.</param>

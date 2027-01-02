@@ -42,8 +42,7 @@ document properties.
 `tests/Rendlio.Layout.Tests/MarkedLinesTests.cs`: every row edge stands on the same pixel; every accounting line of
 `Places` is there, as long and as high as Excel's to one pixel and where Excel draws it to two; every baseline stands
 within two pixels; no row has a line that Excel leaves out. The 70 lines of `Statement` begin, end and lie within two
-pixels of Excel's, in its colors, and its 96 texts begin within three and stand within two, all but six within one. One line is left out of that
-as long as the heading that is longer than its columns is cut at their edge (FS-03 OPEN-73): the report names that cell,
-and no other.
+pixels of Excel's, in its colors, and its 96 texts begin within three and stand within two, all but six within one. The report
+names none of its cells.
 
 **No golden `expected.ir.json`:** the answers are Excel's.
