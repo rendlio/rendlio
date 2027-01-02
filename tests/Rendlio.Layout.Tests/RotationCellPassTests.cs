@@ -304,6 +304,36 @@ public sealed class RotationCellPassTests
         }
     }
 
+    /// <summary>
+    /// The room is kept below the last letter of a column too, and beside each column: "Total" in Arial 10 at the foot of its
+    /// cell ends 18 pixels higher than without the underline, and the columns of "Total sum" in Calibri 14 are 174 pixels apart
+    /// and not 150.
+    /// </summary>
+    [Fact]
+    public void Stacked_letters_keep_the_room_of_an_accounting_underline_below_the_last_one_and_beside_their_column()
+    {
+        (Last(UnderlineKind.None) - Last(UnderlineKind.SingleAccounting)).ShouldBe(18.0, 1.0);
+        Apart(UnderlineKind.None).ShouldBe(150.4, 1.5);
+        Apart(UnderlineKind.SingleAccounting).ShouldBe(174.1, 1.5);
+
+        static double Last(UnderlineKind underline) => Letters("Total", "Arial", 10, underline, wraps: false)[^1].YBaselinePt / PrintedGrid.PrinterPixelPt;
+
+        // From the "T" in the first column to the "m" in the last.
+        static double Apart(UnderlineKind underline)
+        {
+            double[] axes = [.. Letters("Total sum", "Calibri", 14, underline, wraps: true).Select(static op => op.XPt + (Advance(op) / 2.0))];
+            int columns = 1 + axes.Zip(axes.Skip(1)).Count(static pair => pair.Second - pair.First > 1.0);
+            return (axes[^1] - axes[0]) / (columns - 1) / PrintedGrid.PrinterPixelPt;
+        }
+
+        static IReadOnlyList<IrTextOp> Letters(string text, string font, double sizePt, UnderlineKind underline, bool wraps) => CellOps.Text(Lay(
+            TestSheets.Text("A1", text),
+            Xf() with { Alignment = CellAlignment.Default with { TextRotation = CellAlignment.StackedRotation, WrapText = wraps } },
+            FontRecord.Default with { Name = font, SizePt = sizePt, Scheme = null, Underline = underline },
+            rowHeightPt: 100.0,
+            colWidthPt: 423 * PrintedGrid.PrinterPixelPt).Content);
+    }
+
     [Fact]
     public void An_underlined_angled_cell_turns_its_rule_with_the_block_rather_than_across_it()
     {

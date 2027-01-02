@@ -531,6 +531,107 @@ public sealed class CellTextOnPaperTests
         Print(100, FourteenChars, 30, new Spec("A1", run)).Rules.ShouldBeEmpty();
     }
 
+    /// <summary>Under the hashes of a number Excel draws no such line. Those of a date or a time keep theirs, from margin to margin.</summary>
+    [Theory]
+    [InlineData(45000.0, "yyyy-mm-dd", true)]
+    [InlineData(1.5, "[h]:mm:ss", true)]
+    [InlineData(123456789.0, "0.00", false)]
+    [InlineData(1234567.0, "\"$\"#,##0.00", false)]
+    [InlineData(123456789.0, "_-* #,##0.00_-;-* #,##0.00_-;_-* \"-\"??_-;_-@_-", false)]
+    public void Under_hashes_only_a_date_or_a_time_has_its_accounting_underline(double value, string code, bool kept)
+    {
+        FontRecord underlined = FontRecord.Default with { Underline = UnderlineKind.SingleAccounting };
+        CellAlignment[] alignments =
+        [
+            Plain,
+            Plain with { Horizontal = HorizontalAlignment.Center },
+            Plain with { Horizontal = HorizontalAlignment.Left, Indent = 1 },
+            Plain with { WrapText = true },
+        ];
+
+        foreach (CellAlignment alignment in alignments)
+        {
+            Printed cell = Print(100, 6, 24, new Spec("A1", value, alignment, underlined, code));
+
+            cell.Text.ShouldMatch("^#+$", $"{alignment}");
+            cell.Rules.Count.ShouldBe(kept ? 1 : 0, $"{alignment}");
+            foreach (IrRect rule in cell.Rules)
+            {
+                ((rule.X - AlignmentRun.BodyLeftPt) / Px).ShouldBe(15.5, 2 * Pixel, $"{alignment}");
+                ((rule.X + rule.W - AlignmentRun.BodyLeftPt) / Px).ShouldBe(272.7, 2 * Pixel, $"{alignment}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Three columns of 564 pixels over which a value is repeated: a text has its accounting underline under its own column, a
+    /// number under all of its copies but what stands behind the last digit.
+    /// </summary>
+    [Theory]
+    [InlineData("fits", "General", 15.5, 554.7)]
+    [InlineData("a text longer than its column", "General", 15.5, 554.7)]
+    [InlineData(1234.5, "General", 15.5, 1563.8)]
+    [InlineData(1234.5, "#,##0.00_)", 15.5, 1390.7)]
+    [InlineData(-1234.5, "#,##0.00_);\\(#,##0.00\\)", 43.5, 1523.7)]
+    [InlineData(1234.5, "#,##0.00\\ \"EUR\"", 15.5, 1349.8)]
+    public void Under_a_repeated_value_an_accounting_underline_begins_and_ends_where_Excel_draws_it(object value, string code, double left, double right)
+    {
+        FontRecord underlined = FontRecord.Default with { Underline = UnderlineKind.SingleAccounting };
+        CellAlignment repeated = Plain with { Horizontal = HorizontalAlignment.Fill };
+
+        IrRect rule = Print(
+            100,
+            12,
+            24,
+            new Spec("A1", value, repeated, underlined, code),
+            new Spec("B1", null, repeated, underlined, code),
+            new Spec("C1", null, repeated, underlined, code)).Rules.ShouldHaveSingleItem();
+
+        ((rule.X - AlignmentRun.BodyLeftPt) / Px).ShouldBe(left, 2 * Pixel);
+        ((rule.X + rule.W - AlignmentRun.BodyLeftPt) / Px).ShouldBe(right, 2 * Pixel);
+    }
+
+    /// <summary>
+    /// A repeated number whose own format fills the cell has its accounting underline under every copy too: it begins at 36.5
+    /// pixels as in Excel, and ends under the last of three columns of 564 pixels, where Excel ends it 1,546 pixels from the left.
+    /// </summary>
+    [Fact]
+    public void Under_a_repeated_number_that_fills_its_cell_an_accounting_underline_reaches_the_last_column()
+    {
+        FontRecord underlined = FontRecord.Default with { Underline = UnderlineKind.SingleAccounting };
+        CellAlignment repeated = Plain with { Horizontal = HorizontalAlignment.Fill };
+        const string code = "_(* #,##0.00_);_(* \\(#,##0.00\\);_(* \"-\"??_);_(@_)";
+
+        IrRect rule = Print(
+            100,
+            12,
+            24,
+            new Spec("A1", 1234.5, repeated, underlined, code),
+            new Spec("B1", null, repeated, underlined, code),
+            new Spec("C1", null, repeated, underlined, code)).Rules.ShouldHaveSingleItem();
+
+        ((rule.X - AlignmentRun.BodyLeftPt) / Px).ShouldBe(36.5, 2 * Pixel);
+        ((rule.X + rule.W - AlignmentRun.BodyLeftPt) / Px).ShouldBeInRange(2 * 564, 3 * 564);
+    }
+
+    /// <summary>A colour that the number format gives goes to the letters and to the accounting underline below them, turned text too.</summary>
+    [Theory]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(45)]
+    [InlineData(135)]
+    public void The_accounting_underline_of_a_turned_number_has_the_colour_of_its_format(int rotation)
+    {
+        FontRecord underlined = FontRecord.Default with { Underline = UnderlineKind.SingleAccounting };
+        CellAlignment turned = Plain with { TextRotation = rotation };
+
+        Outlines(-1234.5).ShouldBe([0xFF0000FFu, 0xFF0000FFu], "the letters and the line");
+        Outlines(1234.5).ShouldBe([0x000000FFu, 0x000000FFu], "the format colours negative numbers alone");
+
+        IEnumerable<uint> Outlines(double value) =>
+            Print(100, 12, 66, new Spec("A1", value, turned, underlined, "#,##0.00;[Red]-#,##0.00")).Outlines.Select(static op => op.Rgba);
+    }
+
     [Theory]
     [InlineData(VertAlignKind.Superscript)]
     [InlineData(VertAlignKind.Subscript)]
@@ -811,6 +912,9 @@ public sealed class CellTextOnPaperTests
         internal IReadOnlyList<IrRect> Clips { get; } = [.. ops.OfType<IrClipRectOp>().Skip(1).Select(static op => op.Rect)];
 
         internal IReadOnlyList<IrLineOp> Lines { get; } = [.. ops.OfType<IrLineOp>()];
+
+        /// <summary>The letters of turned text and the rules below them.</summary>
+        internal IReadOnlyList<IrFillPathOp> Outlines { get; } = [.. ops.OfType<IrFillPathOp>()];
 
         /// <summary>The filled rules under a text; the first filled rectangle of a page is its paper.</summary>
         internal IReadOnlyList<IrRect> Rules { get; } = [.. ops.OfType<IrFillRectOp>().Skip(1).Select(static op => op.Rect)];

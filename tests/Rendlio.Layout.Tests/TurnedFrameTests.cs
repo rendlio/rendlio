@@ -216,6 +216,82 @@ public sealed class TurnedFrameTests
         (frame.DividedPt / pixelPt).ShouldBeInRange(longestPx - 1.5, tooLongPx + 1.5);
     }
 
+    /// <summary>Two lines, "two" and "lines", in a cell of 517 by 598 pixels, Calibri 11 with an accounting underline.</summary>
+    /// <param name="angle">The angle.</param>
+    /// <param name="horizontal">The side the text stands at.</param>
+    /// <param name="vertical">Its vertical alignment.</param>
+    /// <param name="xPx">Where Excel begins each.</param>
+    /// <param name="yPx">And how high above the foot of the cell.</param>
+    [Theory]
+    [InlineData(45, HorizontalAlignment.Left, VerticalAlignment.Bottom, new[] { 82.5, 279.5 }, new[] { 18.5, 18.5 })]
+    [InlineData(45, HorizontalAlignment.Center, VerticalAlignment.Center, new[] { 127.5, 315.5 }, new[] { 208.5, 199.5 })]
+    [InlineData(-45, HorizontalAlignment.Right, VerticalAlignment.Bottom, new[] { 315.5, 100.5 }, new[] { 121.5, 140.5 })]
+    [InlineData(-45, HorizontalAlignment.Center, VerticalAlignment.Center, new[] { 278.5, 72.5 }, new[] { 311.5, 321.5 })]
+    public void Slanted_lines_with_an_accounting_underline_begin_where_Excel_begins_them(
+        int angle, HorizontalAlignment horizontal, VerticalAlignment vertical, double[] xPx, double[] yPx)
+    {
+        ArgumentNullException.ThrowIfNull(xPx);
+        ArgumentNullException.ThrowIfNull(yPx);
+
+        Place[] places = Placed("Calibri", 11, 1, angle, horizontal, vertical, 517, 598, [143, 167], leans: false, UnderlineKind.SingleAccounting);
+
+        places.Length.ShouldBe(xPx.Length);
+        for (int line = 0; line < places.Length; line++)
+        {
+            places[line].ShouldBeNear(xPx[line], yPx[line], TolerancePx);
+        }
+    }
+
+    /// <summary>
+    /// How many lines of six Excel prints at a right angle in columns of 116 to 466 pixels: fewer where each has an accounting
+    /// underline, and upwards as many as downwards.
+    /// </summary>
+    /// <param name="font">The font.</param>
+    /// <param name="sizePt">Its size.</param>
+    /// <param name="underline">The underline.</param>
+    /// <param name="lines">The lines in each column.</param>
+    [Theory]
+    [InlineData("Calibri", 11, UnderlineKind.None, new[] { 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4 })]
+    [InlineData("Calibri", 11, UnderlineKind.SingleAccounting, new[] { 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4 })]
+    [InlineData("Calibri", 11, UnderlineKind.DoubleAccounting, new[] { 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4 })]
+    [InlineData("Arial", 10, UnderlineKind.SingleAccounting, new[] { 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4 })]
+    [InlineData("Arial", 10, UnderlineKind.DoubleAccounting, new[] { 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4 })]
+    public void As_many_lines_stand_in_a_column_as_Excel_prints(string font, double sizePt, UnderlineKind underline, int[] lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        double[] columnsPx = [116, 141, 163, 188, 210, 235, 257, 282, 304, 329, 351, 376, 398, 423, 445, 466];
+
+        Counted(90).ShouldBe(lines);
+        Counted(-90).ShouldBe(lines);
+
+        int[] Counted(int angle) =>
+            [.. columnsPx.Select(widthPx => Framed(font, sizePt, 1, angle, widthPx, 332, leans: false, underline).LinesWithRoom)];
+    }
+
+    /// <summary>
+    /// "1234.5" on the right of a cell of 564 by 498 pixels whose borders lean with it, falling at 45 degrees, in Calibri 11:
+    /// Excel moves it 24 pixels to the left for an accounting underline. Here it moves half as far, and never away from there.
+    /// </summary>
+    [Fact]
+    public void In_a_leaning_cell_an_accounting_underline_brings_falling_text_nearer_to_where_Excel_sets_it()
+    {
+        At(UnderlineKind.None).ShouldBe(209.4, LeaningTolerancePx);
+        At(UnderlineKind.SingleAccounting).ShouldBe(185.2, LeaningTolerancePx + 6.0);
+
+        static double At(UnderlineKind underline) => Placed(
+            "Calibri", 11, 1, -45, HorizontalAlignment.Right, VerticalAlignment.Bottom, 564, 498, [256], leans: true, underline).ShouldHaveSingleItem().XPx;
+    }
+
+    private static TurnedFrame Framed(
+        string font, double sizePt, double scale, int angle, double widthPx, double heightPx, bool leans, UnderlineKind underline)
+    {
+        double pixelPt = PrintedGrid.PrinterPixelPt / scale;
+        ExcelFont excel = ExcelFonts.Of(new FontKey(font, Bold: false, Italic: false));
+        return new TurnedFrame(
+            excel, sizePt, scale, angle, widthPx * pixelPt, heightPx * pixelPt, leans, italic: false, merged: false,
+            excel.PrintedUnderlinePx(sizePt * scale, underline) * pixelPt);
+    }
+
     private static Place[] Placed(
         string font,
         double sizePt,
@@ -226,11 +302,11 @@ public sealed class TurnedFrameTests
         double widthPx,
         double heightPx,
         double[] lengthsPx,
-        bool leans)
+        bool leans,
+        UnderlineKind underline = UnderlineKind.None)
     {
         double pixelPt = PrintedGrid.PrinterPixelPt / scale;
-        var frame = new TurnedFrame(
-            ExcelFonts.Of(new FontKey(font, Bold: false, Italic: false)), sizePt, scale, angle, widthPx * pixelPt, heightPx * pixelPt, leans, italic: false, merged: false);
+        TurnedFrame frame = Framed(font, sizePt, scale, angle, widthPx, heightPx, leans, underline);
         ContentEdge edge = horizontal switch
         {
             HorizontalAlignment.Left => ContentEdge.Left,
