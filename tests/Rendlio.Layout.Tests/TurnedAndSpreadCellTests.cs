@@ -1010,20 +1010,40 @@ public sealed class TurnedAndSpreadCellTests
     }
 
     /// <summary>
-    /// A number whose format fills the columns it is centred across goes on over the rows beside its own. Without a fill the row
-    /// cuts it, as it cuts any line at a right angle that is longer.
+    /// What is centred across columns at a right angle goes on over the rows beside its own, whatever it is but hashes. Only a row
+    /// that is too low for the same line upright, on the baseline of the row, cuts it.
     /// </summary>
-    [Fact]
-    public void A_number_that_fills_the_columns_it_is_centred_across_is_not_cut_by_its_row()
+    /// <param name="sizePt">The size of its font, Calibri.</param>
+    /// <param name="baselinePt">How high the baseline of the row is: of an empty one, and beside a cell in 20 points.</param>
+    /// <param name="cutPt">The highest row in which Excel cuts it, in rows a pixel of the display apart.</param>
+    /// <param name="wholePt">The next one.</param>
+    /// <param name="scale">The scale of the page.</param>
+    [Theory]
+    [InlineData(8.0, 4.02, 12.0, 12.36)]
+    [InlineData(11.0, 4.02, 15.0, 15.36)]
+    [InlineData(16.0, 4.02, 19.68, 20.04)]
+    [InlineData(20.0, 4.02, 23.52, 23.88)]
+    [InlineData(11.0, 6.95, 17.88, 18.36)]
+    [InlineData(11.0, 4.02, 14.6, 15.0, 0.6)]
+    public void A_line_centred_across_columns_is_cut_only_by_a_row_too_low_for_it_upright(
+        double sizePt, double baselinePt, double cutPt, double wholePt, double scale = 1.0)
     {
-        CellFormat format = Turned(90, HorizontalAlignment.CenterContinuous) with { NumberFormatId = 200 };
+        foreach (int rotation in new[] { 90, 180 })
+        {
+            CellFormat format = Turned(rotation, HorizontalAlignment.CenterContinuous) with { NumberFormatId = 200 };
+            foreach ((Cell cell, string code) in new[] { (Number("A1", 1234567890), "0"), (Number("A1", 7), "0*."), (TestSheets.Text("A1", "abcdefghijk"), "0") })
+            {
+                Across(cell, code, cutPt, 200.0).Content.Clip.ShouldNotBeNull().H.ShouldBe(cutPt);
+                Laid whole = Across(cell, code, wholePt, 200.0);
+                whole.Content.Clip.ShouldBeNull();
+                Ink(whole).H.ShouldBeGreaterThan(2.0 * wholePt);
+            }
 
-        Laid filled = Lay([Number("A1", 1234567)], format, [120.0], heightPt: 30.0, font: CalibriEleven, code: "0*.");
-        Laid plain = Lay([Number("A1", 1234567)], format, [120.0], heightPt: 30.0, font: CalibriEleven, code: "0");
+            Across(Number("A1", 123456789012), "0", wholePt, 40.0).Content.Clip.ShouldNotBeNull().H.ShouldBe(wholePt);
 
-        filled.Content.Clip.ShouldBeNull();
-        Ink(filled).H.ShouldBe(112.0, tolerance: 6.0);
-        plain.Content.Clip.ShouldNotBeNull().H.ShouldBe(30.0);
+            Laid Across(Cell cell, string code, double heightPt, double widthPt) =>
+                Lay([cell], format, [widthPt], heightPt, font: CalibriEleven with { SizePt = sizePt }, code: code, baselinePt: baselinePt, scale: scale);
+        }
     }
 
     [Fact]
@@ -1106,6 +1126,8 @@ public sealed class TurnedAndSpreadCellTests
     /// <param name="font">The font of the cells.</param>
     /// <param name="paintLimit">What the page shows, from the corner of the cell.</param>
     /// <param name="code">The number format 200, for a format that names it.</param>
+    /// <param name="baselinePt">How high the baseline of the row is, where not the font of the cell says so.</param>
+    /// <param name="scale">The scale of the page.</param>
     /// <returns>What the pass made of it, and its report.</returns>
     private static Laid Lay(
         Cell[] cells,
@@ -1115,7 +1137,9 @@ public sealed class TurnedAndSpreadCellTests
         CellRange[]? merges = null,
         FontRecord? font = null,
         IrRect? paintLimit = null,
-        string? code = null)
+        string? code = null,
+        double? baselinePt = null,
+        double scale = 1.0)
     {
         widthsPt ??= [60.0, 60.0];
         var report = new ReportBuilder(LayoutEngineRun.Messages);
@@ -1145,11 +1169,15 @@ public sealed class TurnedAndSpreadCellTests
                 [new RowMetric(1, heightPt, Hidden: false, AutoGrown: false)],
                 DefaultColWidthPt: 60.0,
                 heightPt,
-                MdwPx: 7),
+                MdwPx: 7)
+            {
+                BaselineOf = baselinePt is double stated ? _ => stated : null,
+            },
             index,
             ErrorDisplay.Displayed,
             own,
-            paintLimit)).ShouldNotBeNull();
+            paintLimit,
+            Scale: scale)).ShouldNotBeNull();
 
         return new Laid(content, LayoutReport.Seal(report));
     }

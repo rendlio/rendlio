@@ -1003,8 +1003,10 @@ internal sealed partial class CellContentLayout
                 merged: site.Merge is not null);
 
             // At a slant, and in a merged range, a line that is divided has a little less room than a number, its hashes and its
-            // fill have: in a cell that wraps the last sign of them may stand on a line of its own (measured).
-            wraps |= divided;
+            // fill have: in a cell that wraps the last sign of them may stand on a line of its own. In a row that Excel has fitted
+            // to it a value stays whole, and at a slant such a row may be some pixels lower here (all measured).
+            bool isFittedTo = hashes && !hashed && site.Merge is null && OwnRow(site) is { AutoGrown: true };
+            wraps = divided && !isFittedTo;
         }
 
         // Under justify the copies count an indent once, and where a cell that wraps shrinks its text too there are none (measured).
@@ -1188,7 +1190,8 @@ internal sealed partial class CellContentLayout
             double beforeFeedPt = feed < 0 ? double.PositiveInfinity : printed.WidthPt([.. FirstOf(pieces.Lines()[0].Runs, feed)]);
             // A number on one line has not been divided, whatever its cell says.
             bool inParts = wraps && (!hashes || pieces.LineCount > 1);
-            return Turned(site, frameOfTurned, alignment, horizontal, pieces, shaped, inParts, shortened, filled && isAcross, beforeFeedPt, sizePt, indentPt, takenPt - besidePt, record, location);
+            bool overRows = isAcross && !hashed && HoldsUpright(site, Reaches(pieces, font, sizePt / font.SizePt, site.Scale, inLines: false, location)[0], font);
+            return Turned(site, frameOfTurned, alignment, horizontal, pieces, shaped, inParts, shortened, overRows, beforeFeedPt, sizePt, indentPt, takenPt - besidePt, record, location);
         }
 
         // §8.3. The lines are each as high as their own runs reach, at the drawn size: §8.7's "never changes row height"
@@ -1692,10 +1695,32 @@ internal sealed partial class CellContentLayout
     }
 
     /// <summary>The height of the row a cell stands in, of a merged range that of its first.</summary>
-    private static double OwnRowPt(CellSite site)
+    private static double OwnRowPt(CellSite site) =>
+        site.Merge is not null && OwnRow(site) is RowMetric row ? row.HeightPt : site.HeightPt;
+
+    /// <summary>The row a cell stands in, of a merged range its first, or <see langword="null"/> where the grid does not hold it.</summary>
+    private static RowMetric? OwnRow(CellSite site)
     {
         int at = site.Row.Index1 - (site.Grid.Rows.Count > 0 ? site.Grid.Rows[0].Index : 0);
-        return site.Merge is not null && at >= 0 && at < site.Grid.Rows.Count ? site.Grid.Rows[at].HeightPt : site.HeightPt;
+        return at >= 0 && at < site.Grid.Rows.Count ? site.Grid.Rows[at] : null;
+    }
+
+    /// <summary>Whether a line of a cell would have room in the height of its row if it stood upright on the baseline of the row.</summary>
+    /// <param name="site">The cell.</param>
+    /// <param name="line">How far the line reaches.</param>
+    /// <param name="font">The cell's font.</param>
+    /// <returns><see langword="true"/> when nothing of it would be above the row.</returns>
+    /// <remarks>
+    /// What is centred across columns at a right angle Excel cuts at its row only where this is false, however long it is.
+    /// Read off 2,073 rows in eleven fonts from 8 to 28 points, one pixel of the display apart, under three grid fonts: 2,001
+    /// are as here, the others within three pixels of the limit, most of them in Arial and Times New Roman.
+    /// </remarks>
+    private bool HoldsUpright(CellSite site, LineReach line, CellFont font)
+    {
+        double pixelPt = PrintedGrid.PrinterPixelPt / site.Scale;
+        double baselinePt = site.Grid.BaselineOf?.Invoke(site.Row.Index1) ?? _fonts.BaselinePt(font);
+        double upPt = line.UpPt - (LineReach.PaddingPx * (pixelPt - PrintedGrid.PrinterPixelPt));
+        return baselinePt + upPt <= site.HeightPt + LayoutConstants.Eps;
     }
 
     /// <summary>What an accounting underline of the cell's font runs under (FS-06 §8), cell-local.</summary>

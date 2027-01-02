@@ -343,6 +343,81 @@ public sealed class StoredRowHeightTests
         }
     }
 
+    /// <summary>
+    /// At a slant a value is on one line in the row that it makes itself, also where its cell wraps: such a row may be a little
+    /// lower here than in Excel, and its last digit has no line of its own for that.
+    /// </summary>
+    /// <param name="value">What the cell holds, at 45 degrees in a row that stores 200 points.</param>
+    /// <param name="code">Its number format.</param>
+    /// <param name="sizePt">The size of its font, Calibri.</param>
+    [Theory]
+    [InlineData("43586", "mmm-yy", 12.0)]
+    [InlineData("43586", "mmm-yy", 16.0)]
+    [InlineData("2019", "0", 13.0)]
+    [InlineData("1234.5", "#,##0.00", 13.0)]
+    [InlineData("TRUE", "0", 16.0)]
+    public void A_value_that_wraps_stands_on_one_line_in_the_row_it_makes(string value, string code, double sizePt)
+    {
+        Turned(wraps: true).ShouldBe(Turned(wraps: false));
+
+        string Turned(bool wraps) => Drawn(
+            [CellOf("A1", value, 1)],
+            [CellAlignment.Default with { TextRotation = 45, WrapText = wraps }],
+            code,
+            sizePt,
+            static row => row with { HeightPt = 200.0 });
+    }
+
+    /// <summary>A row that was fitted to something else divides hashes and a merged range as one whose height the file fixes.</summary>
+    /// <param name="rotation">How <c>2019</c> is turned.</param>
+    /// <param name="sizePt">The size of its font, Calibri.</param>
+    /// <param name="beside">What stands beside it and does not wrap, and whether the first is merged with the cell between them.</param>
+    [Theory]
+    [InlineData(75, 11.0, null)]
+    [InlineData(45, 13.0, "2019")]
+    public void What_a_row_was_not_made_for_is_divided_in_it_as_in_a_fixed_one(int rotation, double sizePt, string? beside)
+    {
+        Cell value = CellOf("A1", "2019", 1);
+        Cell[] cells = beside is null ? [value] : [value, CellOf("C1", beside, 2)];
+        CellRange[]? merges = beside is null ? null : [Range("A1", "B1")];
+        CellAlignment turned = CellAlignment.Default with { TextRotation = rotation };
+
+        string fitted = In(static row => row with { HeightPt = 12.0 });
+
+        // In pixels of the display. A row of any other height puts it in another place.
+        fitted.ShouldNotBeEmpty();
+        Enumerable.Range(28, 60).Count(px => In(row => row with { HeightPt = px * 3.0 / 7.0, CustomHeight = true }) == fitted).ShouldBe(1);
+
+        string In(Func<Row, Row> row) => Drawn(cells, [turned with { WrapText = true }, turned], "0", sizePt, row, merges);
+    }
+
+    /// <summary>Everything turned on the page of one row, place by place.</summary>
+    private static string Drawn(
+        Cell[] cells,
+        CellAlignment[] alignments,
+        string code,
+        double sizePt,
+        Func<Row, Row> row,
+        CellRange[]? merges = null)
+    {
+        StyleTable styles = Styles(
+            [Xf(), .. alignments.Select(alignment => Xf(numberFormatId: 200, fontId: 1) with { Alignment = alignment })],
+            fonts: [Calibri, Calibri with { SizePt = sizePt }],
+            numberFormats: new Dictionary<int, string> { [200] = code });
+        using var stage = TextStage.Create();
+        IReadOnlyList<IrOp> ops = new LayoutEngine(Inputs(styles, stage)).Layout(
+            new WorkbookModel(
+                DateSystem.Date1900,
+                [Of([row(PlainRow(1, cells)), PlainRow(2, TestSheets.Text("A2", "x")) with { HeightPt = 40.0 }], merges)],
+                DefinedNames: [],
+                DocProps: null,
+                WorkbookDetections.None),
+            LayoutEngineRun.Options,
+            new ReportBuilder(LayoutEngineRun.Messages)).Ir.Pages.ShouldHaveSingleItem().Ops;
+        return string.Join(' ', ops.OfType<IrFillPathOp>().SelectMany(static op => op.Path).SelectMany(static part => part.Args)
+            .Select(static at => at.ToString("F2", CultureInfo.InvariantCulture)));
+    }
+
     private static FontRecord Calibri => FontRecord.Default with { Name = "Calibri", SizePt = 11.0 };
 
     private static double Height(string value, string code, int angle, bool italic, bool wraps) =>

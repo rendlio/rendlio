@@ -166,8 +166,8 @@ internal sealed partial class CellContentLayout
         int runs = 0;
 
         // At a right angle Excel cuts only a line that is longer than its row: the last letter of one that just fits stands a
-        // little over the edge, whole, and so does what follows a line feed; and a number whose format fills the columns it is
-        // centred across goes on over the rows beside its own (measured).
+        // little over the edge, whole, and so does what follows a line feed; and one that is centred across columns goes on over
+        // the rows beside its own, unless its row is very low (measured).
         bool whole = quarter && lengths.Length == 1 && (overRows || lengths[0] <= site.HeightPt + LayoutConstants.Eps);
         IrRect? shown = site.PaintLimit is IrRect page && !whole ? OnPage(site, new IrRect(page.X, 0.0, page.W, site.HeightPt)) : site.PaintLimit;
         for (int index = 0; index < painted.Count; index++)
