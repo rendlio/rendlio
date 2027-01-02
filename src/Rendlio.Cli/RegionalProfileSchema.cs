@@ -18,7 +18,7 @@ namespace Rendlio.Cli;
 /// rule the schema states and nothing checks is worse than an absent rule, because three documents —
 /// FS-10 §2's row, <c>docs/public/regional-profiles.md</c> ("the full contract") and
 /// <see cref="RegionalProfiles"/>'s own remarks — each tell that user the file is held to it. An empty <c>shortDate</c> composes
-/// built-in id 14 to the empty code, which FS-02 §3 renders as nothing at all, under a <b>W2113</b>
+/// built-in id 14 to the empty code, which prints a date as the number it is (FS-02 §3), under a <b>W2113</b>
 /// that says a machine stated it: the failure the sentences above are written against.</para>
 /// <para><b>The schema is read, never restated.</b> The shipped document is embedded in this
 /// assembly and parsed into the rules below, so a rule added there is enforced here without an edit,

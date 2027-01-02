@@ -2414,6 +2414,123 @@ public sealed class CellContentLayoutTests
     }
 
     /// <summary>
+    /// A workbook that states an empty code for the format of a cell prints it as <c>General</c>, whatever its id is:
+    /// numbers, a text and a TRUE, in wide columns and narrow ones (measured). ClosedXML writes one for id 0.
+    /// </summary>
+    /// <param name="id">The id the empty code stands under.</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(14)]
+    [InlineData(49)]
+    [InlineData(164)]
+    public void An_empty_code_prints_what_General_prints(int id)
+    {
+        Sheet[] sheets = [.. new[] { 0.5, 1.7, 3.1, 5.2, 9.140625, 11, 24 }.Select(static width => Of(
+            [
+                .. new[] { 1.0 / 3, 1234.56789, -5715.0464, 12345678901.5, 0.00001234, -0.04, 7, 0 }
+                    .Select(static (value, index) => PlainRow(index + 1, Number($"A{index + 1}", value))),
+                PlainRow(9, TestSheets.Text("A9", "a text that is long")),
+                PlainRow(10, new Cell(new CellRef(10, 1), new CellValue.Boolean(true), null, Formula: null)),
+            ],
+            columns: [TestSheets.ColumnsOfWidth(1, 1, width)]))];
+
+        foreach (Sheet sheet in sheets)
+        {
+            Drawn(sheet, new Dictionary<int, string> { [id] = string.Empty }).ShouldBe(Drawn(sheet, new Dictionary<int, string> { [id] = "General" }));
+        }
+
+        Drawn(sheets[4], new Dictionary<int, string> { [id] = string.Empty })[..2].ShouldBe(["0.333333", "1234.568"]);
+
+        string[] Drawn(Sheet sheet, IReadOnlyDictionary<int, string> codes) =>
+            [.. Ops(sheet, Table(Xf(numberFormatId: id), codes)).OfType<IrTextOp>().Select(static op => op.Unicode)];
+    }
+
+    /// <summary>
+    /// A code that says more than <c>General</c> has its number shortened too, into the digits that have room beside what the
+    /// code writes. Each answer was read off Excel's page (16.0.20625, 2 January 2027; Calibri 11): blanks are left out, and a
+    /// full stop is an empty cell.
+    /// </summary>
+    [Fact]
+    public void A_general_number_in_a_longer_code_is_shortened_beside_what_the_code_writes()
+    {
+        double[] widths = [1.7, 2.4, 3.1, 3.8, 4.5, 5.2, 5.9, 6.6, 7.3, 8, 8.7, 9.4, 10.1, 10.8, 11.5, 12.9];
+        const string Measured = """
+            [Red]General | -5715.0464 | # # ## ### ### -5715 -5715 -5715 -5715 -5715 -5715.05 -5715.046 -5715.046 -5715.0464 -5715.0464 -5715.0464
+            [Red]General | -0.333333333333333 | 0 0 0 0 -0.3 -0.33 -0.33 -0.333 -0.3333 -0.3333 -0.33333 -0.333333 -0.333333 -0.3333333 -0.33333333 -0.333333333
+            General" kg" | 1234.56789 | # # ## ### ### #### ##### ###### 1235kg 1235kg 1235kg 1234.6kg 1234.57kg 1234.57kg 1234.568kg 1234.56789kg
+            General" kg" | -7 | # # ## ### -7kg -7kg -7kg -7kg -7kg -7kg -7kg -7kg -7kg -7kg -7kg -7kg
+            "Qty: "General | -5715.0464 | # # ## ### ### #### ##### ###### ###### ####### ######## -Qty:5715 -Qty:5715 -Qty:5715 -Qty:5715 -Qty:5715.05
+            "Qty: "General | -0.333333333333333 | # # ## ### ### #### Qty:0 Qty:0 Qty:0 Qty:0 -Qty:0.3 -Qty:0.33 -Qty:0.333 -Qty:0.333 -Qty:0.3333 -Qty:0.33333
+            General_)_) | 0.00001234 | # # 0 0 0 0 0 0 1E-05 1E-05 1E-05 1.2E-05 1.23E-05 1.23E-05 1.234E-05 0.00001234
+            General_)_) | -7 | # # ## -7 -7 -7 -7 -7 -7 -7 -7 -7 -7 -7 -7 -7
+            "$"General | -5715.0464 | # # ## ### ### #### ##### -$5715 -$5715 -$5715 -$5715 -$5715.05 -$5715.05 -$5715.046 -$5715.0464 -$5715.0464
+            "$"General | 0.123456789012 | # # $0 $0 $0 $0.1 $0.12 $0.123 $0.123 $0.1235 $0.12346 $0.12346 $0.123457 $0.1234568 $0.1234568 $0.123456789
+            General%% | -0.333333333333333 | # # ## ### 0%% 0%% 0%% 0%% -0.3%% -0.33%% -0.33%% -0.333%% -0.3333%% -0.3333%% -0.33333%% -0.333333%%
+            General%% | 7 | # # ## ### 7%% 7%% 7%% 7%% 7%% 7%% 7%% 7%% 7%% 7%% 7%% 7%%
+            General;"minus "General | -5715.0464 | 0 0 0 0 0 #### ##### ###### ###### ####### ######## ######## minus5715 minus5715 minus5715 minus5715.05
+            General;"minus "General | -0.333333333333333 | 0 0 0 0 0 0 0 0 0 0 0 minus0.3 minus0.33 minus0.33 minus0.333 minus0.33333
+            _-General_- | 1234.56789 | . . # ## ## ### 1235 1235 1235 1234.6 1234.6 1234.57 1234.568 1234.568 1234.5679 1234.56789
+            _-General_- | -5715.0464 | # # # ## ## ### #### -5715 -5715 -5715 -5715 -5715.05 -5715.05 -5715.046 -5715.0464 -5715.0464
+            _-General_- | -0.333333333333333 | . . 0 0 0 0 -0.3 -0.33 -0.33 -0.333 -0.3333 -0.33333 -0.33333 -0.333333 -0.3333333 -0.33333333
+            General;-General | -5715.0464 | # # ## ### ### -5715 -5715 -5715 -5715 -5715 -5715.05 -5715.046 -5715.046 -5715.0464 -5715.0464 -5715.0464
+            -General | 0.123456789012 | # -0 -0 -0 -0.1 -0.12 -0.12 -0.123 -0.1235 -0.1235 -0.12346 -0.123457 -0.123457 -0.1234568 -0.12345679 -0.123456789
+            * General"x" | -5715.0464 | # # ## ### ### #### ##### -5715x -5715x -5715x -5715x -5715.05x -5715.046x -5715.046x -5715.0464x -5715.0464x
+            General* "x" | 0.123456789012 | # # 0x 0x 0.1x 0.1x 0.12x 0.123x 0.123x 0.1235x 0.12346x 0.12346x 0.123457x 0.1234568x 0.12345679x 0.123456789x
+            [>1000]General"x";General | 1234.56789 | # # ## ### ### #### 1235x 1235x 1235x 1234.6x 1234.57x 1234.57x 1234.568x 1234.5679x 1234.56789x 1234.56789x
+            [>1000]General"x";General | -5715.0464 | # # ## ### ### -5715 -5715 -5715 -5715 -5715 -5715.05 -5715.046 -5715.046 -5715.0464 -5715.0464 -5715.0464
+            [$€-2] General | -5715.0464 | # # ## ### ### #### ##### ###### -€5715 -€5715 -€5715 -€5715 -€5715.05 -€5715.046 -€5715.046 -€5715.0464
+            [$€-2] General | -0.333333333333333 | # # €0 €0 €0 €0 -€0.3 -€0.3 -€0.33 -€0.333 -€0.3333 -€0.3333 -€0.33333 -€0.333333 -€0.333333 -€0.33333333
+            General;[Red](General) | -5715.0464 | # # ## ### ### #### (5715) (5715) (5715) (5715) (5715) (5715.05) (5715.046) (5715.046) (5715.0464) (5715.0464)
+            General;[Red](General) | -0.333333333333333 | 0 0 0 0 0 (0.3) (0.33) (0.33) (0.333) (0.3333) (0.3333) (0.33333) (0.333333) (0.333333) (0.3333333) (0.333333333)
+            """;
+
+        var wrong = new List<string>();
+        foreach (string[] line in Measured.Split('\n').Select(static line => line.Trim().Split(" | ")))
+        {
+            double value = double.Parse(line[1], CultureInfo.InvariantCulture);
+            string[] shown = line[2].Split(' ');
+            shown.Length.ShouldBe(widths.Length, line[0]);
+            wrong.AddRange(widths.Zip(shown, (width, text) => (width, text, Drawn: Drawn(line[0], value, width)))
+                .Where(static cell => cell.Drawn != cell.text)
+                .Select(cell => FormattableString.Invariant($"{line[0]}, {line[1]} at {cell.width}: {cell.Drawn} for {cell.text}")));
+        }
+
+        wrong.ShouldBeEmpty();
+
+        static string Drawn(string code, double value, double width)
+        {
+            Sheet sheet = Of([PlainRow(1, Number("A1", value))], columns: [TestSheets.ColumnsOfWidth(1, 1, width)]);
+            string drawn = string.Concat(Ops(sheet, Table(Xf(numberFormatId: 164), new Dictionary<int, string> { [164] = code }))
+                .OfType<IrTextOp>()
+                .OrderBy(static op => op.XPt)
+                .Select(static op => op.Unicode));
+            return drawn.Replace(" ", string.Empty, StringComparison.Ordinal) is { Length: > 0 } text ? text : ".";
+        }
+    }
+
+    /// <summary>
+    /// The room a format leaves for a sign is a blank in a cell that wraps (FS-02 §17), so more digits stand beside it there; and
+    /// a cell that shrinks its text prints the whole number, however it is counted (measured).
+    /// </summary>
+    [Theory]
+    [InlineData("General_)", 5.7109375, false, false, "#####")]
+    [InlineData("General_)", 5.7109375, true, false, "-5715")]
+    [InlineData("General_)", 9.7109375, false, false, "-5715.05")]
+    [InlineData("General_)", 9.7109375, true, false, "-5715.046")]
+    [InlineData("General", 9.7109375, false, false, "-5715.046")]
+    [InlineData("General", 9.7109375, false, true, "-5715.0464")]
+    [InlineData("[Red]General", 9.7109375, false, true, "-5715.0464")]
+    public void A_shortened_number_goes_by_how_its_cell_wraps_and_shrinks(string code, double width, bool wraps, bool shrinks, string shown)
+    {
+        Sheet sheet = Of([PlainRow(1, Number("A1", -5715.0464))], columns: [TestSheets.ColumnsOfWidth(1, 1, width)]);
+        CellFormat format = Xf(numberFormatId: 164) with { Alignment = CellAlignment.Default with { WrapText = wraps, ShrinkToFit = shrinks } };
+
+        string drawn = string.Concat(Ops(sheet, Table(format, new Dictionary<int, string> { [164] = code })).OfType<IrTextOp>().Select(static op => op.Unicode));
+        drawn.Trim().ShouldBe(shown);
+    }
+
+    /// <summary>
     /// A number keeps the form it has in the column without an indent; where that form and the indent do not fit
     /// together, Excel prints hashes. Stated <c>right</c> and stated nothing alike.
     /// </summary>

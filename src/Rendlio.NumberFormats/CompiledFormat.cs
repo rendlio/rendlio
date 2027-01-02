@@ -241,4 +241,7 @@ public sealed record CompiledFormat(
     /// <see cref="Date1904"/> is.
     /// </summary>
     public bool StrictDates { get; init; }
+
+    /// <summary>Whether the code is <c>General</c> and nothing else, or empty, which is the same (§3).</summary>
+    internal bool IsGeneral => FormatCode.Length == 0 || FormatCode.Equals(BuiltInFormatCodes.General, StringComparison.OrdinalIgnoreCase);
 }

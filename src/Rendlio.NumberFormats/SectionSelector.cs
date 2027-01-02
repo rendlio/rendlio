@@ -72,7 +72,8 @@ internal static class SectionSelector
         bool negative = value < 0;
         if (second is null)
         {
-            return Only(first, value, format.TextSectionIndex != CompiledFormat.NoTextSection);
+            // General and nothing else behaves as though a section for texts stood beside it (measured).
+            return Only(first, value, format.TextSectionIndex != CompiledFormat.NoTextSection || first.IsPlainGeneral);
         }
 
         if (first.Condition is SectionCondition one)
@@ -108,9 +109,9 @@ internal static class SectionSelector
 
     /// <summary>
     /// A code with one numeric section. A number its condition refuses is printed as <c>General</c> —
-    /// or not at all when the code has a text section beside it.
+    /// or not at all when the code has a text section beside it, or is <c>General</c> itself.
     /// </summary>
-    private static SectionSelection Only(FormatSection section, double value, bool hasText)
+    private static SectionSelection Only(FormatSection section, double value, bool isStrict)
     {
         bool negative = value < 0;
         if (section.Condition is not SectionCondition condition)
@@ -120,10 +121,10 @@ internal static class SectionSelector
 
         if (Matches(condition, value))
         {
-            return Through(section, negative && (hasText || !NegativeOnly(condition)));
+            return Through(section, negative && (isStrict || !NegativeOnly(condition)));
         }
 
-        return hasText
+        return isStrict
             ? new SectionSelection(SelectionKind.None, Section: null, Minus: false)
             : new SectionSelection(SelectionKind.General, Section: null, negative && !RestIsUnsigned(condition));
     }

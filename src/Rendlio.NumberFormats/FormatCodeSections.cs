@@ -13,7 +13,7 @@ internal static class FormatCodeSections
     /// <param name="code">The format code.</param>
     /// <returns>
     /// The sections in source order, escapes and quotes left in place for the tokenizer. Always at
-    /// least one entry — the empty code is one empty section, which §3 renders as the empty string.
+    /// least one entry — the empty code is one empty section, and §3 reads the whole as <c>General</c>.
     /// </returns>
     internal static List<string> Split(string code)
     {

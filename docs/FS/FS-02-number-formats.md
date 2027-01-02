@@ -142,7 +142,7 @@ A format code is 1–4 sections separated by `;` (a `;` inside `"…"` or after 
 
 An empty section (e.g. `0;;` zero section) renders the empty string — the value is hidden. More than 4 sections → invalid format (W2101, fall back to General).
 
-An empty section that carries a colour or a condition is `General`: `0.00;[Red]` prints −5 as `5` in red. The empty code is `General` too.
+An empty section that carries a colour or a condition is `General`: `0.00;[Red]` prints −5 as `5` in red. The empty code is `General` too, under whatever id a cell has it (§16). Two places are not cells: a rule with an empty code states no format (FS-04 §6), and an axis or a label of a chart with one of its own shows no number (FS-05 §4.8, §5).
 
 **Text sections.** A section containing `@` is a text section, and so is the fourth of four. Text sections are removed from the numeric list above, **every one of them**; numeric selection runs over the rest in order. A text value uses the first text section; without one it is printed as it is. If a code has **only** text sections, a number is printed as `General` (§11) without the literals the section writes: 5 under `"Qty: "@` is `5`.
 
@@ -278,9 +278,9 @@ Input: numeric value `v`, non-text sections `S[0..k-1]` in original order (**eve
 1. `S[0]` takes `v` when its condition holds. Without one it takes `v ≥ 0` when k = 2 and `S[1]` has no condition either, everything when k = 1, and `v > 0` otherwise.
 2. Else `S[1]` takes `v` when its condition holds. Without one it takes what is left when k = 2, and `v < 0` when k ≥ 3.
 3. Else `S[2]` takes `v`.
-4. Else no section does. A code with **one** section and nothing beside it prints `v` as `General`: `[>100]"big"` on 5 is `5`. With two numeric sections, or a text section beside the one, the cell is a hash fill: `Segments = [OutFill('#')]`, `NumericHashEligible = true`, emit W2105.
+4. Else no section does. A code with **one** section and nothing beside it prints `v` as `General`: `[>100]"big"` on 5 is `5`. With two numeric sections, a text section beside the one, or one that is `General` and nothing else (`[>100]General`, `[>100][Red]`, `[>100]`; measured 2027-01-02, 36 codes), the cell is a hash fill: `Segments = [OutFill('#')]`, `NumericHashEligible = true`, emit W2105.
 5. A negative `v` gets the minus, except
-   1. in a section whose own condition only negatives can meet (`<c` with c ≤ 0, `<=c` or `=c` with c < 0) — unless that section stands alone beside a text section;
+   1. in a section whose own condition only negatives can meet (`<c` with c ≤ 0, `<=c` or `=c` with c < 0) — unless that section stands alone beside a text section, or alone and is `General` and nothing else: −5 is `-5` under `[<0]General` and `5 kg` under `[<0]General" kg"`;
    2. in `S[1]` of a code where neither it nor `S[0]` has a condition, and in `S[1]` of k ≥ 3 when it has none;
    3. in the `S[1]` or the `General` that takes the rest after a condition `>c`, `>=c` or `<c` with c ≤ 0, or `<=c` or `<>c` with c < 0.
 6. The minus is not printed when a plain number or an improper fraction rounds to zero: −0.04 under `0.0` is `0.0`. It is printed before a literal-only section (`"lit"` on −5 is `-lit`), a fraction with an integer part (`# ?/?` on −0.02 is `-0`) and every date the 1904 system shows.
@@ -429,6 +429,14 @@ This is the string of a column wide enough for it. **In a narrower one** the sam
 
 **Measured:** 41 values at 24 widths, `spec/excel-strings/narrow-columns.tsv`, every one as here.
 
+**A code that says more than `General`** has its number shortened in the same way, and `n` is what has room beside all that the code writes: 1234.5678 under `General" kg"` is `1234.6 kg` where six digits have room before the blank. Apart from that:
+
+- A negative number that comes to 0 is printed as the code prints a zero: without the minus, and through the third section where there is one. Under `General` itself it stays `-0`. A positive one stays in its own section.
+- A negative number without room for a digit beside its minus is `#`, unless it would come to 0 as well. Under a code for texts alone it is `0` (§12 rule 4), and so it is where the section of the negative numbers writes more beside its number than the column holds: −5 under `General;"minus "General` is `0` in a column of two characters.
+- A number that `[DBNum1]` to `[DBNum3]` write is not shortened: it keeps all its digits or prints as `#`.
+
+Measured on 2027-01-02 (Excel 16.0.20625): 22 codes with 9 values in 17 widths, in Calibri 11 and in Arial 10, 6,732 cells. Three of them read otherwise here, all of 12345678901.5: under `General_)_)` it has one `#` more in a column of each font, and under `"Qty: "General` it is hashed in one where Excel has room for `Qty: 1E+10`. Beside a `_x` a negative number that comes to 0 can leave the narrowest columns empty in Excel where it is a `0` here: −1/3 under `_(General` and under `[<0]General_)`. Stacked, where a literal leaves room for fewer digits than stand before the point, Excel rounds these: −5715.0464 under `"ab "General` ends in `5720` there, and in `5715` here.
+
 ## 12. Text values and `@`
 
 1. Select the text section per §3. No text section → emit the text verbatim, class Text.
@@ -495,7 +503,7 @@ Ids 0–49 are implicit (no `numFmt` element): a workbook may use them without d
 | 16 | `d-mmm` | 48 | `##0.0E+0` |
 | 17 | `mmm-yy` | 49 | `@` |
 
-A workbook that redefines a built-in id via an explicit `numFmt` element wins over this table, silently.
+A workbook that redefines a built-in id via an explicit `numFmt` element wins over this table, silently; with an empty `formatCode` the id is `General`. **Id 0 alone is redefined only where the workbook names a cell style**, whatever its name: without an entry in `cellStyles` id 0 stays `General`, whatever `numFmts` says of it. Measured on 2027-01-02 (Excel 16.0.20625): ids 0 to 163 redefined with a code, with `General` and with an empty one, and id 0 in 17 workbooks with and without `cellStyles`, `cellStyleXfs` and `applyNumberFormat`, of which `cellStyles` alone decides. ClosedXML writes an empty code for id 0 into the workbooks it builds (read in those of 0.102.2, 0.104.2 and 0.105.1).
 
 ### 16.1 Where these strings come from, and where they are the oracle's rather than the standard's
 

@@ -80,19 +80,6 @@ public sealed class NumberFormatEngine : INumberFormatEngine
                 NumberFormatCompiler.Compile(formatCode, culture, date1904, palette, _regional) with { StrictDates = strictDates });
     }
 
-    /// <summary>
-    /// What <c>General</c> writes in a column too narrow for the string <see cref="Format"/> gives: fewer decimals,
-    /// then a scientific form with fewer digits (FS-02 §11).
-    /// </summary>
-    /// <param name="value">A finite number.</param>
-    /// <param name="culture">The culture of the section.</param>
-    /// <param name="characters">How many characters the column holds beside a minus; 0 for a column that holds none.</param>
-    /// <returns>The string, or <see langword="null"/> for a number that prints as <c>#</c> there.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="culture"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is NaN or infinite.</exception>
-    public static string? ShortenGeneral(double value, CultureSpec culture, int characters) =>
-        GeneralString.Within(value, culture, characters);
-
     /// <inheritdoc/>
     public FormatResult Format(in CellValue value, CompiledFormat format)
     {
@@ -205,7 +192,7 @@ public sealed class NumberFormatEngine : INumberFormatEngine
     }
 
     /// <summary>§6 selection and §7–§11 rendering for a numeric value, plus §12 rule 4's route.</summary>
-    private static FormatResult FormatNumber(in CellValue value, CompiledFormat format)
+    internal static FormatResult FormatNumber(in CellValue value, CompiledFormat format)
     {
         if (!double.IsFinite(value.Number))
         {
@@ -232,7 +219,10 @@ public sealed class NumberFormatEngine : INumberFormatEngine
                 ColorOverride: null,
                 ValueClass.Text,
                 NumericHashEligible: true,
-                Diagnostics: []);
+                Diagnostics: [])
+            {
+                General = new GeneralNumber(value.Number, value.Number < 0, format, text.Culture),
+            };
         }
 
         SectionSelection selection = SectionSelector.Select(value.Number, format);
@@ -246,7 +236,10 @@ public sealed class NumberFormatEngine : INumberFormatEngine
             return Numeric(
                 [new OutText(GeneralString.Render(magnitude, format.Sections[0].Culture))],
                 selection.Minus,
-                color: null);
+                color: null) with
+            {
+                General = new GeneralNumber(value.Number, selection.Minus, format, format.Sections[0].Culture),
+            };
         }
 
         bool isZero = false;
@@ -277,7 +270,10 @@ public sealed class NumberFormatEngine : INumberFormatEngine
                     $"FS-02 §6 selects no {section.Kind} section; §3 removes the text sections from its list.");
         }
 
-        return Numeric(segments, selection.Minus && !isZero, section.Color);
+        FormatResult result = Numeric(segments, selection.Minus && !isZero, section.Color);
+        return section is { Kind: SectionKind.General, FullGeneral: false, Numerals: null }
+            ? result with { General = new GeneralNumber(value.Number, selection.Minus, format, section.Culture, section) }
+            : result;
     }
 
     /// <summary>A number's result: the minus before the whole section, class Number, and hash-eligible (§17).</summary>
@@ -366,8 +362,9 @@ public sealed class NumberFormatEngine : INumberFormatEngine
     /// <param name="section">The section.</param>
     /// <param name="text">The characters of a text or a boolean.</param>
     /// <param name="magnitude">The number without its sign, when the value is one.</param>
+    /// <param name="shortened">What <c>General</c> writes of it in a narrow column, or <see langword="null"/> for all of it.</param>
     /// <returns>The segments, adjacent text coalesced.</returns>
-    private static List<OutSegment> Segments(FormatSection section, string text, double magnitude = 0)
+    internal static List<OutSegment> Segments(FormatSection section, string text, double magnitude = 0, string? shortened = null)
     {
         var writer = new OutSegmentWriter(section.Numerals);
         foreach (FormatToken token in section.Tokens)
@@ -376,6 +373,10 @@ public sealed class NumberFormatEngine : INumberFormatEngine
             {
                 case LiteralToken literal:
                     writer.Append(literal.Text);
+                    break;
+
+                case GeneralToken when shortened is not null:
+                    writer.AppendValue(shortened);
                     break;
 
                 case GeneralToken when section.Kind != SectionKind.Text:

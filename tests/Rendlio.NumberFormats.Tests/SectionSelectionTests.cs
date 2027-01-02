@@ -278,6 +278,32 @@ public sealed class SectionSelectionTests
         Render("[<0]0;@;@", -3).Segments.ShouldBe([new OutText("-3")]);
     }
 
+    /// <summary>
+    /// A code that is <c>General</c> and nothing else, its condition and its colour aside, prints no number that the condition
+    /// refuses, and the minus of each one that it takes. With a sign more beside it, or a second section, it is a code like any
+    /// other (measured, 36 codes).
+    /// </summary>
+    [Theory]
+    [InlineData("[>100]General", 150, "150")]
+    [InlineData("[>100]General", 5, "#")]
+    [InlineData("[>100][Red]", 5, "#")]
+    [InlineData("[>100]", 0, "#")]
+    [InlineData("[<0]General", -7, "-7")]
+    [InlineData("[<0]General", 7, "#")]
+    [InlineData("[>100]General\" kg\"", 5, "5")]
+    [InlineData("[<0]General\" kg\"", -7, "7 kg")]
+    [InlineData("[<0]\"\"General", -7, "7")]
+    [InlineData("[<0]General;General", -7, "7")]
+    [InlineData("[<0]General;General", 7, "7")]
+    public void A_code_of_General_alone_prints_only_what_its_condition_takes(string code, double value, string shown)
+    {
+        FormatResult result = Render(code, value);
+
+        Displayed.Text(result.Segments).ShouldBe(shown);
+        result.Diagnostics.Select(static diagnostic => diagnostic.Code)
+            .ShouldBe(shown == "#" ? [NumberFormatWarnings.NoConditionalSectionMatched] : []);
+    }
+
     [Fact]
     public void An_empty_section_reached_by_step_1_point_3_hides_the_value()
     {

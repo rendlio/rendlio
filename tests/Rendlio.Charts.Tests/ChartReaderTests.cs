@@ -1088,6 +1088,31 @@ public sealed class ChartReaderTests
         axes[1].NumberFormat.ShouldBe(new NumberFormat("General", SourceLinked: false));
     }
 
+    /// <summary>
+    /// An axis or a label that states an empty code of its own shows no number, as under <c>;;;</c>; linked to the cells it has
+    /// their format, like one that states no code (measured).
+    /// </summary>
+    [Fact]
+    public void An_empty_number_format_of_an_axis_or_a_label_hides_its_numbers_unless_it_is_linked()
+    {
+        PlotArea plot = ChartRun.Model(Wrap("""
+            <c:plotArea>
+            <c:barChart><c:ser><c:idx val="0"/><c:dLbls><c:numFmt formatCode="" sourceLinked="0"/><c:showVal val="1"/></c:dLbls></c:ser></c:barChart>
+            <c:valAx><c:axId val="1"/><c:numFmt formatCode="" sourceLinked="0"/></c:valAx>
+            <c:catAx><c:axId val="2"/><c:numFmt formatCode="" sourceLinked="1"/></c:catAx>
+            <c:valAx><c:axId val="3"/><c:numFmt formatCode=""/></c:valAx>
+            </c:plotArea>
+            """)).ShouldNotBeNull().PlotArea;
+
+        plot.Plots[0].Series[0].Labels.ShouldNotBeNull().NumberFormat.ShouldBe(new NumberFormat(";;;", SourceLinked: false));
+        plot.Axes.Select(static axis => axis.NumberFormat).ShouldBe(
+        [
+            new NumberFormat(";;;", SourceLinked: false),
+            new NumberFormat(string.Empty, SourceLinked: true),
+            new NumberFormat(string.Empty, SourceLinked: true),
+        ]);
+    }
+
     [Fact]
     public void An_explicit_axis_scale_is_carried_with_its_orientation_and_log_base()
     {

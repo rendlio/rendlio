@@ -1510,6 +1510,32 @@ public sealed class StyleTableReaderTests
         border.ShouldBe(BorderRecord.None);
     }
 
+    /// <summary>
+    /// Excel takes what a workbook says of number format 0 only where the workbook names a cell style; without one, id 0 stays
+    /// <c>General</c>. Every other id is what the workbook makes of it, with and without (measured).
+    /// </summary>
+    /// <param name="cellStyles">The <c>cellStyles</c> of the style part.</param>
+    /// <param name="counts">Whether the workbook's own code for id 0 counts.</param>
+    [Theory]
+    [InlineData("""<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""", true)]
+    [InlineData("""<cellStyles count="1"><cellStyle name="Report" xfId="0"/></cellStyles>""", true)]
+    [InlineData("""<cellStyles count="0"/>""", false)]
+    [InlineData("", false)]
+    public void A_code_for_format_0_counts_where_the_workbook_names_a_cell_style(string cellStyles, bool counts)
+    {
+        StyleTable table = StyleRun.Build(StylePackage.With(
+            """
+            <numFmts count="3"><numFmt numFmtId="0" formatCode="0.00"/><numFmt numFmtId="2" formatCode="0.0"/><numFmt numFmtId="164" formatCode=""/></numFmts>
+            """ + StylePackage.CellFormats(1) + cellStyles)).Table;
+
+        table.TryGetNumberFormatCode(0, out string? general).ShouldBe(counts);
+        general.ShouldBe(counts ? "0.00" : null);
+        table.TryGetNumberFormatCode(2, out string? own).ShouldBeTrue();
+        own.ShouldBe("0.0");
+        table.TryGetNumberFormatCode(164, out string? empty).ShouldBeTrue();
+        empty.ShouldBe(string.Empty);
+    }
+
     [Fact]
     public void A_cancelled_host_stops_the_style_read()
     {

@@ -268,8 +268,8 @@ public static class CfComposition
     /// <remarks>
     /// <b>FS-04 §6 names the facet and never says what a <c>numFmt</c> without a
     /// <c>@formatCode</c> claims</b> — recorded as FS-04 <b>Open 25</b>, with these two readings
-    /// implemented meanwhile. A stated <c>@formatCode</c> is the code, verbatim and including the
-    /// empty string, because that is a code a file can legitimately write. A <c>numFmt</c> stating
+    /// implemented meanwhile. A stated <c>@formatCode</c> is the code, verbatim; an empty one claims no
+    /// format (<see cref="CfDxfFacets.Of"/>) and does not come here. A <c>numFmt</c> stating
     /// only a <c>@numFmtId</c> resolves through FS-01 §6.3's effective-id ladder, which is the one
     /// section that turns a <c>numFmtId</c> into a code and whose id space this is. A
     /// <c>numFmt</c> stating neither claims no code at all and the base format stands — the

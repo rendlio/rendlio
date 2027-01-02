@@ -890,41 +890,30 @@ internal sealed partial class CellContentLayout
 
             // FS-04 §5.10: a value of one character beside an icon stays, in the place of the `#`.
             bool stays = !holds && iconPt > 0.0 && segments is [OutText { Text.Length: 1 }];
-            if (!holds && shrinks && angle is null)
+            if (shrinks && angle is null)
             {
+                // Sized down and never shortened (measured).
                 Func<double, double> width = FixedWidth(segments, cell.Value, display, font, advances, printed);
-                holds = ShrinkFit.AnyFittingSize(font.SizePt, shrinkToPt, width);
+                holds = holds || ShrinkFit.AnyFittingSize(font.SizePt, shrinkToPt, width);
             }
-            else if (!stays && display.General is CultureSpec culture && cell.Value is ModelValue.Number { Value: double number })
+            else if (!stays && display.General is GeneralNumber number)
             {
                 // Excel counts characters here and not widths: a number whose narrow point would let it fit is
                 // shortened all the same.
-                int characters = room.Characters(number < 0, Advance);
-                bool roomless = room.Characters(negative: false, Advance) == 0;
-                string? shown = one ? null : NumberFormatEngine.ShortenGeneral(number, culture, characters);
+                bool roomless = room.Characters([], Advance) <= 0;
 
-                // Under the text format, and for the result of a formula, a column without room for one digit stays empty.
-                // Under the text format a negative number whose sign takes all the room is a 0, and one that is shortened
-                // to nothing has no sign (measured).
-                if (!(typed && display.ShowsAtLeastOne) && roomless)
-                {
-                    shown = null;
-                }
-                else if (!display.ShowsAtLeastOne && ((number < 0 && characters == 0) || shown is "-0"))
-                {
-                    shown = "0";
-                }
+                // Under any code but General, and for the result of a formula, a column without room for one digit stays
+                // empty (measured).
+                IReadOnlyList<OutSegment>? shown = one || (roomless && !(typed && display.ShowsAtLeastOne)) ? null
+                    : number.Within(room.Characters(blanks ? Blanks(number.Beside) : number.Beside, Advance));
+                shown = shown is not null && blanks ? Blanks(shown) : shown;
 
                 // It is shortened as though there were no indent, by counting characters, and then has to fit with it: in a bold
                 // face an E and a plus are wider than a digit (measured).
-                if (shown is not null && !(roomless && besideItPt == 0.0) && !room.Holds([new OutText(shown)], besideItPt, Advance))
-                {
-                    shown = null;
-                }
-
-                segments = shown is null ? segments : [new OutText(shown)];
-                centred = !holds && (one || (roomless && shown is not null)) && angle is null;
-                holds = shown is not null || one;
+                bool held = shown is not null && ((roomless && besideItPt == 0.0) || room.Holds(shown, besideItPt, Advance));
+                segments = shown ?? segments;
+                centred = !holds && (one || (roomless && held)) && angle is null;
+                holds = held || one;
             }
 
             if (!holds)

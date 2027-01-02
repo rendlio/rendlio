@@ -297,6 +297,10 @@ public sealed partial class BuiltInFormatCodesTests
         BuiltInFormatCodes.Resolve(custom, 164).ShouldBe(
             new EffectiveNumberFormat(164, "0.0", NumberFormatOrigin.Custom));
 
+        // An empty code is General, under any id (§3).
+        BuiltInFormatCodes.Resolve(new Dictionary<int, string> { [14] = string.Empty }, 14).ShouldBe(
+            new EffectiveNumberFormat(14, "General", NumberFormatOrigin.Custom));
+
         // The neighbours of all three, unaffected: pinned, reserved-date fallback, and unknown.
         BuiltInFormatCodes.Resolve(custom, 6).Origin.ShouldBe(NumberFormatOrigin.BuiltIn);
         BuiltInFormatCodes.Resolve(custom, 31).Origin.ShouldBe(NumberFormatOrigin.Approximated);

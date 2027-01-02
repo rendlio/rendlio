@@ -5,7 +5,6 @@ using Rendlio.Model;
 using Rendlio.NumberFormats;
 using Rendlio.Report;
 using Rendlio.Text;
-using ModelValue = Rendlio.Model.CellValue;
 
 namespace Rendlio.Layout;
 
@@ -519,25 +518,25 @@ internal sealed partial class CellContentLayout
             return display.Segments;
         }
 
-        if (room.Characters(negative: false, advancePt) == 0)
+        if (room.Characters([], advancePt) <= 0)
         {
             return room.Hashes([], site.Cell.Formula is null && display.ShowsAtLeastOne, advancePt);
         }
 
-        if (display.General is not CultureSpec culture || site.Cell.Value is not ModelValue.Number { Value: double number })
+        if (display.General is not GeneralNumber number)
         {
             return display.Segments;
         }
 
-        string? shown = null;
-        for (int characters = room.Characters(number < 0, advancePt);
+        IReadOnlyList<OutSegment>? shown = null;
+        for (int characters = Math.Max(1, room.Characters(number.Beside, advancePt));
             shown is null && characters < NumberFormatLimits.GeneralCharacterBudget;
             characters++)
         {
-            shown = NumberFormatEngine.ShortenGeneral(number, culture, characters);
+            shown = number.Within(characters);
         }
 
-        return shown is null ? display.Segments : [new OutText(shown)];
+        return shown ?? display.Segments;
     }
 
     // The text of a stack as runs that each stand in one column: divided by the height of the cell where it wraps, else in

@@ -1134,7 +1134,7 @@ internal static partial class NumFixtures
 
     /// <summary>
     /// The <c>numFmt</c> elements <see cref="Builtins"/>' styles part declares — exactly one, on
-    /// id <b>58</b>. §16's closing sentence is "a workbook that redefines a built-in id via an
+    /// id <b>58</b>. §16 says "a workbook that redefines a built-in id via an
     /// explicit <c>numFmt</c> element wins over this table", and this is that workbook: id 58 is a
     /// reserved id whose §16 fallback is <c>m/d/yyyy</c> + W2103, and the cell carrying it renders
     /// the declared code instead, silently.

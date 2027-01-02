@@ -5,8 +5,8 @@ namespace Rendlio.NumberFormats.Tests;
 
 /// <summary>
 /// FS-02 §11 in a column that holds fewer characters than the full string has:
-/// <see cref="NumberFormatEngine.ShortenGeneral"/>, asked directly. What Excel prints at 24 widths is held against
-/// the page in <c>Rendlio.Layout.Tests</c>; here are the rules and the argument contract of the public method.
+/// <see cref="GeneralString.Within"/>, asked directly. What Excel prints at 24 widths is held against
+/// the page in <c>Rendlio.Layout.Tests</c>; here are the rules and what it refuses.
 /// </summary>
 public sealed class ShortenGeneralTests
 {
@@ -46,7 +46,7 @@ public sealed class ShortenGeneralTests
     [InlineData(-1.0, 0, null)]
     [InlineData(0.00001, 0, null)]
     public void A_narrower_column_spends_fewer_characters(double value, int characters, string? expected) =>
-        NumberFormatEngine.ShortenGeneral(value, CultureSpec.EnUs, characters).ShouldBe(expected);
+        GeneralString.Within(value, CultureSpec.EnUs, characters).ShouldBe(expected);
 
     [Fact]
     public void A_column_wide_enough_gives_the_string_Format_gives()
@@ -59,8 +59,8 @@ public sealed class ShortenGeneralTests
             string full = string.Concat(engine.Format(CellValue.ForNumber(value), general).Segments
                 .OfType<OutText>().Select(static segment => segment.Text));
 
-            NumberFormatEngine.ShortenGeneral(value, CultureSpec.EnUs, 11).ShouldBe(full);
-            NumberFormatEngine.ShortenGeneral(value, CultureSpec.EnUs, int.MaxValue).ShouldBe(full);
+            GeneralString.Within(value, CultureSpec.EnUs, 11).ShouldBe(full);
+            GeneralString.Within(value, CultureSpec.EnUs, int.MaxValue).ShouldBe(full);
         }
     }
 
@@ -73,7 +73,7 @@ public sealed class ShortenGeneralTests
             {
                 for (int characters = 1; characters <= 11; characters++)
                 {
-                    string? shown = NumberFormatEngine.ShortenGeneral(signed, CultureSpec.EnUs, characters);
+                    string? shown = GeneralString.Within(signed, CultureSpec.EnUs, characters);
 
                     (shown?.TrimStart('-').Length ?? 0).ShouldBeLessThanOrEqualTo(
                         characters, string.Create(CultureInfo.InvariantCulture, $"{signed} in {characters}: {shown}"));
@@ -93,9 +93,9 @@ public sealed class ShortenGeneralTests
         {
             CultureInfo.CurrentCulture = new CultureInfo(host);
 
-            NumberFormatEngine.ShortenGeneral(-1234.567, CultureSpec.EnUs, 6).ShouldBe("-1234.6");
-            NumberFormatEngine.ShortenGeneral(-1234.567, Comma, 6).ShouldBe("-1234,6");
-            NumberFormatEngine.ShortenGeneral(1234567890123.0, Comma, 7).ShouldBe("1,2E+12");
+            GeneralString.Within(-1234.567, CultureSpec.EnUs, 6).ShouldBe("-1234.6");
+            GeneralString.Within(-1234.567, Comma, 6).ShouldBe("-1234,6");
+            GeneralString.Within(1234567890123.0, Comma, 7).ShouldBe("1,2E+12");
         }
         finally
         {
@@ -106,8 +106,8 @@ public sealed class ShortenGeneralTests
     [Fact]
     public void A_count_below_zero_is_a_column_that_holds_nothing()
     {
-        NumberFormatEngine.ShortenGeneral(1.5, CultureSpec.EnUs, -3).ShouldBe("2");
-        NumberFormatEngine.ShortenGeneral(12.0, CultureSpec.EnUs, int.MinValue).ShouldBeNull();
+        GeneralString.Within(1.5, CultureSpec.EnUs, -3).ShouldBe("2");
+        GeneralString.Within(12.0, CultureSpec.EnUs, int.MinValue).ShouldBeNull();
     }
 
     [Theory]
@@ -115,9 +115,9 @@ public sealed class ShortenGeneralTests
     [InlineData(double.PositiveInfinity)]
     [InlineData(double.NegativeInfinity)]
     public void A_value_that_is_no_number_is_refused(double value) =>
-        Should.Throw<ArgumentOutOfRangeException>(() => NumberFormatEngine.ShortenGeneral(value, CultureSpec.EnUs, 5));
+        Should.Throw<ArgumentOutOfRangeException>(() => GeneralString.Within(value, CultureSpec.EnUs, 5));
 
     [Fact]
     public void A_missing_culture_is_refused() =>
-        Should.Throw<ArgumentNullException>(() => NumberFormatEngine.ShortenGeneral(1.0, null!, 5)).ParamName.ShouldBe("culture");
+        Should.Throw<ArgumentNullException>(() => GeneralString.Within(1.0, null!, 5)).ParamName.ShouldBe("culture");
 }

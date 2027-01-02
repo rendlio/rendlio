@@ -28,21 +28,22 @@ namespace Rendlio.Layout;
 /// <param name="Class">What the cell counts as for §8.2's <c>general</c> row (FS-02 §17).</param>
 /// <param name="NumericHashEligible">Whether FS-02 §17 rule 1 admits the display to the hash rule.</param>
 /// <param name="General">
-/// The culture of a number Excel shortens to its column (§8.1): one under the code <c>General</c>, and one under a code
-/// for texts alone, such as <c>@</c>; otherwise <see langword="null"/>.
-/// </param>
-/// <param name="ShowsAtLeastOne">
-/// Whether something of the cell is printed in a column too narrow for a whole character: of a number under the code
-/// <c>General</c>. A TRUE there leaves the column empty, and so does anything under another code (measured).
+/// The number Excel shortens to its column (§8.1), where the cell shows one as <c>General</c>; otherwise
+/// <see langword="null"/>.
 /// </param>
 internal sealed record CellDisplay(
     IReadOnlyList<OutSegment> Segments,
     uint? ColorOverride,
     ValueClass Class,
     bool NumericHashEligible,
-    CultureSpec? General = null,
-    bool ShowsAtLeastOne = false)
+    GeneralNumber? General = null)
 {
+    /// <summary>
+    /// Whether something of the cell is printed in a column too narrow for a whole character: of a number under the code
+    /// <c>General</c>. A TRUE there leaves the column empty, and so does anything under another code (measured).
+    /// </summary>
+    internal bool ShowsAtLeastOne => General is { IsWholeCode: true };
+
     /// <summary>A single character under <c>General</c>: Excel prints it however narrow the column is (measured).</summary>
     internal bool IsGeneralCharacter => ShowsAtLeastOne && Segments is [OutText { Text.Length: 1 }];
 
@@ -307,12 +308,7 @@ internal sealed class CellDisplayFormatter
             ? ApplyErrorDisplay(result.Segments, errors)
             : result.Segments;
 
-        // A number that counts as a text was printed by a section for texts.
-        bool general = value is ModelValue.Number && string.Equals(code, "General", StringComparison.OrdinalIgnoreCase);
-        CultureSpec? shortened = general ? compiled.Sections[0].Culture
-            : value is ModelValue.Number && result.Class == ValueClass.Text ? compiled.Sections[compiled.TextSectionIndex].Culture
-            : null;
-        return new CellDisplay(segments, result.ColorOverride, result.Class, result.NumericHashEligible, shortened, general);
+        return new CellDisplay(segments, result.ColorOverride, result.Class, result.NumericHashEligible, result.General);
     }
 
     /// <summary>

@@ -153,18 +153,15 @@ internal readonly record struct NumberRoom(ExcelFont Font, double SizePt, double
     /// How many characters of a <c>General</c> number the room holds, each as wide as a digit. An indent does not
     /// count (measured).
     /// </summary>
-    /// <param name="negative">Whether a minus stands before them, which is not counted.</param>
+    /// <param name="beside">What stands beside them, as wide as it is: a minus, and what the format writes.</param>
     /// <param name="advancePt">As for <see cref="Holds"/>.</param>
-    /// <returns>The count; 0 for a column that holds none.</returns>
+    /// <returns>The count; 0 for a column that holds none, and less where what stands beside them alone is too wide.</returns>
     /// <remarks>
     /// An indent is not taken off: Excel shortens the number as though there were none, and what comes out then has to
     /// fit with it (measured).
     /// </remarks>
-    internal int Characters(bool negative, Func<Rune, double> advancePt)
-    {
-        int room = WidthPx - (negative ? AdvancePx(new Rune('-'), advancePt) : 0);
-        return Math.Max(0, room / Math.Max(1, Font.PrintedDigitPx(SizePt)));
-    }
+    internal int Characters(IReadOnlyList<OutSegment> beside, Func<Rune, double> advancePt) =>
+        (WidthPx - TakenPx(beside, 0.0, advancePt)) / Math.Max(1, Font.PrintedDigitPx(SizePt));
 
     /// <summary>What stands in the cell instead of a number that does not fit (FS-02 §17 rule 4).</summary>
     /// <param name="display">

@@ -327,7 +327,8 @@ public static class BuiltInFormatCodes
             // The file said what it wanted, so nothing was substituted and nothing was composed
             // from a machine — even on an id §16 would otherwise have answered from settings, and
             // even under a profile. §16's override sentence is over the whole section.
-            return new EffectiveNumberFormat(id, custom, NumberFormatOrigin.Custom);
+            // An empty code is General (§3).
+            return new EffectiveNumberFormat(id, custom.Length == 0 ? General : custom, NumberFormatOrigin.Custom);
         }
 
         if (Pinned.TryGetValue(id, out string? pinned))

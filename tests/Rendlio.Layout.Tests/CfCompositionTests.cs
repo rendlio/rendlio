@@ -137,10 +137,6 @@ public sealed class CfCompositionTests
         // that happens to share the id override what the dxf actually said.
         CfComposition.CodeOf(new DxfNumberFormat(Id: 14, Code: "#,##0.00"), Styles()).ShouldBe("#,##0.00");
         CfComposition.CodeOf(new DxfNumberFormat(Id: null, Code: "0%"), Styles()).ShouldBe("0%");
-
-        // An empty @formatCode is a code a file can legitimately write — it renders nothing — so it
-        // is taken as stated rather than treated as an absent attribute.
-        CfComposition.CodeOf(new DxfNumberFormat(Id: null, Code: string.Empty), Styles()).ShouldBe(string.Empty);
     }
 
     [Fact]

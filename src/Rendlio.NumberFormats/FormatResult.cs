@@ -34,6 +34,12 @@ public sealed record FormatResult(
     bool NumericHashEligible,
     IReadOnlyList<FormatDiagnostic> Diagnostics)
 {
+    /// <summary>
+    /// The number that <see cref="Segments"/> shows as <c>General</c>, which a column too narrow for it shortens (§11);
+    /// <see langword="null"/> for what is no number, and for a number in any other format.
+    /// </summary>
+    public GeneralNumber? General { get; init; }
+
     /// <summary>The characters Excel prints of one formatted value, a skip and the copies of a fill among them.</summary>
     internal const int LongestFormattedValue = 255;
 
@@ -55,7 +61,7 @@ public sealed record FormatResult(
     /// <exception cref="ArgumentNullException"><paramref name="segments"/> is <see langword="null"/>.</exception>
     public static int LeftForFill(IReadOnlyList<OutSegment> segments) => Math.Max(0, LongestFormattedValue - Length(segments));
 
-    private static int Length(IReadOnlyList<OutSegment> segments)
+    internal static int Length(IReadOnlyList<OutSegment> segments)
     {
         ArgumentNullException.ThrowIfNull(segments);
 

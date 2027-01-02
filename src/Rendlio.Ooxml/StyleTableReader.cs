@@ -449,6 +449,12 @@ public static partial class StyleTableReader
                 ResolveDifferentialFormats(palette, _differentialFormats, DifferentialFormatsElement);
             SlicerStyles slicerStyles = slicers ? ResolveSlicerStyles(palette, differentialFormats) : SlicerStyles.None;
 
+            // Without a named cell style the workbook's own code for id 0 counts for nothing (measured, FS-02 §16).
+            if (_namedStyles.Count == 0)
+            {
+                _numberFormats.Remove(BuiltInNumberFormats.General);
+            }
+
             var table = new StyleTable(
                 cellFormats,
                 _namedFormats,

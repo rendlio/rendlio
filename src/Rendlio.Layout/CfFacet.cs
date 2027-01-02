@@ -197,7 +197,8 @@ internal static class CfDxfFacets
             }
         }
 
-        if (dxf.NumberFormat is not null)
+        // An empty code is no format of the rule's own: the cell keeps its own, or takes the next rule's (measured).
+        if (dxf.NumberFormat is not (null or { Code: "" }))
         {
             yield return CfFacet.NumberFormat;
         }

@@ -241,6 +241,9 @@ public static class ChartReader
     /// <summary>The namespace of what the Excel of Microsoft 365 added to them.</summary>
     private const string Chart2017Namespace = "http://schemas.microsoft.com/office/drawing/2017/03/chart";
 
+    /// <summary>A number format with nothing to print in any of its sections.</summary>
+    private const string HidesNumbers = ";;;";
+
     /// <summary>Whether the workbook's <c>fileVersion/@lastEdited</c> is Excel 2007's <c>4</c> (FS-05 §4.9).</summary>
     internal static bool LastEditedByExcel2007(
         GuardedPackage package,
@@ -1957,12 +1960,21 @@ public static class ChartReader
             return new AxisScaling(min, max, logBase, maxMin);
         }
 
-        private static NumberFormat ReadNumberFormat(XmlReader reader) => new(
-            reader.GetAttribute("formatCode") ?? string.Empty,
-
+        private static NumberFormat ReadNumberFormat(XmlReader reader)
+        {
             // §5: an absent element is sourceLinked, so an absent ATTRIBUTE on a present element
             // takes the same reading — the format follows the data unless the file says otherwise.
-            reader.GetAttribute("sourceLinked") is not ("0" or "false"));
+            bool linked = reader.GetAttribute("sourceLinked") is not ("0" or "false");
+
+            // In a cell an empty code is General. An axis or a label that states one of its own shows no number at all,
+            // and its room is that of a code that hides them (measured, §5).
+            return new NumberFormat(reader.GetAttribute("formatCode") switch
+            {
+                null => string.Empty,
+                "" when !linked => HidesNumbers,
+                string code => code,
+            }, linked);
+        }
 
         private ChartTitle ReadTitle(XmlReader reader)
         {

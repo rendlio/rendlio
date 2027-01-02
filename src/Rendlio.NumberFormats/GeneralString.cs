@@ -24,7 +24,7 @@ internal static class GeneralString
     private const int SmallestPlainMagnitude = -4;
 
     /// <summary>The step-1 answer, and the digit a value below 1 leads with (step 4.1).</summary>
-    private const string Zero = "0";
+    internal const string Zero = "0";
 
     // The most characters Excel gives one text.
     private const int LongestText = 255;

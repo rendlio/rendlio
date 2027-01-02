@@ -81,6 +81,18 @@ public sealed class CfFacetTests
             .ShouldBeEmpty();
     }
 
+    /// <summary>
+    /// An empty code is no number format of the rule's: the cell keeps its own, or takes that of the next rule. A code beside
+    /// <c>General</c>'s id is one like any other (measured).
+    /// </summary>
+    [Fact]
+    public void A_dxf_with_an_empty_code_leaves_the_number_format_to_the_next_rule()
+    {
+        CfDxfFacets.Of(DxfRecord.None with { NumberFormat = new DxfNumberFormat(164, string.Empty) }).ShouldBeEmpty();
+        CfDxfFacets.Of(DxfRecord.None with { NumberFormat = new DxfNumberFormat(0, "0.00") }).ShouldBe([CfFacet.NumberFormat]);
+        CfDxfFacets.Of(DxfRecord.None with { NumberFormat = new DxfNumberFormat(0, "General") }).ShouldBe([CfFacet.NumberFormat]);
+    }
+
     [Fact]
     public void The_dxf_content_FS_04_6_ignores_claims_no_facet()
     {
