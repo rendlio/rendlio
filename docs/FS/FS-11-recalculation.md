@@ -263,7 +263,7 @@ Two runs over the same bytes and options give the same bits. A run that has to b
    | The cells of another workbook. Excel takes what the file keeps of that workbook (`externalLink`), which can be other than the copy | the copy | the copy | the copy | the copy |
    | An error of the formula: no rows, or outside the sheet | one point of 1 | none is written | the copy, and it is reported | the copy, and it is reported |
    | No reference at all: a name without a sheet, a formula, `Data!#REF!` | the copy | 1, 2, 3; but the copy where the categories of another series of the chart lead somewhere | `Series1`; but the copy where the name of another series does | the copy |
-| A sheet that is not in the workbook | nothing is drawn | the copy | the copy | the copy |
+   | A sheet that is not in the workbook | nothing is drawn | the copy | the copy | the copy |
    | Anything that is not followed here: a number or a text, a calculation, whole columns, a function that is not read | the copy, and it is reported | the same | the same | the same |
 
    Values that lead to nothing, or to no reference, and of which the file has no copy, leave their series out, in the legend too; so do values whose cells are all hidden.
