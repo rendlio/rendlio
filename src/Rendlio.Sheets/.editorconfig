@@ -7,5 +7,5 @@ dotnet_analyzer_diagnostic.severity = none
 [SheetsConverter.cs]
 # "Do not add multiple overloads with optional parameters": a later version that gives one of them another optional
 # parameter breaks programs that are compiled already. None will get one, because a new option goes into
-# SheetsConvertOptions. The four overloads differ in parameters that are required, so no call is ambiguous.
+# SheetsConversionOptions. The four overloads differ in parameters that are required, so no call is ambiguous.
 dotnet_diagnostic.RS0026.severity = none

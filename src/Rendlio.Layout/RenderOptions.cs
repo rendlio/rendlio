@@ -41,7 +41,7 @@ namespace Rendlio.Layout;
 /// </para>
 /// <para>
 /// <b>FS-10's front owns the flag → options mapping, and may extend or relocate this type.</b> There
-/// is no CLI parsing here and none belongs here. FS-14's <c>SheetsConvertOptions</c> is the public,
+/// is no CLI parsing here and none belongs here. FS-14's <c>SheetsConversionOptions</c> is the public,
 /// consumer-facing surface and is a different type with a different shape (nullable fields, defaults, a
 /// <c>Format</c> selector); this is the engine-internal argument the layout stage is called with.
 /// </para>

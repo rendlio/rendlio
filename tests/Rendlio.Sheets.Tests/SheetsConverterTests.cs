@@ -6,7 +6,9 @@ namespace Rendlio.Sheets.Tests;
 /// <summary>What FS-14 §3 to §6 promise of <see cref="SheetsConverter"/>.</summary>
 public sealed class SheetsConverterTests
 {
-    private static readonly SheetsConvertOptions Repeatable =
+    private static readonly string ProfileFile = Path.Combine(Programs.Root, "spec", "regional-profiles", "fr-CH.json");
+
+    private static readonly SheetsConversionOptions Repeatable =
         new() { Deterministic = true, ReferenceDate = new DateOnly(2026, 12, 29), Title = "Same" };
 
     [Fact]
@@ -20,7 +22,7 @@ public sealed class SheetsConverterTests
         using var input = new ForwardOnly(bytes);
 
         // A page with the name of the file in its header would differ: a stream has no name.
-        SheetsConvertOptions options = Repeatable with { PrintRanges = [], Sheets = ["First"] };
+        SheetsConversionOptions options = Repeatable with { PrintAreas = [], Sheets = ["First"] };
         SheetsConversionResult result = SheetsConverter.Convert(workbook, folder.At("path.pdf"), options);
         SheetsConverter.Convert(workbook, fromPath, options).Files.ShouldBeEmpty();
         SheetsConverter.Convert(input, fromStream, options).PageCount.ShouldBe(TestWorkbook.PagesPerSheet);
@@ -49,6 +51,23 @@ public sealed class SheetsConverterTests
         SheetsConverter.Convert(input, output);
 
         Encoding.ASCII.GetString(output.ToArray(), 0, 11).ShouldBe("before%PDF-");
+        input.Position.ShouldBe(input.Length);
+        output.Position.ShouldBe(output.Length);
+    }
+
+    /// <summary>A library saved the workbook into the stream, and nobody went back to its beginning.</summary>
+    [Fact]
+    public void A_stream_that_stands_at_its_end_is_not_called_a_damaged_workbook()
+    {
+        using var input = new MemoryStream();
+        input.Write(TestWorkbook.Bytes());
+
+        ArgumentException refused = Should.Throw<ArgumentException>(() => SheetsConverter.Convert(input, new MemoryStream()));
+        refused.ParamName.ShouldBe("input");
+        refused.Message.ShouldStartWith("The stream stands at its end, so there is nothing to read. Set its Position to 0 first.");
+
+        input.Position = 0;
+        SheetsConverter.Convert(input, new MemoryStream()).PageCount.ShouldBePositive();
     }
 
     [Fact]
@@ -106,7 +125,7 @@ public sealed class SheetsConverterTests
             .ShouldBe([("First", 0, true, false, 2), ("Second", 1, true, false, 2), ("Hidden", 2, false, true, null), ("Third", 3, true, false, 2)]);
         result.Report.FontSubstitutions.ShouldHaveSingleItem().Requested.ShouldBe("Calibri");
         result.Report.Warnings.ShouldContain(static warning =>
-            warning.Code == "W5002" && warning.Severity == SheetsWarningSeverity.Info && warning.Location!.PartId == "xl/styles.xml");
+            warning.Code == "W5002" && warning.Severity == SheetsWarningSeverity.Info && warning.Location!.ObjectId == "xl/styles.xml");
         result.Report.ToJson().ShouldContain($"\"version\": \"{result.Report.EngineVersion}\"");
     }
 
@@ -200,18 +219,36 @@ public sealed class SheetsConverterTests
     }
 
     [Fact]
+    public void An_empty_stream_and_an_empty_file_are_called_empty()
+    {
+        using var folder = new Folder();
+        File.WriteAllBytes(folder.At("empty.xlsx"), []);
+
+        SheetsInvalidInputException[] refused =
+        [
+            Should.Throw<SheetsInvalidInputException>(() => SheetsConverter.Convert(new MemoryStream(), new MemoryStream())),
+            Should.Throw<SheetsInvalidInputException>(() => SheetsConverter.Convert(new ForwardOnly([]), new MemoryStream())),
+            Should.Throw<SheetsInvalidInputException>(() => SheetsConverter.Convert(folder.At("empty.xlsx"), new MemoryStream())),
+        ];
+
+        refused.Select(static exception => exception.Message)
+            .ShouldBe(["The stream is empty.", "The stream is empty.", "The file is empty."]);
+        refused.ShouldAllBe(static exception => exception.Code == "W1001");
+    }
+
+    [Fact]
     public void What_the_workbook_has_not_got_is_named_by_the_option()
     {
         byte[] workbook = TestWorkbook.Bytes();
-        SheetsInvalidInputException Refused(SheetsConvertOptions options) => Should.Throw<SheetsInvalidInputException>(
+        SheetsInvalidInputException Refused(SheetsConversionOptions options) => Should.Throw<SheetsInvalidInputException>(
             () => SheetsConverter.Convert(new MemoryStream(workbook), new MemoryStream(), options));
 
         Refused(new() { Sheets = ["first"] }).Message
             .ShouldBe("'first' (from Sheets) names no sheet in this workbook. It has one called 'First', and sheet names are matched exactly and are case-sensitive.");
         Refused(new() { Pages = "9" }).Message.ShouldBe("Pages '9' selects page 9, and this workbook paginates to 6 pages.");
-        Refused(new() { PrintRanges = ["Nope!A1"] }).Message
-            .ShouldBe("'Nope' (from PrintRanges 'Nope!A1') names no sheet in this workbook. Sheet names are matched exactly and are case-sensitive.");
-        Refused(new() { PrintRanges = ["Nope!A1"] }).Code.ShouldBeNull();
+        Refused(new() { PrintAreas = ["Nope!A1"] }).Message
+            .ShouldBe("'Nope' (from PrintAreas 'Nope!A1') names no sheet in this workbook. Sheet names are matched exactly and are case-sensitive.");
+        Refused(new() { PrintAreas = ["Nope!A1"] }).Code.ShouldBeNull();
         Should.Throw<SheetsInvalidInputException>(() => SheetsConverter.Convert(
                 new MemoryStream(TestWorkbook.Bytes(activeTab: 7)), new MemoryStream(), new() { ActiveSheetOnly = true }))
             .Message.ShouldStartWith("ActiveSheetOnly prints the sheet");
@@ -220,7 +257,7 @@ public sealed class SheetsConverterTests
             .Message.ShouldStartWith("No sheet has printable content");
     }
 
-    public static TheoryData<string, SheetsConvertOptions> NotAllowed => new()
+    public static TheoryData<string, SheetsConversionOptions> NotAllowed => new()
     {
         { "Format", new() { Format = (SheetsOutputFormat)9 } },
         { "Pages 'x'", new() { Pages = "x" } },
@@ -228,30 +265,38 @@ public sealed class SheetsConverterTests
         { "Sheets is an empty list", new() { Sheets = [] } },
         { "Sheets has an empty entry", new() { Sheets = ["First", ""] } },
         { "Sheets and ActiveSheetOnly", new() { Sheets = ["First"], ActiveSheetOnly = true } },
-        { "PrintRanges 'A1:B2'", new() { PrintRanges = ["A1:B2"] } },
-        { "PrintRanges is null", new() { PrintRanges = null! } },
+        { "PrintAreas 'A1:B2'", new() { PrintAreas = ["A1:B2"] } },
+        { "PrintAreas is null", new() { PrintAreas = null! } },
         { "SplitSheets writes several documents, and Pages", new() { SplitSheets = true, Pages = "1" } },
         { "Dpi: the range is 96 to 600", new() { Dpi = 95 } },
         { "Dpi: the range is 96 to 600", new() { Dpi = 601 } },
-        { "PngPattern: a file name cannot be empty", new() { PngPattern = "" } },
-        { "PngPattern '{pag}.png'", new() { PngPattern = "{pag}.png" } },
+        { "PngFileNamePattern: a file name cannot be empty", new() { PngFileNamePattern = "" } },
+        { "PngFileNamePattern '{pag}.png'", new() { PngFileNamePattern = "{pag}.png" } },
         { "Culture 'de-ch'", new() { Culture = "de-ch" } },
         { "DefaultPaper", new() { DefaultPaper = (SheetsPaperSize)9 } },
-        { "RegionalProfile 'nowhere': the shipped profiles are ", new() { RegionalProfile = "nowhere" } },
+        { "RegionalProfile 'nowhere': the built-in profiles are de-CH, ", new() { RegionalProfile = "nowhere" } },
+
+        // A name that reaches this from a form is never the path of a file.
+        { $"RegionalProfile '{ProfileFile}': the built-in profiles are ", new() { RegionalProfile = ProfileFile } },
+        { "RegionalProfilePath: 'nowhere.json' could not be read", new() { RegionalProfilePath = "nowhere.json" } },
+        { "RegionalProfilePath: 'de-CH' could not be read", new() { RegionalProfilePath = "de-CH" } },
+        { "RegionalProfile and RegionalProfilePath", new() { RegionalProfile = "fr-CH", RegionalProfilePath = ProfileFile } },
 
         // It would take the settings of the computer, which this project has and the command line has not.
-        { "RegionalProfile 'windows-default:da-DK': the shipped profiles are ", new() { RegionalProfile = "windows-default:da-DK" } },
+        { "RegionalProfile 'windows-default:da-DK': the built-in profiles are ", new() { RegionalProfile = "windows-default:da-DK" } },
         { "Recalculate: there is no such value", new() { Recalculate = (SheetsRecalculation)9 } },
         { "FontDirectories has an empty entry", new() { FontDirectories = [""] } },
-        { "Timeout", new() { Timeout = TimeSpan.Zero } },
-        { "Timeout", new() { Timeout = TimeSpan.FromSeconds(1.5) } },
+        { "FontDirectories 'nowhere': there is no such folder", new() { FontDirectories = ["nowhere"] } },
+        { "Timeout: it has to be more than zero and at most 4294967 seconds", new() { Timeout = TimeSpan.Zero } },
+        { "Timeout", new() { Timeout = Timeout.InfiniteTimeSpan } },
+        { "Timeout", new() { Timeout = TimeSpan.FromSeconds(4294967.5) } },
         { "Timeout", new() { Timeout = TimeSpan.MaxValue } },
         { "MaxMemoryMegabytes", new() { MaxMemoryMegabytes = 0 } },
     };
 
     [Theory]
     [MemberData(nameof(NotAllowed), DisableDiscoveryEnumeration = true)]
-    public void A_value_that_is_not_allowed_is_refused_before_the_workbook_is_read(string message, SheetsConvertOptions options)
+    public void A_value_that_is_not_allowed_is_refused_before_the_workbook_is_read(string message, SheetsConversionOptions options)
     {
         using var input = new ForwardOnly([]);
 
@@ -268,8 +313,8 @@ public sealed class SheetsConverterTests
     {
         using var folder = new Folder();
         string workbook = folder.Workbook();
-        var png = new SheetsConvertOptions { Format = SheetsOutputFormat.Png };
-        var split = new SheetsConvertOptions { SplitSheets = true };
+        var png = new SheetsConversionOptions { Format = SheetsOutputFormat.Png };
+        var split = new SheetsConversionOptions { SplitSheets = true };
         using var input = new MemoryStream(File.ReadAllBytes(workbook));
 
         Should.Throw<ArgumentException>(() => SheetsConverter.Convert(workbook, new MemoryStream(), png)).ParamName.ShouldBe("options");
@@ -277,7 +322,7 @@ public sealed class SheetsConverterTests
         Should.Throw<ArgumentException>(() => SheetsConverter.Convert(input, folder.Path, split)).ParamName.ShouldBe("options");
         Should.Throw<ArgumentException>(() => SheetsConverter.Convert(input, folder.Path, png)).Message.ShouldContain("{stem}");
         Should.Throw<DirectoryNotFoundException>(() => SheetsConverter.Convert(workbook, folder.At("missing"), png));
-        SheetsConverter.Convert(input, folder.Path, png with { PngPattern = "p{page}.png", Pages = "2" }).Files.ShouldBe([folder.At("p2.png")]);
+        SheetsConverter.Convert(input, folder.Path, png with { PngFileNamePattern = "p{page}.png", Pages = "2" }).Files.ShouldBe([folder.At("p2.png")]);
     }
 
     [Fact]
@@ -320,7 +365,7 @@ public sealed class SheetsConverterTests
         }
 
         string page = folder.Workbook("page1.png");
-        var pages = new SheetsConvertOptions { Format = SheetsOutputFormat.Png, Dpi = 96, PngPattern = "page{page}.png" };
+        var pages = new SheetsConversionOptions { Format = SheetsOutputFormat.Png, Dpi = 96, PngFileNamePattern = "page{page}.png" };
         Should.Throw<IOException>(() => SheetsConverter.Convert(page, folder.Path, pages)).Message.ShouldContain("the input workbook itself");
         using (FileStream input = File.OpenRead(page))
         {
@@ -364,7 +409,7 @@ public sealed class SheetsConverterTests
     /// two that are not (FS-11 §3.3). It is no fault of the library and no fault of the file.
     /// </summary>
     [Fact]
-    public void A_workbook_that_cannot_be_calculated_is_converted_unless_StrictV1_is_asked_for()
+    public void A_workbook_that_cannot_be_calculated_is_converted_unless_Strict_is_asked_for()
     {
         using var folder = new Folder();
         string workbook = Path.Combine(Programs.Root, "spec", "fixtures", "PARSE", "formula-cached", "input.xlsx");
@@ -373,7 +418,7 @@ public sealed class SheetsConverterTests
         SheetsConverter.Convert(workbook, folder.At("off.pdf"), new() { Recalculate = SheetsRecalculation.Off }).Report.Warnings
             .ShouldNotContain(static warning => warning.Code.StartsWith("W61"));
         SheetsConversionException refused = Should.Throw<SheetsConversionException>(() => SheetsConverter.Convert(
-            workbook, folder.At("strict.pdf"), new() { Recalculate = SheetsRecalculation.StrictV1 }));
+            workbook, folder.At("strict.pdf"), new() { Recalculate = SheetsRecalculation.Strict }));
 
         refused.ShouldBeOfType<SheetsConversionException>();
         refused.Message.ShouldBe(
@@ -406,7 +451,7 @@ public sealed class SheetsConverterTests
         SheetsResourceLimitException ended = Should.Throw<SheetsResourceLimitException>(() => SheetsConverter.Convert(
             new MemoryStream(TestWorkbook.Bytes("Long", rows: 60_000)),
             folder.At("out.pdf"),
-            new() { Timeout = TimeSpan.FromSeconds(1) }));
+            new() { Timeout = TimeSpan.FromMilliseconds(10) }));
 
         ended.Code.ShouldBe("W8109");
         ended.Message.ShouldContain("1-second");

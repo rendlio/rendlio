@@ -2,33 +2,45 @@ using Rendlio.Report;
 
 namespace Rendlio.Sheets;
 
-/// <summary>The verdict of a conversion. The numbers are the exit codes of the command line.</summary>
+/// <summary>
+/// The verdict of a conversion. A conversion that comes back has one of the first three, and its document was written.
+/// The others stand only in the report of an exception.
+/// </summary>
+/// <remarks>The numbers are the exit codes of the command line.</remarks>
 public enum SheetsConversionStatus
 {
-    /// <summary>Nothing to report.</summary>
+    /// <summary>The library knows of nothing in the document that differs from what Excel prints.</summary>
     Success = 0,
 
-    /// <summary>The document was written, and something in it should be looked at.</summary>
+    /// <summary>Something in the document is drawn with a known difference, or should be looked at.</summary>
     Warnings = 1,
 
-    /// <summary>The document was written without some content that cannot be drawn.</summary>
+    /// <summary>
+    /// The workbook has content that is not in the document. In the report of a
+    /// <see cref="SheetsConversionException"/>: a formula that <see cref="SheetsRecalculation.Strict"/> asked for and
+    /// that cannot be calculated as Excel does it.
+    /// </summary>
     UnsupportedContent = 2,
 
-    /// <summary>The file is not a workbook that can be read, or it has not got what the options ask for.</summary>
+    /// <summary>
+    /// Only with a <see cref="SheetsInvalidInputException"/>: the file is not a workbook that can be read, or it has not
+    /// got what the options ask for.
+    /// </summary>
     InvalidInput = 3,
 
-    /// <summary>A limit was reached: time, memory or size.</summary>
+    /// <summary>
+    /// Only with a <see cref="SheetsResourceLimitException"/>: the time, the memory or a size reached its limit.
+    /// </summary>
     ResourceLimit = 4,
 
-    /// <summary>A fault in the library.</summary>
+    /// <summary>Only with a <see cref="SheetsConversionException"/>: a fault in the library.</summary>
     Error = 5,
 }
 
-/// <summary>What was done with a feature of the workbook.</summary>
+/// <summary>What was done with a feature that the report lists.</summary>
 public enum SheetsFeatureStatus
 {
-    /// <summary>Drawn.</summary>
-    Rendered = 0,
+    // 0 is kept for a feature that is drawn as it should be, should a report ever list those.
 
     /// <summary>Drawn with a known difference, which <see cref="SheetsReportFeature.Detail"/> names.</summary>
     Approximated = 1,
@@ -36,7 +48,7 @@ public enum SheetsFeatureStatus
     /// <summary>In the workbook and not drawn.</summary>
     Unsupported = 2,
 
-    /// <summary>In the workbook and not meant to be printed.</summary>
+    /// <summary>In the workbook and left aside on purpose, such as a macro. Nothing is missing from the page.</summary>
     Skipped = 3,
 }
 
@@ -54,14 +66,15 @@ public enum SheetsWarningSeverity
 }
 
 /// <summary>
-/// The compatibility report of one conversion. The properties hold what a program acts on; <see cref="ToJson"/>
-/// gives all of it, as the command line writes it with <c>--report</c>.
+/// The compatibility report of one conversion: where the library knows that the document differs from what Excel prints,
+/// or may. The properties hold what a program acts on; <see cref="ToJson"/> gives all of it, as the command line writes
+/// it with <c>--report</c>.
 /// </summary>
-public sealed class SheetsCompatReport
+public sealed class SheetsCompatibilityReport
 {
     private readonly CompatibilityReport _report;
 
-    internal SheetsCompatReport(CompatibilityReport report)
+    internal SheetsCompatibilityReport(CompatibilityReport report)
     {
         _report = report;
         Status = (SheetsConversionStatus)report.Result.ExitCode;
@@ -85,7 +98,10 @@ public sealed class SheetsCompatReport
     /// <summary>The sheets of the workbook in their order, printed or not.</summary>
     public IReadOnlyList<SheetsReportSheet> Sheets { get; }
 
-    /// <summary>What was drawn with a difference, not drawn, or left out on purpose.</summary>
+    /// <summary>
+    /// What was drawn with a known difference, not drawn, or left aside on purpose. What was drawn as it should be is not
+    /// listed.
+    /// </summary>
     public IReadOnlyList<SheetsReportFeature> Features { get; }
 
     /// <summary>The warnings, the most severe first.</summary>
@@ -94,7 +110,10 @@ public sealed class SheetsCompatReport
     /// <summary>The fonts the workbook asks for that were replaced by another.</summary>
     public IReadOnlyList<SheetsReportFontSubstitution> FontSubstitutions { get; }
 
-    /// <summary>The fonts the workbook asks for that were not found.</summary>
+    /// <summary>
+    /// The fonts the workbook asks for that the library neither has nor knows a stand-in for, so that a general one was
+    /// taken. <see cref="SheetsConversionOptions.FontDirectories"/> gives it the right ones.
+    /// </summary>
     public IReadOnlyList<string> MissingFonts { get; }
 
     /// <summary>
@@ -134,7 +153,7 @@ public sealed class SheetsReportSheet
 
     /// <summary>
     /// The name of its own document, or <see langword="null"/>. Only a PDF written with
-    /// <see cref="SheetsConvertOptions.SplitSheets"/> has one.
+    /// <see cref="SheetsConversionOptions.SplitSheets"/> has one.
     /// </summary>
     public string? FileName { get; }
 }
@@ -147,7 +166,6 @@ public sealed class SheetsReportFeature
         Id = row.Id;
         Status = row.Status switch
         {
-            FeatureStatus.Rendered => SheetsFeatureStatus.Rendered,
             FeatureStatus.Approximated => SheetsFeatureStatus.Approximated,
             FeatureStatus.Unsupported => SheetsFeatureStatus.Unsupported,
             FeatureStatus.Skipped => SheetsFeatureStatus.Skipped,
@@ -168,7 +186,7 @@ public sealed class SheetsReportFeature
     /// <summary>How often it was met.</summary>
     public int Count { get; }
 
-    /// <summary>The difference in words, or <see langword="null"/>.</summary>
+    /// <summary>What differs or is missing, in words, in English; or <see langword="null"/>.</summary>
     public string? Detail { get; }
 
     /// <summary>Where it stands. A long list is cut; see <see cref="LocationsTruncated"/>.</summary>
@@ -195,7 +213,9 @@ public sealed class SheetsReportWarning
         Location = row.Location is null ? null : new SheetsReportLocation(row.Location);
     }
 
-    /// <summary>The code, <c>W</c> and four digits.</summary>
+    /// <summary>
+    /// The code, <c>W</c> and four digits. <see href="https://rendlio.com/docs/reference/warning-codes"/> explains each.
+    /// </summary>
     public string Code { get; }
 
     /// <summary>How much it matters.</summary>
@@ -215,7 +235,7 @@ public sealed class SheetsReportLocation
     {
         Sheet = place.Sheet;
         Reference = place.Ref;
-        PartId = place.ObjectId;
+        ObjectId = place.ObjectId;
     }
 
     /// <summary>The name of the sheet, or <see langword="null"/>.</summary>
@@ -224,8 +244,11 @@ public sealed class SheetsReportLocation
     /// <summary>The cell or range, such as <c>B7</c> or <c>A1:C30</c>, or <see langword="null"/>.</summary>
     public string? Reference { get; }
 
-    /// <summary>The drawing, chart or part inside the file, or <see langword="null"/>.</summary>
-    public string? PartId { get; }
+    /// <summary>
+    /// The name of the chart, picture or defined name, such as <c>Chart 1</c>, or of the part inside the file, such as
+    /// <c>xl/styles.xml</c>; or <see langword="null"/>.
+    /// </summary>
+    public string? ObjectId { get; }
 }
 
 /// <summary>A font that was replaced by another.</summary>

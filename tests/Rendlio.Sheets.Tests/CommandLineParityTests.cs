@@ -11,22 +11,24 @@ namespace Rendlio.Sheets.Tests;
 public sealed class CommandLineParityTests
 {
     private static readonly DateOnly Day = new(2026, 12, 29);
+    private static readonly string ProfileFile = Path.Combine(Programs.Root, "spec", "regional-profiles", "fr-CH.json");
 
     // Each option of FS-14 §4 once, on both sides, for one workbook with four sheets.
-    private static readonly (string Name, SheetsConvertOptions Options, string[] Arguments)[] Cases =
+    private static readonly (string Name, SheetsConversionOptions Options, string[] Arguments)[] Cases =
     [
         ("none", new(), []),
-        ("pdfa", new() { Format = SheetsOutputFormat.PdfA }, ["--format", "pdfa"]),
+        ("pdfa", new() { Format = SheetsOutputFormat.PdfA2b }, ["--format", "pdfa"]),
         ("pages", new() { Pages = "4,1-2" }, ["--pages", "4,1-2"]),
         ("sheets", new() { Sheets = ["Hidden", "First"] }, ["--sheets", "Hidden,First"]),
         ("active", new() { ActiveSheetOnly = true }, ["--active-sheet"]),
-        ("ranges", new() { PrintRanges = ["First!A1:B5", "First!C1:C9"] }, ["--range", "First!A1:B5", "--range", "First!C1:C9"]),
+        ("ranges", new() { PrintAreas = ["First!A1:B5", "First!C1:C9"] }, ["--range", "First!A1:B5", "--range", "First!C1:C9"]),
         ("split", new() { SplitSheets = true }, ["--split-sheets"]),
         ("paper", new() { DefaultPaper = SheetsPaperSize.A4 }, ["--default-paper", "a4"]),
-        ("png", new() { Format = SheetsOutputFormat.Png, Dpi = 96, PngPattern = "{page}of{pages}.png" }, ["--format", "png", "--dpi", "96", "--png-pattern", "{page}of{pages}.png"]),
+        ("png", new() { Format = SheetsOutputFormat.Png, Dpi = 96, PngFileNamePattern = "{page}of{pages}.png" }, ["--format", "png", "--dpi", "96", "--png-pattern", "{page}of{pages}.png"]),
         ("title", new() { Title = "İstanbul & <co>" }, ["--title", "İstanbul & <co>"]),
         ("culture", new() { Culture = "de-CH" }, ["--culture", "de-CH"]),
         ("profile", new() { RegionalProfile = "de-CH" }, ["--regional-profile", "de-CH"]),
+        ("profile file", new() { RegionalProfilePath = ProfileFile }, ["--regional-profile", ProfileFile]),
         ("fonts", new() { FontDirectories = [Path.Combine(Programs.Root, "src", "Rendlio.Text", "Assets", "Fonts")] }, ["--fonts-dir", Path.Combine(Programs.Root, "src", "Rendlio.Text", "Assets", "Fonts")]),
         ("system", new() { UseSystemFonts = true }, ["--use-system-fonts"]),
         ("recalculate", new() { Recalculate = SheetsRecalculation.Off }, ["--recalculate", "off"]),
@@ -84,7 +86,7 @@ public sealed class CommandLineParityTests
             [
                 ("auto", workbook, new(), []),
                 ("off", workbook, new() { Recalculate = SheetsRecalculation.Off }, ["--recalculate", "off"]),
-                ("strict", workbook, new() { Recalculate = SheetsRecalculation.StrictV1 }, ["--recalculate", "strict-v1"]),
+                ("strict", workbook, new() { Recalculate = SheetsRecalculation.Strict }, ["--recalculate", "strict-v1"]),
                 ("german", workbook, new() { Recalculate = SheetsRecalculation.Auto, Culture = "de-CH" }, ["--recalculate", "auto", "--culture", "de-CH"]),
             ]).ShouldBeEmpty();
     }
@@ -101,13 +103,13 @@ public sealed class CommandLineParityTests
         workbooks.Length.ShouldBeGreaterThan(20);
 
         using var folder = new Folder();
-        Differences(folder, workbooks.Select((workbook, index) => ($"{index}", workbook, new SheetsConvertOptions(), Array.Empty<string>())))
+        Differences(folder, workbooks.Select((workbook, index) => ($"{index}", workbook, new SheetsConversionOptions(), Array.Empty<string>())))
             .ShouldBeEmpty();
     }
 
     private static string[] Differences(
         Folder folder,
-        IEnumerable<(string Name, string Workbook, SheetsConvertOptions Options, string[] Arguments)> runs)
+        IEnumerable<(string Name, string Workbook, SheetsConversionOptions Options, string[] Arguments)> runs)
     {
         ConcurrentBag<string> found = [];
         Parallel.ForEach(runs, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 8) }, run =>
@@ -153,7 +155,7 @@ public sealed class CommandLineParityTests
         return [.. found];
     }
 
-    private static (int Code, string Report) Convert(string workbook, string output, SheetsConvertOptions options)
+    private static (int Code, string Report) Convert(string workbook, string output, SheetsConversionOptions options)
     {
         try
         {

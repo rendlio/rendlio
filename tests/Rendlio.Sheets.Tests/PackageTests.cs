@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
@@ -28,6 +30,7 @@ public sealed class PackageTests(PackedLibrary package) : IClassFixture<PackedLi
             [
                 "LICENSE.txt",
                 "NOTICE",
+                "README.md",
                 "Rendlio.Sheets.nuspec",
                 "[Content_Types].xml",
                 "lib/net10.0/Rendlio.Sheets.dll",
@@ -73,7 +76,7 @@ public sealed class PackageTests(PackedLibrary package) : IClassFixture<PackedLi
     {
         foreach (string framework in Frameworks)
         {
-            string xml = System.Text.Encoding.UTF8.GetString(package.Entries[$"lib/{framework}/Rendlio.Sheets.xml"]);
+            string xml = Encoding.UTF8.GetString(package.Entries[$"lib/{framework}/Rendlio.Sheets.xml"]);
             string[] members = [.. XDocument.Parse(xml).Descendants("member").Select(static member => member.Attribute("name")!.Value)];
 
             members.ShouldContain("T:Rendlio.Sheets.SheetsConverter");
@@ -111,12 +114,15 @@ public sealed class PackageTests(PackedLibrary package) : IClassFixture<PackedLi
 
         foreach (XElement group in groups)
         {
-            string[] ids = [.. group.Elements().Select(static dependency => dependency.Attribute("id")!.Value)];
-
-            // No other package brings these two, and on Windows nobody would notice that they are gone.
-            ids.ShouldContain("SkiaSharp.NativeAssets.Linux.NoDependencies");
-            ids.ShouldContain("HarfBuzzSharp.NativeAssets.Linux");
-            ids.ShouldAllBe(static id => !id.StartsWith("Rendlio", StringComparison.Ordinal) && !id.Contains("Analyzers", StringComparison.Ordinal));
+            // No other package brings the two for Linux, and on Windows nobody would notice that they are gone. And what
+            // stands here counts for every program that takes the package: one of the versions this repository pins for
+            // itself, such as Microsoft.Extensions.Logging 10, and a program with version 8 of it can no longer be restored.
+            group.Elements().Select(static dependency => dependency.Attribute("id")!.Value).ShouldBe(
+                [
+                    "HarfBuzzSharp", "HarfBuzzSharp.NativeAssets.Linux", "PDFsharp",
+                    "SkiaSharp", "SkiaSharp.NativeAssets.Linux.NoDependencies", "System.Security.Cryptography.Pkcs",
+                ],
+                ignoreOrder: true);
         }
     }
 
@@ -153,7 +159,7 @@ public sealed class PackageTests(PackedLibrary package) : IClassFixture<PackedLi
 
             (closed, sandbox) = Programs.Dotnet(program, [assembly, workbook, pdf, "strict"], ("RENDLIO_SANDBOX", "1"));
             closed.ShouldNotBe(0);
-            sandbox.ShouldContain("RENDLIO_SANDBOX=1 is set for this process, and it refuses Recalculate StrictV1");
+            sandbox.ShouldContain("RENDLIO_SANDBOX=1 is set for this process, and it refuses Recalculate Strict");
 
             // A limit that cannot be read is no reason to go on without it.
             (int mistyped, string timeout) = Programs.Dotnet(program, [assembly, workbook, pdf], ("RENDLIO_TIMEOUT", "soon"));
@@ -167,24 +173,159 @@ public sealed class PackageTests(PackedLibrary package) : IClassFixture<PackedLi
         }
     }
 
+    /// <summary>
+    /// The page of the package on nuget.org: every piece of code on it is a whole program, which is built against the package
+    /// and run, and does what the page says of it.
+    /// </summary>
+    [Fact]
+    public async Task Every_program_on_the_page_of_the_package_builds_and_does_what_the_page_says()
+    {
+        using var folder = new Folder();
+        string[] programs = PagePrograms();
+        programs.Length.ShouldBe(4);
+
+        // The second leaves the document in memory, where nobody sees it.
+        programs[1] += "\nFile.WriteAllBytes(\"from stream.pdf\", pdf.ToArray());\n";
+
+        string all = folder.Inner("page");
+        WriteSettings(all);
+        for (int at = 0; at < programs.Length; at++)
+        {
+            string one = Directory.CreateDirectory(Path.Combine(all, $"page{at}")).FullName;
+            bool web = programs[at].Contains("WebApplication", StringComparison.Ordinal);
+            File.WriteAllText(Path.Combine(one, $"page{at}.csproj"), ProjectFile(web ? "Microsoft.NET.Sdk.Web" : "Microsoft.NET.Sdk"));
+            File.WriteAllText(Path.Combine(one, "Program.cs"), programs[at]);
+        }
+
+        File.WriteAllText(
+            Path.Combine(all, "page.slnx"),
+            $"<Solution>{string.Concat(programs.Select(static (_, at) => $"<Project Path=\"page{at}/page{at}.csproj\" />"))}</Solution>");
+        (int built, string log) = Programs.Dotnet(all, ["build", "page.slnx", "-c", "Release", "-nologo", "-m:4"]);
+        built.ShouldBe(0, log);
+
+        foreach (string framework in Frameworks)
+        {
+            string here = folder.Inner(framework);
+            string Assembly(int at) => Path.Combine(all, $"page{at}", "bin", "Release", framework, $"page{at}.dll");
+            void ShouldRun(int at, string name, string says = "")
+            {
+                (int exitCode, string said) = Programs.Dotnet(here, [Assembly(at)]);
+                exitCode.ShouldBe(0, said);
+                Plain(said).ShouldBe(Plain(says));
+                File.ReadAllBytes(Path.Combine(here, name)).AsSpan(0, 5).SequenceEqual("%PDF-"u8).ShouldBeTrue();
+                File.Delete(Path.Combine(here, name));
+            }
+
+            // One with something of each kind that the report lists, so that the last program has something to say.
+            string workbook = Path.Combine(here, "invoice.xlsx");
+            File.Copy(Path.Combine(Programs.Root, "spec", "fixtures", "PARSE", "detect-only-parts", "input.xlsx"), workbook);
+            SheetsConversionResult expected = SheetsConverter.Convert(workbook, new MemoryStream());
+            expected.Report.Features.Count.ShouldBeGreaterThan(5);
+
+            ShouldRun(0, "invoice.pdf");
+            ShouldRun(1, "from stream.pdf");
+            ShouldRun(3, "invoice.pdf", string.Concat(
+                expected.Report.Features.Select(static feature => $"{feature.Status}: {feature.Detail}")
+                    .Prepend($"{expected.PageCount} pages, {expected.Status}")
+                    .Select(static line => line + Environment.NewLine)));
+
+            await ShouldDownload(here, Assembly(2));
+        }
+    }
+
+    [Fact]
+    public void The_page_of_the_package_names_nothing_that_is_not_there()
+    {
+        using var nuspec = new MemoryStream(package.Entries["Rendlio.Sheets.nuspec"]);
+        XDocument.Load(nuspec).Descendants().Single(static element => element.Name.LocalName == "readme").Value.ShouldBe("README.md");
+
+        Type[] types = typeof(SheetsConverter).Assembly.GetExportedTypes();
+        string[] names =
+        [
+            .. types.Select(static type => type.Name),
+            .. types.SelectMany(static type => type.GetMembers()).Select(static member => member.Name),
+            nameof(MemoryStream), nameof(Stream.Position), nameof(CancellationToken), nameof(OperationCanceledException),
+        ];
+        string prose = Regex.Replace(Page(), "```.*?```", string.Empty, RegexOptions.Singleline);
+        string[] named = [.. Regex.Matches(prose, @"`([A-Z]\w+)(\(\))?`").Select(static match => match.Groups[1].Value)];
+
+        named.Length.ShouldBeGreaterThan(10);
+        named.ShouldBeSubsetOf(names);
+
+        // nuget.org takes no link that is not whole.
+        Regex.Matches(prose, @"\]\(([^)]*)\)").Select(static match => match.Groups[1].Value).ShouldAllBe(static link => link.StartsWith("https://"));
+    }
+
+    // A console on Windows writes a dash in its own way.
+    private static string Plain(string text) => Regex.Replace(text, "[^A-Za-z0-9\n]+", " ");
+
+    private string Page() => Encoding.UTF8.GetString(package.Entries["README.md"]).ReplaceLineEndings("\n");
+
+    // Everything between fences is a program, but for the one command that installs the package.
+    private string[] PagePrograms()
+    {
+        (string Language, string Text)[] pieces =
+        [
+            .. Regex.Matches(Page(), "^```(.*?)\n(.*?)^```$", RegexOptions.Singleline | RegexOptions.Multiline)
+                .Select(static match => (match.Groups[1].Value, match.Groups[2].Value)),
+        ];
+        pieces.Where(static piece => piece.Language != "csharp").ShouldBe([("shell", "dotnet add package Rendlio.Sheets\n")]);
+        return [.. pieces.Where(static piece => piece.Language == "csharp").Select(static piece => piece.Text)];
+    }
+
+    // The app is a server of its own, and is asked for the file as a browser asks for it. ASP.NET Core comes with the SDK for
+    // its own version alone: where there is none for .NET 8, the app built for it runs on the next one.
+    private static async Task ShouldDownload(string folder, string assembly)
+    {
+        using Process app = Programs.Start(folder, [assembly], ("ASPNETCORE_URLS", "http://127.0.0.1:0"), ("DOTNET_ROLL_FORWARD", "Major"));
+        try
+        {
+            StringBuilder said = new();
+            Match address = Match.Empty;
+            while (!address.Success && await app.StandardOutput.ReadLineAsync() is { } line)
+            {
+                said.AppendLine(line);
+                address = Regex.Match(line, @"http://127\.0\.0\.1:\d+");
+            }
+
+            address.Success.ShouldBeTrue(said.ToString());
+            using HttpClient browser = new();
+            using HttpResponseMessage answer = await browser.GetAsync(new Uri(address.Value + "/invoice"));
+
+            answer.EnsureSuccessStatusCode();
+            answer.Content.Headers.ContentType!.MediaType.ShouldBe("application/pdf");
+            answer.Content.Headers.ContentDisposition!.FileName.ShouldBe("invoice.pdf");
+            (await answer.Content.ReadAsByteArrayAsync()).AsSpan(0, 5).SequenceEqual("%PDF-"u8).ShouldBeTrue();
+        }
+        finally
+        {
+            app.Kill();
+            await app.WaitForExitAsync();
+        }
+    }
+
+    private string ProjectFile(string sdk) => $"""
+        <Project Sdk="{sdk}">
+          <PropertyGroup>
+            <OutputType>Exe</OutputType>
+            <TargetFrameworks>{string.Join(';', Frameworks)}</TargetFrameworks>
+            <ImplicitUsings>enable</ImplicitUsings>
+            <Nullable>enable</Nullable>
+            <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+            <UseAppHost>false</UseAppHost>
+            <NuGetAudit>false</NuGetAudit>
+          </PropertyGroup>
+          <ItemGroup>
+            <PackageReference Include="Rendlio.Sheets" Version="{package.Version}" />
+          </ItemGroup>
+        </Project>
+        """;
+
     private string NewProgram(Folder folder)
     {
         string program = folder.Inner("program");
-        File.Copy(Path.Combine(Programs.Root, "global.json"), Path.Combine(program, "global.json"));
-        File.WriteAllText(Path.Combine(program, "program.csproj"), $"""
-            <Project Sdk="Microsoft.NET.Sdk">
-              <PropertyGroup>
-                <OutputType>Exe</OutputType>
-                <TargetFrameworks>{string.Join(';', Frameworks)}</TargetFrameworks>
-                <ImplicitUsings>enable</ImplicitUsings>
-                <UseAppHost>false</UseAppHost>
-                <NuGetAudit>false</NuGetAudit>
-              </PropertyGroup>
-              <ItemGroup>
-                <PackageReference Include="Rendlio.Sheets" Version="{package.Version}" />
-              </ItemGroup>
-            </Project>
-            """);
+        WriteSettings(program);
+        File.WriteAllText(Path.Combine(program, "program.csproj"), ProjectFile("Microsoft.NET.Sdk"));
         // It says itself why it was refused. On Windows an exception that nobody catches goes through the system's error reporting
         // first: about ten seconds for each of the ten refusals below, a fifth of a second when it is caught.
         File.WriteAllText(Path.Combine(program, "Program.cs"), """
@@ -195,7 +336,7 @@ public sealed class PackageTests(PackedLibrary package) : IClassFixture<PackedLi
                 {
                     UseSystemFonts = args is [_, _, "system fonts"],
                     FontDirectories = args is [_, _, "folder", var fonts] ? [fonts] : [],
-                    Recalculate = args is [_, _, "strict"] ? SheetsRecalculation.StrictV1 : SheetsRecalculation.Auto,
+                    Recalculate = args is [_, _, "strict"] ? SheetsRecalculation.Strict : SheetsRecalculation.Auto,
                 });
                 Console.WriteLine($"{result.PageCount} pages");
                 return 0;
@@ -206,17 +347,21 @@ public sealed class PackageTests(PackedLibrary package) : IClassFixture<PackedLi
                 return 1;
             }
             """);
+        return program;
+    }
 
-        // The package from the folder it was packed into, the others from where this repository's restore put them, and
-        // nothing from the network. The program's own package folder keeps this build of the package out of the user's.
-        File.WriteAllText(Path.Combine(program, "nuget.config"), $"""
+    // The package from the folder it was packed into, the others from where this repository's restore put them, and
+    // nothing from the network. The program's own package folder keeps this build of the package out of the user's.
+    private void WriteSettings(string folder)
+    {
+        File.Copy(Path.Combine(Programs.Root, "global.json"), Path.Combine(folder, "global.json"));
+        File.WriteAllText(Path.Combine(folder, "nuget.config"), $"""
             <configuration>
               <config><clear /><add key="globalPackagesFolder" value="packages" /></config>
               <fallbackPackageFolders><clear /><add key="restored" value="{PackedLibrary.RestoredPackages}" /></fallbackPackageFolders>
               <packageSources><clear /><add key="packed" value="{package.FolderPath}" /></packageSources>
             </configuration>
             """);
-        return program;
     }
 
     // The check of FS-14 §2: every type another assembly can see is in the namespace Rendlio.Sheets.

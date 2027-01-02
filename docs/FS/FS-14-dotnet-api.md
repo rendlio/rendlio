@@ -58,30 +58,35 @@ public static class SheetsConverter
     public static SheetsConversionResult Convert(
         string inputPath,   // or Stream input
         string outputPath,  // or Stream output
-        SheetsConvertOptions? options = null,
+        SheetsConversionOptions? options = null,
         CancellationToken cancellationToken = default);
 }
 
 public sealed class SheetsConversionResult
 {
-    public SheetsCompatReport Report { get; }
+    public SheetsCompatibilityReport Report { get; }
     public IReadOnlyList<string> Files { get; }     // full paths, in page order; empty for a stream
     public int PageCount { get; }
     public SheetsConversionStatus Status { get; }   // Success, Warnings or UnsupportedContent
 }
 ```
 
-`SheetsCompatReport` has what a program acts on: the verdict, the pages, the sheets, the features, the warnings and the
-fonts, as `SheetsReport…` types with the field names of FS-09 §2 written out. `ToJson()` gives the whole report, the
-bytes the command line writes with `--report`.
+`SheetsCompatibilityReport` has what a program acts on: the verdict, the pages, the sheets, the features, the warnings
+and the fonts, as `SheetsReport…` types with the field names of FS-09 §2 written out. `ToJson()` gives the whole report,
+the bytes the command line writes with `--report`.
+
+`SheetsFeatureStatus` has no value for a feature that is drawn as it should be: the report of a conversion lists none.
+Its numbers begin at 1, so that 0 is free for it. `SheetsConversionStatus` is the verdict of every report. A result has
+one of the first three of its values; the other three stand in the report of an exception, and the documentation of each
+says of which.
 
 `src/Rendlio.Sheets/PublicAPI.Unshipped.txt` lists every public member that is written in the source, and the build fails
-on one that is not in it. The members the compiler writes for the record `SheetsConvertOptions` are not listed: its
+on one that is not in it. The members the compiler writes for the record `SheetsConversionOptions` are not listed: its
 constructor, `with`, `==` and `Equals`.
 
 ## 4. Options
 
-`SheetsConvertOptions` is a record with `init` properties only. Each property is a row of FS-10 §2 with the same values
+`SheetsConversionOptions` is a record with `init` properties only. Each property is a row of FS-10 §2 with the same values
 and default, checked by the same code. A value that is not allowed throws before the workbook is opened.
 
 | Property | Type | Default | Command line |
@@ -90,29 +95,34 @@ and default, checked by the same code. A value that is not allowed throws before
 | `Pages` | `string?` | `null`, all | `--pages` |
 | `Sheets` | `IReadOnlyList<string>?` | `null`, all visible | `--sheets` |
 | `ActiveSheetOnly` | `bool` | `false` | `--active-sheet` |
-| `PrintRanges` | `IReadOnlyList<string>` | empty | `--range`, once for each entry |
+| `PrintAreas` | `IReadOnlyList<string>` | empty | `--range`, once for each entry |
 | `SplitSheets` | `bool` | `false` | `--split-sheets` |
 | `DefaultPaper` | `SheetsPaperSize` | `Letter` | `--default-paper` |
 | `Dpi` | `int` | 150 | `--dpi` |
-| `PngPattern` | `string` | `{stem}-{page}.png` | `--png-pattern` |
+| `PngFileNamePattern` | `string` | `{stem}-{page}.png` | `--png-pattern` |
 | `Title` | `string?` | `null` | `--title` |
 | `Culture` | `string?` | `null`: the profile's, else `en-US` | `--culture` |
-| `RegionalProfile` | `string?` | `null` | `--regional-profile`, a shipped name or a path |
-| `FontDirectories` | `IReadOnlyList<string>` | empty | `--fonts-dir`, once for each entry |
+| `RegionalProfile` | `string?` | `null` | `--regional-profile` with a shipped name |
+| `RegionalProfilePath` | `string?` | `null` | `--regional-profile` with a path |
+| `FontDirectories` | `IReadOnlyList<string>` | empty | `--fonts-dir`, once for each entry. A folder that does not exist is refused here. |
 | `UseSystemFonts` | `bool` | `false` | `--use-system-fonts` |
-| `Recalculate` | `SheetsRecalculation`: `Auto`, `Off`, `StrictV1` | `Auto` | `--recalculate` |
+| `Recalculate` | `SheetsRecalculation`: `Auto`, `Off`, `Strict` | `Auto` | `--recalculate` |
 | `ReferenceDate` | `DateOnly?` | `null`: today in UTC | `--reference-date` |
 | `Deterministic` | `bool` | `false` | `--deterministic` |
-| `Timeout` | `TimeSpan?`, whole seconds | `null`: 300 s or `RENDLIO_TIMEOUT` | `--timeout` |
+| `Timeout` | `TimeSpan?`, rounded up to whole seconds | `null`: 300 s or `RENDLIO_TIMEOUT` | `--timeout` |
 | `MaxMemoryMegabytes` | `int?` | `null`: none or `RENDLIO_MAX_MEMORY` | `--max-memory` |
 
 Not here: `--emit-ir`, a tool for work on the engine; and
 `--report`, `--quiet`, `--verbose` and `--log-json`, which are about a console. A test holds the table and this list to
 the options `convert` has, so that a new one is taken in or named here.
 
-**Regional profile.** The form `windows-default:<culture>` is refused. It takes the settings of the computer. Every
-command line refuses it because its executable has no locale database (FS-10 §2); a program that uses the library has
-one, so the library refuses the form itself.
+**What the chosen format does not use** is checked all the same: a `Dpi` or a `PngFileNamePattern` that is not allowed is
+refused for a PDF too, and one that is allowed changes nothing in it. Several files need a folder, so PNG and
+`SplitSheets` with an output stream are refused.
+
+**Regional profile.** A name and a path are two options, and both together are refused. A program that hands on what
+somebody chose in a form hands on a name, and no name opens a file. The form `windows-default:<culture>` is no name of a
+profile and is refused like any other: it takes the settings of the computer.
 
 **Environment.** The limits of FS-12 §5 (`RENDLIO_MAX_*`, `RENDLIO_TIMEOUT`) and `RENDLIO_SANDBOX` (FS-12 §16) hold here
 as on the command line: they protect a server whatever program runs on it, and the message of a limit names the variable
@@ -123,10 +133,13 @@ What decides how a document looks comes from the options alone: `RENDLIO_CULTURE
 ## 5. Behaviour
 
 1. **An input stream** is read from its position to its end into memory, up to one byte past the file size limit, before
-   anything else. It does not have to seek, and it stays open. It has no name, so `Title` has no fallback, and
-   `SplitSheets` and a `{stem}` are refused.
-2. **An output stream** receives the finished document in one piece, from its position on. It is neither flushed nor
-   closed. An exception it throws reaches the caller as it is.
+   anything else. It does not have to seek, it stays open, and it stands at its end afterwards. It has no name, so
+   `Title` has no fallback, and `SplitSheets` and a `{stem}` are refused. One that can seek, holds something and stands at
+   its end is an `ArgumentException`: a library has just saved the workbook into it, and nobody went back to the
+   beginning. One with nothing in it is an invalid workbook, as an empty file is, and the message says that it is empty.
+2. **An output stream** receives the finished document in one piece, from its position on. It does not have to seek, it
+   is neither flushed nor closed, and it stands behind the document afterwards. An exception it throws reaches the caller
+   as it is.
 3. **An output path** names the document; its folder has to exist. For PNG and `SplitSheets` it names an existing
    folder. Files get their names when all are finished (FS-12 §10). The workbook is never written over, also when the
    input is a `FileStream` on it.
@@ -152,8 +165,10 @@ What decides how a document looks comes from the options alone: `RENDLIO_CULTURE
 | `SheetsInvalidInputException` | the file is not a workbook that can be read, or has not got the sheet, page or range the options name, or has nothing to print; `Code` is the W-code of the first kind and `null` for the other two. | 3 |
 | `SheetsResourceLimitException` | a limit of FS-12 §5; `Code` is its W-code | 4 |
 | `OperationCanceledException` | the caller's token | 4 |
-| `SheetsConversionException` | with `Recalculate` `StrictV1` alone: a formula that cannot be calculated as Excel does it (FS-11 §3.3). `Report.Status` is `UnsupportedContent`, and the report names the formula | 2 |
+| `SheetsConversionException` | with `Recalculate` `Strict` alone: a formula that cannot be calculated as Excel does it (FS-11 §3.3). `Report.Status` is `UnsupportedContent`, and the report names the formula | 2 |
+| `SheetsConversionException` | with `Recalculate` `Strict` alone: a workbook with formulas, on a system without the formula library (§9 item 5). `Report.Status` is `Error` | 5 |
 | `SheetsConversionException` | a fault in the engine; `InnerException` is the fault | 5 |
+| `InvalidOperationException` | an environment variable that cannot be read, or an option the sandbox refuses (§4) | 3 |
 
 The two `Sheets…` kinds derive from `SheetsConversionException`, and all three carry the report as far as it got.
 Messages name the property of the options, never the flag.
@@ -163,7 +178,7 @@ Messages name the property of the options, never the flag.
 1. SemVer 2.0. A break of the public surface only with a new major version.
 2. `PublicAPI.Unshipped.txt` moves into `PublicAPI.Shipped.txt` with the first release. A line that leaves the second
    file is a break.
-3. A new option is a new `init` property of `SheetsConvertOptions`, never a new parameter; a new fact is a new property
+3. A new option is a new `init` property of `SheetsConversionOptions`, never a new parameter; a new fact is a new property
    of the result or the report. Neither breaks a program that is compiled already. No public type is a positional
    record, where a new member replaces the constructor, and the classes have no public constructor at all. The engine's
    own records take new members the same way.
@@ -178,10 +193,13 @@ Messages name the property of the options, never the flag.
 
 ## 9. The packages
 
-1. **Documentation.** The XML holds the public types alone, and CS1591 is an error in this project.
-2. **What it needs:** SkiaSharp, HarfBuzzSharp, their Linux binaries, and PDFsharp. NuGet adds the versions this
-   repository pins for what PDFsharp needs. That is meant: with PDFsharp's own minimum a program gets
-   `System.Security.Cryptography.Pkcs` 8.0.1, which has two published advisories.
+1. **Documentation.** The XML holds the public types alone, and CS1591 is an error in this project. The page on nuget.org
+   is `src/Rendlio.Sheets/README.md`, packed as the package's readme. Every piece of code on it is a whole program, and a
+   test takes it from the package, builds it against the package and runs it.
+2. **What it needs:** SkiaSharp, HarfBuzzSharp, their Linux binaries, PDFsharp, and
+   `System.Security.Cryptography.Pkcs` 8.0.2, because with PDFsharp's own minimum a program gets 8.0.1, which has two
+   published advisories. The other versions this repository pins are not handed on: with them the package asked for
+   `Microsoft.Extensions.Logging` 10 on .NET 8 too, and a program with version 8 of it could not be restored (NU1605).
 3. **Licence:** the Purpose Source License 1.0. Its identifier is not on the SPDX list, so both packages declare it by
    file (`PackageLicenseFile`), with `LICENSE.txt` and `NOTICE` at the root and the licences of what is inside in
    a folder `licenses`. Accepting it is not made a condition of installing.
@@ -191,7 +209,7 @@ Messages name the property of the options, never the flag.
    packed (FS-11 §5.3). Without it, rules that need it are refused and reported, as on the command line. Checked on
    29 December 2026 with the libraries of release 1.0.2 on Windows, in a plain and in a published program.
 6. **The library is not published.** `release.yml` neither packs nor pushes it. The first publication needs the owner's
-   word, a README and an icon in the package, a pack and a push step, and its name in the publishing policy on
+   word, an icon in the package, a pack and a push step, and its name in the publishing policy on
    nuget.org.
 
 ## 10. Feature registry entries
@@ -209,8 +227,9 @@ This module defines no warning codes.
 ## 11. Tests
 
 `tests/Rendlio.Sheets.Tests` runs on both frameworks and holds §1 to §9: every option and every twelfth fixture workbook
-against the command line, started as a program; the contracts of §5 and §6; and, once, the package with a new program
-that references nothing else. Which other tests run on .NET 8 is FS-00 §5's.
+against the command line, started as a program; the contracts of §5 and §6; and, once, the package: with a new program
+that references nothing else, and with every program on its page, the web server among them, which is asked for a
+download. Which other tests run on .NET 8 is FS-00 §5's.
 
 Traceability: **PKG-03**, the .NET library: this module. **ENG-13**, exit codes: §6 and `SheetsConversionStatus`.
 **ENG-33**, deterministic output: §1 and `Deterministic`. **ENG-34**, no network: nothing here adds any.
@@ -225,5 +244,5 @@ Traceability: **PKG-03**, the .NET library: this module. **ENG-13**, exit codes:
 | OPEN-4 | `win-arm64` | A run of the fixtures on such a machine. The packages bring its binaries; the formula library does not. |
 | ~~OPEN-5~~ | ~~Format from the file name~~ | Resolved 2026-10-01: never. |
 | OPEN-6 | A program compiled ahead of time with the library | Publish one for `linux-x64` and `win-x64` and run the fixtures through it before the package claims it. |
-| OPEN-7 | `diagnose`, and several documents from one reading of a workbook | A caller who needs one. Both can be added without a break. |
+| OPEN-7 | `diagnose`, and several documents from one reading of a workbook | A caller who needs one. Both can be added without a break; `SheetsFeatureStatus` then gets its value 0, for a feature that is drawn. |
 | OPEN-8 | A name for a workbook that comes from a stream, for the title, `&F` and `{stem}` | A caller who needs it; one more property. |

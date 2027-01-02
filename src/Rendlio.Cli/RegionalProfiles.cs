@@ -98,31 +98,6 @@ internal static class RegionalProfiles
     internal static bool TryResolve(
         string value,
         [NotNullWhen(true)] out RegionalProfile? profile,
-        [NotNullWhen(false)] out string? why) =>
-        TryResolve(value, derives: true, out profile, out why);
-
-    /// <summary>
-    /// The same for a host that never reads the machine it runs on: a preset or a path, and nothing else.
-    /// </summary>
-    /// <param name="value">A preset name or a path.</param>
-    /// <param name="profile">The resolved profile, on success.</param>
-    /// <param name="why">Why the value was refused, on failure.</param>
-    /// <returns>Whether the value resolved.</returns>
-    /// <remarks>
-    /// The .NET library (FS-14 §4). <see cref="TryDerive"/> is refused by every command line because its
-    /// executable has no locale database, and a program that uses the library has one: the same call would
-    /// give the settings of whichever computer it runs on.
-    /// </remarks>
-    internal static bool TryResolveStated(
-        string value,
-        [NotNullWhen(true)] out RegionalProfile? profile,
-        [NotNullWhen(false)] out string? why) =>
-        TryResolve(value, derives: false, out profile, out why);
-
-    private static bool TryResolve(
-        string value,
-        bool derives,
-        [NotNullWhen(true)] out RegionalProfile? profile,
         [NotNullWhen(false)] out string? why)
     {
         profile = null;
@@ -138,7 +113,7 @@ internal static class RegionalProfiles
             return Composable(preset, out profile, out why);
         }
 
-        if (derives && value.StartsWith(WindowsDefaultPrefix, StringComparison.Ordinal))
+        if (value.StartsWith(WindowsDefaultPrefix, StringComparison.Ordinal))
         {
             return TryDerive(value[WindowsDefaultPrefix.Length..], out profile, out why);
         }
@@ -151,14 +126,39 @@ internal static class RegionalProfiles
             // relative path, so the message can print the set the user meant to pick from instead
             // of a file-not-found for a file they never meant to name.
             why = "the shipped profiles are " + string.Join(", ", PresetNames)
-                + (derives
-                    ? ", or " + WindowsDefaultPrefix + "<culture>, or a path to a profile file ("
-                        + SourceDirectory + "/README.md)"
-                    : ", and anything else is the path of a profile file");
+                + ", or " + WindowsDefaultPrefix + "<culture>, or a path to a profile file ("
+                + SourceDirectory + "/README.md)";
             return false;
         }
 
         return TryReadFile(value, out profile, out why);
+    }
+
+    /// <summary>
+    /// A shipped preset and nothing else: for the .NET library, where a name and a file are two options (FS-14 §4).
+    /// </summary>
+    /// <param name="name">The name of a preset.</param>
+    /// <param name="profile">The profile, on success.</param>
+    /// <param name="why">Why there is none, on failure.</param>
+    /// <returns>Whether there is a preset of that name.</returns>
+    /// <remarks>
+    /// <see cref="WindowsDefaultPrefix"/> is no name either. Every command line refuses that form because its
+    /// executable has no locale database, and a program that uses the library has one: it would get the settings of
+    /// whichever computer it runs on.
+    /// </remarks>
+    internal static bool TryPreset(
+        string name,
+        [NotNullWhen(true)] out RegionalProfile? profile,
+        [NotNullWhen(false)] out string? why)
+    {
+        if (Presets.TryGetValue(name, out RegionalProfile? preset))
+        {
+            return Composable(preset, out profile, out why);
+        }
+
+        profile = null;
+        why = "the built-in profiles are " + string.Join(", ", PresetNames);
+        return false;
     }
 
     /// <summary>
@@ -332,7 +332,12 @@ internal static class RegionalProfiles
         return Composable(derived, out profile, out why);
     }
 
-    private static bool TryReadFile(
+    /// <summary>Reads a profile file.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="profile">The profile, on success.</param>
+    /// <param name="why">Why the file gives none, on failure.</param>
+    /// <returns>Whether the file holds a profile that can be used.</returns>
+    internal static bool TryReadFile(
         string path,
         [NotNullWhen(true)] out RegionalProfile? profile,
         [NotNullWhen(false)] out string? why)

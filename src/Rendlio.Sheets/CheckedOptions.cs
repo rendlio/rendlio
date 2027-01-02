@@ -16,7 +16,7 @@ internal sealed record CheckedOptions(ConvertOptions Options, ResourceLimits Lim
     // Whether the run writes several files into a folder and not one document.
     internal bool WritesASet => Options.SplitSheets || Options.Format == OutputFormat.Png;
 
-    internal static CheckedOptions From(SheetsConvertOptions options, DateOnly today)
+    internal static CheckedOptions From(SheetsConversionOptions options, DateOnly today)
     {
         SandboxPolicy sandbox = SandboxPolicy.Current;
         string[] fontDirectories = Entries(options, options.FontDirectories, nameof(options.FontDirectories));
@@ -28,11 +28,18 @@ internal sealed record CheckedOptions(ConvertOptions Options, ResourceLimits Lim
                 + $"{nameof(options.FontDirectories)} and {nameof(options.UseSystemFonts)}.");
         }
 
-        if (sandbox.IsEnabled && options.Recalculate == SheetsRecalculation.StrictV1)
+        if (sandbox.IsEnabled && options.Recalculate == SheetsRecalculation.Strict)
         {
             throw new InvalidOperationException(
                 $"{ResourceLimitRegistry.SandboxVariable}=1 is set for this process, and it refuses "
-                + $"{nameof(options.Recalculate)} {nameof(SheetsRecalculation.StrictV1)}.");
+                + $"{nameof(options.Recalculate)} {nameof(SheetsRecalculation.Strict)}.");
+        }
+
+        if (Array.Find(fontDirectories, static folder => !Directory.Exists(folder)) is { } missing)
+        {
+            // The search for fonts passes a folder that is not there over, and the page comes out in other letters.
+            throw new ArgumentException(
+                $"{nameof(options.FontDirectories)} '{missing}': there is no such folder.", nameof(options));
         }
 
         (PageSelection pages, string[]? sheets, string[] ranges) = ReadSelection(options);
@@ -50,7 +57,7 @@ internal sealed record CheckedOptions(ConvertOptions Options, ResourceLimits Lim
                 SplitSheets = options.SplitSheets,
                 DefaultPaper = ReadPaper(options),
                 Dpi = options.Dpi,
-                PngPattern = options.PngPattern,
+                PngPattern = options.PngFileNamePattern,
                 Title = options.Title,
                 Culture = culture,
                 RegionalProfile = profile,
@@ -64,25 +71,25 @@ internal sealed record CheckedOptions(ConvertOptions Options, ResourceLimits Lim
             ReadLimits(options));
     }
 
-    private static OutputFormat ReadFormat(SheetsConvertOptions options) => options.Format switch
+    private static OutputFormat ReadFormat(SheetsConversionOptions options) => options.Format switch
     {
         SheetsOutputFormat.Pdf => OutputFormat.Pdf,
-        SheetsOutputFormat.PdfA => OutputFormat.PdfA,
+        SheetsOutputFormat.PdfA2b => OutputFormat.PdfA,
         SheetsOutputFormat.Png => OutputFormat.Png,
         _ => throw new ArgumentOutOfRangeException(
             nameof(options), options.Format, $"{nameof(options.Format)}: there is no such format."),
     };
 
-    private static RecalcMode ReadRecalculation(SheetsConvertOptions options) => options.Recalculate switch
+    private static RecalcMode ReadRecalculation(SheetsConversionOptions options) => options.Recalculate switch
     {
         SheetsRecalculation.Auto => RecalcMode.Auto,
         SheetsRecalculation.Off => RecalcMode.Off,
-        SheetsRecalculation.StrictV1 => RecalcMode.StrictV1,
+        SheetsRecalculation.Strict => RecalcMode.StrictV1,
         _ => throw new ArgumentOutOfRangeException(
             nameof(options), options.Recalculate, $"{nameof(options.Recalculate)}: there is no such value."),
     };
 
-    private static DefaultPaper ReadPaper(SheetsConvertOptions options) => options.DefaultPaper switch
+    private static DefaultPaper ReadPaper(SheetsConversionOptions options) => options.DefaultPaper switch
     {
         SheetsPaperSize.Letter => DefaultPaper.Letter,
         SheetsPaperSize.Legal => DefaultPaper.Legal,
@@ -93,7 +100,7 @@ internal sealed record CheckedOptions(ConvertOptions Options, ResourceLimits Lim
             nameof(options), options.DefaultPaper, $"{nameof(options.DefaultPaper)}: there is no such paper."),
     };
 
-    private static (PageSelection Pages, string[]? Sheets, string[] Ranges) ReadSelection(SheetsConvertOptions options)
+    private static (PageSelection Pages, string[]? Sheets, string[] Ranges) ReadSelection(SheetsConversionOptions options)
     {
         string[]? sheets = null;
         if (options.Sheets is not null)
@@ -115,13 +122,13 @@ internal sealed record CheckedOptions(ConvertOptions Options, ResourceLimits Lim
             }
         }
 
-        string[] ranges = Entries(options, options.PrintRanges, nameof(options.PrintRanges));
+        string[] ranges = Entries(options, options.PrintAreas, nameof(options.PrintAreas));
         foreach (string range in ranges)
         {
             if (!DefinedNameGrammar.TryParse(range, out _))
             {
                 throw new ArgumentException(
-                    $"{nameof(options.PrintRanges)} '{range}': write the name of the sheet and the cells, such as "
+                    $"{nameof(options.PrintAreas)} '{range}': write the name of the sheet and the cells, such as "
                     + "Summary!A1:H40, and the name in single quotes when it has a space.",
                     nameof(options));
             }
@@ -144,7 +151,7 @@ internal sealed record CheckedOptions(ConvertOptions Options, ResourceLimits Lim
         return (pages, sheets, ranges);
     }
 
-    private static void RequirePictures(SheetsConvertOptions options)
+    private static void RequirePictures(SheetsConversionOptions options)
     {
         if (options.Dpi is < PngGeometry.MinimumDpi or > PngGeometry.MaximumDpi)
         {
@@ -155,41 +162,58 @@ internal sealed record CheckedOptions(ConvertOptions Options, ResourceLimits Lim
                 + $"{Number(PngGeometry.MaximumDpi)}.");
         }
 
-        if (string.IsNullOrEmpty(options.PngPattern))
+        if (string.IsNullOrEmpty(options.PngFileNamePattern))
         {
             throw new ArgumentException(
-                $"{nameof(options.PngPattern)}: a file name cannot be empty.", nameof(options));
+                $"{nameof(options.PngFileNamePattern)}: a file name cannot be empty.", nameof(options));
         }
 
-        if (PngNamePattern.Check(options.PngPattern) is { } mistyped)
+        if (PngNamePattern.Check(options.PngFileNamePattern) is { } mistyped)
         {
             throw new ArgumentException(
-                $"{nameof(options.PngPattern)} '{options.PngPattern}': {mistyped.Message}.", nameof(options));
+                $"{nameof(options.PngFileNamePattern)} '{options.PngFileNamePattern}': {mistyped.Message}.", nameof(options));
         }
     }
 
-    private static (RegionalProfile? Profile, string Culture) ReadRegion(SheetsConvertOptions options)
+    private static (RegionalProfile? Profile, string Culture) ReadRegion(SheetsConversionOptions options)
     {
-        RegionalProfile? profile = null;
-        if (options.RegionalProfile is not null
-            && !RegionalProfiles.TryResolveStated(options.RegionalProfile, out profile, out string? why))
+        if (options.RegionalProfile is not null && options.RegionalProfilePath is not null)
         {
             throw new ArgumentException(
-                $"{nameof(options.RegionalProfile)} '{options.RegionalProfile}': {why.TrimEnd('.')}.", nameof(options));
+                $"{nameof(options.RegionalProfile)} and {nameof(options.RegionalProfilePath)} each say which regional "
+                + "settings to use. Set one of them.",
+                nameof(options));
+        }
+
+        RegionalProfile? profile = null;
+        if (options.RegionalProfile is not null
+            && !RegionalProfiles.TryPreset(options.RegionalProfile, out profile, out string? unknown))
+        {
+            throw new ArgumentException(
+                $"{nameof(options.RegionalProfile)} '{options.RegionalProfile}': {unknown}. A file with a profile goes into "
+                + $"{nameof(options.RegionalProfilePath)}.",
+                nameof(options));
+        }
+
+        if (options.RegionalProfilePath is not null
+            && !RegionalProfiles.TryReadFile(options.RegionalProfilePath, out profile, out string? unread))
+        {
+            throw new ArgumentException(
+                $"{nameof(options.RegionalProfilePath)}: {unread.TrimEnd('.')}.", nameof(options));
         }
 
         string culture = options.Culture ?? profile?.Culture ?? ConvertOptions.DefaultCulture;
         return EngineCultures.IsSupported(culture)
             ? (profile, culture)
             : throw new ArgumentException(
-                $"{(options.Culture is null ? nameof(options.RegionalProfile) : nameof(options.Culture))} '{culture}': "
+                $"{(options.Culture is null ? nameof(options.RegionalProfilePath) : nameof(options.Culture))} '{culture}': "
                 + $"the cultures are {string.Join(", ", EngineCultures.SupportedTags)}, spelled exactly like this.",
                 nameof(options));
     }
 
     // The limits of the command line: the defaults, then the RENDLIO_ variables, then the two options. The variables
     // hold here too because the message of a limit names the one that raises it.
-    private static ResourceLimits ReadLimits(SheetsConvertOptions options)
+    private static ResourceLimits ReadLimits(SheetsConversionOptions options)
     {
         ResourceLimits limits;
         try
@@ -214,25 +238,26 @@ internal sealed record CheckedOptions(ConvertOptions Options, ResourceLimits Lim
 
         if (options.Timeout is { } timeout)
         {
-            if (timeout <= TimeSpan.Zero
-                || timeout.Ticks % TimeSpan.TicksPerSecond != 0
-                || timeout.TotalSeconds > ResourceLimits.MaxTimeoutSeconds)
+            // The engine and its messages count whole seconds. What is left of somebody's own deadline has fractions.
+            (long seconds, long rest) = Math.DivRem(timeout.Ticks, TimeSpan.TicksPerSecond);
+            seconds += rest > 0 ? 1 : 0;
+            if (seconds is < 1 or > ResourceLimits.MaxTimeoutSeconds)
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(options),
                     timeout,
-                    $"{nameof(options.Timeout)}: it has to be whole seconds, from 1 to "
-                    + $"{Number(ResourceLimits.MaxTimeoutSeconds)}.");
+                    $"{nameof(options.Timeout)}: it has to be more than zero and at most "
+                    + $"{Number(ResourceLimits.MaxTimeoutSeconds)} seconds.");
             }
 
-            limits = limits with { Timeout = timeout };
+            limits = limits with { Timeout = TimeSpan.FromTicks(seconds * TimeSpan.TicksPerSecond) };
         }
 
         return limits;
     }
 
     // A copy, so that a list the caller changes later does not change a conversion that runs.
-    private static string[] Entries(SheetsConvertOptions options, IReadOnlyList<string>? values, string property)
+    private static string[] Entries(SheetsConversionOptions options, IReadOnlyList<string>? values, string property)
     {
         string[] copy = [.. values ?? throw new ArgumentException($"{property} is null.", nameof(options))];
         return Array.Exists(copy, string.IsNullOrEmpty)

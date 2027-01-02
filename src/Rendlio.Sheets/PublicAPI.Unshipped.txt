@@ -1,20 +1,61 @@
 #nullable enable
-Rendlio.Sheets.SheetsCompatReport
-Rendlio.Sheets.SheetsCompatReport.EngineVersion.get -> string!
-Rendlio.Sheets.SheetsCompatReport.Features.get -> System.Collections.Generic.IReadOnlyList<Rendlio.Sheets.SheetsReportFeature!>!
-Rendlio.Sheets.SheetsCompatReport.FontSubstitutions.get -> System.Collections.Generic.IReadOnlyList<Rendlio.Sheets.SheetsReportFontSubstitution!>!
-Rendlio.Sheets.SheetsCompatReport.MissingFonts.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Rendlio.Sheets.SheetsCompatReport.PageCount.get -> int
-Rendlio.Sheets.SheetsCompatReport.Sheets.get -> System.Collections.Generic.IReadOnlyList<Rendlio.Sheets.SheetsReportSheet!>!
-Rendlio.Sheets.SheetsCompatReport.Status.get -> Rendlio.Sheets.SheetsConversionStatus
-Rendlio.Sheets.SheetsCompatReport.ToJson() -> string!
-Rendlio.Sheets.SheetsCompatReport.Warnings.get -> System.Collections.Generic.IReadOnlyList<Rendlio.Sheets.SheetsReportWarning!>!
+Rendlio.Sheets.SheetsCompatibilityReport
+Rendlio.Sheets.SheetsCompatibilityReport.EngineVersion.get -> string!
+Rendlio.Sheets.SheetsCompatibilityReport.Features.get -> System.Collections.Generic.IReadOnlyList<Rendlio.Sheets.SheetsReportFeature!>!
+Rendlio.Sheets.SheetsCompatibilityReport.FontSubstitutions.get -> System.Collections.Generic.IReadOnlyList<Rendlio.Sheets.SheetsReportFontSubstitution!>!
+Rendlio.Sheets.SheetsCompatibilityReport.MissingFonts.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Rendlio.Sheets.SheetsCompatibilityReport.PageCount.get -> int
+Rendlio.Sheets.SheetsCompatibilityReport.Sheets.get -> System.Collections.Generic.IReadOnlyList<Rendlio.Sheets.SheetsReportSheet!>!
+Rendlio.Sheets.SheetsCompatibilityReport.Status.get -> Rendlio.Sheets.SheetsConversionStatus
+Rendlio.Sheets.SheetsCompatibilityReport.ToJson() -> string!
+Rendlio.Sheets.SheetsCompatibilityReport.Warnings.get -> System.Collections.Generic.IReadOnlyList<Rendlio.Sheets.SheetsReportWarning!>!
 Rendlio.Sheets.SheetsConversionException
-Rendlio.Sheets.SheetsConversionException.Report.get -> Rendlio.Sheets.SheetsCompatReport!
+Rendlio.Sheets.SheetsConversionException.Report.get -> Rendlio.Sheets.SheetsCompatibilityReport!
+Rendlio.Sheets.SheetsConversionOptions
+Rendlio.Sheets.SheetsConversionOptions.ActiveSheetOnly.get -> bool
+Rendlio.Sheets.SheetsConversionOptions.ActiveSheetOnly.init -> void
+Rendlio.Sheets.SheetsConversionOptions.Culture.get -> string?
+Rendlio.Sheets.SheetsConversionOptions.Culture.init -> void
+Rendlio.Sheets.SheetsConversionOptions.DefaultPaper.get -> Rendlio.Sheets.SheetsPaperSize
+Rendlio.Sheets.SheetsConversionOptions.DefaultPaper.init -> void
+Rendlio.Sheets.SheetsConversionOptions.Deterministic.get -> bool
+Rendlio.Sheets.SheetsConversionOptions.Deterministic.init -> void
+Rendlio.Sheets.SheetsConversionOptions.Dpi.get -> int
+Rendlio.Sheets.SheetsConversionOptions.Dpi.init -> void
+Rendlio.Sheets.SheetsConversionOptions.FontDirectories.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Rendlio.Sheets.SheetsConversionOptions.FontDirectories.init -> void
+Rendlio.Sheets.SheetsConversionOptions.Format.get -> Rendlio.Sheets.SheetsOutputFormat
+Rendlio.Sheets.SheetsConversionOptions.Format.init -> void
+Rendlio.Sheets.SheetsConversionOptions.MaxMemoryMegabytes.get -> int?
+Rendlio.Sheets.SheetsConversionOptions.MaxMemoryMegabytes.init -> void
+Rendlio.Sheets.SheetsConversionOptions.Pages.get -> string?
+Rendlio.Sheets.SheetsConversionOptions.Pages.init -> void
+Rendlio.Sheets.SheetsConversionOptions.PngFileNamePattern.get -> string!
+Rendlio.Sheets.SheetsConversionOptions.PngFileNamePattern.init -> void
+Rendlio.Sheets.SheetsConversionOptions.PrintAreas.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Rendlio.Sheets.SheetsConversionOptions.PrintAreas.init -> void
+Rendlio.Sheets.SheetsConversionOptions.Recalculate.get -> Rendlio.Sheets.SheetsRecalculation
+Rendlio.Sheets.SheetsConversionOptions.Recalculate.init -> void
+Rendlio.Sheets.SheetsConversionOptions.ReferenceDate.get -> System.DateOnly?
+Rendlio.Sheets.SheetsConversionOptions.ReferenceDate.init -> void
+Rendlio.Sheets.SheetsConversionOptions.RegionalProfile.get -> string?
+Rendlio.Sheets.SheetsConversionOptions.RegionalProfile.init -> void
+Rendlio.Sheets.SheetsConversionOptions.RegionalProfilePath.get -> string?
+Rendlio.Sheets.SheetsConversionOptions.RegionalProfilePath.init -> void
+Rendlio.Sheets.SheetsConversionOptions.Sheets.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Rendlio.Sheets.SheetsConversionOptions.Sheets.init -> void
+Rendlio.Sheets.SheetsConversionOptions.SplitSheets.get -> bool
+Rendlio.Sheets.SheetsConversionOptions.SplitSheets.init -> void
+Rendlio.Sheets.SheetsConversionOptions.Timeout.get -> System.TimeSpan?
+Rendlio.Sheets.SheetsConversionOptions.Timeout.init -> void
+Rendlio.Sheets.SheetsConversionOptions.Title.get -> string?
+Rendlio.Sheets.SheetsConversionOptions.Title.init -> void
+Rendlio.Sheets.SheetsConversionOptions.UseSystemFonts.get -> bool
+Rendlio.Sheets.SheetsConversionOptions.UseSystemFonts.init -> void
 Rendlio.Sheets.SheetsConversionResult
 Rendlio.Sheets.SheetsConversionResult.Files.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Rendlio.Sheets.SheetsConversionResult.PageCount.get -> int
-Rendlio.Sheets.SheetsConversionResult.Report.get -> Rendlio.Sheets.SheetsCompatReport!
+Rendlio.Sheets.SheetsConversionResult.Report.get -> Rendlio.Sheets.SheetsCompatibilityReport!
 Rendlio.Sheets.SheetsConversionResult.Status.get -> Rendlio.Sheets.SheetsConversionStatus
 Rendlio.Sheets.SheetsConversionStatus
 Rendlio.Sheets.SheetsConversionStatus.Error = 5 -> Rendlio.Sheets.SheetsConversionStatus
@@ -24,55 +65,15 @@ Rendlio.Sheets.SheetsConversionStatus.Success = 0 -> Rendlio.Sheets.SheetsConver
 Rendlio.Sheets.SheetsConversionStatus.UnsupportedContent = 2 -> Rendlio.Sheets.SheetsConversionStatus
 Rendlio.Sheets.SheetsConversionStatus.Warnings = 1 -> Rendlio.Sheets.SheetsConversionStatus
 Rendlio.Sheets.SheetsConverter
-Rendlio.Sheets.SheetsConvertOptions
-Rendlio.Sheets.SheetsConvertOptions.ActiveSheetOnly.get -> bool
-Rendlio.Sheets.SheetsConvertOptions.ActiveSheetOnly.init -> void
-Rendlio.Sheets.SheetsConvertOptions.Culture.get -> string?
-Rendlio.Sheets.SheetsConvertOptions.Culture.init -> void
-Rendlio.Sheets.SheetsConvertOptions.DefaultPaper.get -> Rendlio.Sheets.SheetsPaperSize
-Rendlio.Sheets.SheetsConvertOptions.DefaultPaper.init -> void
-Rendlio.Sheets.SheetsConvertOptions.Deterministic.get -> bool
-Rendlio.Sheets.SheetsConvertOptions.Deterministic.init -> void
-Rendlio.Sheets.SheetsConvertOptions.Dpi.get -> int
-Rendlio.Sheets.SheetsConvertOptions.Dpi.init -> void
-Rendlio.Sheets.SheetsConvertOptions.FontDirectories.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Rendlio.Sheets.SheetsConvertOptions.FontDirectories.init -> void
-Rendlio.Sheets.SheetsConvertOptions.Format.get -> Rendlio.Sheets.SheetsOutputFormat
-Rendlio.Sheets.SheetsConvertOptions.Format.init -> void
-Rendlio.Sheets.SheetsConvertOptions.MaxMemoryMegabytes.get -> int?
-Rendlio.Sheets.SheetsConvertOptions.MaxMemoryMegabytes.init -> void
-Rendlio.Sheets.SheetsConvertOptions.Pages.get -> string?
-Rendlio.Sheets.SheetsConvertOptions.Pages.init -> void
-Rendlio.Sheets.SheetsConvertOptions.PngPattern.get -> string!
-Rendlio.Sheets.SheetsConvertOptions.PngPattern.init -> void
-Rendlio.Sheets.SheetsConvertOptions.PrintRanges.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Rendlio.Sheets.SheetsConvertOptions.PrintRanges.init -> void
-Rendlio.Sheets.SheetsConvertOptions.Recalculate.get -> Rendlio.Sheets.SheetsRecalculation
-Rendlio.Sheets.SheetsConvertOptions.Recalculate.init -> void
-Rendlio.Sheets.SheetsConvertOptions.ReferenceDate.get -> System.DateOnly?
-Rendlio.Sheets.SheetsConvertOptions.ReferenceDate.init -> void
-Rendlio.Sheets.SheetsConvertOptions.RegionalProfile.get -> string?
-Rendlio.Sheets.SheetsConvertOptions.RegionalProfile.init -> void
-Rendlio.Sheets.SheetsConvertOptions.Sheets.get -> System.Collections.Generic.IReadOnlyList<string!>?
-Rendlio.Sheets.SheetsConvertOptions.Sheets.init -> void
-Rendlio.Sheets.SheetsConvertOptions.SplitSheets.get -> bool
-Rendlio.Sheets.SheetsConvertOptions.SplitSheets.init -> void
-Rendlio.Sheets.SheetsConvertOptions.Timeout.get -> System.TimeSpan?
-Rendlio.Sheets.SheetsConvertOptions.Timeout.init -> void
-Rendlio.Sheets.SheetsConvertOptions.Title.get -> string?
-Rendlio.Sheets.SheetsConvertOptions.Title.init -> void
-Rendlio.Sheets.SheetsConvertOptions.UseSystemFonts.get -> bool
-Rendlio.Sheets.SheetsConvertOptions.UseSystemFonts.init -> void
 Rendlio.Sheets.SheetsFeatureStatus
 Rendlio.Sheets.SheetsFeatureStatus.Approximated = 1 -> Rendlio.Sheets.SheetsFeatureStatus
-Rendlio.Sheets.SheetsFeatureStatus.Rendered = 0 -> Rendlio.Sheets.SheetsFeatureStatus
 Rendlio.Sheets.SheetsFeatureStatus.Skipped = 3 -> Rendlio.Sheets.SheetsFeatureStatus
 Rendlio.Sheets.SheetsFeatureStatus.Unsupported = 2 -> Rendlio.Sheets.SheetsFeatureStatus
 Rendlio.Sheets.SheetsInvalidInputException
 Rendlio.Sheets.SheetsInvalidInputException.Code.get -> string?
 Rendlio.Sheets.SheetsOutputFormat
 Rendlio.Sheets.SheetsOutputFormat.Pdf = 0 -> Rendlio.Sheets.SheetsOutputFormat
-Rendlio.Sheets.SheetsOutputFormat.PdfA = 1 -> Rendlio.Sheets.SheetsOutputFormat
+Rendlio.Sheets.SheetsOutputFormat.PdfA2b = 1 -> Rendlio.Sheets.SheetsOutputFormat
 Rendlio.Sheets.SheetsOutputFormat.Png = 2 -> Rendlio.Sheets.SheetsOutputFormat
 Rendlio.Sheets.SheetsPaperSize
 Rendlio.Sheets.SheetsPaperSize.A3 = 2 -> Rendlio.Sheets.SheetsPaperSize
@@ -83,7 +84,7 @@ Rendlio.Sheets.SheetsPaperSize.Letter = 0 -> Rendlio.Sheets.SheetsPaperSize
 Rendlio.Sheets.SheetsRecalculation
 Rendlio.Sheets.SheetsRecalculation.Auto = 0 -> Rendlio.Sheets.SheetsRecalculation
 Rendlio.Sheets.SheetsRecalculation.Off = 1 -> Rendlio.Sheets.SheetsRecalculation
-Rendlio.Sheets.SheetsRecalculation.StrictV1 = 2 -> Rendlio.Sheets.SheetsRecalculation
+Rendlio.Sheets.SheetsRecalculation.Strict = 2 -> Rendlio.Sheets.SheetsRecalculation
 Rendlio.Sheets.SheetsReportFeature
 Rendlio.Sheets.SheetsReportFeature.Count.get -> int
 Rendlio.Sheets.SheetsReportFeature.Detail.get -> string?
@@ -95,7 +96,7 @@ Rendlio.Sheets.SheetsReportFontSubstitution
 Rendlio.Sheets.SheetsReportFontSubstitution.Requested.get -> string!
 Rendlio.Sheets.SheetsReportFontSubstitution.Used.get -> string!
 Rendlio.Sheets.SheetsReportLocation
-Rendlio.Sheets.SheetsReportLocation.PartId.get -> string?
+Rendlio.Sheets.SheetsReportLocation.ObjectId.get -> string?
 Rendlio.Sheets.SheetsReportLocation.Reference.get -> string?
 Rendlio.Sheets.SheetsReportLocation.Sheet.get -> string?
 Rendlio.Sheets.SheetsReportSheet
@@ -116,7 +117,7 @@ Rendlio.Sheets.SheetsWarningSeverity
 Rendlio.Sheets.SheetsWarningSeverity.Error = 2 -> Rendlio.Sheets.SheetsWarningSeverity
 Rendlio.Sheets.SheetsWarningSeverity.Info = 0 -> Rendlio.Sheets.SheetsWarningSeverity
 Rendlio.Sheets.SheetsWarningSeverity.Warning = 1 -> Rendlio.Sheets.SheetsWarningSeverity
-static Rendlio.Sheets.SheetsConverter.Convert(string! inputPath, string! outputPath, Rendlio.Sheets.SheetsConvertOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Rendlio.Sheets.SheetsConversionResult!
-static Rendlio.Sheets.SheetsConverter.Convert(string! inputPath, System.IO.Stream! output, Rendlio.Sheets.SheetsConvertOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Rendlio.Sheets.SheetsConversionResult!
-static Rendlio.Sheets.SheetsConverter.Convert(System.IO.Stream! input, string! outputPath, Rendlio.Sheets.SheetsConvertOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Rendlio.Sheets.SheetsConversionResult!
-static Rendlio.Sheets.SheetsConverter.Convert(System.IO.Stream! input, System.IO.Stream! output, Rendlio.Sheets.SheetsConvertOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Rendlio.Sheets.SheetsConversionResult!
+static Rendlio.Sheets.SheetsConverter.Convert(System.IO.Stream! input, System.IO.Stream! output, Rendlio.Sheets.SheetsConversionOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Rendlio.Sheets.SheetsConversionResult!
+static Rendlio.Sheets.SheetsConverter.Convert(System.IO.Stream! input, string! outputPath, Rendlio.Sheets.SheetsConversionOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Rendlio.Sheets.SheetsConversionResult!
+static Rendlio.Sheets.SheetsConverter.Convert(string! inputPath, System.IO.Stream! output, Rendlio.Sheets.SheetsConversionOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Rendlio.Sheets.SheetsConversionResult!
+static Rendlio.Sheets.SheetsConverter.Convert(string! inputPath, string! outputPath, Rendlio.Sheets.SheetsConversionOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Rendlio.Sheets.SheetsConversionResult!

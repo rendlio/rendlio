@@ -14,13 +14,13 @@ internal static class Conversion
     // The engine writes its refusals for the command line. Here each option has the name of its property.
     private static readonly (string Flag, string Property)[] Names =
     [
-        ("--split-sheets", nameof(SheetsConvertOptions.SplitSheets)),
-        ("--active-sheet", nameof(SheetsConvertOptions.ActiveSheetOnly)),
-        ("--png-pattern", nameof(SheetsConvertOptions.PngPattern)),
-        ("--sheets", nameof(SheetsConvertOptions.Sheets)),
-        ("--pages", nameof(SheetsConvertOptions.Pages)),
-        ("--range", nameof(SheetsConvertOptions.PrintRanges)),
-        ("--format", nameof(SheetsConvertOptions.Format)),
+        ("--split-sheets", nameof(SheetsConversionOptions.SplitSheets)),
+        ("--active-sheet", nameof(SheetsConversionOptions.ActiveSheetOnly)),
+        ("--png-pattern", nameof(SheetsConversionOptions.PngFileNamePattern)),
+        ("--sheets", nameof(SheetsConversionOptions.Sheets)),
+        ("--pages", nameof(SheetsConversionOptions.Pages)),
+        ("--range", nameof(SheetsConversionOptions.PrintAreas)),
+        ("--format", nameof(SheetsConversionOptions.Format)),
     ];
 
     internal static SheetsConversionResult Run(
@@ -28,18 +28,19 @@ internal static class Conversion
         Stream? input,
         string? outputPath,
         Stream? output,
-        SheetsConvertOptions? options,
+        SheetsConversionOptions? options,
         CancellationToken cancellationToken)
     {
         // One reading of the clock, so that the date of the document and the day that counts as today are one day.
         DateTime now = DateTime.UtcNow;
-        var run = CheckedOptions.From(options ?? new SheetsConvertOptions(), DateOnly.FromDateTime(now));
+        var run = CheckedOptions.From(options ?? new SheetsConversionOptions(), DateOnly.FromDateTime(now));
 
         using CallerStream? sink = output is null ? null : new CallerStream(output);
         ConversionDestination destination = Destination(run, outputPath, sink);
         if (input is not null)
         {
-            RequireNames(run, input);
+            RequireReadable(input);
+            RequireNames(run);
         }
 
         // The file the workbook is in, also when it comes as an open stream. A run may not write over it.
@@ -102,12 +103,12 @@ internal static class Conversion
         if (outcome.Failure is null)
         {
             return new SheetsConversionResult(
-                new SheetsCompatReport(outcome.Report), Array.AsReadOnly([.. outcome.Outputs]));
+                new SheetsCompatibilityReport(outcome.Report), Array.AsReadOnly([.. outcome.Outputs]));
         }
 
         // What the caller's own stream threw is what the caller knows how to handle, whatever it is.
         sink?.Failure?.Throw();
-        throw Failure(outcome, cancellationToken);
+        throw Failure(outcome, input is null ? "file" : "stream", cancellationToken);
     }
 
     private static ConversionDestination Destination(CheckedOptions options, string? outputPath, Stream? output)
@@ -154,21 +155,32 @@ internal static class Conversion
     }
 
     private static string SeveralFiles(CheckedOptions options) => options.Options.SplitSheets
-        ? $"{nameof(SheetsConvertOptions.SplitSheets)} writes one document for each sheet"
-        : $"{nameof(SheetsConvertOptions.Format)} {nameof(SheetsOutputFormat.Png)} writes one file for each page";
+        ? $"{nameof(SheetsConversionOptions.SplitSheets)} writes one document for each sheet"
+        : $"{nameof(SheetsConversionOptions.Format)} {nameof(SheetsOutputFormat.Png)} writes one file for each page";
 
-    // The files of a set are named after the workbook, and a stream has no name.
-    private static void RequireNames(CheckedOptions options, Stream input)
+    private static void RequireReadable(Stream input)
     {
         if (!input.CanRead)
         {
             throw new ArgumentException("The stream cannot be read.", nameof(input));
         }
 
+        // Another library saved the workbook into this stream, and nobody went back to its beginning. Without this the
+        // answer is that the workbook is damaged. A stream with nothing in it is another matter, and is read.
+        if (input.CanSeek && input.Length > 0 && input.Position >= input.Length)
+        {
+            throw new ArgumentException(
+                "The stream stands at its end, so there is nothing to read. Set its Position to 0 first.", nameof(input));
+        }
+    }
+
+    // The files of a set are named after the workbook, and a stream has no name.
+    private static void RequireNames(CheckedOptions options)
+    {
         if (options.Options.SplitSheets)
         {
             throw new ArgumentException(
-                $"{nameof(SheetsConvertOptions.SplitSheets)} names the documents after the workbook, and a stream has "
+                $"{nameof(SheetsConversionOptions.SplitSheets)} names the documents after the workbook, and a stream has "
                 + "no name. Convert from a path.",
                 nameof(options));
         }
@@ -177,7 +189,7 @@ internal static class Conversion
             && options.Options.PngPattern.Contains(PngNamePattern.StemToken, StringComparison.Ordinal))
         {
             throw new ArgumentException(
-                $"{nameof(SheetsConvertOptions.PngPattern)} '{options.Options.PngPattern}' has "
+                $"{nameof(SheetsConversionOptions.PngFileNamePattern)} '{options.Options.PngPattern}' has "
                 + $"{PngNamePattern.StemToken}, the name of the workbook, and a stream has no name. Write one such as "
                 + $"page-{PngNamePattern.PageToken}.png.",
                 nameof(options));
@@ -193,7 +205,7 @@ internal static class Conversion
         }
     }
 
-    private static Exception Failure(ConversionOutcome outcome, CancellationToken cancellationToken)
+    private static Exception Failure(ConversionOutcome outcome, string source, CancellationToken cancellationToken)
     {
         Exception failure = outcome.Failure!;
         if (outcome.FailureCode == SecurityWarnings.Cancelled)
@@ -211,15 +223,19 @@ internal static class Conversion
             return new IOException(InWords(failure.Message), failure);
         }
 
-        SheetsCompatReport report = new(outcome.Report);
+        SheetsCompatibilityReport report = new(outcome.Report);
         if (failure is FormulasRefusedException)
         {
             return new SheetsConversionException(InWords(failure.Message), report, failure);
         }
 
-        string? why = outcome.FailureCode is { } code
-            ? outcome.Report.Warnings.FirstOrDefault(warning => warning.Code == code)?.Message
-            : null;
+        string? why = outcome.FailureCode switch
+        {
+            null => null,
+            // A form without a file, a library that never saved. That it is no ZIP archive helps nobody.
+            ParseWarnings.NotAZipArchive when outcome.Report.Input.SizeBytes == 0 => $"The {source} is empty",
+            { } code => outcome.Report.Warnings.FirstOrDefault(warning => warning.Code == code)?.Message,
+        };
 
         return outcome.Status switch
         {

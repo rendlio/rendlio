@@ -27,8 +27,14 @@
     <Description>Rendlio Sheets converts Excel workbooks (.xlsx, .xlsm) to PDF, PDF/A-2b and PNG inside your own .NET program, without Excel or LibreOffice, and reports every difference it knows of.</Description>
     <PackageTags>xlsx;xlsm;excel;pdf;pdfa;png;convert;render</PackageTags>
     <PackageProjectUrl>https://rendlio.com</PackageProjectUrl>
+    <!-- The page of the package on nuget.org. A test builds and runs the code on it. -->
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <!-- The public surface has to be the same on both frameworks. -->
     <EnablePackageValidation>true</EnablePackageValidation>
+    <!-- The package asks for what its packages ask for. With the pins of the repository it would ask for
+         Microsoft.Extensions.Logging 10 on .NET 8 too, and a program that has version 8 of it could not be restored
+         (NU1605). -->
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
 
   <ItemGroup>
@@ -39,6 +45,8 @@
     <PackageReference Include="PDFsharp" />
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+    <!-- PDFsharp asks for 8.0.1, which has known faults in its security. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
     <!-- PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt list the public surface. A member that is not in them, or
          is only in them, fails the build. -->
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
@@ -78,6 +86,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
     <!-- The formula library for each system, where NuGet looks for native files. The folder is empty in a fresh
          checkout, and a package made from it does without (FS-11 §5.3). -->
     <None Include="$(RendlioNativeArtifactsRoot)**/*.dll;$(RendlioNativeArtifactsRoot)**/*.so;$(RendlioNativeArtifactsRoot)**/*.dylib"

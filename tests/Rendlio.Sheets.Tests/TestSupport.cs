@@ -43,7 +43,22 @@ internal sealed class Folder : IDisposable
         return At(name);
     }
 
-    public void Dispose() => Directory.Delete(_path, recursive: true);
+    public void Dispose()
+    {
+        // Windows lets go of the folder a program stood in a moment after the program has ended.
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.Delete(_path, recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < 50)
+            {
+                Thread.Sleep(100);
+            }
+        }
+    }
 }
 
 /// <summary>
@@ -133,6 +148,22 @@ internal static class Programs
         string[] arguments,
         params (string Name, string Value)[] variables)
     {
+        using Process process = Start(folder, arguments, variables);
+        process.StandardInput.Close();
+        Task<string> output = process.StandardOutput.ReadToEndAsync();
+        Task<string> error = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(PatienceMilliseconds))
+        {
+            process.Kill();
+            throw new TimeoutException($"dotnet {string.Join(' ', arguments)} did not end.");
+        }
+
+        return (process.ExitCode, output.Result + error.Result);
+    }
+
+    /// <summary>Starts <c>dotnet</c> and comes back at once: for a program that does not end by itself.</summary>
+    internal static Process Start(string folder, string[] arguments, params (string Name, string Value)[] variables)
+    {
         var start = new ProcessStartInfo(
             Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host ? host : "dotnet",
             arguments)
@@ -163,17 +194,7 @@ internal static class Programs
             start.Environment[name] = value;
         }
 
-        using Process process = Process.Start(start)!;
-        process.StandardInput.Close();
-        Task<string> output = process.StandardOutput.ReadToEndAsync();
-        Task<string> error = process.StandardError.ReadToEndAsync();
-        if (!process.WaitForExit(PatienceMilliseconds))
-        {
-            process.Kill();
-            throw new TimeoutException($"dotnet {string.Join(' ', arguments)} did not end.");
-        }
-
-        return (process.ExitCode, output.Result + error.Result);
+        return Process.Start(start)!;
     }
 
     private static string FindRoot()

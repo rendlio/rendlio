@@ -3,20 +3,20 @@ namespace Rendlio.Sheets;
 /// <summary>What a finished conversion wrote, and what it has to say about it.</summary>
 public sealed class SheetsConversionResult
 {
-    internal SheetsConversionResult(SheetsCompatReport report, IReadOnlyList<string> files)
+    internal SheetsConversionResult(SheetsCompatibilityReport report, IReadOnlyList<string> files)
     {
         Report = report;
         Files = files;
     }
 
     /// <summary>
-    /// The compatibility report: every place where the document may differ from what Excel prints.
+    /// The compatibility report: where the library knows that the document differs from what Excel prints, or may.
     /// </summary>
-    public SheetsCompatReport Report { get; }
+    public SheetsCompatibilityReport Report { get; }
 
     /// <summary>
-    /// The full paths of the files that were written, in the order of the pages. Empty when the document went to
-    /// a stream.
+    /// The full paths of the files that were written, in the order of the pages. Empty when the document went into a
+    /// stream.
     /// </summary>
     public IReadOnlyList<string> Files { get; }
 
