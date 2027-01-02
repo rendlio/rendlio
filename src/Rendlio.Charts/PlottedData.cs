@@ -173,8 +173,11 @@ internal sealed class CategoryLabels
     /// <summary>§2's <c>n</c>.</summary>
     internal int Count { get; }
 
+    /// <summary>How many have a name of any level, where each is asked for with those of all its levels (<see cref="InFull"/>).</summary>
+    private int? NamedInFull { get; init; }
+
     /// <summary>How many of them have a name.</summary>
-    internal int Named => Math.Max(_named, _stated.Values.Count(static name => name.Length > 0));
+    internal int Named => Math.Max(_named, NamedInFull ?? _stated.Values.Count(static name => name.Length > 0));
 
     /// <summary>
     /// How many names every n-th makes, and how many of those are there. A cell that is empty, or whose formula returns
@@ -212,7 +215,10 @@ internal sealed class CategoryLabels
     /// </summary>
     /// <param name="slot">The slot, 0-based.</param>
     /// <returns>The label.</returns>
-    internal string this[int slot] =>
+    internal string this[int slot] => NamedInFull is null ? Own(slot) : Whole(slot);
+
+    /// <summary>A category's own name, without those of the levels round it.</summary>
+    private string Own(int slot) =>
         _stated.TryGetValue(slot, out string? stated) ? stated : slot < _named ? Ordinal(slot) : string.Empty;
 
     /// <summary>Of every n-th label alone: those between them take no part in how these are set (measured).</summary>
@@ -231,14 +237,15 @@ internal sealed class CategoryLabels
 
     /// <summary>What a legend or a data label calls a category: its name with those of all its levels (§5.3).</summary>
     /// <param name="slot">The slot, 0-based.</param>
-    internal string Whole(int slot) => Outer.Whole(slot, this[slot]);
+    internal string Whole(int slot) => Outer.Whole(slot, Own(slot));
 
     /// <summary>The same labels, each with the names of all its levels in one line, for a chart that has no rows for them (§5.3).</summary>
-    internal CategoryLabels InFull() => Outer.Count == 0 ? this : new CategoryLabels(
-        Enumerable.Range(0, Count).Select(slot => (Slot: slot, Name: Whole(slot))).Where(static one => one.Name.Length > 0).ToDictionary(static one => one.Slot, static one => one.Name),
-        Count,
-        _named,
-        HasOuterLevels);
+    /// <remarks>A name is put together when it is asked for: a part declares a million categories, and a radar names a hundred.</remarks>
+    internal CategoryLabels InFull() => Outer.Count == 0 ? this : new CategoryLabels(_stated, Count, _named, HasOuterLevels)
+    {
+        Outer = Outer,
+        NamedInFull = Outer.Begun(_stated),
+    };
 
     /// <summary>The same labels with the names of all their levels in one, for an axis that says so (§5.3).</summary>
     internal CategoryLabels Stacked()

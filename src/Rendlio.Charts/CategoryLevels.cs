@@ -85,21 +85,32 @@ internal sealed class CategoryLevels
     /// <param name="innermost">Its own name.</param>
     internal string Whole(int slot, string innermost)
     {
-        string whole = innermost;
+        var parts = new List<string>(_names.Count + 1);
         bool named = innermost.Length > 0;
-        foreach (LevelName[] level in _names)
+        foreach (LevelName[] level in _names.Reverse())
         {
             int at = Array.BinarySearch(level, new LevelName(slot, 0, string.Empty), LevelName.ByStart);
             named |= at >= 0;
             at = at < 0 ? ~at - 1 : at;
             if (at >= 0 && slot < level[at].To)
             {
-                whole = whole.Length > 0 ? level[at].Text + " " + whole : level[at].Text;
+                parts.Add(level[at].Text);
             }
         }
 
-        return named ? whole : string.Empty;
+        if (innermost.Length > 0)
+        {
+            parts.Add(innermost);
+        }
+
+        return named ? string.Join(' ', parts) : string.Empty;
     }
+
+    /// <summary>How many categories have a name of their own or are the first under one.</summary>
+    /// <param name="innermost">The categories' own names.</param>
+    internal int Begun(IReadOnlyDictionary<int, string> innermost) =>
+        _names.SelectMany(static level => level).Select(static name => name.From)
+            .Union(innermost.Where(static one => one.Value.Length > 0).Select(static one => one.Key)).Count();
 
     /// <summary>
     /// What stands in one label of an axis that gives the levels no rows of their own: under the category's own name those

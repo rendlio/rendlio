@@ -161,6 +161,21 @@ public sealed partial class ChartRendererTests
             [.. Enumerable.Range(0, count).Where(slot => slot % every == 0).Select(slot => (slot, texts[(slot + shift) % texts.Length]))];
     }
 
+    /// <summary>A radar names a hundred categories at the most, and a category counts where a name of any level begins at it.</summary>
+    [Fact]
+    public void Names_of_every_level_count_among_the_hundred_of_a_radar()
+    {
+        DataRef names = Levels(
+            300,
+            [.. Enumerable.Range(0, 150).Select(static at => (2 * at, "N"))],
+            [.. Enumerable.Range(0, 150).Select(static at => ((2 * at) + 1, "O"))]);
+        ChartSeries series = Series(0, "s", [.. Enumerable.Repeat(10.0, 300)]) with { Categories = names, Marker = NoMarker() };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(Radar(series), RadarAxes()));
+
+        Words(ops).Count(static text => text is "N" or "O" or "O N").ShouldBe(100);
+    }
+
     /// <summary>Names in levels, the innermost first, each with the category it begins at.</summary>
     private static DataRef Levels(int count, params (int Slot, string Name)[][] levels)
     {

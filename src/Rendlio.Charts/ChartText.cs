@@ -1,3 +1,4 @@
+using System.Buffers;
 using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Report;
@@ -221,6 +222,9 @@ internal sealed class ChartText
     /// <summary>How many characters <see cref="MeasureUpTo"/> measures at once.</summary>
     private const int ShortText = 128;
 
+    /// <summary>The signs that end a line wherever they stand: UAX&#160;#14's BK, CR, LF and NL.</summary>
+    private static readonly SearchValues<char> LineEnds = SearchValues.Create("\n\v\f\r\u0085\u2028\u2029");
+
     /// <summary>One string drawn with its first glyph's origin at <paramref name="xPt"/>.</summary>
     /// <param name="text">The string.</param>
     /// <param name="key">The font request.</param>
@@ -299,8 +303,8 @@ internal sealed class ChartText
             if (lineStart < 0)
             {
                 // What stands before the next line break is one line where it fits whole: asked once, and not word by word.
-                int end = text.IndexOf('\n', unit.Start);
-                whole = MeasureUpTo(Trimmed(text, unit.Start, end < 0 ? text.Length : end), key, sizePt, widthPt) <= widthPt;
+                int length = text.AsSpan(unit.Start).IndexOfAny(LineEnds);
+                whole = !unit.Mandatory && MeasureUpTo(Trimmed(text, unit.Start, length < 0 ? text.Length : unit.Start + length), key, sizePt, widthPt) <= widthPt;
                 Begin(unit.Start, unit.Start + unit.Length);
             }
             else
