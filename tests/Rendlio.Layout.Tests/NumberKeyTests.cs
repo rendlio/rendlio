@@ -132,6 +132,34 @@ public sealed class NumberKeyTests
         static ShapeReflection Mirrored(int first, int second) => new(0, first, second, 0, 0, 0, 0, 0, RectangleAlignment.Bottom, true);
     }
 
+    /// <summary>
+    /// A distance is a whole number of 64 bits, and the reader takes any: of 768 such numbers below and above 2^62 a
+    /// <see langword="double"/> makes one. 60,000 mirrored shapes in a file of 477 KB took 324 seconds instead of six.
+    /// </summary>
+    [Fact]
+    public void Looks_of_frames_stand_apart_whose_distances_are_one_double()
+    {
+        const int side = 768;
+        const long least = (1L << 62) - 256;
+        Enumerable.Range(0, side).Select(static at => (double)(least + at)).Distinct().Count().ShouldBe(1);
+
+        var look = new FrameLook("ink", ShapeEffects.None, null, null, null, EngineTransform.Identity, new IrRect(0, 0, 9, 9), 1.0);
+        (long First, long Second)[] pairs = [.. Enumerable.Range(0, Count).Select(static at => (least + (at / side), least + (at % side)))];
+        (string Kind, Func<long, long, ShapeEffects> Of)[] kinds =
+        [
+            ("shadow", static (first, second) => new ShapeEffects { Shadow = new ShapeShadow(null, first, second, 0) }),
+            ("inner shadow", static (first, second) => new ShapeEffects { InnerShadow = new ShapeShadow(null, first, second, 0) }),
+            ("reflection", static (first, second) => new ShapeEffects
+            {
+                Reflection = new ShapeReflection(first, 0, 0, 0, 0, second, 0, 0, RectangleAlignment.Bottom, true),
+            }),
+            ("glow and soft edge", static (first, second) => new ShapeEffects { Glow = new ShapeGlow(null, first), SoftEdge = second }),
+        ];
+
+        kinds.Where(kind => Longest(pairs.Select(pair => look with { Effects = kind.Of(pair.First, pair.Second) })) >= ByChance)
+            .Select(static kind => kind.Kind).ShouldBeEmpty();
+    }
+
     [Fact]
     public void Bands_of_pages_and_lines_of_rows_stand_apart_that_have_one_sum()
     {

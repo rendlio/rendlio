@@ -113,6 +113,95 @@ public sealed class TableKeyTests
         mixed.Where(static key => HashOf(key) != Hash.Mixed).ShouldBeEmpty();
     }
 
+    /// <summary>
+    /// A hash of our own that leaves out a number of its record, or rounds it, is worse than the one the compiler makes: a
+    /// file writes down as many records as it likes that differ in that number alone.
+    /// </summary>
+    [Fact]
+    public void A_hash_of_our_own_takes_every_number_of_its_record_as_it_stands()
+    {
+        Type[] owners =
+        [
+            .. typeof(SheetsConverter).Assembly.GetTypes().Where(static type =>
+                type.GetMethod(nameof(GetHashCode), BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly, Type.EmptyTypes) is { } hash
+                && Calls(hash).Any(static call => call.Called.DeclaringType?.Name == "KeyHash")),
+        ];
+
+        owners.Select(static type => type.Name).ShouldContain("FrameLook");
+        owners.Length.ShouldBeGreaterThan(15);
+        owners.SelectMany(static type => Numbers(type).Where(path => Passes(type, path)).Select(path => $"{type.Name}.{string.Join('.', path.Select(Named))}"))
+            .Order(StringComparer.Ordinal)
+            .ShouldBeEmpty("Two records that differ in such a number alone have one hash.");
+
+        static string Named(FieldInfo field) => Written(field.Name) ?? field.Name;
+    }
+
+    /// <summary>The numbers a record is made of, each by the fields that lead to it.</summary>
+    private static IEnumerable<FieldInfo[]> Numbers(Type type)
+    {
+        foreach (FieldInfo field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+        {
+            Type of = Nullable.GetUnderlyingType(field.FieldType) ?? field.FieldType;
+            if (Apart(of).Length > 0)
+            {
+                yield return [field];
+            }
+            else if (IsRecord(of))
+            {
+                foreach (FieldInfo[] rest in Numbers(of))
+                {
+                    yield return [field, .. rest];
+                }
+            }
+        }
+    }
+
+    /// <summary>Whether two records that differ in one number alone have one hash.</summary>
+    private static bool Passes(Type type, FieldInfo[] path) =>
+        Apart(Nullable.GetUnderlyingType(path[^1].FieldType) ?? path[^1].FieldType)
+            .Any(pair => With(Empty(type), path, pair.One).GetHashCode() == With(Empty(type), path, pair.Other).GetHashCode());
+
+    /// <summary>Numbers that differ in their lowest place alone, and such as differ in a high one.</summary>
+    private static (object One, object Other)[] Apart(Type number) =>
+        number == typeof(int) ? [(7, 6), (7, 7 | (1 << 30))]
+        : number == typeof(uint) ? [(7u, 6u), (7u, 7u | (1u << 31))]
+        : number == typeof(long) ? [(7L, 6L), (1L << 62, (1L << 62) | 1L), (7L, 7L | (1L << 62))]
+        : number == typeof(ulong) ? [(7ul, 6ul), (1ul << 63, (1ul << 63) | 1ul), (7ul, 7ul | (1ul << 63))]
+        : number == typeof(double) ? [(7.0, 6.0), (7.0, Math.BitIncrement(7.0)), (7.0, -7.0)]
+        : [];
+
+    /// <summary>Whether it is a record of the engine. A colour is none here: a frame is looked up without those the file names.</summary>
+    private static bool IsRecord(Type type) =>
+        type.Assembly == typeof(SheetsConverter).Assembly && !type.IsEnum && !type.IsAbstract && type.Name != "ShapeColor";
+
+    /// <summary>A record in which every number is 0 and every text and list empty.</summary>
+    private static object Empty(Type type)
+    {
+        object made = RuntimeHelpers.GetUninitializedObject(type);
+        foreach (FieldInfo field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+        {
+            Type of = field.FieldType;
+            object? empty = of == typeof(string) ? string.Empty
+                : of.IsInterface && of.IsGenericType ? Array.CreateInstance(of.GenericTypeArguments[0], 0)
+                : IsRecord(of) ? Empty(of)
+                : null;
+            if (empty is not null)
+            {
+                field.SetValue(made, empty);
+            }
+        }
+
+        return made;
+    }
+
+    private static object With(object record, ReadOnlySpan<FieldInfo> path, object number)
+    {
+        object inside = path.Length == 1 ? number
+            : With(path[0].GetValue(record) ?? Empty(Nullable.GetUnderlyingType(path[0].FieldType) ?? path[0].FieldType), path[1..], number);
+        path[0].SetValue(record, inside);
+        return record;
+    }
+
     private static Hash HashOf(Type key)
     {
         Type type = Nullable.GetUnderlyingType(key) ?? key;
