@@ -23,8 +23,9 @@ internal readonly record struct LineReach(double UpPt, double DownPt)
     /// <param name="sizePt">The size the run states.</param>
     /// <param name="raised">Whether it stands above or below the line, two thirds as large.</param>
     /// <param name="scale">The page's scale; 1 for a cell that is laid out at full size.</param>
+    /// <param name="underline">Its underline: an accounting one has room of its own below the line.</param>
     /// <returns>The reach.</returns>
-    internal static LineReach Of(ExcelFont font, double sizePt, VertAlignKind raised, double scale)
+    internal static LineReach Of(ExcelFont font, double sizePt, VertAlignKind raised, double scale, UnderlineKind underline = UnderlineKind.None)
     {
         ArgumentNullException.ThrowIfNull(font);
 
@@ -34,7 +35,7 @@ internal readonly record struct LineReach(double UpPt, double DownPt)
         int up = font.PrintedUpPx(printed);
         return new LineReach(
             (up * pixel) - placement.YBaselinePt,
-            ((font.PrintedLinePx(printed) - up) * pixel) + placement.YBaselinePt);
+            ((font.PrintedLinePx(printed) - up + font.PrintedUnderlinePx(sizePt * scale, underline)) * pixel) + placement.YBaselinePt);
     }
 
     /// <summary>The reach of a line that holds both.</summary>

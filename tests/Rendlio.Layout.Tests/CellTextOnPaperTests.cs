@@ -518,7 +518,7 @@ public sealed class CellTextOnPaperTests
         IrRect rule = cell.Rules.ShouldHaveSingleItem();
         ((rule.X - AlignmentRun.BodyLeftPt) / Px).ShouldBe(16, Pixel);
         ((rule.X + rule.W - AlignmentRun.BodyLeftPt) / Px).ShouldBe(658 - 16 + 6, Pixel);
-        cell.Entry(Features.F_TXT_Underline, CellContentLayout.AccountingUnderlineDetail).ShouldNotBeNull().Status.ShouldBe(FeatureStatus.Approximated);
+        cell.Entry(Features.F_TXT_Underline, CellContentLayout.AccountingUnderlineDetail).ShouldBeNull("it is where Excel has it");
 
         // Without a fill in its format, a number's runs under its digits alone.
         Printed number = Print(100, FourteenChars, 30, new Spec("A1", 12, Font: underlined, Code: "0"));
@@ -529,6 +529,42 @@ public sealed class CellTextOnPaperTests
         // A run that asks for one gets nothing.
         RichRun[] run = [new("Hn", Run(underline: UnderlineKind.SingleAccounting))];
         Print(100, FourteenChars, 30, new Spec("A1", run)).Rules.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(VertAlignKind.Superscript)]
+    [InlineData(VertAlignKind.Subscript)]
+    public void Raised_and_lowered_text_with_an_accounting_underline_is_reported(VertAlignKind raised)
+    {
+        FontRecord marked = FontRecord.Default with { Underline = UnderlineKind.DoubleAccounting, VertAlign = raised };
+
+        Printed cell = Print(100, FourteenChars, 30, new Spec("A1", "Hn", Font: marked));
+
+        cell.Rules.Count.ShouldBe(2);
+        cell.Entry(Features.F_TXT_Underline, CellContentLayout.AccountingUnderlineDetail).ShouldNotBeNull().Status.ShouldBe(FeatureStatus.Approximated);
+        Print(100, FourteenChars, 30, new Spec("A1", "Hn", Font: marked with { Underline = UnderlineKind.Single }))
+            .Entry(Features.F_TXT_Underline, CellContentLayout.AccountingUnderlineDetail).ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_cell_has_one_accounting_underline_whatever_its_runs_ask_for()
+    {
+        // Each of these has the one line of its cell in Excel too, and a run's own underline is drawn besides.
+        FontRecord underlined = FontRecord.Default with { Underline = UnderlineKind.SingleAccounting };
+        IrRect plain = Print(100, FourteenChars, 30, new Spec("A1", "Hn", Font: underlined)).Rules.ShouldHaveSingleItem();
+
+        Lines(0, new("H", Run()), new("n", Run())).ShouldBe([plain]);
+        Lines(0, new("H", Run(underline: UnderlineKind.SingleAccounting)), new("n", Run(underline: UnderlineKind.SingleAccounting)))
+            .ShouldBe([plain]);
+        Lines(1, new RichRun("Hn", Run(underline: UnderlineKind.Single))).ShouldBe([plain]);
+        Lines(2, new("H", Run(underline: UnderlineKind.Double)), new("n", Run())).ShouldBe([plain]);
+
+        IEnumerable<IrRect> Lines(int others, params RichRun[] runs)
+        {
+            Printed page = Print(100, FourteenChars, 30, new Spec("A1", runs, Font: underlined));
+            page.Rules.Count.ShouldBe(others + 1);
+            return page.Rules.Where(rule => Math.Abs(rule.W - plain.W) < 0.01);
+        }
     }
 
     [Theory]

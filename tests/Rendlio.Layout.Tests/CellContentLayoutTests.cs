@@ -1472,10 +1472,12 @@ public sealed class CellContentLayoutTests
         IrRect accounting = Line(UnderlineKind.SingleAccounting);
         IrRect usual = Line(UnderlineKind.Single);
 
-        accounting.W.ShouldBe(usual.W, 0.01);
-        accounting.H.ShouldBe(usual.H, 0.01);
-        accounting.X.ShouldBe(usual.X, 2.0);
-        accounting.Y.ShouldBe(usual.Y, 2.0);
+        // It is a fifth of a point thinner than the usual one, and lies where the letters of the font end, two points further
+        // from the right edge (its room).
+        accounting.W.ShouldBe(usual.W, 0.4);
+        accounting.H.ShouldBe(usual.H, 0.4);
+        accounting.X.ShouldBe(usual.X, 4.5);
+        accounting.Y.ShouldBe(usual.Y, 3.5);
 
         IrRect Line(UnderlineKind kind)
         {
@@ -2171,29 +2173,44 @@ public sealed class CellContentLayoutTests
     }
 
     [Fact]
-    public void An_accounting_span_takes_the_indent_off_the_edge_section_8_2_puts_it_on()
+    public void An_accounting_underline_of_a_text_is_as_long_with_an_indent_as_without_one()
     {
-        // FS-06 §8's accounting span goes from margin to margin without the indent, and
-        // which SIDE the indent comes off is §8.2's: `left` moves the box's left edge and `right`
-        // moves its right. Both readings give the same width and different origins, so a span that
-        // took the indent off the wrong edge would pass a width-only assertion.
+        // Measured in Excel: one and three units, left, right, centred, justified and distributed, in cells that wrap and in
+        // cells that do not. It is the text alone that an indent moves.
         Cell cell = TestSheets.Text("A1", "a");
+        IrRect plain = Rule(cell, Decorated(Xf(), UnderlineKind.SingleAccounting)).Rect;
+        plain.W.ShouldBe(NarrowRuleWidth, 1e-9);
 
-        IrFillRectOp left = Rule(cell, Decorated(Indented(HorizontalAlignment.Left, IndentUnits), UnderlineKind.SingleAccounting));
-        IrFillRectOp right = Rule(cell, Decorated(Indented(HorizontalAlignment.Right, IndentUnits), UnderlineKind.SingleAccounting));
+        foreach (HorizontalAlignment alignment in (HorizontalAlignment[])[
+            HorizontalAlignment.Left, HorizontalAlignment.Right, HorizontalAlignment.Center, HorizontalAlignment.Justify, HorizontalAlignment.Distributed])
+        {
+            Rule(cell, Decorated(Indented(alignment, IndentUnits), UnderlineKind.SingleAccounting)).Rect.ShouldBe(plain, alignment.ToString());
+        }
 
-        left.Rect.W.ShouldBe(right.Rect.W, 1e-9, "the width is the same either way");
-        left.Rect.W.ShouldBe(NarrowRuleWidth - (2 * 7.56), 1e-9, "the indent came off it");
+        // A number's goes with its digits.
+        Cell number = TestSheets.Number("A1", 7);
+        Rule(number, Decorated(Indented(HorizontalAlignment.Left, 1), UnderlineKind.SingleAccounting)).Rect.X
+            .ShouldBe(Rule(number, Decorated(Indented(HorizontalAlignment.Left, 0), UnderlineKind.SingleAccounting)).Rect.X + 7.56, 1e-9);
+    }
 
-        // The left-indented box starts one indent inside the inset and ends at the inner edge; the
-        // right-indented one starts on the inset and ends one indent short of it.
-        left.Rect.X.ShouldBeGreaterThan(right.Rect.X);
-        (left.Rect.X - right.Rect.X).ShouldBe(NarrowRuleWidth - left.Rect.W, 1e-9);
+    [Theory]
+    [InlineData(HorizontalAlignment.Left, 0)]
+    [InlineData(HorizontalAlignment.Right, 1)]
+    [InlineData(HorizontalAlignment.Center, 1)]
+    public void An_accounting_underline_begins_in_the_first_cell_that_its_text_runs_over_on_the_left(HorizontalAlignment alignment, int before)
+    {
+        // Measured in Excel: it goes on to the end of its own cell, and the cells the text runs over on the right have none.
+        Sheet sheet = Of(
+            [PlainRow(1, TestSheets.Text("B1", "a heading that is longer than its column"))],
+            columns: [TestSheets.ColumnsOfWidth(1, 3, 20)]);
+        CellFormat format = Xf() with { Alignment = CellAlignment.Default with { Horizontal = alignment } };
 
-        // And a centred cell takes no indent at all (§8.4), so its
-        // box is the whole inner width.
-        Rule(cell, Decorated(Indented(HorizontalAlignment.Center, IndentUnits), UnderlineKind.SingleAccounting))
-            .Rect.W.ShouldBe(NarrowRuleWidth, 1e-9);
+        IReadOnlyList<IrOp> ops = Body(sheet, Decorated(format, UnderlineKind.SingleAccounting));
+        IrRect rule = ops.OfType<IrFillRectOp>().ShouldHaveSingleItem().Rect;
+
+        double column = OnPaper.Column(20);
+        rule.X.ShouldBe(AlignmentRun.BodyLeftPt + ((1 - before) * column) + OnPaper.TextInsetPt, 0.13);
+        (rule.X + rule.W).ShouldBe(AlignmentRun.BodyLeftPt + (2 * column) - OnPaper.TextInsetPt + 0.72, 0.13);
     }
 
     [Fact]
@@ -2268,16 +2285,18 @@ public sealed class CellContentLayoutTests
         (naturalText.XPt - naturalOriginX).ShouldBe((16 + 63) * PrintedGrid.PrinterPixelPt, 1e-9);
         (halfText.XPt - halfOriginX).ShouldBe((10 + 63) * PrintedGrid.PrinterPixelPt, 1e-9);
 
-        // The rule begins where the text may begin and ends six pixels past where it may end.
-        naturalRule.Rect.X.ShouldBe(naturalText.XPt, 1e-9);
-        halfRule.Rect.X.ShouldBe(halfText.XPt, 1e-9);
-        naturalRule.Rect.W.ShouldBe(NarrowWidthPt - ((63 + 32 - 6) * PrintedGrid.PrinterPixelPt), 1e-9);
-        halfRule.Rect.W.ShouldBe(OnPaper.At(NarrowWidthPt, 50) - ((63 + 20 - 6) * PrintedGrid.PrinterPixelPt), 1e-9);
+        // The rule begins where a text without an indent begins and ends six pixels past where it may end.
+        naturalRule.Rect.X.ShouldBe(naturalText.XPt - (63 * PrintedGrid.PrinterPixelPt), 1e-9);
+        halfRule.Rect.X.ShouldBe(halfText.XPt - (63 * PrintedGrid.PrinterPixelPt), 1e-9);
+        naturalRule.Rect.W.ShouldBe(NarrowWidthPt - ((32 - 6) * PrintedGrid.PrinterPixelPt), 1e-9);
+        halfRule.Rect.W.ShouldBe(OnPaper.At(NarrowWidthPt, 50) - ((20 - 6) * PrintedGrid.PrinterPixelPt), 1e-9);
 
-        // As far below its text, and as thick, in proportion.
-        halfRule.Rect.H.ShouldBe(naturalRule.Rect.H / 2.0, 1e-9);
-        (halfRule.Rect.Y - halfText.YBaselinePt)
-            .ShouldBe((naturalRule.Rect.Y - naturalText.YBaselinePt) / 2.0, 1e-9);
+        // As far below its text, and as thick, as Excel makes it for that size in whole pixels of the printer: 25 and 6 of
+        // them at 11 pt, 12 and 3 at the half of it.
+        (naturalRule.Rect.Y - naturalText.YBaselinePt).ShouldBe(25 * PrintedGrid.PrinterPixelPt, 1e-9);
+        naturalRule.Rect.H.ShouldBe(6 * PrintedGrid.PrinterPixelPt, 1e-9);
+        (halfRule.Rect.Y - halfText.YBaselinePt).ShouldBe(12 * PrintedGrid.PrinterPixelPt, 1e-9);
+        halfRule.Rect.H.ShouldBe(3 * PrintedGrid.PrinterPixelPt, 1e-9);
     }
 
     [Fact]
@@ -2317,20 +2336,18 @@ public sealed class CellContentLayoutTests
     }
 
     [Theory]
-    [InlineData(UnderlineKind.Single, false)]
-    [InlineData(UnderlineKind.Double, false)]
-    [InlineData(UnderlineKind.SingleAccounting, true)]
-    [InlineData(UnderlineKind.DoubleAccounting, true)]
-    public void No_line_is_drawn_under_stacked_letters_and_an_accounting_one_is_reported(UnderlineKind underline, bool reported)
+    [InlineData(UnderlineKind.Single)]
+    [InlineData(UnderlineKind.Double)]
+    [InlineData(UnderlineKind.SingleAccounting)]
+    [InlineData(UnderlineKind.DoubleAccounting)]
+    public void No_line_is_drawn_under_stacked_letters(UnderlineKind underline)
     {
-        // Excel draws none of the four; for the accounting ones it sets the letters further apart, which is not done here.
+        // Excel draws none of the four; for the accounting ones it sets the letters further apart, and so does this pass.
         StyleTable styles = Decorated(StackedXf(), underline);
         Sheet sheet = Sheet(TestSheets.Text("A1", "abc"), ErrorDisplay.Displayed);
 
         Body(sheet, styles).ShouldAllBe(static op => op is IrTextOp);
-        Report(sheet, styles).Features.Where(static entry => entry.Id == Features.F_TXT_Underline)
-            .Select(static entry => (entry.Status, entry.Detail))
-            .ShouldBe(reported ? [(FeatureStatus.Approximated, CellContentLayout.StackedAccountingDetail)] : []);
+        Report(sheet, styles).Features.ShouldNotContain(static entry => entry.Id == Features.F_TXT_Underline);
     }
 
     [Fact]
@@ -2338,15 +2355,11 @@ public sealed class CellContentLayoutTests
     {
         // §8.1's wIn is admitted negative (`ContentGeometry.InnerWidth` says so outright) and §8.4
         // subtracts an indent from it, so the accounting span this section computes for a sliver of
-        // a column is a NEGATIVE length — and `CellContentSpan` refuses one at FS-06 §8's boundary.
+        // a column is a NEGATIVE length — and `CellUnderline` refuses one at FS-06 §8's boundary.
         // The floor is therefore load-bearing twice over: without it the conversion ends in an
         // ArgumentOutOfRangeException rather than a page, and a span is a length either way.
         //
-        // What a zero-width box draws is nothing, and nothing is reported for it. That is the FS's
-        // arithmetic carried out rather than a deviation — §8's span IS `wIn − indent`, and a rule of
-        // no width is what that number asks for here — but `CellContentSpan.Unavailable`'s own
-        // remarks put the report entry for a missing content box on this caller, so the silence is
-        // worth pinning where a later reading of that sentence would notice it.
+        // What a zero-width box draws is nothing, and nothing is reported for it.
         Cell cell = TestSheets.Text("A1", "ab");
         Sheet sliver = Of([PlainRow(1, cell)], columns: [Sliver(1, 1)]);
 
@@ -2367,19 +2380,6 @@ public sealed class CellContentLayoutTests
             .ToList()
             .ShouldHaveSingleItem()
             .Rect.W.ShouldBeGreaterThan(0.0);
-    }
-
-    [Theory]
-    [InlineData(HorizontalAlignment.Left, 2)]
-    [InlineData(HorizontalAlignment.Justify, 0)]
-    [InlineData(HorizontalAlignment.Distributed, 0)]
-    public void The_indent_of_words_that_are_spread_takes_nothing_off_an_accounting_line(HorizontalAlignment horizontal, int indents)
-    {
-        // Justified and distributed words keep the indent free, and the line under them goes from margin to margin, as
-        // Excel draws it.
-        IrFillRectOp rule = Rule(TestSheets.Text("A1", "a"), Decorated(Indented(horizontal, 2), UnderlineKind.SingleAccounting));
-
-        rule.Rect.W.ShouldBe(NarrowRuleWidth - (indents * 7.56), 1e-9);
     }
 
     /// <summary>

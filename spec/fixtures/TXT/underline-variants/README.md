@@ -16,18 +16,9 @@ covered, and §8 is a placement rule with no deviation to report. The compat rep
 `F-TXT-underline`, `F-TXT-strike` and `F-TXT-vertalign` as `rendered` beside `F-TXT-resolution` and
 `F-TXT-shaping`, and nothing else.
 
-**Open items** — `OPEN-5` (where exactly does an accounting rule sit, and does it stop short of the
-cell's edges?) and `OPEN-6` (does Excel's underline span a trailing space?). This fixture answers
-**neither**, and which way it points matters: it pins what *Rendlio* does with the formulas FS-06 §8
-records, so that OPEN-5's discovery task — this same workbook rendered in Excel at 400% zoom on the
-oracle rig — has something to compare against. If Excel turns out to disagree, that is evidence for
-the OPEN row and the golden moves with the FS text and the constants, in one change, never alone. The
-rig's instructions are
-the unpublished oracle-probe record FS-06-open-5-accounting-underline.
-
-`OPEN-15` is new with this fixture and is stated in FS-06's Open-decisions table: §8's decoration unit
-— per styled run, per shaped run, or per cell for the accounting kinds. See
-[Two cases this fixture does not carry](#two-cases-this-fixture-does-not-carry).
+**Open items** — `OPEN-6` (does Excel's underline span a trailing space?) and `OPEN-15` (a run that is
+drawn in two faces, [below](#a-case-this-fixture-does-not-carry)). This fixture answers neither: it
+pins what *Rendlio* does.
 
 ## What is in here
 
@@ -42,8 +33,8 @@ The eight cells:
 |---|---|---|---|
 | `A1` | `single` | `single` | one rule at `yB + pos`, height `t`, spanning `wRun` |
 | `A2` | `double` | `double` | the second rule at `+ 2t`, which leaves a gap of exactly one `t` |
-| `A3` | `singleAccounting` | `singleAccounting` | `y = yB + pos + t` (provisional, OPEN-5) and the **full cell content width** span, which is not `wRun` |
-| `A4` | `doubleAccounting` | `doubleAccounting` | both of the above at once |
+| `A3` | `singleAccounting` | `singleAccounting` | one line, where the caller says and as long as it says: it is the cell's and not the run's |
+| `A4` | `doubleAccounting` | `doubleAccounting` | two of them, the second a step below the first |
 | `A5` | `strike` | `strike` | the rule above the baseline, at the font's own `OS/2` position and size |
 | `A6` | `tiny` | `single` + `strike`, at **5 pt** | the `0.5pt` floor engaged for the underline and, in the same cell, absent for the strike |
 | `A7` | `x` + raised `2` | run 2 only: `single` + `strike`, superscript | FS-06 §7's last bullet — the reduced size's metrics at the shifted baseline |
@@ -71,8 +62,8 @@ Because it is not one, for the same reason as
 [`TXT/vertalign-super-sub`](../vertalign-super-sub/README.md#why-the-golden-is-not-called-expectedirjson).
 `expected.ir.json` means *the IR of this workbook*, and nothing can produce that yet: FS-01 §6 turns a
 workbook's style records and rich text into the styled runs FS-06 §6 shapes and the `u`/`strike` pairs
-§8 reads, and FS-03 places the resolved glyphs in a cell on a page **and computes the cell content
-width the accounting kinds span** — both unmerged. `expected.decorations.ir.json` is a document built
+§8 reads, and FS-03 places the resolved glyphs in a cell on a page **and says where the accounting
+underline of the cell lies**. `expected.decorations.ir.json` is a document built
 **around the decorated runs alone**, so that the canonical serializer (FS-08 §6, the only serializer
 any golden may use) has something to serialize. Everything outside `pages[0].ops` is a carrier and
 none of it is a claim:
@@ -89,28 +80,26 @@ none of it is a claim:
 The name also distinguishes it from its §7 sibling's `expected.runs.ir.json`, which carries `text` ops
 alone. The true `expected.ir.json` lands when FS-01 §6 and FS-03 do, over this same `input.xlsx`.
 
-## The accounting span is an input, not a derivation
+## The accounting underline is an input, not a derivation
 
-FS-06 §8 spans the two accounting kinds over the "full cell content width (cell inner rect minus FS-03
-text insets and indent)". Every term of that is **FS-03's**: §2's cell rect, §8.1's 1.5 pt horizontal
-text insets and §8.4's indent unit — which is itself provisional under an FS-03 open row. FS-06 owns
-no notion of a cell at all: its input is one visual line segment and its output is in that segment's
-own coordinates. So `TextDecorator` takes the span from its caller as a `CellContentSpan(xPt,
-widthPt)`, and this fixture supplies explicit values rather than computing any:
+In Excel it belongs to the cell: there is one, in the colour of the cell's font, and where it lies and
+how long it is goes by the cell (FS-03 §8.3, FS-06 §8). FS-06 owns no notion of a cell at all: its input
+is one visual line segment and its output is in that segment's own coordinates. So `TextDecorator`
+takes the line from its caller as a `CellUnderline`, and this fixture supplies explicit values rather
+than computing any:
 
 | input | value | why this value |
 |---|---|---|
-| `CellContentSpan.XPt` | **−1.5 pt** | FS-03 §8.1's horizontal inset, so the number reads as something a real caller would pass — and it is unmistakably not one this front could have derived, since no run of the fixture starts left of its own segment |
-| `CellContentSpan.WidthPt` | **144 pt** | two inches, wider than every run the fixture shapes (the widest is `A4`'s, about 81 pt), so an implementation that spanned the accounting kinds over `wRun` — or the ordinary kinds over the content width — produces different numbers here rather than a plausible-looking golden |
-
-The same span is supplied for all eight cells, including the six that have no accounting run. That is
-deliberate: it is what makes the golden show that `single`, `double` and the strikethrough span
-`wRun` and read the span not at all.
+| `XPt` | **−1.5 pt** | a line that begins left of its text, which no rule of a run does |
+| `WidthPt` | **144 pt** | two inches, wider than every run the fixture shapes (the widest is `A4`'s, about 81 pt), so an implementation that spanned the line over `wRun` produces different numbers here rather than a plausible-looking golden |
+| `TopPt` | **3 pt** | where Excel prints it for Calibri at 11 pt: 25 pixels of a printer of 600 dpi below the baseline (measured 2027-01-01, Excel 16.0.20625) |
+| `HeightPt` | **0.72 pt** | its height there, 6 pixels |
+| `StepPt` | **1.44 pt**, and 0 for `A3` | how far below the first of two the second begins there, 12 pixels |
 
 **Cross-front ordering.** The `expected.ir.json` above needs FS-01 §6 (rich text → runs and
 decorations) and FS-03 (cell rects, insets, indent, baselines) before it can exist, so the fronts land
 in this order: FS-06 §4/§5/§6 → FS-03 §2/§3/§8 → FS-06 §8/§9. §8's *geometry* does not wait on FS-03 —
-that is what taking the span as a parameter buys — but its end-to-end golden does.
+that is what taking the line as a parameter buys — but its end-to-end golden does.
 
 ## Ground truth — where every number in the golden comes from
 
@@ -161,8 +150,8 @@ a single character:
 |---|---|---|
 | `single` | `y = yB + pos`, height `t` | `wRun` |
 | `double` | `y₁ = yB + pos`; `y₂ = y₁ + 2t`; each height `t` | `wRun` |
-| `singleAccounting` | `y = yB + pos + t` (provisional, OPEN-5) | full cell content width |
-| `doubleAccounting` | the accounting `y`, and a second line at `+ 2t` | full cell content width |
+| `singleAccounting` | the cell's line, at the `TopPt` and with the `HeightPt` the caller gives | the caller's |
+| `doubleAccounting` | the same, and a second at `+ StepPt` | the caller's |
 | strikethrough | `y = yB − StrikePos × sizePt`, height `StrikeThickness × sizePt` | `wRun` |
 
 At the three sizes the workbook reaches:
@@ -202,8 +191,8 @@ Six plausible implementations produce six different goldens:
 | what it would do | what would show |
 |---|---|
 | paint the rules before the text, or append them all at the end of the segment | `A7`'s two rects sitting at a different index than after the raised run's `text` op |
-| span the accounting kinds over `wRun` | `A3`'s rect about 75.7 pt wide at `x = 0` instead of 144 pt at `x = −1.5` |
-| span the ordinary kinds over the content width | `A1`'s rect 144 pt wide instead of 25.7812 |
+| draw the accounting kinds as a rule of the run | `A3`'s rect about 75.7 pt wide at `x = 0` instead of 144 pt at `x = −1.5` |
+| span the ordinary kinds over the cell | `A1`'s rect 144 pt wide instead of 25.7812 |
 | put the second rule of a double at `+ t` rather than `+ 2t` | `A2`'s rules touching, with no gap between them |
 | drop the 0.5 pt floor | `A6`'s underline 0.4736328125 pt high instead of 0.5 |
 | give the strike the same floor | `A6`'s strike 0.5 pt high instead of 0.3271484375 |
@@ -225,31 +214,21 @@ is the unit: setting `Characters(1, 4).Font.Underline` to an accounting kind thr
 makes Excel save the accounting `u` on the cell's `font` record and strip it from the run's `rPr`.
 
 That is why this fixture states the two accounting kinds on the cell font. Stated per run, `A3` and
-`A4` would hand OPEN-5's rig a workbook where the two cells the rig exists to measure show nothing.
+`A4` would show nothing in Excel.
 
-**What it does *not* change is `TextDecorator`.** FS-06 §8 draws what it is asked to draw and says
-nothing about who may ask; whether a run-level accounting request survives resolution is FS-01 §6.4's
-question, and filtering one out here would be inventing a rule the FS does not state (CONTRIBUTING.md's
-first hard rule). Filed as a follow-up against the two fronts rather than acted on in this change.
+**`TextDecorator` draws none for a run either.** A run that asks for one in a cell whose font has none gets
+nothing, and the line of a cell whose font has one is drawn whatever its runs ask for, also under a run with an
+underline of its own (measured 2027-01-01, Excel 16.0.20625).
 
-## Two cases this fixture does not carry
+## A case this fixture does not carry
 
-Both are **FS-06 OPEN-15**, filed with this change, and both are the same unanswered question: what is
-§8's *unit*?
-
-1. **One styled run split across two faces.** FS-06 §6.4 re-resolves an uncovered cluster range, so
-   one underlined run can become two `text` ops with two different `post` tables behind them. §8 says
-   the rules go "after the corresponding `TextRun`" — which reads per shaped run — while
-   `ShapedLine.RunAdvancesPt`, the FS's own `wRun`, is per styled run. The engine draws one rule over
-   the styled run's whole advance, measured from the face that drew its first glyph. A fixture for it
-   would need a font-fallback hop inside an underlined run, which is `TXT/cjk-detect`'s machinery
-   rather than this fixture's subject.
-2. **Two accounting runs in one cell.** §8's table is per run and the span is the cell's, so a cell
-   whose two rich-text runs both ask for `singleAccounting` gets two identical full-span rules — which
-   rasterise as one line when the runs share a colour, and as the later run's colour when they do not.
-
-Neither is a defect this change introduces; both are readings §8 does not choose between, and the row
-records the one implemented so a later change knows what it is changing.
+It is **FS-06 OPEN-15**: what is §8's *unit* where **one styled run is split across two faces**? FS-06 §6.4
+re-resolves an uncovered cluster range, so one underlined run can become two `text` ops with two different
+`post` tables behind them. §8 says the rules go "after the corresponding `TextRun`" — which reads per shaped
+run — while `ShapedLine.RunAdvancesPt`, the FS's own `wRun`, is per styled run. The engine draws one rule over
+the styled run's whole advance, measured from the face that drew its first glyph. A fixture for it would need a
+font-fallback hop inside an underlined run, which is `TXT/cjk-detect`'s machinery rather than this fixture's
+subject.
 
 ## Assertions
 
@@ -262,7 +241,7 @@ records the one implemented so a later change knows what it is changing.
 | every rule is painted after the run it decorates | per cell: the ops are the run's `text` ops then the run's rects, run by run — which also excludes appending every rect at the end of the segment |
 | the double underline leaves a gap of exactly one thickness | `y₂ − (y₁ + t) == t` |
 | the floor engages at the small size and the strike has none | 0.5 against 0.4736328125, and 0.3271484375 unfloored beside it, as literals |
-| the accounting kinds span the supplied width and the others span the run | both directions, against `RunAdvancesPt` and against the supplied span |
+| the accounting kinds span the supplied width and the others span the run | both directions, against `RunAdvancesPt` and against the supplied line |
 | the superscript's rules are at the reduced size off the shifted baseline | §7's pair consumed, and the three wrong readings excluded by name |
 | the trailing space is inside the span | measured against the same text shaped without it, and against the space glyph's own advance |
 | the committed workbook states the decorations the assertions draw | `sheet1.xml` and `styles.xml` walked as markup, in both of the workbook's two shapes: for the seven single-style cells the `font` record their `xf` names, for `A7` each run's `rPr` — `u`, `strike`, `sz` and the family — plus both sizes present, all four kinds present, `xml:space="preserve"` on exactly the one text that needs it, and no accounting kind on any run |
@@ -270,7 +249,6 @@ records the one implemented so a later change knows what it is changing.
 | determinism | two independent runs serialize to the same bytes (FS-00 §3 R4) |
 | the golden is canonical and valid | re-serializing it reproduces it, and FS-08 §7 validation is clean |
 | committed form | LF endings, no BOM, one trailing LF |
-| the rig's three documents state the constants the code applies | FS-06 §8, the OPEN-5 probe sheet and this README each quote `y = yB + pos + t`, the `full cell content width` span, the `+ 2t` second rule and the `0.5pt` floor |
 
 `tests/Rendlio.Text.Tests/DecorationTests.cs` carries the rest of FS-06 §8 against the decorator
 directly — the table over synthetic metrics at sizes no bundled face reaches, the boundary's refusals,
@@ -324,6 +302,5 @@ gridlines off, and read: `A1` one rule hugging its text, `A2` two, `A3` one rule
 cell well below the text, `A4` two of those, `A5` a line through the middle, `A6` a very small
 underlined and struck word, `A7` a rule under the raised `2` and **not** under the `x` before it, and
 `A8` a rule running on past the `l`. Carlito is not installed on that machine, so those are a
-substituted face's rules and no position was measured from them — that is OPEN-5's rig's job, at 400%
-zoom with Carlito installed. What the render establishes is that the workbook exercises what this
+substituted face's rules and no position was measured from them. What the render establishes is that the workbook exercises what this
 README says it exercises, which is the one thing a golden cannot say about itself.

@@ -175,14 +175,12 @@ public sealed class StretchedLineTests
         IReadOnlyList<IrOp> ops = run.Decorator.DecorateStackRuns(
             stack,
             [RunDecoration.None, new RunDecoration(UnderlineKind.None, Strike: true)],
-            new CellContentSpan(0.0, 50.0),
             TestLocations.Cell);
 
         ops.Select(static op => op is IrFillRectOp).ShouldBe([false, false, false, true]);
         Should.Throw<ArgumentOutOfRangeException>(() => run.Decorator.DecorateStackRuns(
             stack,
             [RunDecoration.None, new RunDecoration((UnderlineKind)99, Strike: false)],
-            new CellContentSpan(0.0, 50.0),
             TestLocations.Cell)).ParamName.ShouldBe("decorations");
     }
 }

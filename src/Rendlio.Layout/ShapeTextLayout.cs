@@ -613,7 +613,7 @@ internal sealed class ShapeTextLayout
             List<DecoratedSegment> decorated = new(lines.Count);
             for (int at = 0; at < lines.Count; at++)
             {
-                decorated.Add(new DecoratedSegment(shaped.Lines[at], decorations[at], CellContentSpan.Unavailable));
+                decorated.Add(new DecoratedSegment(shaped.Lines[at], decorations[at]));
             }
 
             painted = _decorator.DecorateCell(decorated, location);
@@ -787,7 +787,7 @@ internal sealed class ShapeTextLayout
 
         RunDecoration decoration = RunStyle.Decoration(first);
         IReadOnlyList<IrOp> ops = decoration.Draws
-            ? _decorator.DecorateStack(stack, decoration, CellContentSpan.Unavailable, location)
+            ? _decorator.DecorateStack(stack, decoration, location)
             : stack.Ops;
 
         double height = stack.Clusters.Count * stack.PitchPt;

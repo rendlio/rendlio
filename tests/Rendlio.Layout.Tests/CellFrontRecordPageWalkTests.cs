@@ -236,7 +236,7 @@ public sealed class CellFrontRecordPageWalkTests
                 [
                     "IReadOnlyList<IReadOnlyList<IrOp>> painted = _decorator.DecorateCell(decorated, location, occasion);",
                     "ShapedVerticalText stack = _shaper.ShapeVerticalRuns(",
-                    "? _decorator.DecorateStackRuns(stack, struck, new CellContentSpan(0.0, 0.0), location, record.Occasion)",
+                    "? _decorator.DecorateStackRuns(stack, struck, location, record.Occasion)",
                 ],
                 "This pass reaches FS-06's fronts somewhere new, or one of the reaches changed shape. "
                 + "Three of them record per-cell entries at the cell's location and each must be "

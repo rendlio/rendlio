@@ -117,7 +117,7 @@ internal sealed class NoteText
         }
 
         IReadOnlyList<IReadOnlyList<IrOp>> decorated = _decorator.DecorateCell(
-            [.. lines.Select((line, at) => new DecoratedSegment(shaped.Lines[at], line.Decorations, CellContentSpan.Unavailable))],
+            [.. lines.Select((line, at) => new DecoratedSegment(shaped.Lines[at], line.Decorations))],
             location,
             occasion);
         return [.. decorated.Select((ops, at) => new DrawnLine(ops, shaped.Lines[at].AdvancePt, BlanksPt(lines[at].Runs)))];

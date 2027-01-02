@@ -57,6 +57,12 @@ public sealed record StyledRun(
     /// <see langword="null"/>, a cell's and a header's, takes FS-06 §7's. The text of a shape states it (FS-19 §7.3).
     /// </summary>
     public double? Raise { get; init; }
+
+    /// <summary>
+    /// The underline the run asks for. Nothing here draws it (<see cref="RunDecoration"/> says what is drawn): a row that fits
+    /// its text makes room for an accounting one (FS-03 §3.2).
+    /// </summary>
+    public UnderlineKind Underline { get; init; }
 }
 
 /// <summary>

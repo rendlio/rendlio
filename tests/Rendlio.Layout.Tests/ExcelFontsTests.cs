@@ -1,4 +1,5 @@
 using System.Globalization;
+using Rendlio.Model;
 using Rendlio.Text;
 
 namespace Rendlio.Layout.Tests;
@@ -118,7 +119,6 @@ public sealed class ExcelFontsTests
         // Arial 10's own width table has an m of 18 pixels where rounding says 19.
         arial.AdvancePx('m', 10.0).ShouldBe(18);
 
-        calibri.AdvancePx('é', 11.0).ShouldBeNull("the table holds the characters up to U+007E");
         calibri.AdvancePx('\u0007', 11.0).ShouldBeNull();
     }
 
@@ -208,21 +208,156 @@ public sealed class ExcelFontsTests
         }
     }
 
+    [Fact]
+    public void A_character_beside_ASCII_is_as_wide_as_in_the_font_the_cell_names()
+    {
+        ExcelFont narrow = Regular("Aptos Narrow");
+
+        // Aptos Narrow's own en dash has 852 units of the em's 2048, and its stand-in's has 1020.
+        narrow.AdvancePx('–', 11.0).ShouldBe(11);
+        narrow.PrintedAdvancePx('–', 11.0).ShouldBe(38);
+
+        // An accented letter is as wide as its own letter, in the widths that a font brings for a size too.
+        ExcelFont arial = Regular("Arial");
+        arial.AdvancePx('é', 10.0).ShouldBe(arial.AdvancePx('e', 10.0));
+        arial.PrintedAdvancePx('é', 10.0).ShouldBe(arial.PrintedAdvancePx('e', 10.0));
+
+        // What the font does not have is another font's.
+        narrow.AdvancePx('漢', 11.0).ShouldBeNull();
+        Regular("Arial").AdvancePx('\u0378', 11.0).ShouldBeNull("no font has it");
+    }
+
     [Theory]
 
-    // Column in display pixels, and what is left of it for text: without the padding, and without one pixel
-    // more for every four characters it holds, at least two.
-    [InlineData(78, 67)]
-    [InlineData(156, 145)]
-    [InlineData(202, 190)]
-    [InlineData(276, 262)]
-    [InlineData(650, 629)]
-    [InlineData(4, 1)]
-    public void The_width_a_text_is_fitted_in_shrinks_with_the_characters_a_column_holds(int columnPx, int expected)
+    // The widest digits of the sheet's font and of the cell's, the width of a text, and the narrowest column that Excel
+    // sets it in one line in when it fits the row: display pixels, each found column by column.
+    [InlineData(7, 7, 48, 55)]
+    [InlineData(7, 13, 362, 383)]
+    [InlineData(7, 26, 180, 201)]
+    [InlineData(7, 43, 294, 327)]
+    [InlineData(10, 33, 576, 609)]
+    [InlineData(13, 7, 48, 55)]
+    [InlineData(13, 10, 169, 179)]
+    [InlineData(13, 13, 362, 377)]
+    [InlineData(13, 17, 286, 302)]
+    [InlineData(13, 33, 576, 606)]
+    [InlineData(17, 14, 385, 399)]
+    [InlineData(17, 43, 747, 780)]
+    public void A_text_has_one_line_from_the_column_on_from_which_Excel_gives_it_one(int digitPx, int cellDigitPx, int textPx, int columnPx)
     {
-        var grid = new PrintedGrid(DisplayDigitPx: 13, PrintedDigitPx: 13, DisplayLinePx: 34, PrintedLinePx: 34);
+        PrintedGrid grid = Square(digitPx);
 
-        grid.FittingWidthPx(columnPx * PrintedGrid.PrinterPixelPt).ShouldBe(expected);
+        grid.FittingWidthPx(columnPx * PrintedGrid.PrinterPixelPt, cellDigitPx, indentPx: 0).ShouldBeGreaterThanOrEqualTo(textPx);
+        grid.FittingWidthPx((columnPx - 1) * PrintedGrid.PrinterPixelPt, cellDigitPx, indentPx: 0).ShouldBeLessThan(textPx);
+
+        // An indent takes as much as a padding does.
+        grid.FittingWidthPx((columnPx + 18) * PrintedGrid.PrinterPixelPt, cellDigitPx, indentPx: 18).ShouldBe(
+            grid.FittingWidthPx(columnPx * PrintedGrid.PrinterPixelPt, cellDigitPx, indentPx: 0));
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(0)]
+    public void A_column_narrower_than_its_padding_has_a_pixel_for_its_text(int columnPx) =>
+        Square(13).FittingWidthPx(columnPx * PrintedGrid.PrinterPixelPt, cellDigitPx: 13, indentPx: 40).ShouldBe(1);
+
+    [Theory]
+
+    // The height of a row in Excel, in display pixels, that holds one cell of this font and size: plain, raised, lowered,
+    // with one accounting underline and with two.
+    [InlineData("Calibri", 8.0, 25, 28, 27, 28, 28)]
+    [InlineData("Calibri", 11.0, 34, 38, 40, 40, 37)]
+    [InlineData("Calibri", 20.0, 61, 69, 69, 70, 70)]
+    [InlineData("Arial", 8.0, 24, 28, 28, 27, 27)]
+    [InlineData("Arial", 11.0, 33, 36, 39, 39, 36)]
+    [InlineData("Arial", 20.0, 58, 66, 70, 67, 64)]
+    [InlineData("Arial", 36.0, 106, 125, 126, 124, 118)]
+    [InlineData("Times New Roman", 11.0, 33, 38, 39, 36, 36)]
+    [InlineData("Times New Roman", 36.0, 107, 124, 127, 119, 122)]
+    [InlineData("Courier New", 11.0, 34, 40, 40, 39, 39)]
+    [InlineData("Aptos Narrow", 11.0, 34, 38, 40, 37, 37)]
+    [InlineData("Aptos Narrow", 36.0, 110, 124, 124, 116, 116)]
+    [InlineData("Verdana", 20.0, 59, 66, 69, 68, 65)]
+    [InlineData("Comic Sans MS", 11.0, 39, 43, 39, 45, 45)]
+    [InlineData("Comic Sans MS", 36.0, 127, 139, 127, 148, 145)]
+    public void A_line_makes_room_for_what_is_raised_lowered_or_underlined_as_Excel_does(
+        string family, double sizePt, int plain, int raised, int lowered, int once, int twice)
+    {
+        ExcelFont font = Regular(family);
+
+        Height(VertAlignKind.Baseline, UnderlineKind.None).ShouldBe(plain);
+        Height(VertAlignKind.Superscript, UnderlineKind.None).ShouldBe(raised);
+        Height(VertAlignKind.Subscript, UnderlineKind.None).ShouldBe(lowered);
+        Height(VertAlignKind.Baseline, UnderlineKind.SingleAccounting).ShouldBe(once);
+        Height(VertAlignKind.Baseline, UnderlineKind.DoubleAccounting).ShouldBe(twice);
+
+        // No other underline needs any, and that of lowered text no more than that of other text.
+        Height(VertAlignKind.Baseline, UnderlineKind.Single).ShouldBe(plain);
+        Height(VertAlignKind.Baseline, UnderlineKind.Double).ShouldBe(plain);
+        Height(VertAlignKind.Subscript, UnderlineKind.SingleAccounting).ShouldBe(once);
+
+        int Height(VertAlignKind raise, UnderlineKind underline) => font.Line(sizePt, raise, underline).HeightPx;
+    }
+
+    [Fact]
+    public void What_marked_text_adds_stands_above_the_baseline_or_below_it()
+    {
+        ExcelFont calibri = Regular("Calibri");
+        ExcelLine plain = calibri.Line(11.0);
+
+        calibri.Line(11.0, VertAlignKind.Superscript, UnderlineKind.None).DescentPx.ShouldBe(plain.DescentPx);
+        calibri.Line(11.0, VertAlignKind.Subscript, UnderlineKind.None).DescentPx.ShouldBe(plain.DescentPx + 3, "half of six");
+        calibri.Line(11.0, VertAlignKind.Baseline, UnderlineKind.SingleAccounting).DescentPx.ShouldBe(plain.DescentPx + 6);
+
+        // Raised text with such a line stands higher than without one.
+        ExcelLine both = calibri.Line(11.0, VertAlignKind.Superscript, UnderlineKind.SingleAccounting);
+        both.DescentPx.ShouldBe(plain.DescentPx + 6);
+        both.HeightPx.ShouldBe(51, "Excel's height");
+    }
+
+    [Theory]
+
+    // Where the accounting underline lies in Excel's own PDF, in printer pixels below the baseline: the upper and the
+    // lower edge of one line, and the same of both of two.
+    [InlineData("Calibri", 11.0, 25, 31, 25, 31, 37, 43)]
+    [InlineData("Calibri", 24.0, 54, 67, 54, 67, 80, 93)]
+    [InlineData("Arial", 8.0, 15, 20, 15, 18, 21, 24)]
+    [InlineData("Arial", 11.0, 20, 27, 20, 25, 30, 35)]
+    [InlineData("Arial", 36.0, 64, 86, 64, 80, 96, 112)]
+    [InlineData("Times New Roman", 12.0, 24, 29, 24, 30, 36, 42)]
+    [InlineData("Aptos Narrow", 11.0, 25, 27, 25, 27, 29, 31)]
+    [InlineData("Aptos Narrow", 36.0, 82, 89, 82, 89, 96, 103)]
+    [InlineData("Segoe UI", 11.0, 24, 29, 24, 29, 34, 39)]
+    [InlineData("Courier New", 11.0, 25, 29, 25, 29, 38, 42)]
+    [InlineData("Courier New", 36.0, 90, 102, 90, 102, 131, 143)]
+    public void An_accounting_underline_lies_on_the_printed_page_where_Excel_draws_it(
+        string family, double sizePt, int top, int foot, int firstTop, int firstFoot, int secondTop, int secondFoot)
+    {
+        ExcelFont font = Regular(family);
+
+        AccountingRule one = font.PrintedRule(sizePt, UnderlineKind.SingleAccounting);
+        one.TopPx.ShouldBeInRange(top - 1, top + 1);
+        one.HeightPx.ShouldBe(foot - top);
+
+        AccountingRule two = font.PrintedRule(sizePt, UnderlineKind.DoubleAccounting);
+        two.TopPx.ShouldBe(one.TopPx);
+        two.HeightPx.ShouldBe(firstFoot - firstTop);
+        two.StepPx.ShouldBeInRange(secondTop - firstTop - 1, secondTop - firstTop);
+        (secondFoot - secondTop).ShouldBe(firstFoot - firstTop, "both are as high in Excel");
+
+        font.PrintedUnderlinePx(sizePt, UnderlineKind.SingleAccounting).ShouldBe(one.RoomPx);
+        font.PrintedUnderlinePx(sizePt, UnderlineKind.Double).ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_line_of_two_texts_reaches_as_high_as_the_one_and_as_deep_as_the_other()
+    {
+        var high = new ExcelLine(HeightPx: 38, DescentPx: 7);
+        var deep = new ExcelLine(HeightPx: 40, DescentPx: 13);
+
+        high.With(deep).ShouldBe(new ExcelLine(31 + 13, 13));
+        deep.With(high).ShouldBe(high.With(deep));
+        high.With(default).ShouldBe(high);
     }
 
     [Fact]
@@ -234,4 +369,9 @@ public sealed class ExcelFontsTests
         Should.Throw<ArgumentOutOfRangeException>(() => PrintedGrid.For(font, 0.0));
         Should.Throw<ArgumentOutOfRangeException>(() => PrintedGrid.For(font, double.NaN));
     }
+
+    private static ExcelFont Regular(string family) => ExcelFonts.Of(new FontKey(family, Bold: false, Italic: false));
+
+    /// <summary>A display and a printer with one pixel size, so that a width in printer pixels says its display pixels.</summary>
+    private static PrintedGrid Square(int digitPx) => new(digitPx, digitPx, DisplayLinePx: 34, PrintedLinePx: 34);
 }

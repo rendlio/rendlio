@@ -34,9 +34,6 @@ public sealed class CellOccasionTests
     /// <summary>Strong right-to-left characters, which is all §6.3's M1 detection reads.</summary>
     private const string RightToLeft = "\u05D0\u05D1";
 
-    /// <summary>The accounting span §8's two accounting kinds are drawn over.</summary>
-    private static readonly CellContentSpan Span = new(XPt: 0.0, WidthPt: 120.0);
-
     [Fact]
     public void A_repeat_shaping_of_one_cell_records_nothing_and_shapes_the_same_glyphs()
     {
@@ -122,7 +119,7 @@ public sealed class CellOccasionTests
         using var run = new ShaperRun(new FontResolverOptions());
 
         ShapedLine line = run.ShapeText("decorated");
-        DecoratedSegment segment = new(line, [new RunDecoration(UnderlineKind.Single, Strike: true)], Span);
+        DecoratedSegment segment = new(line, [new RunDecoration(UnderlineKind.Single, Strike: true)]);
 
         IReadOnlyList<IrOp> first = run.Decorator.DecorateCell([segment], TestLocations.Cell)[0];
 

@@ -95,7 +95,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
     public ExcelLine? Line(int fontId, ReportLocation? drawnAt)
     {
         CellFont font = _fonts.Of(fontId);
-        return LineOf(font.Key, font.SizePt, font.VertAlign, drawnAt);
+        return FontOf(font.Key, drawnAt).Line(font.SizePt, font.VertAlign, font.Underline);
     }
 
     /// <inheritdoc/>
@@ -165,24 +165,26 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
             ? divided.Lines
             : wraps ? CellLines.Hard(runs) : [new CellLine(runs, Feed: null)];
 
-        // Every line is as high as the highest font on it, the line feed that ends it included; an empty last line is as
-        // high as the line feed before it.
+        // Every line holds what stands highest on it and what reaches deepest, the line feed that ends it included; an empty
+        // last line is as high as the line feed before it. At the top or in the middle of a cell that does not wrap each part of
+        // the text asks for itself, like a cell beside the others (measured).
+        bool stands = alignment.Vertical == VerticalAlignment.Bottom;
         int height = 0;
         ExcelLine last = LineOf(font, location);
         foreach (CellLine line in lines)
         {
-            ExcelLine highest = default;
+            ExcelLine whole = default;
             foreach (StyledRun run in line.Feed is StyledRun feed ? line.Runs.Append(feed) : line.Runs)
             {
                 ExcelLine own = LineOf(run, location);
-                highest = own.HeightPx > highest.HeightPx ? own : highest;
+                whole = wraps || stands ? whole.With(own) : own.HeightPx > whole.HeightPx ? own : whole;
             }
 
-            last = highest.HeightPx > 0 ? highest : last;
+            last = whole.HeightPx > 0 ? whole : last;
             height = Math.Min(RowAutoHeight.MaxRowPx, height + last.HeightPx);
         }
 
-        return new AutoHeightCell(height, last.DescentPx, OnBaseline: alignment.Vertical == VerticalAlignment.Bottom);
+        return new AutoHeightCell(height, last.DescentPx, OnBaseline: stands);
     }
 
     private CellDisplay Display(CellSite site) => _display.Display(
@@ -205,10 +207,12 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
     private CellSite Fitting(CellSite site)
     {
         var location = ReportLocation.ForCell(site.Sheet.Name, site.Cell.Ref.ToA1());
+        CellFont font = _fonts.Of(site.Format.FontId);
+        int digitPx = FontOf(font.Key, location).DigitPx(RunPlacement.Of(font.VertAlign, font.SizePt).EffectiveSizePt);
         return site with
         {
             DisplayFill = new LineFill(
-                _printed.FittingWidthPx(site.WidthPt),
+                _printed.FittingWidthPx(site.WidthPt, digitPx, IndentPx(site.Format.Alignment, location)),
                 runs => runs.Sum(run => _widths.DisplayPx(run, location)),
                 Cell: true),
         };
@@ -323,6 +327,20 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
 
     private static int Letters(IReadOnlyList<StyledRun> runs) => runs.Sum(static run => CellContentLayout.LettersOf(run.Text));
 
+    /// <summary>What the indent takes of a line when Excel fits a row: on both sides where the text has no side of its own.</summary>
+    private int IndentPx(CellAlignment alignment, ReportLocation location)
+    {
+        if (alignment.Indent <= 0)
+        {
+            return 0;
+        }
+
+        int sides = alignment.Horizontal is HorizontalAlignment.Justify or HorizontalAlignment.Distributed
+            or HorizontalAlignment.Center or HorizontalAlignment.CenterContinuous ? 2 : 1;
+        int blankPx = _widths.DisplayPx(CellFonts.Run(" ", _fonts.Normal, colorOverride: null, props: null), location);
+        return sides * (int)ContentGeometry.Indent(alignment.Indent, blankPx);
+    }
+
     /// <summary>Angled text on one line, by the box around it.</summary>
     private AutoHeightCell? Turned(CellSite site, CellFont font, RichText text, bool isNumber)
     {
@@ -351,10 +369,13 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         }
 
         double indentPx = isUpright ? IndentPx(site, location) : 0.0;
+        // The room of an accounting underline makes the box higher, as it does a level line (measured in three fonts).
         double radians = Math.Abs(angle) * Math.PI / 180.0;
+        ExcelFont excel = FontOf(font.Key, location);
+        int room = excel.Line(font.SizePt, VertAlignKind.Baseline, font.Underline).HeightPx - excel.Line(font.SizePt).HeightPx;
         double heightPx = ((widest + ((isUpright ? 2 : 1) * OverhangPx(font))) * Math.Sin(radians))
-            + ((ExcelFont.EmPx(font.SizePt, PrintedGrid.DisplayDpi) + 1) * Math.Cos(radians))
-            + TurnedPaddingPx(FontOf(font.Key, location), font.SizePt)
+            + ((ExcelFont.EmPx(font.SizePt, PrintedGrid.DisplayDpi) + 1 + room) * Math.Cos(radians))
+            + TurnedPaddingPx(excel, font.SizePt)
             + indentPx
             + (isUpright ? LineEndOf(widest + indentPx) : LineEndPx + (isNumber ? SlantedNumberPx : 0));
         return new AutoHeightCell((int)Math.Min(int.MaxValue, Math.Floor(heightPx + 0.5)), 0, OnBaseline: false);
@@ -373,25 +394,11 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         return (isCentred ? 2 : 1) * ContentGeometry.Indent(alignment.Indent, blankPx);
     }
 
-    private ExcelLine LineOf(CellFont font, ReportLocation location) => LineOf(font.Key, font.SizePt, font.VertAlign, location);
+    private ExcelLine LineOf(CellFont font, ReportLocation location) =>
+        FontOf(font.Key, location).Line(font.SizePt, font.VertAlign, font.Underline);
 
-    private ExcelLine LineOf(StyledRun run, ReportLocation location) => LineOf(run.Font, run.SizePt, run.VertAlign, location);
-
-    /// <summary>One line of a font; raised text makes it higher and lowered text deeper.</summary>
-    /// <remarks>The two shares of the em are within a pixel or two of Excel over eight fonts and sizes.</remarks>
-    private ExcelLine LineOf(FontKey key, double sizePt, VertAlignKind raised, ReportLocation? drawnAt)
-    {
-        ExcelLine line = FontOf(key, drawnAt).Line(sizePt);
-        int em = ExcelFont.EmPx(sizePt, PrintedGrid.DisplayDpi);
-        return raised switch
-        {
-            VertAlignKind.Superscript => line with { HeightPx = line.HeightPx + (int)Math.Floor((em * 0.17) + 0.5) },
-            VertAlignKind.Subscript => Lower(line, (int)Math.Floor((em * 0.21) + 0.5)),
-            _ => line,
-        };
-
-        static ExcelLine Lower(ExcelLine line, int px) => new(line.HeightPx + px, line.DescentPx + px);
-    }
+    private ExcelLine LineOf(StyledRun run, ReportLocation location) =>
+        FontOf(run.Font, location).Line(run.SizePt, run.VertAlign, run.Underline);
 
     private ExcelFont FontOf(FontKey key, ReportLocation? drawnAt) => drawnAt is not null && !ExcelFonts.TryGet(key, out _)
         ? _fonts.ExcelOf(_fonts.Resolve(key, drawnAt))

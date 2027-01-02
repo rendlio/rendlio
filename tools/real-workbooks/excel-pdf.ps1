@@ -11,6 +11,9 @@
     Excel opens a copy in a folder that says nothing about the computer: where a header asks for the folder
     of the file, Excel prints it onto the page.
 
+    Every workbook has an Excel of its own. What an Excel has opened before can change where it divides the
+    lines of the next one and how high it makes the row (measured 2027-01-01, Excel 16.0.20625).
+
     Stops taking new workbooks after -Minutes and says so with exit code 3: run it again for the rest.
     -PerWorkbook has to be less than that, so that one workbook can have all of its time in one turn.
 #>
@@ -110,8 +113,8 @@ try {
         $answer = $null
         foreach ($try in 1, 2) {
             if (Test-Path -LiteralPath $job.pdf) { Remove-Item -LiteralPath $job.pdf }
-            if ($null -ne $excel -and (Test-Old $excel)) { Stop-Excel $excel; $excel = $null }
-            if ($null -eq $excel) { $excel = Start-Excel }
+            if ($null -ne $excel) { Stop-Excel $excel; $excel = $null }
+            $excel = Start-Excel
             # Counted anew for the second try: both together have to fit into the turn.
             $given = [Math]::Min($PerWorkbook, [Math]::Max(($end - [DateTime]::UtcNow).TotalMinutes, 1))
             Set-Limit $excel $given

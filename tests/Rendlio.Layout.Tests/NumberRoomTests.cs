@@ -191,8 +191,11 @@ public sealed class NumberRoomTests
             (94 + 50 + 28) * PrintedGrid.PrinterPixelPt,
             scale: 1.0);
 
-        room.Holds([new OutText("12€")], 0.0, static _ => 6.0).ShouldBeTrue();
-        room.Holds([new OutText("12€")], 0.0, static _ => 6.12).ShouldBeFalse();
+        room.Holds([new OutText("12漢")], 0.0, static _ => 6.0).ShouldBeTrue();
+        room.Holds([new OutText("12漢")], 0.0, static _ => 6.12).ShouldBeFalse();
+
+        // The euro sign of Calibri is in the table: 47 pixels.
+        room.Holds([new OutText("12€")], 0.0, NoAdvance).ShouldBeTrue();
     }
 
     [Fact]

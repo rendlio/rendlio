@@ -90,19 +90,23 @@ internal sealed record PrintedGrid(int DisplayDigitPx, int PrintedDigitPx, int D
         PrintedColumnPt(GridMath.DefaultColumnWidthPx(defaultColumnWidthChars, baseColumnWidth, DisplayDigitPx));
 
     /// <summary>
-    /// §3.2: the width a text has for its lines when Excel fits a row, in display pixels: the column's without
-    /// its padding, and without a further pixel for every four characters the column holds, at least two.
+    /// §3.2: how wide a line of a text may be when Excel fits a row, in display pixels: the column without the padding of
+    /// the cell's font and without the indent, and without a further pixel for every four characters of the line, at least two.
     /// </summary>
     /// <remarks>
-    /// Read off forty sentences in ten widths and six fonts: with Excel's own advances (§3.2 step 2) it gives
-    /// the number of lines of all 2,075 rows that are lower than Excel's highest.
+    /// Read to the pixel: 638 texts of fifteen fonts on ten grids, each in columns that grow pixel by pixel. The padding
+    /// goes by the font of the cell, and the characters are counted in digits of the grid font.
     /// </remarks>
     /// <param name="columnWidthPt">The printed width of the column.</param>
+    /// <param name="cellDigitPx">The widest digit of the cell's font on the display.</param>
+    /// <param name="indentPx">What the indent of the cell takes, on both sides where it has one on both.</param>
     /// <returns>The width; at least one pixel.</returns>
-    internal int FittingWidthPx(double columnWidthPt)
+    internal int FittingWidthPx(double columnWidthPt, int cellDigitPx, int indentPx)
     {
-        int column = ColumnPx(columnWidthPt) - GridMath.ColumnPaddingPx(DisplayDigitPx);
-        return Math.Max(1, column - Math.Max(2, column / DisplayDigitPx / 4));
+        int room = ColumnPx(columnWidthPt) - GridMath.ColumnPaddingPx(cellDigitPx) - indentPx;
+
+        // The widest n with n + max(2, (n - 1) / (4 digits)) <= room.
+        return Math.Max(1, room - Math.Max(2, room / ((4 * DisplayDigitPx) + 1)));
     }
 
     /// <summary>The width of a printed column on the display, in its pixels.</summary>

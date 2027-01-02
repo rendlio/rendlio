@@ -34,14 +34,12 @@ namespace Rendlio.Text;
 /// <param name="Rgba">
 /// The run's colour as <c>0xRRGGBBAA</c>. FS-06 §8: "all decoration rects use the run's rgba".
 /// </param>
-/// <param name="ContentSpan">The accounting span for the segment (FS-06 §8, <see cref="CellContentSpan"/>).</param>
 internal readonly record struct DecoratedRun(
     double XPt,
     double AdvancePt,
     double SizePt,
     double YBaselinePt,
-    uint Rgba,
-    CellContentSpan ContentSpan);
+    uint Rgba);
 
 /// <summary>
 /// Which kinds of rule FS-06 §8 actually drew — what §8's report is a claim about.
@@ -52,8 +50,8 @@ internal readonly record struct DecoratedRun(
 /// for the other: a rule that would paint nothing is not emitted
 /// (<see cref="DecorationGeometry.Append"/>), and the two halves of a run's request are dropped
 /// independently — a face stating <c>OS/2.yStrikeoutSize</c> 0 draws the run's underline and no
-/// strike, and an accounting kind over a <see cref="CellContentSpan.Unavailable"/> span draws the
-/// run's strike and no underline. So the answer is one flag per kind, taken in the branch that
+/// strike, and a run that asks for an accounting underline draws its strike alone, because that line
+/// is the cell's (<see cref="CellUnderline"/>). So the answer is one flag per kind, taken in the branch that
 /// appended the rectangle: a count of the ops a run added cannot say <em>which</em> of the two
 /// survived, and what the run asked for cannot say either. FS-09 §6's <c>rendered</c> is the claim
 /// that a feature was drawn at a location, so either substitute makes that claim about a cell where
@@ -100,12 +98,8 @@ internal readonly record struct DrawnKinds(bool Underline, bool Strike)
 /// <description><c>y₁ = yB + pos</c>, <c>y₂ = y₁ + 2t</c>, each height <c>t</c>, span <c>wRun</c></description>
 /// </item>
 /// <item>
-/// <term><c>singleAccounting</c></term>
-/// <description><c>y = yB + pos + t</c> (provisional, OPEN-5), span the full cell content width</description>
-/// </item>
-/// <item>
-/// <term><c>doubleAccounting</c></term>
-/// <description>the accounting <c>y</c>, and a second line at <c>+2t</c>, same span</description>
+/// <term><c>singleAccounting</c>, <c>doubleAccounting</c></term>
+/// <description>nothing for the run: the line is the cell's (<see cref="AppendUnderline"/>)</description>
 /// </item>
 /// <item>
 /// <term>strikethrough</term>
@@ -129,9 +123,8 @@ internal readonly record struct DrawnKinds(bool Underline, bool Strike)
 /// takes is <see cref="TextDecorator"/>'s (FS-06 OPEN-15).
 /// </para>
 /// <para>
-/// <b>Internal, and in one place only</b>, for the reason <c>VertAlignGeometry</c> is: two of the
-/// numbers below are provisional under FS-06 OPEN-5, and a provisional constant with two spellings is
-/// a constant the change that finally settles it moves in one of them.
+/// <b>Internal, and in one place only</b>, for the reason <c>VertAlignGeometry</c> is: a constant with two spellings is one
+/// that a change moves in one of them.
 /// </para>
 /// </remarks>
 internal static class DecorationGeometry
@@ -141,8 +134,8 @@ internal static class DecorationGeometry
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Normative, not provisional.</b> §8 states it flat, with no OPEN row against it — unlike the
-    /// two accounting constants below — so it is not a number to be tuned either. What it is for is
+    /// <b>Normative, not provisional.</b> §8 states it flat, with no OPEN row against it, so it is not
+    /// a number to be tuned either. What it is for is
     /// visible on the bundled faces: Carlito states <c>post.underlineThickness</c> 194 over an em of
     /// 2048, so its underline is 0.0947 em and falls below half a point at any size under
     /// 5.28 pt, where a rule thinner than this would round to nothing at 96 dpi and the text would
@@ -156,53 +149,12 @@ internal static class DecorationGeometry
     internal const double MinimumUnderlineThicknessPt = 0.5;
 
     /// <summary>
-    /// FS-06 §8's offset of an accounting rule below the ordinary underline position, in multiples of
-    /// the thickness <c>t</c>: the table's <c>y = yB + pos + t</c>.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Provisional under FS-06 OPEN-5, and it may not be tuned.</b> OPEN-5's discovery task is a
-    /// measurement — an Excel workbook carrying accounting underlines at several sizes and column
-    /// widths, read at 400% zoom on the oracle rig — and no automated run can drive it. Until it has
-    /// been taken, this number moved for any other reason is a guess about Excel's behaviour, which
-    /// CONTRIBUTING.md's first hard rule forbids outright: moving it to make a rendered page look better
-    /// would replace a documented provisional number with an undocumented invented one. When the rig
-    /// has reported, it moves here, in one change, with FS-06 §8's prose and the fixture's golden
-    /// beside it. What the rig has to measure, and the table its readings go in, is
-    /// the unpublished oracle-probe record <c>FS-06-open-5-accounting-underline</c>.
-    /// </para>
-    /// <para>
-    /// In multiples of <c>t</c> rather than in points because that is how §8's table writes it, and
-    /// the two are not the same claim: a fixed point offset would not follow the font, and the
-    /// measurement OPEN-5 asks for is at several sizes precisely so that which of the two it is can
-    /// be seen.
-    /// </para>
-    /// </remarks>
-    internal const double AccountingOffsetThicknesses = 1.0;
-
-    /// <summary>
-    /// FS-06 §8's gap between an accounting rule and the edges of the cell content box, in points:
-    /// none, because the table says the span is the full content width.
-    /// </summary>
-    /// <remarks>
-    /// <b>Provisional under FS-06 OPEN-5</b>, whose row names "exact vertical position and edge
-    /// gaps" — so the zero is this front's reading of "full cell content width" and not a measured
-    /// number. Named rather than left implicit for exactly that reason: a gap the FS does not
-    /// mention is still a decision, and an unnamed zero is a decision nobody can find. Same
-    /// no-tuning rule as <see cref="AccountingOffsetThicknesses"/>.
-    /// </remarks>
-    internal const double AccountingEdgeGapPt = 0.0;
-
-    /// <summary>
     /// FS-06 §8's offset of a second rule below the first, in multiples of the thickness <c>t</c>:
     /// the table's <c>y₂ = y₁ + 2t</c>, which leaves a gap of exactly one <c>t</c> between them.
     /// </summary>
     /// <remarks>
-    /// One constant for both double kinds, because §8 writes one number for both — <c>double</c>'s
-    /// "<c>y₂ = y₁ + 2t</c>" and <c>doubleAccounting</c>'s "second line +2t". For <c>double</c> the FS
-    /// states it flat; for <c>doubleAccounting</c> it is part of the vertical position FS-06 OPEN-5
-    /// has yet to measure. So the two spellings part company if and when the rig says they do, and
-    /// not before: inventing a second constant now would assert a difference nothing has observed.
+    /// For <c>double</c> alone: the second line of an accounting underline stands where
+    /// <see cref="CellUnderline.StepPt"/> says.
     /// </remarks>
     internal const double SecondLineOffsetThicknesses = 2.0;
 
@@ -246,13 +198,12 @@ internal static class DecorationGeometry
     /// fixed for determinism (FS-00 §3 R4), not for appearance.
     /// </para>
     /// <para>
-    /// <b>A rectangle that would paint nothing is not emitted.</b> Zero width — an accounting kind
-    /// over a <see cref="CellContentSpan.Unavailable"/> span, or a run whose glyphs all had zero
-    /// advance — and zero height, which a face stating <c>yStrikeoutSize</c> 0 produces, are both
+    /// <b>A rectangle that would paint nothing is not emitted.</b> Zero width — a run whose glyphs all
+    /// had zero advance — and zero height, which a face stating <c>yStrikeoutSize</c> 0 produces, are both
     /// reachable and both draw nothing at all. Emitting them would put a line in every golden that
     /// says only that something was not drawn, which is the stance <c>TextShaper.ShapeSegment</c>
     /// already takes for a shaped run that came back with no glyphs. Negative width or height cannot
-    /// arise: <see cref="CellContentSpan"/> and the advance are non-negative at the boundary, and
+    /// arise: <see cref="CellUnderline"/> and the advance are non-negative at the boundary, and
     /// <c>t</c> has a positive floor.
     /// </para>
     /// <para>
@@ -290,47 +241,22 @@ internal static class DecorationGeometry
         switch (decoration.Underline)
         {
             case UnderlineKind.None:
+            case UnderlineKind.SingleAccounting:
+            case UnderlineKind.DoubleAccounting:
                 break;
 
             case UnderlineKind.Single:
-                underlined = Rule(into, run, run.XPt, run.AdvancePt, run.YBaselinePt + pos, t);
+                underlined = Rule(into, run.Rgba, run.XPt, run.AdvancePt, run.YBaselinePt + pos, t);
                 break;
 
             case UnderlineKind.Double:
-                underlined = Rule(into, run, run.XPt, run.AdvancePt, run.YBaselinePt + pos, t);
+                underlined = Rule(into, run.Rgba, run.XPt, run.AdvancePt, run.YBaselinePt + pos, t);
                 underlined |= Rule(
                     into,
-                    run,
+                    run.Rgba,
                     run.XPt,
                     run.AdvancePt,
                     run.YBaselinePt + pos + (SecondLineOffsetThicknesses * t),
-                    t);
-                break;
-
-            case UnderlineKind.SingleAccounting:
-                underlined = Rule(
-                    into,
-                    run,
-                    AccountingXPt(run),
-                    AccountingWidthPt(run),
-                    AccountingYPt(run, pos, t),
-                    t);
-                break;
-
-            case UnderlineKind.DoubleAccounting:
-                underlined = Rule(
-                    into,
-                    run,
-                    AccountingXPt(run),
-                    AccountingWidthPt(run),
-                    AccountingYPt(run, pos, t),
-                    t);
-                underlined |= Rule(
-                    into,
-                    run,
-                    AccountingXPt(run),
-                    AccountingWidthPt(run),
-                    AccountingYPt(run, pos, t) + (SecondLineOffsetThicknesses * t),
                     t);
                 break;
 
@@ -349,7 +275,7 @@ internal static class DecorationGeometry
             // face can drop on its own, at any size, by stating a zero strikeout.
             struck = Rule(
                 into,
-                run,
+                run.Rgba,
                 run.XPt,
                 run.AdvancePt,
                 run.YBaselinePt - (metrics.StrikePos * run.SizePt),
@@ -359,40 +285,24 @@ internal static class DecorationGeometry
         return new DrawnKinds(underlined, struck);
     }
 
-    /// <summary>
-    /// FS-06 §8's accounting <c>y</c>: <c>yB + pos + t</c>, with the <c>t</c> multiple named because
-    /// OPEN-5 has yet to measure it.
-    /// </summary>
-    /// <param name="run">The run.</param>
-    /// <param name="pos">§8's <c>pos</c>.</param>
-    /// <param name="t">§8's <c>t</c>.</param>
-    /// <returns>The top of the first accounting rule, in the segment's own coordinates.</returns>
-    private static double AccountingYPt(DecoratedRun run, double pos, double t) =>
-        run.YBaselinePt + pos + (AccountingOffsetThicknesses * t);
+    /// <summary>The accounting underline of a cell: one line, or two.</summary>
+    /// <param name="into">The op list, already carrying the segment it is drawn with.</param>
+    /// <param name="line">The line; <see cref="CellUnderline.None"/> appends nothing.</param>
+    /// <returns>Whether it was drawn.</returns>
+    internal static DrawnKinds AppendUnderline(List<IrOp> into, CellUnderline line)
+    {
+        bool drawn = Rule(into, line.Rgba, line.XPt, line.WidthPt, line.TopPt, line.HeightPt);
+        if (drawn && line.StepPt > 0.0)
+        {
+            Rule(into, line.Rgba, line.XPt, line.WidthPt, line.TopPt + line.StepPt, line.HeightPt);
+        }
 
-    /// <summary>The left edge of an accounting rule: the content box's, plus OPEN-5's edge gap.</summary>
-    /// <param name="run">The run.</param>
-    /// <returns>The left edge, in the segment's own coordinates.</returns>
-    private static double AccountingXPt(DecoratedRun run) => run.ContentSpan.XPt + AccountingEdgeGapPt;
-
-    /// <summary>
-    /// The width of an accounting rule: the content box's, less OPEN-5's edge gap at each end, and
-    /// never negative.
-    /// </summary>
-    /// <remarks>
-    /// The clamp is not a rule about Excel: it is what keeps a rect a rect if OPEN-5's measurement
-    /// ever puts a gap wider than half a very narrow cell's content box. With the gap at zero it can
-    /// never fire, which is why it is a <c>Max</c> here rather than a refusal at the boundary — a
-    /// caller has done nothing wrong.
-    /// </remarks>
-    /// <param name="run">The run.</param>
-    /// <returns>The width in points.</returns>
-    private static double AccountingWidthPt(DecoratedRun run) =>
-        Math.Max(run.ContentSpan.WidthPt - (2.0 * AccountingEdgeGapPt), 0.0);
+        return new DrawnKinds(drawn, Strike: false);
+    }
 
     /// <summary>One decoration rule, appended unless it would paint nothing.</summary>
     /// <param name="into">The op list.</param>
-    /// <param name="run">The run whose colour the rule carries.</param>
+    /// <param name="rgba">Its colour.</param>
     /// <param name="xPt">Left edge.</param>
     /// <param name="widthPt">Width.</param>
     /// <param name="yPt">Top edge, y-down.</param>
@@ -400,7 +310,7 @@ internal static class DecorationGeometry
     /// <returns><see langword="true"/> if a rect was appended — the one fact the report needs.</returns>
     private static bool Rule(
         List<IrOp> into,
-        DecoratedRun run,
+        uint rgba,
         double xPt,
         double widthPt,
         double yPt,
@@ -411,7 +321,7 @@ internal static class DecorationGeometry
             return false;
         }
 
-        into.Add(new IrFillRectOp(new IrRect(xPt, yPt, widthPt, heightPt), run.Rgba));
+        into.Add(new IrFillRectOp(new IrRect(xPt, yPt, widthPt, heightPt), rgba));
         return true;
     }
 }

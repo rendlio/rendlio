@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Globalization;
+using Rendlio.Model;
 using Rendlio.Text;
 
 namespace Rendlio.Layout;
@@ -55,6 +56,12 @@ internal sealed record ExcelFont(
 {
     private const char FirstCharacter = ' ';
 
+    /// <summary>The underline of the font, and what raised, lowered and underlined text adds to a line.</summary>
+    internal FontMarks Marks { get; init; } = FontMarks.Usual;
+
+    /// <summary>The advances of the characters beside ASCII; <see langword="null"/> where the table has none for the font.</summary>
+    internal SignAdvances? Signs { get; init; }
+
     private const char NoDifference = 'M';
 
     /// <summary>The pixels Excel adds under and over an empty printed line: 1 pt at 600 dpi, truncated.</summary>
@@ -100,14 +107,11 @@ internal sealed record ExcelFont(
     /// <param name="codePoint">The character.</param>
     /// <param name="sizePt">The font size in points.</param>
     /// <returns>The advance in whole display pixels, or <see langword="null"/> for a character the table does not hold.</returns>
-    internal int? AdvancePx(int codePoint, double sizePt)
-    {
-        int at = codePoint - FirstCharacter;
-        return at < 0 || at >= Advances.Length
+    internal int? AdvancePx(int codePoint, double sizePt) =>
+        Find(codePoint) is not (int design, int at)
             ? null
-            : Round(Advances[at] * EmPx(sizePt, PrintedGrid.DisplayDpi) / ExcelFonts.DesignUnits)
-                + (Text.TryGetValue(sizePt, out string? differences) ? differences[at] - NoDifference : 0);
-    }
+            : Round(design * EmPx(sizePt, PrintedGrid.DisplayDpi) / ExcelFonts.DesignUnits)
+                + (at >= 0 && Text.TryGetValue(sizePt, out string? differences) ? differences[at] - NoDifference : 0);
 
     /// <summary>The advance of one character on the printer.</summary>
     /// <param name="codePoint">The character.</param>
@@ -119,15 +123,39 @@ internal sealed record ExcelFont(
     /// </remarks>
     internal int? PrintedAdvancePx(int codePoint, double sizePt)
     {
-        int at = codePoint - FirstCharacter;
-        if (at < 0 || at >= Advances.Length)
+        if (Find(codePoint) is not (int design, int at))
         {
             return null;
         }
 
         int em = EmPx(sizePt, PrintedGrid.PrinterDpi);
         int wider = Printer?.WiderPx ?? 0;
-        return Round((Advances[at] - wider) * em / ExcelFonts.DesignUnits) + wider + (Printer?.OffPx(at, em) ?? 0);
+        return Round((design - wider) * em / ExcelFonts.DesignUnits) + wider + (at >= 0 ? Printer?.OffPx(at, em) ?? 0 : 0);
+    }
+
+    /// <summary>
+    /// The design advance of a character, and its place in <see cref="Advances"/>, which an accented letter shares with the
+    /// one it is as wide as; below zero for a character that has none.
+    /// </summary>
+    private (int Design, int At)? Find(int codePoint)
+    {
+        int at = codePoint - FirstCharacter;
+        if (at < 0 || at >= Advances.Length)
+        {
+            if (Signs?.Of(codePoint) is not SignAdvance sign || sign.Design == 0)
+            {
+                return null;
+            }
+
+            if (sign.Like is not int letter)
+            {
+                return (sign.Design, -1);
+            }
+
+            at = letter - FirstCharacter;
+        }
+
+        return (Advances[at], at);
     }
 
     /// <summary>One line of this font on the display.</summary>
@@ -152,8 +180,94 @@ internal sealed record ExcelFont(
             return new ExcelLine(5 + Round(2.0 * sizePt), Math.Min(descent, 5));
         }
 
-        int extra = Math.Max(0, Math.Max(Round(Ascent * em) - em, (Round(Leading * em) - 1) / 2));
+        int leading = Round(Leading * em);
+        int extra = Math.Max(0, Math.Max(Round(Ascent * em) - em + (leading / 2), (leading - 1) / 2));
         return new ExcelLine(em + descent + (2 * extra) + 1, descent + extra);
+    }
+
+    /// <summary>One line of this font on the display that holds raised, lowered or underlined text.</summary>
+    /// <param name="sizePt">The font size in points.</param>
+    /// <param name="raised">Whether the text stands above the line or below it, two thirds as large.</param>
+    /// <param name="underline">Its underline: an accounting one needs room below the text, and no other does.</param>
+    /// <returns>The line: raised text makes it higher, lowered and underlined text deeper.</returns>
+    /// <remarks>
+    /// Excel's own numbers, to the pixel, in 20 fonts of four styles at 26 sizes, and in 14 fonts at every size up to 50 pt.
+    /// </remarks>
+    internal ExcelLine Line(double sizePt, VertAlignKind raised, UnderlineKind underline)
+    {
+        ExcelLine line = Line(sizePt);
+        int em = EmPx(sizePt, PrintedGrid.DisplayDpi);
+        int below = underline switch
+        {
+            UnderlineKind.SingleAccounting => Measured(Marks.Single, sizePt) ?? RuleOf(em, Round(Descent * em), twice: false).RoomPx,
+            UnderlineKind.DoubleAccounting => Measured(Marks.Double, sizePt) ?? RuleOf(em, Round(Descent * em), twice: true).RoomPx,
+            _ => 0,
+        };
+        int above = 0;
+        if (raised == VertAlignKind.Superscript)
+        {
+            // With such an underline Excel raises the text as though its font were higher by the room of the line.
+            above = below > 0 ? RaisedPx(em, below) : Measured(Marks.Raised, sizePt) ?? RaisedPx(em);
+        }
+        else if (raised == VertAlignKind.Subscript && below == 0)
+        {
+            // As much above the line as below it. The underline of lowered text needs no more than that of other text.
+            above = below = sizePt > SmallestRegularSizePt ? (Measured(Marks.Lowered, sizePt) ?? LoweredPx(em)) / 2 : 0;
+        }
+
+        return new ExcelLine(line.HeightPx + above + below, line.DescentPx + below);
+    }
+
+    /// <summary>What an accounting underline adds below a printed line, in printer pixels.</summary>
+    /// <param name="sizePt">The font size in points.</param>
+    /// <param name="underline">The underline.</param>
+    /// <returns>The pixels; 0 for every other underline.</returns>
+    internal int PrintedUnderlinePx(double sizePt, UnderlineKind underline) =>
+        underline is UnderlineKind.SingleAccounting or UnderlineKind.DoubleAccounting ? PrintedRule(sizePt, underline).RoomPx : 0;
+
+    /// <summary>The accounting underline of a printed line, in printer pixels.</summary>
+    /// <param name="sizePt">The font size in points.</param>
+    /// <param name="underline">The underline, one of the two accounting ones.</param>
+    /// <returns>
+    /// Where it lies and what it needs: of 162 in nine fonts at 8 to 36 pt, 144 within a pixel of Excel's. The furthest, in
+    /// Courier New and Times New Roman at 18 and 24 pt, are five away.
+    /// </returns>
+    internal AccountingRule PrintedRule(double sizePt, UnderlineKind underline) => RuleOf(
+        EmPx(sizePt, PrintedGrid.PrinterDpi),
+        PrintedLinePx(sizePt) - PrintedUpPx(sizePt) - PrintedOverhangPx(sizePt) - (PrintedPaddingPx / 2),
+        underline == UnderlineKind.DoubleAccounting);
+
+    private static int SmallEmPx(int em) => Round(2.0 * em / 3.0);
+
+    // How far letters of two thirds that stand half an em up reach above those of the line.
+    private int RaisedPx(int em, int underline = 0) =>
+        Math.Max(0, ((em + underline) / 2) + Round(Ascent * SmallEmPx(em + underline)) - Round(Ascent * em));
+
+    // Twice how far those that stand a fifth of an em down reach below it.
+    private int LoweredPx(int em)
+    {
+        int over = Math.Max(0, Round(Ascent * em) - em + (Round(Leading * em) / 2));
+        return 2 * Math.Max(0, (em / 5) + Round(Descent * SmallEmPx(em)) - Round(Descent * em) - over);
+    }
+
+    // One or two lines below the text begin where the letters of the font end. They are as thick as its underline, or share
+    // the depth of the letters where that underline lies close to the end of them.
+    private AccountingRule RuleOf(int em, int descent, bool twice)
+    {
+        int thick = Math.Max(1, Round(Marks.Thickness * em));
+        int place = Round(Marks.Place * em);
+        int free = descent - place;
+        int below = thick + ((place + thick + 1) / 2);
+        int share = Math.Max(1, descent / 4);
+        return below > 3 * thick && (!twice || free >= thick) ? new AccountingRule(descent, thick, below - thick - 1, below)
+            : twice && free < 3 * thick ? new AccountingRule(descent, share, 2 * share, 3 * share)
+            : new AccountingRule(descent, thick, 2 * thick, free < thick ? 3 * share : 3 * thick);
+    }
+
+    private static int? Measured(ImmutableArray<int> readings, double sizePt)
+    {
+        int at = readings.IsEmpty ? -1 : IndexOf(ExcelFonts.LineSizes, sizePt);
+        return at >= 0 ? readings[at] : null;
     }
 
     /// <summary>How far a printed line of this font reaches above its baseline, in whole printer pixels.</summary>
@@ -256,10 +370,46 @@ internal sealed record ExcelFont(
     }
 }
 
+/// <summary>The underline of a font, and what marked text adds to one of its lines (FS-03 §3.2).</summary>
+/// <param name="Place">How far the underline lies below the baseline, in ems.</param>
+/// <param name="Thickness">How thick it is, in ems.</param>
+/// <param name="Raised">What raised text adds, in display pixels, by <see cref="ExcelFonts.LineSizes"/>; empty when the rule is exact.</param>
+/// <param name="Lowered">The same of lowered text.</param>
+/// <param name="Single">The same of one accounting underline.</param>
+/// <param name="Double">The same of two.</param>
+internal sealed record FontMarks(
+    double Place,
+    double Thickness,
+    ImmutableArray<int> Raised,
+    ImmutableArray<int> Lowered,
+    ImmutableArray<int> Single,
+    ImmutableArray<int> Double)
+{
+    /// <summary>The underline of a font that states none: Arial's.</summary>
+    internal static FontMarks Usual { get; } = new(217 / ExcelFonts.DesignUnits, 150 / ExcelFonts.DesignUnits, [], [], [], []);
+}
+
+/// <summary>The accounting underline of a font, in the pixels of the device it was asked for.</summary>
+/// <param name="TopPx">How far its upper edge lies below the baseline.</param>
+/// <param name="HeightPx">How high the line is, and each of two.</param>
+/// <param name="StepPx">How far below the first of two the second begins.</param>
+/// <param name="RoomPx">What it adds to the height of a line of text, all of it below.</param>
+internal readonly record struct AccountingRule(int TopPx, int HeightPx, int StepPx, int RoomPx);
+
 /// <summary>One line of text as Excel measures it on the display.</summary>
 /// <param name="HeightPx">The line's whole height, in display pixels.</param>
 /// <param name="DescentPx">The part of it below the baseline.</param>
-internal readonly record struct ExcelLine(int HeightPx, int DescentPx);
+internal readonly record struct ExcelLine(int HeightPx, int DescentPx)
+{
+    /// <summary>The line that holds both: as far above the baseline as one of them reaches, and as far below it as one does.</summary>
+    /// <param name="other">Another text of the line.</param>
+    /// <returns>The line; higher than either where one reaches up and the other down (measured, 705 pairs of fonts and marks).</returns>
+    internal ExcelLine With(ExcelLine other)
+    {
+        int descent = Math.Max(DescentPx, other.DescentPx);
+        return new ExcelLine(Math.Max(HeightPx - DescentPx, other.HeightPx - other.DescentPx) + descent, descent);
+    }
+}
 
 /// <summary>
 /// The fonts Excel was asked about: <c>spec/fonts/excel-line-metrics.txt</c>, which
@@ -328,7 +478,11 @@ internal static class ExcelFonts
         }
 
         WindowsFontMetrics own = FontMeasurement.ReadWindowsMetrics(face);
-        return new ExcelFont(own.MaxDigitAdvance, own.Ascent, own.Descent, own.ExternalLeading, [], [], [], [], [], NoText, [], Printer: null);
+        FontMetrics drawn = FontMeasurement.ReadMetrics(face);
+        return new ExcelFont(own.MaxDigitAdvance, own.Ascent, own.Descent, own.ExternalLeading, [], [], [], [], [], NoText, [], Printer: null)
+        {
+            Marks = new FontMarks(Math.Abs(drawn.UnderlinePos), drawn.UnderlineThickness, [], [], [], []),
+        };
     }
 
     /// <summary>The name the table has a family under: an East Asian Windows gives some of them another one.</summary>
@@ -381,6 +535,8 @@ internal static class ExcelFonts
         Dictionary<Style, ExcelFont> fonts = [];
         Dictionary<Style, Dictionary<double, string>> text = [];
         Dictionary<string, string> aliases = new(StringComparer.OrdinalIgnoreCase);
+        ImmutableArray<int> signs = [];
+        Dictionary<int, int> like = [];
         while (reader.ReadLine() is { } line)
         {
             if (line.Length == 0 || line[0] == '#')
@@ -410,9 +566,53 @@ internal static class ExcelFonts
                 Style style = StyleOf(cells[1], cells[2]);
                 fonts[style] = fonts[style] with { Printer = new PrinterAdvances(Whole(cells[3]), cells[4]) };
             }
+            else if (line.StartsWith("characters ", StringComparison.Ordinal))
+            {
+                signs = SignAdvances.Characters(line["characters ".Length..]);
+            }
             else
             {
                 string[] cells = line.Split(';');
+                if (cells[0] == "like")
+                {
+                    foreach (string letter in cells[2].Split(' '))
+                    {
+                        like.Add(SignAdvances.CodePoint(letter), SignAdvances.CodePoint(cells[1]));
+                    }
+
+                    continue;
+                }
+
+                if (cells[0] == "marks")
+                {
+                    FontMarks marks = new(
+                        Whole(cells[3]) / DesignUnits,
+                        Whole(cells[4]) / DesignUnits,
+                        Pixels(cells[5], lineSizes.Length),
+                        Pixels(cells[6], lineSizes.Length),
+                        Pixels(cells[7], lineSizes.Length),
+                        Pixels(cells[8], lineSizes.Length));
+                    foreach (string slope in cells[2].Split(' '))
+                    {
+                        Style style = StyleOf(cells[1], slope);
+                        fonts[style] = fonts[style] with { Marks = marks };
+                    }
+
+                    continue;
+                }
+
+                if (cells[0] == "signs")
+                {
+                    SignAdvances own = new(signs, like, cells[3], cells[4]);
+                    foreach (string slope in cells[2].Split(' '))
+                    {
+                        Style style = StyleOf(cells[1], slope);
+                        fonts[style] = fonts[style] with { Signs = own };
+                    }
+
+                    continue;
+                }
+
                 if (cells[0] == "alias")
                 {
                     aliases.Add(cells[1], cells[2]);

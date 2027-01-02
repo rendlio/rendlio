@@ -88,7 +88,7 @@ public sealed class TimelineDrawingTests
     public void A_label_without_room_before_the_next_is_cut_with_dots()
     {
         Upper("2026-01-30").ShouldBe(["JAN 2026", "FEB 2026"], "two days have room for the month and the year");
-        Upper("2026-01-31").ShouldBe(["JAN …", "FEB 2026"], "one day has it for the month, and the cut is behind the word");
+        Upper("2026-01-31").ShouldBe(["JAN…", "FEB 2026"], "one day has it for the month, and the dots stand in the place of the blank");
 
         static IEnumerable<string> Upper(string scroll) =>
             Texts(Timeline(TimelineLevel.Days) with { ScrollPosition = Day(scroll) }, 364.7)

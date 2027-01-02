@@ -569,7 +569,7 @@ internal sealed class HeaderFooterComposer
             ShapedLine segment = _shaper.ShapeCell([runs], location, occasion).Lines[0];
             placed.Add(new PlacedPiece(
                 x,
-                _decorator.DecorateCell([new DecoratedSegment(segment, decorations, CellContentSpan.Unavailable)], location, occasion)[0]));
+                _decorator.DecorateCell([new DecoratedSegment(segment, decorations)], location, occasion)[0]));
             x += segment.AdvancePt;
         }
 

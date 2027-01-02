@@ -174,33 +174,29 @@ public sealed class StackedFixtureTests
     [Fact]
     public void An_accounting_underline_spans_the_cell_content_box_that_section_8_1_and_section_8_4_compute()
     {
-        // The DoD's own case. FS-06 §8's span table gives the two accounting kinds "full cell content
-        // width (cell inner rect minus FS-03 text insets and indent)" and says outright that the span
-        // is an input to that front — every term of it is FS-03's. B1 states `singleAccounting`,
-        // `left` and `indent="2"`, so the box is `wIn − indent` wide and starts one indent inside the
-        // inset.
+        // An accounting underline belongs to the cell: its place and its length are FS-03's and are handed to FS-06 §8. B1 states
+        // `singleAccounting`, `left` and `indent="2"`; the indent moves the text and not the line.
         IReadOnlyList<IrOp> ops = BodyOps(page: 1);
 
         IrTextOp text = ops[2].ShouldBeOfType<IrTextOp>();
         IrFillRectOp rule = ops[3].ShouldBeOfType<IrFillRectOp>();
 
-        // §8.4's indent, against Excel's own unit and not against ContentGeometry.Indent again.
-        rule.Rect.X.ShouldBe(DecoratedCellLeftPt(1) + OnPaper.TextInsetPt + IndentPt, 1e-9);
+        rule.Rect.X.ShouldBe(DecoratedCellLeftPt(1) + OnPaper.TextInsetPt, 1e-9);
 
         // It ends where a text on the right ends, and six printer pixels further (measured).
-        rule.Rect.W.ShouldBe(StackedFixtures.TwentyCharsPt - (2.0 * OnPaper.TextInsetPt) + 0.72 - IndentPt, 1e-9);
+        rule.Rect.W.ShouldBe(StackedFixtures.TwentyCharsPt - (2.0 * OnPaper.TextInsetPt) + 0.72, 1e-9);
 
         // Which is emphatically NOT the run's advance — that is what separates this kind from the
         // four that span `wRun`, and a span quietly defaulted to the run would pass every other
         // assertion in this file.
         rule.Rect.W.ShouldBeGreaterThan(Advance(text) * 2.0);
-        rule.Rect.X.ShouldBe(text.XPt, 1e-9, "a left-aligned indented run starts at the content box's left edge");
 
-        // And it sits below the ordinary underline of the same face at the same size — §8's
-        // accounting `y` is `yB + pos + t` where the plain one is `yB + pos`.
-        IrFillRectOp plain = ops[1].ShouldBeOfType<IrFillRectOp>();
-        rule.Rect.Y.ShouldBeGreaterThan(plain.Rect.Y);
-        rule.Rect.H.ShouldBe(plain.Rect.H, 1e-9);
+        // §8.4's indent, against Excel's own unit and not against ContentGeometry.Indent again.
+        text.XPt.ShouldBe(rule.Rect.X + IndentPt, 1e-9);
+
+        // And it lies where the letters of the font end, 25 pixels of the printer below the baseline, and is six of them high.
+        (rule.Rect.Y - ops[2].ShouldBeOfType<IrTextOp>().YBaselinePt).ShouldBe(25 * PrintedGrid.PrinterPixelPt, 1e-9);
+        rule.Rect.H.ShouldBe(6 * PrintedGrid.PrinterPixelPt, 1e-9);
     }
 
     [Fact]
@@ -299,9 +295,7 @@ public sealed class StackedFixtureTests
 
         run.Report.Features
             .Where(entry => mine.Contains(entry.Id, StringComparer.Ordinal))
-            .Where(static entry => entry.Status != FeatureStatus.Rendered)
-            .Select(static entry => entry.Detail)
-            .ShouldBe([CellContentLayout.AccountingUnderlineDetail], "the two accounting underlines do not stand where Excel has them");
+            .ShouldAllBe(static entry => entry.Status == FeatureStatus.Rendered);
 
         // And nothing was recorded under the angled arm's id: 255 is not an angle, so a stacked cell
         // filed under `F-LAY-rotation` would be this pass claiming a decision it did not make.

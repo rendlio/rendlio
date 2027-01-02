@@ -33,14 +33,12 @@ namespace Rendlio.Text;
 /// decoration — and not the shaped run §6.4 may have cut it into. So one styled run gets one rule
 /// spanning <see cref="ShapedLine.RunAdvancesPt"/>, measured from the metrics of the face that drew
 /// its first glyph. Which of those two units §8 means, when a fallback hop splits one styled run
-/// across two faces, is <b>FS-06 OPEN-15</b>: the split case and a cell whose several runs each ask
-/// for an accounting kind are two faces of the one unanswered question, and the reading implemented
-/// here is stated in that row.
+/// across two faces, is <b>FS-06 OPEN-15</b>, and the reading implemented here is stated in that row.
 /// </para>
 /// <para>
-/// <b>What it does not do.</b> It computes no cell geometry: the accounting span is
-/// <see cref="CellContentSpan"/>, which is FS-03's to compute and this front's to consume, and the
-/// ops it returns are in the segment's own coordinates like the ones it was given. It reads no font
+/// <b>What it does not do.</b> It computes no cell geometry: the accounting underline is the cell's
+/// (<see cref="CellUnderline"/>), so FS-03 says where it lies, and the ops returned here are in the
+/// segment's own coordinates like the ones that came in. It reads no font
 /// bytes of its own either — the faces are the ones <see cref="TextShaper"/> already resolved and
 /// shaped with.
 /// </para>
@@ -98,7 +96,7 @@ public sealed class TextDecorator
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// A run's underline is not one of the five <c>ST_UnderlineValues</c>, or the segment's
-    /// accounting span is not finite and non-negative.
+    /// accounting underline is no finite rectangle.
     /// </exception>
     public IReadOnlyList<IrOp> Decorate(DecoratedSegment segment, ReportLocation location)
     {
@@ -119,9 +117,8 @@ public sealed class TextDecorator
     /// would drop the entry silently, which FS-00 §10 does not allow.
     /// </para>
     /// <para>
-    /// Each segment is decorated independently, and its own <see cref="DecoratedSegment.ContentSpan"/>
-    /// is used: the span is stated in the segment's coordinates, and a wrapped cell that FS-03 then
-    /// centred gives its segments different origins over one content box.
+    /// Each segment is decorated independently. The accounting underline of the cell comes with one of
+    /// them (<see cref="DecoratedSegment.Underline"/>), in the coordinates of that one.
     /// </para>
     /// </remarks>
     /// <param name="segments">The cell's segments, in visual order. May be empty.</param>
@@ -142,7 +139,7 @@ public sealed class TextDecorator
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// A run's underline is not one of the five <c>ST_UnderlineValues</c>, or a segment's accounting
-    /// span is not finite and non-negative.
+    /// underline is no finite rectangle.
     /// </exception>
     public IReadOnlyList<IReadOnlyList<IrOp>> DecorateCell(
         IReadOnlyList<DecoratedSegment> segments,
@@ -181,7 +178,7 @@ public sealed class TextDecorator
     /// corresponding <c>TextRun</c> of a stacked cell is a cluster, and each cluster's rules follow
     /// its own ops with the span, the size and the baseline that cluster was drawn at. Nothing here
     /// decides a rectangle: <c>DecorationGeometry</c> is the table, exactly as it is for a
-    /// horizontal segment, and its two OPEN-5 constants have one home.
+    /// horizontal segment.
     /// </para>
     /// <para>
     /// <b>One decoration for the stack,</b> which is of one run. A stack of several is <see cref="DecorateStackRuns"/>.
@@ -189,11 +186,8 @@ public sealed class TextDecorator
     /// <para>
     /// <b>The ops come back in the stack's own coordinates</b> — the ones
     /// <see cref="ShapedVerticalText.Ops"/> is already in, which are whatever
-    /// <see cref="VerticalStackOrigin"/> the caller shaped with — and
-    /// <see cref="DecoratedSegment.ContentSpan"/>'s convention holds here too:
-    /// <see cref="CellContentSpan.XPt"/> is measured in that same frame. A caller that shaped at
-    /// the stack's own origin and translates afterwards passes a span in the stack's coordinates and
-    /// translates the rules with the glyphs.
+    /// <see cref="VerticalStackOrigin"/> the caller shaped with. An accounting underline is not drawn
+    /// under stacked text (measured), so none comes in.
     /// </para>
     /// <para>
     /// <b>A cluster that drew nothing is not decorated</b>, on the same stance
@@ -204,10 +198,6 @@ public sealed class TextDecorator
     /// </remarks>
     /// <param name="stack">The stack, as <see cref="TextShaper.ShapeVertical"/> returned it.</param>
     /// <param name="decoration">What the stack's one run asks for.</param>
-    /// <param name="contentSpan">
-    /// FS-06 §8's accounting span, in the stack's own coordinates. Read only by the two accounting
-    /// kinds; pass <see cref="CellContentSpan.Unavailable"/> when neither is asked for.
-    /// </param>
     /// <param name="location">The cell — where the report should say this happened.</param>
     /// <param name="occasion">
     /// Whether this call is the cell's first, and so the one its entries are recorded on — exactly
@@ -219,13 +209,11 @@ public sealed class TextDecorator
     /// <paramref name="stack"/> or <paramref name="location"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="decoration"/>'s underline is not one of the five <c>ST_UnderlineValues</c>, or
-    /// <paramref name="contentSpan"/> is not finite and non-negative.
+    /// <paramref name="decoration"/>'s underline is not one of the five <c>ST_UnderlineValues</c>.
     /// </exception>
     public IReadOnlyList<IrOp> DecorateStack(
         ShapedVerticalText stack,
         RunDecoration decoration,
-        CellContentSpan contentSpan,
         ReportLocation location,
         CellOccasion occasion = CellOccasion.First)
     {
@@ -240,13 +228,12 @@ public sealed class TextDecorator
                 "A run's underline must be one of the five ST_UnderlineValues (FS-01 §5).");
         }
 
-        return DecorateStackRuns(stack, [decoration], contentSpan, location, occasion);
+        return DecorateStackRuns(stack, [decoration], location, occasion);
     }
 
     /// <summary>The same for a stack of several runs, each with rules of its own.</summary>
     /// <param name="stack">The stack, as <see cref="TextShaper.ShapeVerticalRuns"/> returned it.</param>
     /// <param name="decorations">What each run asks for, by <see cref="StackedCluster.Run"/>.</param>
-    /// <param name="contentSpan">FS-06 §8's accounting span, in the stack's own coordinates.</param>
     /// <param name="location">The cell — where the report should say this happened.</param>
     /// <param name="occasion">Whether this call is the cell's first, and so the one its entries are recorded on.</param>
     /// <returns>The stack's ops in paint order: each cluster's <c>text</c> ops, then its rules.</returns>
@@ -254,13 +241,11 @@ public sealed class TextDecorator
     /// <paramref name="stack"/>, <paramref name="decorations"/> or <paramref name="location"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// An underline is not one of the five <c>ST_UnderlineValues</c>, or <paramref name="contentSpan"/> is not finite and
-    /// non-negative.
+    /// An underline is not one of the five <c>ST_UnderlineValues</c>.
     /// </exception>
     public IReadOnlyList<IrOp> DecorateStackRuns(
         ShapedVerticalText stack,
         IReadOnlyList<RunDecoration> decorations,
-        CellContentSpan contentSpan,
         ReportLocation location,
         CellOccasion occasion = CellOccasion.First)
     {
@@ -278,14 +263,6 @@ public sealed class TextDecorator
                     "A run's underline must be one of the five ST_UnderlineValues (FS-01 §5).");
             }
         }
-
-        CheckSpan(contentSpan.XPt, index: 0, nameof(CellContentSpan.XPt), nameof(contentSpan));
-        CheckSpan(
-            contentSpan.WidthPt,
-            index: 0,
-            nameof(CellContentSpan.WidthPt),
-            nameof(contentSpan),
-            nonNegative: true);
 
         lock (_gate)
         {
@@ -320,8 +297,7 @@ public sealed class TextDecorator
                         AdvancePt: cluster.AdvancePt,
                         SizePt: line.RunPlacements[0].EffectiveSizePt,
                         YBaselinePt: cluster.YBaselinePt,
-                        Rgba: stack.Ops[cluster.FirstOp].Rgba,
-                        ContentSpan: contentSpan)));
+                        Rgba: stack.Ops[cluster.FirstOp].Rgba)));
             }
 
             Report(drawn, occasion, location);
@@ -348,15 +324,6 @@ public sealed class TextDecorator
     /// is zero, draws its underline and no strike, and the entry it earns is
     /// <c>F-TXT-underline</c> alone. FS-09 §6's <c>rendered</c> names the cell it happened in, so the
     /// other reading would point a reader at a cell to see a rule that is not there.
-    /// </para>
-    /// <para>
-    /// <b><c>rendered</c>, and not <c>approximated</c>, even though the accounting rows are
-    /// provisional.</b> Two of <c>DecorationGeometry</c>'s constants are open under FS-06 OPEN-5, and
-    /// FS-09 §3's <c>approximated</c> is for a conversion that deviated from the FS — not for a
-    /// conversion that followed an FS whose own number is still to be measured. The distinction is
-    /// the one <see cref="TextShaper"/> already draws for §7's three OPEN-4 factors and §5's OPEN-2
-    /// padding: an <c>approximated</c> here would tell a user their workbook had been approximated by
-    /// every open question in the specification.
     /// </para>
     /// <para>
     /// <b>No warning.</b> FS-06's W5xxx table has no code for a decoration, and FS-00 §8 closes the
@@ -456,11 +423,10 @@ public sealed class TextDecorator
                     AdvancePt: line.RunAdvancesPt[styledRunIndex],
                     SizePt: line.RunPlacements[styledRunIndex].EffectiveSizePt,
                     YBaselinePt: line.RunPlacements[styledRunIndex].YBaselinePt,
-                    Rgba: first.Op.Rgba,
-                    ContentSpan: segment.ContentSpan)));
+                    Rgba: first.Op.Rgba)));
         }
 
-        return (ops, drawn);
+        return (ops, drawn.Or(DecorationGeometry.AppendUnderline(ops, segment.Underline)));
     }
 
     /// <summary>FS-06 §5's metrics of one face, read once per <c>IrFontId</c> per conversion.</summary>
@@ -483,7 +449,7 @@ public sealed class TextDecorator
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <see cref="DecoratedSegment"/> and <see cref="CellContentSpan"/> validate nothing of their
+    /// <see cref="DecoratedSegment"/> and <see cref="CellUnderline"/> validate nothing of their
     /// own, so this is where a caller's mistake is named. Two of the three checks are the ones a
     /// caller can plausibly get wrong and that would otherwise fail silently:
     /// </para>
@@ -494,7 +460,7 @@ public sealed class TextDecorator
     /// there were;
     /// </item>
     /// <item>
-    /// a non-finite or negative span puts a NaN or an inside-out rectangle in the IR, which FS-08 §7
+    /// a line that is not finite, or shorter than nothing, puts a NaN or an inside-out rectangle in the IR, which FS-08 §7
     /// rejects far downstream of the call that caused it.
     /// </item>
     /// </list>
@@ -536,23 +502,26 @@ public sealed class TextDecorator
                     nameof(segments));
             }
 
-            CheckSpan(segment.ContentSpan.XPt, index, nameof(CellContentSpan.XPt), nameof(segments));
-            CheckSpan(
-                segment.ContentSpan.WidthPt,
-                index,
-                nameof(CellContentSpan.WidthPt),
-                nameof(segments),
-                nonNegative: true);
+            Check(segment.Underline, index, nameof(segments));
         }
     }
 
-    /// <summary>One coordinate of an accounting span: finite, and for a width also not negative.</summary>
+    private static void Check(CellUnderline line, int index, string parameter)
+    {
+        Check(line.XPt, index, nameof(CellUnderline.XPt), parameter);
+        Check(line.WidthPt, index, nameof(CellUnderline.WidthPt), parameter, nonNegative: true);
+        Check(line.TopPt, index, nameof(CellUnderline.TopPt), parameter);
+        Check(line.HeightPt, index, nameof(CellUnderline.HeightPt), parameter, nonNegative: true);
+        Check(line.StepPt, index, nameof(CellUnderline.StepPt), parameter, nonNegative: true);
+    }
+
+    /// <summary>One number of an accounting underline: finite, and for a length also not negative.</summary>
     /// <param name="value">The value.</param>
     /// <param name="index">Which segment it came from.</param>
-    /// <param name="member">Which member of the span it is.</param>
+    /// <param name="member">Which member of the line it is.</param>
     /// <param name="parameter">The public parameter to blame.</param>
     /// <param name="nonNegative">Whether the value is a length.</param>
-    private static void CheckSpan(
+    private static void Check(
         double value,
         int index,
         string member,
@@ -567,7 +536,7 @@ public sealed class TextDecorator
                 parameter,
                 value,
                 FormattableString.Invariant(
-                    $"Segment {index}'s accounting span has {member} = {value}: the span is a finite rectangle in the segment's own coordinates, and its width is a length (FS-00 §6)."));
+                    $"Segment {index}'s accounting underline has {member} = {value}: it is a finite rectangle in the segment's own coordinates, and its width and height are lengths (FS-00 §6)."));
         }
     }
 }

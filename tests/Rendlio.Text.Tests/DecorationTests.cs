@@ -60,8 +60,8 @@ public sealed class DecorationTests
     /// </remarks>
     private const double SizePt = 80.0;
 
-    /// <summary>The span the accounting cases below are given: an unmistakable one.</summary>
-    private static readonly CellContentSpan Span = new(-7.0, 200.0);
+    /// <summary>The accounting underline of a cell: two lines, in a colour and at a place that no run here has.</summary>
+    private static readonly CellUnderline Line = new(XPt: -7.0, WidthPt: 200.0, TopPt: 21.0, HeightPt: 1.5, StepPt: 3.25, Rgba: 0xC0FFEEFFu);
 
     /// <summary>The colour every rule below carries.</summary>
     private const uint Rgba = 0x1A2B3CFFu;
@@ -85,15 +85,15 @@ public sealed class DecorationTests
     /// <summary>The glyph <c>A</c> maps to — the one above <c>.notdef</c>.</summary>
     private const int FlatStrikeGlyph = 1;
 
-    /// <summary>The four underline kinds and how many rules each draws.</summary>
+    /// <summary>The underline kinds and how many rules each draws for a run: an accounting one is the cell's.</summary>
     /// <returns>One row per kind.</returns>
     public static TheoryData<UnderlineKind, int> UnderlineKinds() => new()
     {
         { UnderlineKind.None, 0 },
         { UnderlineKind.Single, 1 },
         { UnderlineKind.Double, 2 },
-        { UnderlineKind.SingleAccounting, 1 },
-        { UnderlineKind.DoubleAccounting, 2 },
+        { UnderlineKind.SingleAccounting, 0 },
+        { UnderlineKind.DoubleAccounting, 0 },
     };
 
     /// <summary>Sizes either side of the floor's boundary on <see cref="Round"/>.</summary>
@@ -152,18 +152,28 @@ public sealed class DecorationTests
     }
 
     [Fact]
-    public void The_accounting_kinds_sit_one_thickness_lower_and_span_the_supplied_box()
+    public void The_accounting_underline_lies_where_the_cell_says()
     {
-        // pos + t = 15, and the span is the caller's (−7, 200) rather than the run's (3, 40).
-        Rects(new RunDecoration(UnderlineKind.SingleAccounting, Strike: false))
-            .ShouldHaveSingleItem()
-            .ShouldBe(new IrRect(-7.0, 15.0, 200.0, 5.0));
-
-        Rects(new RunDecoration(UnderlineKind.DoubleAccounting, Strike: false)).ShouldBe(
+        Underline(Line).ShouldBe(
         [
-            new IrRect(-7.0, 15.0, 200.0, 5.0),
-            new IrRect(-7.0, 25.0, 200.0, 5.0),
+            new IrRect(-7.0, 21.0, 200.0, 1.5),
+            new IrRect(-7.0, 24.25, 200.0, 1.5),
         ]);
+
+        // One line has no step to a second.
+        Underline(Line with { StepPt = 0.0 }).ShouldBe([new IrRect(-7.0, 21.0, 200.0, 1.5)]);
+
+        static IEnumerable<IrRect> Underline(CellUnderline line)
+        {
+            List<IrOp> ops = [];
+            DecorationGeometry.AppendUnderline(ops, line).ShouldBe(new DrawnKinds(Underline: true, Strike: false));
+            return ops.Select(op =>
+            {
+                IrFillRectOp rule = op.ShouldBeOfType<IrFillRectOp>();
+                rule.Rgba.ShouldBe(line.Rgba);
+                return rule.Rect;
+            });
+        }
     }
 
     [Fact]
@@ -223,11 +233,11 @@ public sealed class DecorationTests
     public void A_rule_that_would_paint_nothing_is_not_emitted()
     {
         // Two reachable cases, and both draw literally nothing:
-        // an accounting kind over the span a caller with no cell geometry passes,
-        Rects(new RunDecoration(UnderlineKind.SingleAccounting, Strike: false), span: CellContentSpan.Unavailable)
-            .ShouldBeEmpty();
-        Rects(new RunDecoration(UnderlineKind.DoubleAccounting, Strike: false), span: CellContentSpan.Unavailable)
-            .ShouldBeEmpty();
+        // the accounting underline of a cell that has none, or that is too narrow for it,
+        List<IrOp> ops = [];
+        DecorationGeometry.AppendUnderline(ops, CellUnderline.None).ShouldBe(DrawnKinds.None);
+        DecorationGeometry.AppendUnderline(ops, Line with { WidthPt = 0.0 }).ShouldBe(DrawnKinds.None);
+        ops.ShouldBeEmpty();
 
         // and a face that states a zero strikeout size. The underline cannot reach zero height —
         // §8's floor is positive — so this is the only zero-height case there is.
@@ -251,12 +261,12 @@ public sealed class DecorationTests
         Decorated(new RunDecoration(UnderlineKind.Single, Strike: true), metrics: Round with { StrikeThickness = 0.0 })
             .Drawn.ShouldBe(new DrawnKinds(Underline: true, Strike: false));
 
-        // An accounting kind over the span a caller with no cell geometry passes: the mirror image.
+        // An accounting kind, whose line is the cell's: the mirror image.
         foreach (UnderlineKind accounting in (ReadOnlySpan<UnderlineKind>)[
             UnderlineKind.SingleAccounting,
             UnderlineKind.DoubleAccounting])
         {
-            Decorated(new RunDecoration(accounting, Strike: true), span: CellContentSpan.Unavailable)
+            Decorated(new RunDecoration(accounting, Strike: true))
                 .Drawn.ShouldBe(new DrawnKinds(Underline: false, Strike: true));
         }
 
@@ -299,7 +309,7 @@ public sealed class DecorationTests
         metrics.UnderlineThickness.ShouldBeGreaterThan(0.0);
 
         IReadOnlyList<IrOp> ops = run.Decorator.Decorate(
-            new DecoratedSegment(line, [new RunDecoration(UnderlineKind.Single, Strike: true)], Span),
+            new DecoratedSegment(line, [new RunDecoration(UnderlineKind.Single, Strike: true)]),
             TestLocations.Cell);
 
         // One rule, and it is the underline: §8 puts it below the baseline where the strike would
@@ -313,43 +323,22 @@ public sealed class DecorationTests
     }
 
     [Fact]
-    public void A_cell_whose_accounting_rule_was_dropped_records_only_the_strike()
+    public void A_run_that_asks_for_an_accounting_underline_in_a_cell_without_one_records_only_its_strike()
     {
         using var run = new ShaperRun(TestOptions.Default);
 
-        // The same seam from the other side, and this one needs no special face: the accounting span
-        // is an input (FS-03 §8.5 is what will compute it), and a caller that has none passes
-        // CellContentSpan.Unavailable. The strike spans the run's own advance, so it survives.
+        // The same seam from the other side, and this one needs no special face: the line is the
+        // cell's, and Excel draws none where only a run asks for it. The strike is the run's own.
         IReadOnlyList<IrOp> ops = run.Decorator.Decorate(
             new DecoratedSegment(
                 run.ShapeText("A"),
-                [new RunDecoration(UnderlineKind.DoubleAccounting, Strike: true)],
-                CellContentSpan.Unavailable),
+                [new RunDecoration(UnderlineKind.DoubleAccounting, Strike: true)]),
             TestLocations.Cell);
 
         ops.OfType<IrFillRectOp>().ShouldHaveSingleItem().Rect.Y.ShouldBeLessThan(0.0);
 
         run.Feature(Features.F_TXT_Strike, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
         run.FeatureEntries.ShouldNotContain((Features.F_TXT_Underline, FeatureStatus.Rendered));
-    }
-
-    [Fact]
-    public void Only_the_accounting_kinds_read_the_supplied_span()
-    {
-        // The falsifiable half of "the span is an input": moving it must not move the other three
-        // decorations by so much as a rounding.
-        var elsewhere = new CellContentSpan(1000.0, 2000.0);
-
-        foreach (RunDecoration decoration in (ReadOnlySpan<RunDecoration>)[
-            new(UnderlineKind.Single, Strike: false),
-            new(UnderlineKind.Double, Strike: false),
-            new(UnderlineKind.None, Strike: true)])
-        {
-            Rects(decoration, span: elsewhere).ShouldBe(Rects(decoration));
-        }
-
-        Rects(new RunDecoration(UnderlineKind.SingleAccounting, Strike: false), span: elsewhere)
-            .ShouldNotBe(Rects(new RunDecoration(UnderlineKind.SingleAccounting, Strike: false)));
     }
 
     [Fact]
@@ -370,8 +359,7 @@ public sealed class DecorationTests
         IReadOnlyList<IrOp> ops = run.Decorator.Decorate(
             new DecoratedSegment(
                 line,
-                [new RunDecoration(UnderlineKind.Double, Strike: true), RunDecoration.None],
-                Span),
+                [new RunDecoration(UnderlineKind.Double, Strike: true), RunDecoration.None]),
             TestLocations.Cell);
 
         ops.ShouldHaveSingleItem().ShouldBeOfType<IrTextOp>();
@@ -385,7 +373,7 @@ public sealed class DecorationTests
         using var run = new ShaperRun(TestOptions.Default);
 
         ShapedLine line = run.ShapeText("A");
-        run.Decorator.Decorate(new DecoratedSegment(line, [RunDecoration.None], Span), TestLocations.Cell)
+        run.Decorator.Decorate(new DecoratedSegment(line, [RunDecoration.None]), TestLocations.Cell)
             .ShouldHaveSingleItem()
             .ShouldBeOfType<IrTextOp>();
 
@@ -406,8 +394,7 @@ public sealed class DecorationTests
         [
             .. Enumerable.Range(0, 3).Select(_ => new DecoratedSegment(
                 run.ShapeText("A"),
-                [new RunDecoration(UnderlineKind.Single, Strike: true)],
-                Span)),
+                [new RunDecoration(UnderlineKind.Single, Strike: true)])),
         ];
 
         run.Decorator.DecorateCell(segments, TestLocations.Cell).Count.ShouldBe(3);
@@ -417,7 +404,7 @@ public sealed class DecorationTests
 
         // A second cell is a second occurrence of the same aggregate entry, with a second location.
         run.Decorator.DecorateCell(
-            [new DecoratedSegment(run.ShapeText("A"), [new RunDecoration(UnderlineKind.Single, false)], Span)],
+            [new DecoratedSegment(run.ShapeText("A"), [new RunDecoration(UnderlineKind.Single, false)])],
             TestLocations.OtherCell);
 
         FeatureEntry underline = run.Feature(Features.F_TXT_Underline, FeatureStatus.Rendered).ShouldNotBeNull();
@@ -431,7 +418,7 @@ public sealed class DecorationTests
         using var run = new ShaperRun(TestOptions.Default);
 
         run.Decorator.Decorate(
-            new DecoratedSegment(run.ShapeText("A"), [new RunDecoration(UnderlineKind.None, true)], Span),
+            new DecoratedSegment(run.ShapeText("A"), [new RunDecoration(UnderlineKind.None, true)]),
             TestLocations.Cell);
 
         run.Feature(Features.F_TXT_Strike, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
@@ -443,19 +430,13 @@ public sealed class DecorationTests
     }
 
     [Fact]
-    public void The_status_is_rendered_even_though_the_accounting_rows_are_provisional()
+    public void A_cell_with_an_accounting_underline_is_rendered_whatever_its_runs_ask_for()
     {
         using var run = new ShaperRun(TestOptions.Default);
 
-        // FS-09 §3's `approximated` is for a conversion that deviated from the FS, not for one that
-        // followed an FS whose own number is still to be measured (FS-06 OPEN-5). The same
-        // distinction TextShaper draws for §7's OPEN-4 factors and §5's OPEN-2 padding.
-        run.Decorator.Decorate(
-            new DecoratedSegment(
-                run.ShapeText("A"),
-                [new RunDecoration(UnderlineKind.DoubleAccounting, Strike: false)],
-                Span),
-            TestLocations.Cell);
+        // The run asks for nothing: the line is the cell's.
+        run.Decorator.Decorate(new DecoratedSegment(run.ShapeText("A"), [RunDecoration.None], Line), TestLocations.Cell)
+            .OfType<IrFillRectOp>().Count().ShouldBe(2);
 
         run.FeatureEntries.ShouldContain((Features.F_TXT_Underline, FeatureStatus.Rendered));
         run.FeatureEntries.ShouldNotContain((Features.F_TXT_Underline, FeatureStatus.Approximated));
@@ -480,13 +461,13 @@ public sealed class DecorationTests
         Should.Throw<ArgumentNullException>(() => run.Decorator.Decorate(null!, TestLocations.Cell));
         Should.Throw<ArgumentNullException>(() => run.Decorator.DecorateCell(null!, TestLocations.Cell));
         Should.Throw<ArgumentNullException>(() => run.Decorator.Decorate(
-            new DecoratedSegment(line, [RunDecoration.None], Span),
+            new DecoratedSegment(line, [RunDecoration.None]),
             null!));
         Should.Throw<ArgumentNullException>(() => run.Decorator.Decorate(
-            new DecoratedSegment(null!, [RunDecoration.None], Span),
+            new DecoratedSegment(null!, [RunDecoration.None]),
             TestLocations.Cell));
         Should.Throw<ArgumentNullException>(() => run.Decorator.Decorate(
-            new DecoratedSegment(line, null!, Span),
+            new DecoratedSegment(line, null!),
             TestLocations.Cell));
         Should.Throw<ArgumentNullException>(() => run.Decorator.DecorateCell([null!], TestLocations.Cell));
     }
@@ -508,14 +489,14 @@ public sealed class DecorationTests
         RunDecoration[] decorations = [.. Enumerable.Repeat(RunDecoration.None, count)];
 
         ArgumentException thrown = Should.Throw<ArgumentException>(() => run.Decorator.Decorate(
-            new DecoratedSegment(line, decorations, Span),
+            new DecoratedSegment(line, decorations),
             TestLocations.Cell));
 
         thrown.ParamName.ShouldBe("segments");
         thrown.Message.ShouldContain("index-aligned");
 
         run.Decorator.Decorate(
-            new DecoratedSegment(line, [.. Enumerable.Repeat(RunDecoration.None, 3)], Span),
+            new DecoratedSegment(line, [.. Enumerable.Repeat(RunDecoration.None, 3)]),
             TestLocations.Cell)
             .Count.ShouldBe(3);
     }
@@ -528,32 +509,38 @@ public sealed class DecorationTests
     [InlineData(0.0, double.PositiveInfinity)]
     [InlineData(0.0, -0.001)]
     [InlineData(0.0, -10.0)]
-    public void The_boundary_refuses_an_unusable_accounting_span(double xPt, double widthPt)
+    [InlineData(0.0, 10.0, double.NaN)]
+    [InlineData(0.0, 10.0, double.NegativeInfinity)]
+    [InlineData(0.0, 10.0, 0.0, double.NaN)]
+    [InlineData(0.0, 10.0, 0.0, -1.0)]
+    [InlineData(0.0, 10.0, 0.0, 1.0, double.PositiveInfinity)]
+    [InlineData(0.0, 10.0, 0.0, 1.0, -1.0)]
+    public void The_boundary_refuses_an_accounting_underline_that_is_no_rectangle(
+        double xPt, double widthPt, double topPt = 0.0, double heightPt = 1.0, double stepPt = 0.0)
     {
         using var run = new ShaperRun(TestOptions.Default);
 
         // A NaN or an inside-out rectangle would reach the IR and be rejected by FS-08 §7 far
         // downstream of the call that caused it. Checked whichever kind the runs ask for, because
-        // the span is a property of the segment rather than of a run.
+        // the line is the cell's.
         Should.Throw<ArgumentOutOfRangeException>(() => run.Decorator.Decorate(
-            new DecoratedSegment(run.ShapeText("A"), [RunDecoration.None], new CellContentSpan(xPt, widthPt)),
+            new DecoratedSegment(run.ShapeText("A"), [RunDecoration.None], new CellUnderline(xPt, widthPt, topPt, heightPt, stepPt, Rgba)),
             TestLocations.Cell))
             .ParamName.ShouldBe("segments");
     }
 
     [Fact]
-    public void A_negative_span_origin_is_accepted_because_a_content_box_can_start_left_of_a_segment()
+    public void An_accounting_underline_may_begin_left_of_the_segment()
     {
         using var run = new ShaperRun(TestOptions.Default);
 
-        // The counterpart to the case above: FS-03's content box begins at the cell's inset, and a
-        // centred segment begins to the right of it, so a negative x is a real span and not a
-        // defect. Only the width is a length (FS-00 §6).
+        // The counterpart to the case above: a centred segment begins to the right of the edge the
+        // line of its cell begins at. Only the lengths are not negative (FS-00 §6).
         IReadOnlyList<IrOp> ops = run.Decorator.Decorate(
             new DecoratedSegment(
                 run.ShapeText("A"),
                 [new RunDecoration(UnderlineKind.SingleAccounting, Strike: false)],
-                new CellContentSpan(-40.0, 80.0)),
+                new CellUnderline(-40.0, 80.0, 2.0, 1.0, 0.0, Rgba)),
             TestLocations.Cell);
 
         ops.OfType<IrFillRectOp>().ShouldHaveSingleItem().Rect.X.ShouldBe(-40.0);
@@ -569,8 +556,7 @@ public sealed class DecorationTests
         Should.Throw<ArgumentOutOfRangeException>(() => run.Decorator.Decorate(
             new DecoratedSegment(
                 run.ShapeText("A"),
-                [new RunDecoration((UnderlineKind)99, Strike: false)],
-                Span),
+                [new RunDecoration((UnderlineKind)99, Strike: false)]),
             TestLocations.Cell));
     }
 
@@ -592,7 +578,7 @@ public sealed class DecorationTests
             return ShapedIr.CanonicalOps(
                 inner.Resolver,
                 inner.Decorator.Decorate(
-                    new DecoratedSegment(line, [new RunDecoration(UnderlineKind.Double, true)], Span),
+                    new DecoratedSegment(line, [new RunDecoration(UnderlineKind.Double, true)]),
                     TestLocations.Cell));
         }
     }
@@ -608,8 +594,8 @@ public sealed class DecorationTests
         new RunDecoration(UnderlineKind.Single, Strike: false).Draws.ShouldBeTrue();
         new RunDecoration(UnderlineKind.None, Strike: true).Draws.ShouldBeTrue();
 
-        CellContentSpan.Unavailable.ShouldBe(default(CellContentSpan));
-        CellContentSpan.Unavailable.WidthPt.ShouldBe(0.0);
+        CellUnderline.None.ShouldBe(default(CellUnderline));
+        CellUnderline.None.WidthPt.ShouldBe(0.0);
     }
 
     [Fact]
@@ -625,7 +611,7 @@ public sealed class DecorationTests
         FontMetrics metrics = FontMeasurement.ReadMetrics(run.Resolver.GetFace(0));
 
         IrRect rule = run.Decorator.Decorate(
-            new DecoratedSegment(line, [new RunDecoration(UnderlineKind.Single, Strike: false)], Span),
+            new DecoratedSegment(line, [new RunDecoration(UnderlineKind.Single, Strike: false)]),
             TestLocations.Cell)
             .OfType<IrFillRectOp>()
             .ShouldHaveSingleItem()
@@ -667,7 +653,7 @@ public sealed class DecorationTests
         first.StrikeThickness.ShouldNotBe(second.StrikeThickness);
 
         IReadOnlyList<IrOp> ops = run.Decorator.Decorate(
-            new DecoratedSegment(line, [new RunDecoration(UnderlineKind.Single, Strike: true)], Span),
+            new DecoratedSegment(line, [new RunDecoration(UnderlineKind.Single, Strike: true)]),
             TestLocations.Cell);
 
         // One underline and one strike for the run, after both of its text ops — and not one of each
@@ -705,23 +691,16 @@ public sealed class DecorationTests
     }
 
     [Fact]
-    public void Every_accounting_run_of_one_cell_draws_its_own_full_span_rule_FS06_OPEN15()
+    public void A_cell_has_one_accounting_underline_however_many_of_its_runs_ask_for_it()
     {
         using var run = new ShaperRun(TestOptions.Default);
 
-        // FS-06 OPEN-15 case (b). The accounting span is the CELL's, so a cell whose two runs each ask
-        // for an accounting kind gets two rects over one box; the reading this front implements is the
-        // table read literally — the unit is the run, so the duplicate is emitted rather than deduped
-        // — and whether Excel draws one line or two is that row's second observation. Two colours,
-        // because that is the observation that can tell them apart on a page.
-        const uint firstRgba = 0x11223344u;
-        const uint secondRgba = 0xAABBCCDDu;
+        // Two runs of two colours: one line, in its own colour, over its own length, behind both (measured in Excel).
         var font = new FontKey(ShapedRuns.BundledFamily, Bold: false, Italic: false);
-
         ShapedLine line = run.Shaper.Shape(
             [
-                new StyledRun("Ab", font, ShapedRuns.SizePt, firstRgba),
-                new StyledRun("cd", font, ShapedRuns.SizePt, secondRgba),
+                new StyledRun("Ab", font, ShapedRuns.SizePt, 0x11223344u),
+                new StyledRun("cd", font, ShapedRuns.SizePt, 0xAABBCCDDu),
             ],
             TestLocations.Cell);
 
@@ -732,68 +711,38 @@ public sealed class DecorationTests
                     new RunDecoration(UnderlineKind.SingleAccounting, Strike: false),
                     new RunDecoration(UnderlineKind.SingleAccounting, Strike: false),
                 ],
-                Span),
+                Line with { StepPt = 0.0 }),
             TestLocations.Cell);
 
-        // Interleaved per run even here, where the two rects cover the same box: paint order is a
-        // property of the list (FS-08 §3.1), and the second run's glyphs are painted after the first
-        // run's rule rather than under it.
-        ops.Count.ShouldBe(4);
-        ops[0].ShouldBeOfType<IrTextOp>().Rgba.ShouldBe(firstRgba);
-        ops[2].ShouldBeOfType<IrTextOp>().Rgba.ShouldBe(secondRgba);
+        ops.Count.ShouldBe(3);
+        IrFillRectOp rule = ops[2].ShouldBeOfType<IrFillRectOp>();
+        rule.Rect.ShouldBe(new IrRect(-7.0, 21.0, 200.0, 1.5));
+        rule.Rgba.ShouldBe(Line.Rgba);
 
-        IrFillRectOp firstRule = ops[1].ShouldBeOfType<IrFillRectOp>();
-        IrFillRectOp secondRule = ops[3].ShouldBeOfType<IrFillRectOp>();
-
-        // The same rectangle twice — neither run narrowed the span to its own advance — and each rect
-        // carries its own run's colour (§8's last sentence), which is what makes the duplicate
-        // observable rather than merely present.
-        firstRule.Rect.X.ShouldBe(Span.XPt);
-        firstRule.Rect.W.ShouldBe(Span.WidthPt);
-        firstRule.Rect.W.ShouldBeGreaterThan(line.AdvancePt);
-        secondRule.Rect.ShouldBe(firstRule.Rect);
-        firstRule.Rgba.ShouldBe(firstRgba);
-        secondRule.Rgba.ShouldBe(secondRgba);
-
-        // One cell, one occurrence, however many rules were in it (FS-09 §6).
+        // One cell, one occurrence (FS-09 §6).
         run.Feature(Features.F_TXT_Underline, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
     }
 
     [Fact]
-    public void Each_segment_of_a_cell_is_decorated_over_its_own_span_and_returned_in_order()
+    public void Each_segment_of_a_cell_is_decorated_over_its_own_runs_and_returned_in_order()
     {
         using var run = new ShaperRun(TestOptions.Default);
 
-        // The span is stated in the SEGMENT's coordinates and carried per segment, because a cell
-        // FS-03 wrapped and then centred gives its segments different origins over one content box.
-        // Three segments, three spans, three texts — so a stage that hoisted the first segment's span
-        // to the cell, or handed the op lists back in another order, is a different answer here rather
-        // than a plausible one.
-        CellContentSpan[] spans = [new(-9.0, 60.0), new(0.0, 70.0), new(25.0, 80.0)];
+        // Three segments, and the line of the cell comes with the second alone, in the coordinates of that one.
         string[] texts = ["one", "two", "three"];
-
         DecoratedSegment[] segments =
         [
-            .. Enumerable.Range(0, spans.Length).Select(index => new DecoratedSegment(
-                run.ShapeText(texts[index]),
+            .. texts.Select((text, index) => new DecoratedSegment(
+                run.ShapeText(text),
                 [new RunDecoration(UnderlineKind.SingleAccounting, Strike: false)],
-                spans[index])),
+                index == 1 ? Line with { StepPt = 0.0 } : CellUnderline.None)),
         ];
 
         IReadOnlyList<IReadOnlyList<IrOp>> decorated = run.Decorator.DecorateCell(segments, TestLocations.Cell);
 
-        decorated.Count.ShouldBe(spans.Length);
-        for (int index = 0; index < spans.Length; index++)
-        {
-            IReadOnlyList<IrOp> ops = decorated[index];
-
-            ops.Count.ShouldBe(2, texts[index]);
-            ops[0].ShouldBeOfType<IrTextOp>().Unicode.ShouldBe(texts[index]);
-
-            IrRect rule = ops[1].ShouldBeOfType<IrFillRectOp>().Rect;
-            rule.X.ShouldBe(spans[index].XPt, texts[index]);
-            rule.W.ShouldBe(spans[index].WidthPt, texts[index]);
-        }
+        decorated.Select(static ops => ops[0].ShouldBeOfType<IrTextOp>().Unicode).ShouldBe(texts);
+        decorated.Select(static ops => ops.Count).ShouldBe([1, 2, 1]);
+        decorated[1][1].ShouldBeOfType<IrFillRectOp>().Rect.X.ShouldBe(Line.XPt);
 
         // And the cell is still one occurrence, three segments or not (FS-09 §6).
         run.Feature(Features.F_TXT_Underline, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
@@ -807,8 +756,8 @@ public sealed class DecorationTests
         // The decorations are index-aligned with the STYLED runs, and the loop reads each shaped run's
         // own StyledRunIndex rather than counting the groups it has walked. The two spellings part
         // company only when a run in the MIDDLE shaped to nothing: a counting loop would hand the
-        // third run's rects to the second run's request — here an accounting rule over the whole
-        // content box, where §8 asks for a strike over "B" alone.
+        // third run's rects to the second run's request — here an underline too, where §8 asks for a
+        // strike over "B" alone.
         ShapedLine line = run.Shaper.Shape(
             [ShapedRuns.Of("A"), ShapedRuns.Of("\u0001"), ShapedRuns.Of("B")],
             TestLocations.Cell);
@@ -821,10 +770,9 @@ public sealed class DecorationTests
                 line,
                 [
                     new RunDecoration(UnderlineKind.Single, Strike: false),
-                    new RunDecoration(UnderlineKind.DoubleAccounting, Strike: true),
+                    new RunDecoration(UnderlineKind.Double, Strike: true),
                     new RunDecoration(UnderlineKind.None, Strike: true),
-                ],
-                Span),
+                ]),
             TestLocations.Cell);
 
         ops.Count.ShouldBe(4);
@@ -838,14 +786,11 @@ public sealed class DecorationTests
         underline.W.ShouldBe(line.RunAdvancesPt[0]);
 
         // and the third run's strike, above its baseline and over the third advance. The second run's
-        // two accounting rules are nowhere in the segment, and the span's own x is the tell — no rule
-        // this cell may carry starts there.
+        // three rules are nowhere in the segment.
         IrRect strike = ops[3].ShouldBeOfType<IrFillRectOp>().Rect;
         strike.Y.ShouldBeLessThan(0.0);
         strike.X.ShouldBe(line.Ops[1].XPt);
         strike.W.ShouldBe(line.RunAdvancesPt[2]);
-
-        ops.OfType<IrFillRectOp>().ShouldNotContain(static rect => rect.Rect.X == Span.XPt);
     }
 
     [Fact]
@@ -866,8 +811,7 @@ public sealed class DecorationTests
                 AdvancePt: 40.0,
                 SizePt: SizePt,
                 YBaselinePt: 0.0,
-                Rgba: Rgba,
-                ContentSpan: Span)))
+                Rgba: Rgba)))
             .ParamName.ShouldBe("decoration");
 
         ops.ShouldBeEmpty("the strikethrough is not appended past the refusal either");
@@ -882,10 +826,10 @@ public sealed class DecorationTests
         // -asked-for matter at all: an entry taken from the request would send a reader to a cell to
         // see a rule that is not there. Two cells, and only the first draws a strike.
         run.Decorator.Decorate(
-            new DecoratedSegment(run.ShapeText("A"), [new RunDecoration(UnderlineKind.Single, Strike: true)], Span),
+            new DecoratedSegment(run.ShapeText("A"), [new RunDecoration(UnderlineKind.Single, Strike: true)]),
             TestLocations.Cell);
         run.Decorator.Decorate(
-            new DecoratedSegment(run.ShapeText("B"), [new RunDecoration(UnderlineKind.Double, Strike: false)], Span),
+            new DecoratedSegment(run.ShapeText("B"), [new RunDecoration(UnderlineKind.Double, Strike: false)]),
             TestLocations.OtherCell);
 
         FeatureEntry underline = run.Feature(Features.F_TXT_Underline, FeatureStatus.Rendered).ShouldNotBeNull();
@@ -925,13 +869,13 @@ public sealed class DecorationTests
         string[] expected =
         [
             .. texts.Select(text => Describe(alone.Decorator.Decorate(
-                new DecoratedSegment(alone.Shape(ShapedRuns.Of(text, TextFixtures.SansFamily)), [decoration], Span),
+                new DecoratedSegment(alone.Shape(ShapedRuns.Of(text, TextFixtures.SansFamily)), [decoration]),
                 TestLocations.Cell))),
         ];
 
         string[] results = new string[Threads];
         Parallel.For(0, Threads, index => results[index] = Describe(run.Decorator.Decorate(
-            new DecoratedSegment(lines[index % lines.Length], [decoration], Span),
+            new DecoratedSegment(lines[index % lines.Length], [decoration]),
             TestLocations.Cell)));
 
         for (int index = 0; index < Threads; index++)
@@ -979,16 +923,14 @@ public sealed class DecorationTests
     /// <param name="decoration">What the run asks for.</param>
     /// <param name="sizePt">The run's effective size; <see cref="SizePt"/> unless a case is about the size.</param>
     /// <param name="advancePt">The run's advance width.</param>
-    /// <param name="span">The accounting span.</param>
     /// <param name="metrics">The face's metrics.</param>
     /// <returns>The rects, in paint order.</returns>
     private static List<IrRect> Rects(
         RunDecoration decoration,
         double sizePt = SizePt,
         double advancePt = 40.0,
-        CellContentSpan? span = null,
         FontMetrics? metrics = null) =>
-        Decorated(decoration, sizePt, advancePt, span, metrics).Rects;
+        Decorated(decoration, sizePt, advancePt, metrics).Rects;
 
     /// <summary>
     /// The same call, with the answer the geometry gives about what it drew — the input to FS-06 §8's
@@ -997,14 +939,12 @@ public sealed class DecorationTests
     /// <param name="decoration">What the run asks for.</param>
     /// <param name="sizePt">The run's effective size.</param>
     /// <param name="advancePt">The run's advance width.</param>
-    /// <param name="span">The accounting span.</param>
     /// <param name="metrics">The face's metrics.</param>
     /// <returns>The rects in paint order, and the kinds the geometry says it emitted.</returns>
     private static (List<IrRect> Rects, DrawnKinds Drawn) Decorated(
         RunDecoration decoration,
         double sizePt = SizePt,
         double advancePt = 40.0,
-        CellContentSpan? span = null,
         FontMetrics? metrics = null)
     {
         List<IrOp> ops = [];
@@ -1017,8 +957,7 @@ public sealed class DecorationTests
                 AdvancePt: advancePt,
                 SizePt: sizePt,
                 YBaselinePt: 0.0,
-                Rgba: Rgba,
-                ContentSpan: span ?? Span));
+                Rgba: Rgba));
 
         foreach (IrOp op in ops)
         {

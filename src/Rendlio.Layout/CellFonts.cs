@@ -159,7 +159,7 @@ internal sealed class CellFonts
 
         if (props is null)
         {
-            return new StyledRun(text, font.Key, font.SizePt, TextRgba(font, colorOverride, null), font.VertAlign);
+            return new StyledRun(text, font.Key, font.SizePt, TextRgba(font, colorOverride, null), font.VertAlign) { Underline = font.Underline };
         }
 
         var key = new FontKey(
@@ -172,7 +172,10 @@ internal sealed class CellFonts
             key,
             Size(props.SizePt) ?? font.SizePt,
             TextRgba(font, colorOverride, props.Color),
-            props.VertAlign ?? font.VertAlign);
+            props.VertAlign ?? font.VertAlign)
+        {
+            Underline = props.Underline ?? font.Underline,
+        };
     }
 
     /// <summary>
@@ -231,7 +234,7 @@ internal sealed class CellFonts
     internal double BaselinePt(CellFont font)
     {
         ArgumentNullException.ThrowIfNull(font);
-        return _printed.BaselinePt(Math.Max(ExcelFonts.Of(font.Key).Line(font.SizePt).DescentPx, _printed.DisplayDescentPx));
+        return _printed.BaselinePt(Math.Max(ExcelFonts.Of(font.Key).Line(font.SizePt, font.VertAlign, font.Underline).DescentPx, _printed.DisplayDescentPx));
     }
 
     /// <summary>

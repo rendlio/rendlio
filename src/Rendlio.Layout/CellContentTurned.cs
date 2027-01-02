@@ -12,12 +12,6 @@ namespace Rendlio.Layout;
 /// <summary>FS-03 §8.6: text that is turned, and text that is stacked.</summary>
 internal sealed partial class CellContentLayout
 {
-    /// <summary>What stands beside <c>F-TXT-underline</c> for stacked letters with an accounting underline.</summary>
-    internal const string StackedAccountingDetail =
-        "This text is stacked and has an accounting underline. Excel draws no line under stacked letters, and sets them "
-        + "further apart where the underline is an accounting one; this release draws no line either and leaves them as "
-        + "close as without it.";
-
     /// <summary>What stands beside <c>F-LAY-rotation</c> for slanted letters that Excel prints level.</summary>
     internal const string LevelLettersDetail =
         "This text stands at a slant and has letters that are not in the code page of its font. Excel prints those letters "
@@ -59,6 +53,8 @@ internal sealed partial class CellContentLayout
     /// <param name="horizontal">Its row of §8.2.</param>
     /// <param name="pieces">Its text, divided into lines.</param>
     /// <param name="shaped">The same, shaped.</param>
+    /// <param name="font">The cell's font.</param>
+    /// <param name="colorOverride">The colour its format gives it, if any.</param>
     /// <param name="wraps">Whether it was divided by the length of the lines.</param>
     /// <param name="shortened">Whether it is a number that does not fit and is shown shorter, or as hashes.</param>
     /// <param name="overRows">Whether its row does not cut it at a right angle, however long it is.</param>
@@ -77,6 +73,8 @@ internal sealed partial class CellContentLayout
         HorizontalRule horizontal,
         Pieces pieces,
         ShapedCell shaped,
+        CellFont font,
+        uint? colorOverride,
         bool wraps,
         bool shortened,
         bool overRows,
@@ -155,10 +153,20 @@ internal sealed partial class CellContentLayout
             : null;
         record.Add(Features.F_LAY_Rotation, deviation is null ? FeatureStatus.Rendered : FeatureStatus.Approximated, deviation);
 
-        double longest = lengths.Length == 0 ? 0.0 : lengths.Max();
-        ReportAccounting(pieces, longest, record);
-        List<IReadOnlyList<IrOp>> painted = Paint(
-            pieces, shaped, placements, stretched, new ContentBox(0.0, longest), location, record.Occasion);
+        ReportAccounting(pieces, record);
+
+        // An accounting underline lies below each line and is as long as that (measured).
+        Dictionary<int, CellRule> rules = [];
+        for (int line = 0; line < lengths.Length && IsAccounting(font.Underline); line++)
+        {
+            if (lineOf.IndexOf(line) is >= 0 and int first && lengths[line] > 0.0)
+            {
+                uint rgba = CellFonts.TextRgba(font, colorOverride, runColor: null);
+                rules.Add(first, RuleOf(site, font, sizePt, vertical: null, new ContentBox(0.0, lengths[line]), rgba, location));
+            }
+        }
+
+        List<IReadOnlyList<IrOp>> painted = Paint(pieces, shaped, placements, stretched, rules, location, record.Occasion);
 
         double cos = DegreeTrig.Cos(frame.Angle);
         double sin = DegreeTrig.Sin(frame.Angle);
@@ -383,11 +391,6 @@ internal sealed partial class CellContentLayout
             return null;
         }
 
-        if (decorations.Exists(IsAccounting))
-        {
-            record.Add(Features.F_TXT_Underline, FeatureStatus.Approximated, StackedAccountingDetail);
-        }
-
         ExcelFont excel = _fonts.ExcelOf(_fonts.Resolve(font.Key, location));
         double widthPt = acrossPt ?? site.WidthPt;
         bool fromTheRight = EastAsian.IsIn(text);
@@ -436,7 +439,7 @@ internal sealed partial class CellContentLayout
         // Excel strikes stacked letters through and draws no line under them, whatever kind their font asks for (measured).
         List<RunDecoration> struck = [.. decorations.Select(static asked => asked with { Underline = UnderlineKind.None })];
         IReadOnlyList<IrOp> ops = struck.Exists(static decoration => decoration.Draws)
-            ? _decorator.DecorateStackRuns(stack, struck, new CellContentSpan(0.0, 0.0), location, record.Occasion)
+            ? _decorator.DecorateStackRuns(stack, struck, location, record.Occasion)
             : stack.Ops;
 
         IrRect allowed = OnPage(site, new IrRect(0.0, 0.0, widthPt, site.HeightPt));
@@ -560,7 +563,7 @@ internal sealed partial class CellContentLayout
             runs = [.. runs.Select(static run => run with { Text = run.Text.Replace(CellLines.HardBreak, ' ') })];
         }
 
-        var fonts = new Dictionary<(FontKey Font, NumberKey SizePt), StackedPart>();
+        var fonts = new Dictionary<(FontKey Font, NumberKey SizePt, UnderlineKind Underline), StackedPart>();
         LineFill? fill = wraps
             ? new LineFill(
                 roomPx,
@@ -592,14 +595,18 @@ internal sealed partial class CellContentLayout
 
         StackedPart Measured(StyledRun run)
         {
-            if (!fonts.TryGetValue((run.Font, run.SizePt), out StackedPart? part))
+            if (!fonts.TryGetValue((run.Font, run.SizePt, run.Underline), out StackedPart? part))
             {
                 ExcelFont excel = _fonts.ExcelOf(_fonts.Resolve(run.Font, location));
                 double printedPt = run.SizePt * site.Scale;
                 double em = ExcelFont.EmPx(printedPt, PrintedGrid.PrinterDpi);
+
+                // An accounting underline is not drawn below stacked letters, but its room is kept below each of them, and beside
+                // their column (measured).
+                int room = excel.PrintedUnderlinePx(printedPt, run.Underline);
                 part = new StackedPart(
-                    run, 0, excel.PrintedLinePx(printedPt), site.Scale * excel.PrintedLinePx(run.SizePt), excel.Ascent * em, excel.Descent * em);
-                fonts.Add((run.Font, run.SizePt), part);
+                    run, 0, excel.PrintedLinePx(printedPt) + room, (site.Scale * excel.PrintedLinePx(run.SizePt)) + room, excel.Ascent * em, excel.Descent * em, room);
+                fonts.Add((run.Font, run.SizePt, run.Underline), part);
             }
 
             return part;
@@ -667,7 +674,8 @@ internal sealed partial class CellContentLayout
     /// <param name="WidthPx">How wide their column is: a line of their font at 100 %, scaled, as turned lines stand apart (measured).</param>
     /// <param name="AscentPx">Their font's ascent.</param>
     /// <param name="DescentPx">Its descent.</param>
-    private sealed record StackedPart(StyledRun Run, int Column, int PitchPx, double WidthPx, double AscentPx, double DescentPx);
+    /// <param name="RoomPx">The room of an accounting underline, which the pitch and the width hold.</param>
+    private sealed record StackedPart(StyledRun Run, int Column, int PitchPx, double WidthPx, double AscentPx, double DescentPx, int RoomPx);
 
     /// <summary>What the letters of one column take.</summary>
     /// <param name="emptyPx">How wide a column without a letter is.</param>
@@ -691,7 +699,7 @@ internal sealed partial class CellContentLayout
             _widthPx = Math.Max(_widthPx, part.WidthPx);
             _headPx += _lastPx == 0.0 ? 0.0 : _pitchPx;
             _pitchPx = part.PitchPx;
-            _lastPx = part.AscentPx + part.DescentPx + (2 * StackedPaddingPx);
+            _lastPx = part.AscentPx + part.DescentPx + part.RoomPx + (2 * StackedPaddingPx);
         }
     }
 }

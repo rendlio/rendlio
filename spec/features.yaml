@@ -129,7 +129,7 @@ features:
   - { id: F-LAY-print-area,      area: LAY, title: "_xlnm.Print_Area incl. multi-range",                milestone: M1,  fs: FS-03, fixtures: [LAY/print-area-multi, LAY/print-area-whole-column, LAY/stray-cell, LAY/printed-pages] }
   - { id: F-LAY-print-errors,    area: LAY, title: "pageSetup/@errors display",                         milestone: M1,  fs: FS-03 }
   - { id: F-LAY-rotation,        area: LAY, title: "text rotation 1–180",                               milestone: M1,  fs: FS-03, fixtures: [LAY/rotation-45, LAY/rotation-wrap, LAY/assembly-order, LAY/turned-cells, LAY/turned-lines] }
-  - { id: F-LAY-row-auto,        area: LAY, title: "auto row height (wrap / LF / rotation / large fonts)", milestone: M1,  fs: FS-03, fixtures: [LAY/row-auto-metrics, LAY/printed-grid, LAY/printed-pages] }
+  - { id: F-LAY-row-auto,        area: LAY, title: "auto row height (wrap / LF / rotation / large fonts)", milestone: M1,  fs: FS-03, fixtures: [LAY/row-auto-metrics, LAY/printed-grid, LAY/printed-pages, LAY/marked-lines] }
   - { id: F-LAY-row-height,      area: LAY, title: "explicit & default row heights, zeroHeight",        milestone: M1,  fs: FS-03, fixtures: [LAY/row-heights, LAY/printed-grid] }
   - { id: F-LAY-row-hidden,      area: LAY, title: "hidden rows",                                       milestone: M1,  fs: FS-03, fixtures: [LAY/row-heights] }
   - { id: F-LAY-scale,           area: LAY, title: "fixed scale 10–400",                                milestone: M1,  fs: FS-03, fixtures: [LAY/scale-clamp] }
@@ -144,7 +144,7 @@ features:
   - { id: F-LAY-titles,          area: LAY, title: "print titles (repeat rows/cols)",                   milestone: M1,  fs: FS-03, fixtures: [LAY/titles-repeat, LAY/page-windows, LAY/pivot-pages] }
   - { id: F-LAY-used-range,      area: LAY, title: "used-range trimming",                               milestone: M1,  fs: FS-03, fixtures: [LAY/used-range-trim, LAY/used-range-cf, LAY/drawing-extent, LAY/hidden-row-extent, LAY/stray-cell, LAY/printed-pages] }
   - { id: F-LAY-valign,          area: LAY, title: "top/center/bottom vertical alignment",              milestone: M1,  fs: FS-03, fixtures: [LAY/halign-general] }
-  - { id: F-LAY-wrap,            area: LAY, title: "wrap text",                                         milestone: M1,  fs: FS-03, fixtures: [LAY/wrap-greedy, LAY/wrap-hard-lf, LAY/turned-lines] }
+  - { id: F-LAY-wrap,            area: LAY, title: "wrap text",                                         milestone: M1,  fs: FS-03, fixtures: [LAY/wrap-greedy, LAY/wrap-hard-lf, LAY/turned-lines, LAY/marked-lines] }
 
   # --- CF (FS-04) ---
   - { id: F-CF-above-avg,         area: CF, title: "aboveAverage all variants",                             milestone: M1, fs: FS-04, fixtures: [CF/above-average] }
@@ -220,8 +220,8 @@ features:
   - { id: F-TXT-subset,           area: TXT, title: "deterministic glyph subsetting for embedding",             milestone: M1,  fs: FS-06, fixtures: [TXT/subset-determinism] }
   - { id: F-TXT-synthetic-style,  area: TXT, title: "synthetic bold/oblique",                                   milestone: M1,  fs: FS-06, fixtures: [TXT/synthetic-bold, TXT/synthetic-oblique] }
   - { id: F-TXT-system-fonts,     area: TXT, title: "opt-in system font lookup",                                milestone: M1,  fs: FS-06, fixtures: [TXT/resolve-fonts-dir] }
-  - { id: F-TXT-underline,        area: TXT, title: "underline single/double/accounting variants",              milestone: M1,  fs: FS-06, fixtures: [TXT/underline-variants] }
-  - { id: F-TXT-vertalign,        area: TXT, title: "superscript/subscript runs",                               milestone: M1,  fs: FS-06, fixtures: [TXT/vertalign-super-sub] }
+  - { id: F-TXT-underline,        area: TXT, title: "underline single/double/accounting variants",              milestone: M1,  fs: FS-06, fixtures: [TXT/underline-variants, LAY/marked-lines] }
+  - { id: F-TXT-vertalign,        area: TXT, title: "superscript/subscript runs",                               milestone: M1,  fs: FS-06, fixtures: [TXT/vertalign-super-sub, LAY/marked-lines] }
   - { id: F-TXT-vertical,         area: TXT, title: "vertical stacked text (rotation 255)",                     milestone: M1,  fs: FS-06, fixtures: [TXT/vertical-255] }
 
   # --- PDF (FS-07, FS-08, FS-14) ---

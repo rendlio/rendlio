@@ -152,6 +152,10 @@ the library and paints it. `-Publish` refuses a program built with the library f
 Known to be unfair, and left as it is: a header that asks for the time says when Excel printed it, and ours says
 00:00:00; and one that asks for the name of the file has it without `.xlsx` where Windows hides the endings.
 
+**Every workbook has an Excel of its own.** What an Excel has opened before can change how it divides the lines of the next
+workbook: printed after another one, two rows of `edge-meter-round` had a line more than in an Excel that was new
+(measured 2027-01-01, Excel 16.0.20625). PDFs that were made before that day are from an Excel that had printed others.
+
 What Excel says about a workbook is asked once and written into its `excel.json`, also that it does not open it.
 To have it asked again, delete that file. That Excel itself ended is no answer: then nothing is written, and the
 next run asks again. A workbook without Excel's PDF is named and keeps none of the others from being measured;

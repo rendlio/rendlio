@@ -278,9 +278,12 @@ internal sealed class RowAutoHeight
                 continue;
             }
 
-            row.Add(merge is null && RunsOf(cell) is not null && Measured(entry!, cell, format, grid) is AutoHeightCell asked
-                ? asked
-                : LineOf(style));
+            AutoHeightCell? asked = merge is null && RunsOf(cell) is not null ? Measured(entry!, cell, format, grid) : null;
+            row.Add(asked ?? LineOf(style));
+            if (asked is not null && !CellContentLayout.WrapApplies(format.Alignment))
+            {
+                row.Add(LineOf(style));
+            }
         }
 
         AddRest(ref row, entry);
@@ -394,10 +397,11 @@ internal sealed class RowAutoHeight
                 row.Add(text);
             }
 
-            // A text whose every part states its own font is as high as those, also in a cell of a larger one (measured).
+            // A text that wraps is as high as its parts, also in a cell of a larger font; any other counts beside a line of that
+            // font (measured).
             if (turned
                 ? merge is null && cell.Value is not CellValue.Blank
-                : asked is null || runs is null || runs.Any(static run => run.Props is null))
+                : asked is null || !CellContentLayout.WrapApplies(format.Alignment))
             {
                 row.Add(LineOf(style));
             }

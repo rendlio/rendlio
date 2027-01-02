@@ -248,7 +248,10 @@ public sealed class SlicerFramesTests
         texts.Fitted("Two\r\nlines", font, 500.0, Where).ShouldBe("Twolines", "Excel prints them in one, without a blank");
 
         texts.FittedWords("Some words", font, 500.0, Where).ShouldBe("Some words");
-        texts.FittedWords("Some words", font, Room("Some wo…"), Where).ShouldBe("Some …");
+        texts.FittedWords("Some words", font, Room("Some wo…"), Where).ShouldBe("Some…");
+        texts.FittedWords("Some words", font, Room("Some…"), Where).ShouldBe("Some…", "the blank behind the word needs no room");
+        texts.FittedWords("Two  words", font, Room("Two…"), Where).ShouldBe("Two…");
+        texts.FittedWords("Two words more", font, Room("Two words…"), Where).ShouldBe("Two words…");
         texts.FittedWords("Some-words", font, Room("Some-wo…"), Where).ShouldBe("Some-…");
         texts.FittedWords("Some words", font, Room("Som…"), Where).ShouldBe("Som…", "no word has room, so as much of the first as has");
         texts.FittedWords("Some words", font, 0.5, Where).ShouldBeEmpty();

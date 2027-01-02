@@ -110,8 +110,8 @@ internal sealed class SlicerTexts(TextShaper shaper, CellFonts fonts, TextDecora
     }
 
     /// <summary>
-    /// The text as Excel writes it into a room of a timeline: cut behind a word, with one character for the dots, and
-    /// within a word only when there is no room for the first.
+    /// The text as Excel writes it into a room of a timeline: cut behind a word, with one character for the dots in the
+    /// place of the blank, and within a word only when there is no room for the first.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="font">Its font.</param>
@@ -130,11 +130,14 @@ internal sealed class SlicerTexts(TextShaper shaper, CellFonts fonts, TextDecora
         int words = 0;
         int characters = 0;
         char last = ' ';
+        double blanks = 0.0;
         double width = WidthPt(dots, font, where);
         for (int end = Next(0); end < line.Length; end = Next(end))
         {
-            width += WidthPt(line[characters..end], font, where);
-            if (width > roomPt)
+            double own = WidthPt(line[characters..end], font, where);
+            width += own;
+            blanks = line[end - 1] == ' ' ? blanks + own : 0.0;
+            if (width - blanks > roomPt)
             {
                 break;
             }
@@ -147,8 +150,7 @@ internal sealed class SlicerTexts(TextShaper shaper, CellFonts fonts, TextDecora
             characters = end;
         }
 
-        int length = words > 0 ? words : characters;
-        return length > 0 ? line[..length] + dots : string.Empty;
+        return words > 0 ? line[..words].TrimEnd(' ') + dots : characters > 0 ? line[..characters] + dots : string.Empty;
 
         int Next(int at) => at + (at + 1 < line.Length && char.IsSurrogatePair(line, at) ? 2 : 1);
     }
@@ -186,7 +188,7 @@ internal sealed class SlicerTexts(TextShaper shaper, CellFonts fonts, TextDecora
             where).Lines;
         IReadOnlyList<IReadOnlyList<IrOp>> painted = decorator.DecorateCell(
             [.. lines.Select((line, at) => new DecoratedSegment(
-                line, [CellFonts.Decoration(texts[at].Font, props: null)], CellContentSpan.Unavailable))],
+                line, [CellFonts.Decoration(texts[at].Font, props: null)]))],
             where);
 
         List<IReadOnlyList<IrOp>> shaped = new(texts.Count);

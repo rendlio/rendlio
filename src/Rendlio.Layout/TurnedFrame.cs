@@ -16,6 +16,11 @@ namespace Rendlio.Layout;
 /// lines of a turned page would. So a second line moves nothing up or down.
 /// </para>
 /// <para>
+/// <b>The room of an accounting underline</b> sets the lines further apart, and the block further from the right edge of
+/// its column, upwards as well as downwards; from the left one it stands as far as without it (measured at 45, 90, -45 and
+/// -90 degrees under every alignment).
+/// </para>
+/// <para>
 /// <b>A leaning cell</b> is one whose borders lean with its text (<see cref="LeaningCells"/>). Its text keeps its distance
 /// from the leaning line and not from the edge of the column.
 /// </para>
@@ -54,6 +59,7 @@ internal sealed class TurnedFrame
     private readonly double _above;
     private readonly double _below;
     private readonly bool _leans;
+    private readonly double _room;
 
     /// <summary>Takes the cell and the font its lines are counted in.</summary>
     /// <param name="font">The font, by Excel's own measures.</param>
@@ -65,8 +71,9 @@ internal sealed class TurnedFrame
     /// <param name="leans">Whether the borders of the cell lean with its text.</param>
     /// <param name="italic">Whether the text of the cell is italic.</param>
     /// <param name="merged">Whether the cell is a merged range.</param>
+    /// <param name="roomPt">The room an accounting underline has below each line.</param>
     internal TurnedFrame(
-        ExcelFont font, double sizePt, double scale, int angle, double widthPt, double heightPt, bool leans, bool italic, bool merged)
+        ExcelFont font, double sizePt, double scale, int angle, double widthPt, double heightPt, bool leans, bool italic, bool merged, double roomPt = 0.0)
     {
         ArgumentNullException.ThrowIfNull(font);
         ArgumentOutOfRangeException.ThrowIfZero(angle);
@@ -91,8 +98,9 @@ internal sealed class TurnedFrame
         _above = AboveEm * em;
         _below = _ascent + _descent - _above;
         _leans = leans && !_quarter;
+        _room = roomPt / _pixelPt;
         _line = scale * font.PrintedLinePx(sizePt);
-        PitchPx = _quarter ? _line - (_upwards ? 0.0 : 6.0 * _reduced) : _line / _sin;
+        PitchPx = _quarter ? _line + _room - (_upwards ? 0.0 : 6.0 * _reduced) : (_line + _room) / _sin;
 
         double free = _height - DividedFreePx - (merged ? MergedPx : 0.0) - (font.PrintedLinePx(printedPt) * _cos);
         double dividedPx = (free / _sin) - (2.0 * (_side - 2.0)) - (italic ? NumberRoom.ItalicOverhangPx(em) : 0);
@@ -147,7 +155,7 @@ internal sealed class TurnedFrame
 
     /// <summary>How many lines Excel prints: the first ones, and at a right angle as many as the column has room for.</summary>
     internal int LinesWithRoom =>
-        _quarter ? 1 + (int)Math.Max(0.0, Math.Floor((_width - (2.0 * _side) - 3.0) / _line)) : MostLines;
+        _quarter ? 1 + (int)Math.Max(0.0, Math.Floor((_width - (2.0 * _side) - 3.0) / (_line + _room))) : MostLines;
 
     /// <summary>What is left free for text that is stretched along its lines at a right angle, in points.</summary>
     internal double StretchedPt => Math.Max(0.0, _height - ((2.0 * _side) - 3.0)) * _pixelPt;
@@ -254,7 +262,7 @@ internal sealed class TurnedFrame
         double rising = _side + 2.0 + (1.02 * _ascent);
         double falling = _side + 2.0 + (0.8 * _descent);
         double nearest = leftPx + (_upwards ? rising : falling + (8.0 * _reduced) + (0.9 * _leading));
-        double furthest = _width - rightPx - (_upwards
+        double furthest = _width - rightPx - _room - (_upwards
             ? falling + 5.0 - (9.0 * _reduced) + (1.7 * _leading)
             : rising + 5.0 - (17.0 * _reduced) + (0.8 * _leading));
         double block = (count - 1) * pitch;
@@ -299,7 +307,7 @@ internal sealed class TurnedFrame
         double nearest = leftPx + _side + 2.0 + (_upwards
             ? (_above - (2.0 * _reduced)) * _sin
             : (_below - 1.0 + (10.8 * _reduced)) * _sin);
-        double furthest = _width - rightPx - _side - 2.0 - (_upwards
+        double furthest = _width - rightPx - (_room * _sin) - _side - 2.0 - (_upwards
             ? (_below + 4.6 - (7.1 * _reduced)) * _sin
             : (_above + 5.7 - (20.6 * _reduced)) * _sin);
         if (_leans)
@@ -318,7 +326,7 @@ internal sealed class TurnedFrame
             {
                 double beginning = edge == ContentEdge.Center ? across : lines[0];
                 nearest -= (low + (beginning * _sin) - beside) * slope;
-                furthest = _width - rightPx - ((_above + (low * _cos) + free) / _sin);
+                furthest = _width - rightPx - (_room * _sin) - ((_above + (low * _cos) + free) / _sin);
             }
         }
 

@@ -236,8 +236,8 @@ internal readonly record struct CellLine(IReadOnlyList<StyledRun> Runs, StyledRu
 /// <para>
 /// <b>FS-06 §8's underline and strikethrough</b> — <see cref="Paint"/> hands the shaped segments and what each of their
 /// runs asked for (<see cref="CellFonts.Decoration"/>) to <c>TextDecorator</c>, which returns the run's <c>text</c> ops
-/// followed by its rules. What this pass computes is the two inputs FS-06 §8 says are FS-03's: the run positions, and the
-/// content span of the accounting kinds. The entries for <c>F-TXT-vertical</c>, <c>F-TXT-underline</c> and
+/// followed by its rules. What this pass computes is the two inputs FS-06 §8 says are FS-03's: the run positions, and where
+/// the accounting underline of the cell lies (<see cref="RuleOf"/>). The entries for <c>F-TXT-vertical</c>, <c>F-TXT-underline</c> and
 /// <c>F-TXT-strike</c> are written there, once per cell.
 /// </para>
 /// <para>
@@ -334,10 +334,10 @@ internal sealed partial class CellContentLayout
         "Excel prints the sign of a missing character where a cell's text holds a tab, over the letter that follows. "
         + "The page has the text without it, at the same place.";
 
-    /// <summary>The detail of the entry a cell with an accounting underline has.</summary>
+    /// <summary>The detail of the entry a raised or lowered text with an accounting underline has (measured).</summary>
     internal const string AccountingUnderlineDetail =
-        "Excel lifts a value with an accounting underline, by about 3 pt at a size of 11 pt, and draws the line clear below "
-        + "its letters. Here the value is not lifted, and the line stands nearer to it.";
+        "Excel prints raised or lowered text that has an accounting underline about a fifth larger than here, "
+        + "and a row that is fitted to it can be up to 3 pt higher or lower.";
 
     /// <summary>
     /// The detail every <c>F-LAY-shrink</c> <c>approximated</c> occurrence carries — §8.7 step 4's
@@ -1000,7 +1000,8 @@ internal sealed partial class CellContentLayout
                 site.HeightPt,
                 site.Leans,
                 font.Key.Italic,
-                merged: site.Merge is not null);
+                merged: site.Merge is not null,
+                RuleRoomPt(font, font.SizePt, site.Scale, location));
 
             // At a slant, and in a merged range, a line that is divided has a little less room than a number, its hashes and its
             // fill have: in a cell that wraps the last sign of them may stand on a line of its own. In a row that Excel has fitted
@@ -1140,7 +1141,7 @@ internal sealed partial class CellContentLayout
         double fillPt = frameOfTurned?.DividedPt ?? innerWidth - (indents * indentPt);
         PrintedText division = laidOutAt == site.Scale ? printed : new PrintedText(_shaper, _fonts, _widths, site.Scale, location);
         LineFill? fill = !wraps ? null
-            : site.DisplayFill is { } fitting ? fitting with { AvailablePt = fitting.AvailablePt - (indents * Math.Round(indentPt * PrintedGrid.DisplayDpi / 72.0)) }
+            : site.DisplayFill is { } fitting ? fitting
             : new LineFill(
                 fillPt,
                 runs => division.WidthPt(runs) + division.HiddenPt(runs),
@@ -1190,15 +1191,17 @@ internal sealed partial class CellContentLayout
             double beforeFeedPt = feed < 0 ? double.PositiveInfinity : printed.WidthPt([.. FirstOf(pieces.Lines()[0].Runs, feed)]);
             // A number on one line has not been divided, whatever its cell says.
             bool inParts = wraps && (!hashes || pieces.LineCount > 1);
-            bool overRows = isAcross && !hashed && HoldsUpright(site, Reaches(pieces, font, sizePt / font.SizePt, site.Scale, inLines: false, location)[0], font);
-            return Turned(site, frameOfTurned, alignment, horizontal, pieces, shaped, inParts, shortened, overRows, beforeFeedPt, sizePt, indentPt, takenPt - besidePt, record, location);
+            bool overRows = isAcross && !hashed && HoldsUpright(site, Reaches(pieces, font, sizePt / font.SizePt, site.Scale, location)[0], font);
+            return Turned(site, frameOfTurned, alignment, horizontal, pieces, shaped, font, display.ColorOverride, inParts, shortened, overRows, beforeFeedPt, sizePt, indentPt, takenPt - besidePt, record, location);
         }
 
         // §8.3. The lines are each as high as their own runs reach, at the drawn size: §8.7's "never changes row height"
         // is about the row, and not about the block inside it. What is justified or distributed is spread over the height,
         // the first line at the top and the last at the very foot; a single line stands at the top of the one and in the
         // middle of the other (measured).
-        List<LineReach> reaches = Reaches(pieces, font, sizePt / font.SizePt, laidOutAt, inLines, location);
+        // At the foot of a row its own baseline leaves the room for an accounting underline (measured).
+        List<LineReach> reaches = Reaches(
+            pieces, font, sizePt / font.SizePt, laidOutAt, location);
         int drawnLines = ShownLines(reaches, site.HeightPt, pixelPt);
         double blockHeight = reaches.Take(drawnLines).Sum(static line => line.HeightPt);
         double footPt = FootPt(
@@ -1363,8 +1366,10 @@ internal sealed partial class CellContentLayout
             contentRight = Math.Max(contentRight, right + hyphens[line]);
         }
 
-        // Of a text that stands on the pages before or behind this one, nothing is left to draw.
-        if (site.Later is not null && site.PaintLimit is IrRect seen && (contentRight <= seen.X || contentLeft >= seen.X + seen.W))
+        // Of a text that stands on the pages before or behind this one, nothing is left to draw but its accounting underline.
+        bool elsewhere = site.Later is not null
+            && site.PaintLimit is IrRect seen && (contentRight <= seen.X || contentLeft >= seen.X + seen.W);
+        if (elsewhere && !(IsAccounting(font.Underline) && acrossPt is not null))
         {
             return null;
         }
@@ -1435,20 +1440,32 @@ internal sealed partial class CellContentLayout
         }
 
         // FS-06 §8, over the placements §8.2 has just settled: each run's text ops, then its rules.
-        ContentBox ruled = pieces.Decorated
-            ? UnderlinedBox(segments, display, filled, horizontal, new ContentBox(contentLeft, contentRight - contentLeft), site.WidthPt, margins, pixelPt, takenPt - besidePt, indentPt, advances)
+        var written = new ContentBox(contentLeft, contentRight - contentLeft);
+        bool accounted = IsAccounting(font.Underline)
+            && site.Format.Alignment.Vertical is not (VerticalAlignment.Justify or VerticalAlignment.Distributed);
+        ContentBox ruled = accounted
+            ? UnderlinedBox(segments, display, filled, written, site.WidthPt, spill.LeftPt, margins, pixelPt, takenPt - besidePt, advances)
+            : written;
+        CellRule rule = accounted && ruled.WidthPt > 0.0
+            ? RuleOf(site, font, sizePt, alignment.Vertical, ruled, CellFonts.TextRgba(font, display.ColorOverride, runColor: null), location)
             : default;
-        ReportAccounting(pieces, ruled.WidthPt, record);
+        if (elsewhere && rule.HeightPt <= 0.0)
+        {
+            return null;
+        }
+
+        ReportAccounting(pieces, record);
 
         IReadOnlyList<IrOp> content =
         [
-            .. Paint(pieces, shaped, placements, stretched, ruled, location, record.Occasion).SelectMany(static ops => ops),
+            .. Paint(pieces, shaped, placements, stretched, rule.HeightPt > 0.0 ? new() { [0] = rule } : [], location, record.Occasion)
+                .SelectMany(static ops => ops),
         ];
 
         // §8.10: the wrapper only where the content does not provably fit the allowed rect. The extremes are the text's,
-        // and a decoration cannot move them: §8's four underline rects sit below the baseline and its strike above it, so a
-        // rule is inside the block's line box; horizontally the ordinary kinds span the run they cross and the accounting
-        // kinds the content box, which is inside the inner box by construction.
+        // and a decoration cannot move them: §8's underline rects sit below the baseline and its strike above it, so a rule is
+        // inside the block's line box; horizontally the ordinary kinds span the run they cross, and the accounting underline
+        // lies between the margins of the cells that the text is let into.
         IrRect allowed = AllowedRect(site, iconPt > besidePt ? innerLeft : frame, acrossPt ?? filledPt, spill, frame);
         bool endsInACopy = allowed.X + allowed.W > repeatedToPt;
         if (endsInACopy && allowed.X >= repeatedToPt)
@@ -1492,7 +1509,7 @@ internal sealed partial class CellContentLayout
                 SpillApproximatedDetail);
         }
 
-        return new CellContent(content, fits ? null : allowed, pieces.LineCount, reach, acrossTo)
+        return new CellContent(content, fits ? null : allowed, pieces.LineCount, elsewhere ? null : reach, elsewhere ? null : acrossTo)
         {
             FilledFromPt = filled && !inOnePiece && !shrinks ? contentLeft : null,
             Shrunk = shrink is { Shrunk: true },
@@ -1558,15 +1575,13 @@ internal sealed partial class CellContentLayout
     /// <param name="font">The cell's font, which an empty text without any run is as high as.</param>
     /// <param name="shrunk">The drawn size over the cell font's own (§8.7).</param>
     /// <param name="scale">The page's scale; 1 for a cell that is laid out at full size.</param>
-    /// <param name="inLines">Whether Excel lays the cell out as text in lines.</param>
     /// <param name="location">The cell.</param>
     /// <returns>One reach per line.</returns>
     /// <remarks>
-    /// In a text in lines a raised run keeps what its font needs below the baseline at full size (measured).
     /// The line feed that ends a line counts with it, in the font it is written in; an empty last line is as high as the
     /// line feed before it (measured).
     /// </remarks>
-    private List<LineReach> Reaches(Pieces pieces, CellFont font, double shrunk, double scale, bool inLines, ReportLocation location)
+    private List<LineReach> Reaches(Pieces pieces, CellFont font, double shrunk, double scale, ReportLocation location)
     {
         List<LineReach> reaches = new(pieces.LineCount);
         StyledRun before = CellFonts.Run(string.Empty, font, colorOverride: null, props: null);
@@ -1593,17 +1608,25 @@ internal sealed partial class CellContentLayout
 
             void Add(ExcelFont excel, StyledRun run)
             {
-                var own = LineReach.Of(excel, run.SizePt * shrunk, run.VertAlign, scale);
-                if (inLines && run.VertAlign == VertAlignKind.Superscript)
-                {
-                    own = own with { DownPt = LineReach.Of(excel, run.SizePt * shrunk, VertAlignKind.Baseline, scale).DownPt };
-                }
-
+                LineReach own = ReachOf(excel, run.SizePt * shrunk, run.VertAlign, scale, run.Underline);
                 reach = reach is LineReach other ? other.With(own) : own;
             }
         }
 
         return reaches;
+    }
+
+    /// <summary>The reach of a run of a cell's text: what is raised or lowered keeps the other side of its font at full size (measured).</summary>
+    private static LineReach ReachOf(ExcelFont font, double sizePt, VertAlignKind raised, double scale, UnderlineKind underline)
+    {
+        var own = LineReach.Of(font, sizePt, raised, scale, underline);
+        if (raised == VertAlignKind.Baseline)
+        {
+            return own;
+        }
+
+        var level = LineReach.Of(font, sizePt, VertAlignKind.Baseline, scale, underline);
+        return raised == VertAlignKind.Superscript ? own with { DownPt = level.DownPt } : own with { UpPt = level.UpPt };
     }
 
     /// <summary>How many lines a cell shows: as many as it takes to fill its height, and at least one.</summary>
@@ -1633,15 +1656,88 @@ internal sealed partial class CellContentLayout
     /// <param name="line">How far the line reaches.</param>
     /// <param name="rowBaselinePt">The baseline of an empty row in the font of the cell, for a row that has none of its own.</param>
     /// <returns>The baseline, cell-local.</returns>
-    internal static double BaselineOfLine(CellSite site, LineReach line, double rowBaselinePt)
+    internal static double BaselineOfLine(CellSite site, LineReach line, double rowBaselinePt) => BaselineOfLine(
+        site,
+        site.Format.Alignment.Vertical is VerticalAlignment.Justify or VerticalAlignment.Distributed
+            ? VerticalAlignment.Bottom
+            : site.Format.Alignment.Vertical,
+        line,
+        rowBaselinePt);
+
+    private static double BaselineOfLine(CellSite site, VerticalAlignment vertical, LineReach line, double rowBaselinePt)
     {
         double pixelPt = PrintedGrid.PrinterPixelPt / site.Scale;
         double footPt = FootPt(
             line, site.Grid.BaselineOf?.Invoke(site.Merge?.To.Row1 ?? site.Row.Index1) ?? rowBaselinePt, pixelPt, inLines: false);
-        VerticalAlignment vertical = site.Format.Alignment.Vertical is VerticalAlignment.Justify or VerticalAlignment.Distributed
-            ? VerticalAlignment.Bottom
-            : site.Format.Alignment.Vertical;
         return BlockTop(vertical, line, line.HeightPt, site.HeightPt, footPt, pixelPt, inLines: false) + line.UpPt;
+    }
+
+    /// <summary>Whether an underline is one that belongs to the cell.</summary>
+    private static bool IsAccounting(UnderlineKind underline) =>
+        underline is UnderlineKind.SingleAccounting or UnderlineKind.DoubleAccounting;
+
+    /// <summary>The entry of raised or lowered text with an accounting underline (OPEN-73).</summary>
+    private static bool ReportAccounting(Pieces pieces, CellRecord record)
+    {
+        bool raised = pieces.Decorated
+            && pieces.Segments.Any(static line => line.Any(static run => IsAccounting(run.Underline) && run.VertAlign != VertAlignKind.Baseline));
+        if (raised)
+        {
+            record.Add(Features.F_TXT_Underline, FeatureStatus.Approximated, AccountingUnderlineDetail);
+        }
+
+        return raised;
+    }
+
+    /// <summary>The room an accounting underline has below a line of turned or stacked text.</summary>
+    private double RuleRoomPt(CellFont font, double sizePt, double scale, ReportLocation location) => IsAccounting(font.Underline)
+        ? _fonts.ExcelOf(_fonts.Resolve(font.Key, location)).PrintedUnderlinePx(sizePt * scale, font.Underline) * PrintedGrid.PrinterPixelPt / scale
+        : 0.0;
+
+    /// <summary>Where the accounting underline of a cell lies (§8.3).</summary>
+    /// <param name="site">The cell.</param>
+    /// <param name="font">Its font.</param>
+    /// <param name="sizePt">The size it is drawn in.</param>
+    /// <param name="vertical">Where its text stands, the fallback taken; <see langword="null"/> for turned text.</param>
+    /// <param name="across">What the line runs under.</param>
+    /// <param name="rgba">The colour of the cell's font.</param>
+    /// <param name="location">The cell.</param>
+    /// <returns>The line; none where the row is too low to show it.</returns>
+    /// <remarks>
+    /// There is one for the cell, and it lies where it would if the text were one line in the cell's own font, whatever
+    /// the text is written in and however many lines it has. Turned text has one below each line (both measured).
+    /// </remarks>
+    private CellRule RuleOf(
+        CellSite site,
+        CellFont font,
+        double sizePt,
+        VerticalAlignment? vertical,
+        ContentBox across,
+        uint rgba,
+        ReportLocation location)
+    {
+        ExcelFont excel = _fonts.ExcelOf(_fonts.Resolve(font.Key, location));
+        double pixelPt = PrintedGrid.PrinterPixelPt / site.Scale;
+        AccountingRule rule = excel.PrintedRule(sizePt * site.Scale, font.Underline);
+        double heightPt = rule.HeightPx * pixelPt;
+        double stepPt = font.Underline == UnderlineKind.DoubleAccounting ? rule.StepPx * pixelPt : 0.0;
+        if (vertical is not VerticalAlignment upright)
+        {
+            return new CellRule(across, rule.TopPx * pixelPt, heightPt, stepPt, rgba);
+        }
+
+        // At the foot of a row the line stands on the row's own baseline, which leaves room for it where the row does (measured).
+        LineReach line = ReachOf(
+            excel, sizePt, font.VertAlign, site.Scale, upright == VerticalAlignment.Bottom ? UnderlineKind.None : font.Underline);
+        double topPt = BaselineOfLine(site, upright, line, _fonts.BaselinePt(font)) + (rule.TopPx * pixelPt);
+
+        return Hidden(topPt)
+            ? default
+            : new CellRule(across, topPt, heightPt, Hidden(topPt + stepPt) ? 0.0 : stepPt, rgba);
+
+        // A line of which half or more would stand below the lower edge of its row is left out, in whole pixels (measured).
+        bool Hidden(double at) =>
+            2.0 * (Math.Round(site.HeightPt / pixelPt) - Math.Round(at / pixelPt, MidpointRounding.AwayFromZero)) <= rule.HeightPx;
     }
 
     /// <summary>How high above the foot of its row the last line of an upright text stands that is aligned with the bottom.</summary>
@@ -1727,40 +1823,38 @@ internal sealed partial class CellContentLayout
     /// <param name="segments">The display as it is drawn.</param>
     /// <param name="display">The display it came from.</param>
     /// <param name="filled">Whether the format fills the cell with a character.</param>
-    /// <param name="horizontal">§8.2's row, resolved.</param>
     /// <param name="text">Where the text stands.</param>
     /// <param name="widthPt">The cell's width.</param>
+    /// <param name="overLeftPt">How wide the cells are that the text runs over on its left.</param>
     /// <param name="margins">What the text leaves free beside it.</param>
     /// <param name="pixelPt">One printer pixel at the size the cell is laid out in.</param>
     /// <param name="takenPt">What an icon or a button takes off the left side.</param>
-    /// <param name="indentPt">The indent.</param>
     /// <param name="advances">The advances of the cell's font.</param>
     /// <returns>The box.</returns>
     /// <remarks>
-    /// Read off eleven formats in two widths. A number without a fill is underlined where its digits are; everything else
-    /// from margin to margin, less what the format keeps free at either end.
+    /// Read off eleven formats in two widths, with and without an indent. A number without a fill is underlined where its
+    /// digits are; everything else from margin to margin, less what the format keeps free at either end and whatever its
+    /// indent is. Under a text that runs over cells on its left the line begins in the first of them; cells on the right
+    /// get none.
     /// </remarks>
     private static ContentBox UnderlinedBox(
         IReadOnlyList<OutSegment> segments,
         CellDisplay display,
         bool filled,
-        HorizontalRule horizontal,
         ContentBox text,
         double widthPt,
+        double overLeftPt,
         CellMargins margins,
         double pixelPt,
         double takenPt,
-        double indentPt,
         CellAdvances advances)
     {
         double first = segments[0] is OutSkip opening ? advances.Of(opening.Ch) : 0.0;
         double last = segments[^1] is OutSkip closing ? advances.Of(closing.Ch) : 0.0;
         if (filled || display.Class != ValueClass.Number)
         {
-            // Words that are spread keep an indent free; the line below them does not (measured).
-            double beside = horizontal.Spread == Spread.None ? indentPt : 0.0;
-            double left = margins.LeftPt + takenPt + first + (horizontal.Edge == ContentEdge.Left ? beside : 0.0);
-            double right = widthPt - margins.LeftPt + (UnderlinePastPx * pixelPt) - last - (horizontal.Edge == ContentEdge.Right ? beside : 0.0);
+            double left = margins.LeftPt + takenPt + first - overLeftPt;
+            double right = widthPt - margins.LeftPt + (UnderlinePastPx * pixelPt) - last;
             return new ContentBox(left, Math.Max(0.0, right - left));
         }
 
@@ -1814,7 +1908,8 @@ internal sealed partial class CellContentLayout
     /// <param name="shaped">The cell as FS-06 §6 shaped it.</param>
     /// <param name="placements">Where each drawn segment's pen starts, in the order §8.2 placed them.</param>
     /// <param name="stretched">The segments whose spaces were widened: Excel rules their words and not the spaces (measured).</param>
-    /// <param name="content">§8.1/§8.4's content box, cell-local — the accounting kinds' span.</param>
+    /// <param name="rules">The accounting underlines of the cell, each by the placement that brings it: one of an upright
+    /// text, and one for each line of a turned one.</param>
     /// <param name="location">The cell.</param>
     /// <param name="occasion">
     /// Whether this drawing is the cell's first — <see cref="CellRecord.Occasion"/>, threaded here
@@ -1830,26 +1925,9 @@ internal sealed partial class CellContentLayout
     /// once per copy. Every placement of every line goes in together.
     /// </para>
     /// <para>
-    /// <b>A placement is the unit rather than a segment, because the accounting span is.</b> FS-06
-    /// §8's two accounting kinds span "the full cell content width … stated in the segment's own
-    /// coordinates, since a wrapped and centred cell gives its segments different origins over one
-    /// content box" — so the span is the one thing about a rule that changes between two copies of
-    /// one shaped segment, and it is computed here by subtracting the placement's pen from the
-    /// cell-local box. The four ordinary kinds span the run itself and are the same in every copy;
-    /// asking about them per placement costs a walk and cannot answer differently.
-    /// </para>
-    /// <para>
-    /// <b>A <c>fill</c> cell asking for an accounting kind draws <em>k</em> identical rules, and that
-    /// is the rule read literally rather than a defect.</b> §8.2's <c>fill</c> row draws <c>k</c>
-    /// whole copies of the string, so the segment is placed <c>k</c> times and §8's "a rule after the
-    /// corresponding <c>TextRun</c>" owes one per copy. The four ordinary kinds then span the copy
-    /// they cross and land where the glyphs did; an accounting kind spans the cell's content box,
-    /// which does not move between copies — <see cref="ContentBox.LeftPt"/> is cell-local and the
-    /// subtraction below is undone by the translation — so its <c>k</c> rects coincide exactly. They
-    /// are byte-identical, deterministic, and paint what one rect paints (alpha compositing of one
-    /// colour over itself is what §8's own paint-order note leans on), so nothing is approximated and
-    /// nothing is reported. Collapsing them would be a rule about a construct FS-06 §8 does not
-    /// mention, which is why the duplication is stated here rather than removed.
+    /// <b>The accounting underline is the cell's</b>, so the first segment brings it, and of turned text the first of every
+    /// line. FS-06 §8 takes its place in the segment's own coordinates: the pen and the baseline of the placement are taken
+    /// off here and put back by the translation.
     /// </para>
     /// <para>
     /// <b>A cell no run of which asks for a rule does not reach the decorator at all</b>, and the two
@@ -1865,12 +1943,12 @@ internal sealed partial class CellContentLayout
         ShapedCell shaped,
         List<SegmentPlacement> placements,
         HashSet<int> stretched,
-        ContentBox content,
+        Dictionary<int, CellRule> rules,
         ReportLocation location,
         CellOccasion occasion)
     {
         List<IReadOnlyList<IrOp>> ops = new(placements.Count);
-        if (!pieces.Decorated)
+        if (!pieces.Decorated && rules.Count == 0)
         {
             foreach (SegmentPlacement placement in placements)
             {
@@ -1882,13 +1960,22 @@ internal sealed partial class CellContentLayout
 
         List<DecoratedSegment> decorated = new(placements.Count);
         List<int> ends = new(placements.Count);
-        foreach (SegmentPlacement placement in placements)
+        for (int index = 0; index < placements.Count; index++)
         {
+            SegmentPlacement placement = placements[index];
+            CellUnderline underline = rules.TryGetValue(index, out CellRule rule)
+                ? new CellUnderline(
+                    rule.Across.LeftPt - placement.PenXPt,
+                    rule.Across.WidthPt,
+                    rule.TopPt - placement.BaselinePt,
+                    rule.HeightPt,
+                    rule.StepPt,
+                    rule.Rgba)
+                : CellUnderline.None;
             ShapedLine line = shaped.Lines[placement.Segment];
-            var span = new CellContentSpan(content.LeftPt - placement.PenXPt, content.WidthPt);
             IReadOnlyList<RunDecoration> asked = pieces.Decorations[placement.Segment];
-            IReadOnlyList<ShapedLine> ruled = stretched.Contains(placement.Segment) && !asked.Any(IsAccounting) ? line.Words() : [line];
-            decorated.AddRange(ruled.Select(part => new DecoratedSegment(part, asked, span)));
+            IReadOnlyList<ShapedLine> ruled = stretched.Contains(placement.Segment) && line.Words() is { Count: > 0 } words ? words : [line];
+            decorated.AddRange(ruled.Select((part, at) => new DecoratedSegment(part, asked, at == 0 ? underline : CellUnderline.None)));
             ends.Add(decorated.Count);
         }
 
@@ -1909,18 +1996,6 @@ internal sealed partial class CellContentLayout
 
         static List<IrOp> Placed(IEnumerable<IrOp> own, SegmentPlacement placement) =>
             [.. own.Select(op => ContentGeometry.Translate(op, placement.PenXPt, placement.BaselinePt))];
-    }
-
-    private static bool IsAccounting(RunDecoration asked) =>
-        asked.Underline is UnderlineKind.SingleAccounting or UnderlineKind.DoubleAccounting;
-
-    /// <summary>The entry of a cell with an accounting underline that has a length.</summary>
-    private static void ReportAccounting(Pieces pieces, double ruledPt, CellRecord record)
-    {
-        if (ruledPt > 0.0 && pieces.Decorations.Any(static line => line.Any(IsAccounting)))
-        {
-            record.Add(Features.F_TXT_Underline, FeatureStatus.Approximated, AccountingUnderlineDetail);
-        }
     }
 
     /// <summary>The characters a stacked cell draws: its display's text, in display order.</summary>
@@ -2466,11 +2541,19 @@ internal sealed partial class CellContentLayout
 
     /// <summary>
     /// FS-06 §8's accounting span in the <em>cell's</em> coordinates, before a placement's pen is
-    /// subtracted to put it in the segment's (<see cref="CellContentSpan"/>).
+    /// subtracted to put it in the segment's (<see cref="CellUnderline"/>).
     /// </summary>
     /// <param name="LeftPt">The content box's left edge, cell-local.</param>
     /// <param name="WidthPt">Its width; never negative.</param>
     private readonly record struct ContentBox(double LeftPt, double WidthPt);
+
+    /// <summary>The accounting underline of a cell, or of each line of a turned one.</summary>
+    /// <param name="Across">What it runs under, cell-local; <see langword="null"/> where each line of text has its own.</param>
+    /// <param name="TopPt">Its upper edge, cell-local, or below the baseline of each line.</param>
+    /// <param name="HeightPt">How high it is, and each of two; 0 where nothing is drawn.</param>
+    /// <param name="StepPt">How far below the first of two the second begins; 0 for one line.</param>
+    /// <param name="Rgba">Its colour.</param>
+    private readonly record struct CellRule(ContentBox Across, double TopPt, double HeightPt, double StepPt, uint Rgba);
 
     /// <summary>The three shapes §8.2's rows come in, once <c>general</c> is classified.</summary>
     /// <remarks>
@@ -2684,7 +2767,7 @@ internal sealed partial class CellContentLayout
         /// including runs that shaped to nothing") and is checked at that boundary. It is built from
         /// the division's own source indices rather than re-derived from the slices: §8.5 cuts a
         /// rich run across lines and a slice carries no trace of the run it came from, and two runs
-        /// that differ only in their <c>u</c> are the same <see cref="StyledRun"/> — see
+        /// that differ only in their <c>strike</c> are the same <see cref="StyledRun"/> — see
         /// <see cref="CellLines.Lines(IReadOnlyList{StyledRun}, LineFill?, LineShare, out bool, out List{List{int}})"/>.
         /// </remarks>
         internal IReadOnlyList<IReadOnlyList<RunDecoration>> Decorations { get; }
@@ -2830,12 +2913,11 @@ internal sealed partial class CellContentLayout
                                         end++;
                                     }
 
-                                    bool opens = !CarriesText(current);
                                     IReadOnlyList<StyledRun> printed = PrintedText.TabsApart(written[first..end], out IReadOnlyList<int> cut);
                                     List<int> origins = sources[line][first..end];
                                     current.Add(new Piece(texts.Count, NoSkip));
                                     texts.Add(printed);
-                                    decorations.Add([.. cut.Select((from, run) => opens && run == 0 ? asked[origins[from]] : InsideLine(asked[origins[from]]))]);
+                                    decorations.Add([.. cut.Select(from => asked[origins[from]])]);
                                     double hiddenPt = advances.HiddenPt(printed);
                                     if (hiddenPt > 0.0)
                                     {
@@ -2867,28 +2949,6 @@ internal sealed partial class CellContentLayout
             lines.Add(current);
             ends.Add(null);
             return new Pieces(lines, ends, texts, decorations, advances, font.SizePt, softBreakTaken);
-        }
-
-        /// <summary>An accounting underline crosses the whole cell: one for each line is all of it.</summary>
-        private static RunDecoration InsideLine(RunDecoration asked) =>
-            asked.Underline is UnderlineKind.SingleAccounting or UnderlineKind.DoubleAccounting
-                ? asked with { Underline = UnderlineKind.None }
-                : asked;
-
-        /// <summary>Whether a line has any text on it yet, or only FS-02 §17 skips.</summary>
-        /// <param name="current">The pieces on the line.</param>
-        /// <returns><see langword="true"/> when at least one of them is a text segment.</returns>
-        private static bool CarriesText(List<Piece> current)
-        {
-            foreach (Piece piece in current)
-            {
-                if (piece.Segment >= 0)
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
 
         /// <summary>

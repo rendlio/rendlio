@@ -486,7 +486,7 @@ internal static class CellLines
     /// a divided cell needs one <c>RunDecoration</c> per slice — and a slice carries no trace of the
     /// run it came from: <see cref="Append"/> keeps the whole run's own instance but produces
     /// <c>run with { Text = … }</c> for a partial one, and two rich runs that differ only in their
-    /// <c>u</c> are the same <see cref="StyledRun"/>. A caller could recover the mapping by walking
+    /// <c>strike</c> are the same <see cref="StyledRun"/>. A caller could recover the mapping by walking
     /// the divided lines against the original runs and matching text lengths with the hard breaks
     /// skipped, and that would be a second reading of step 1's own division — right until this file's
     /// LF handling moved. The division already knows the answer; this is where it says it.

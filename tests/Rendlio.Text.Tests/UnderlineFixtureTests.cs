@@ -44,18 +44,6 @@ public sealed class UnderlineFixtureTests
 
     private static readonly XNamespace Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
-    /// <summary>
-    /// The documents whoever builds FS-06 OPEN-5's oracle rig reads before measuring anything: the
-    /// normative §8, the probe sheet that says what to measure, and the fixture the readings will be
-    /// compared against.
-    /// </summary>
-    /// <returns>One repo-relative path per document.</returns>
-    public static TheoryData<string> Open5Documents() => new()
-    {
-        "docs/FS/FS-06-fonts-text.md",
-        $"spec/fixtures/{TextFixtures.UnderlineVariants}/README.md",
-    };
-
     /// <summary>The eight cells, as (index, declaration) rows.</summary>
     /// <returns>One row per cell.</returns>
     public static TheoryData<int> Cells()
@@ -504,8 +492,7 @@ public sealed class UnderlineFixtureTests
     /// <remarks>
     /// The oracle, and it is not this pipeline: the four fields come from <see cref="CarlitoTables"/>,
     /// read out of the vendored binary, and the formulas are §8's restated over
-    /// <c>DecorationGeometry</c>'s named constants — which the OPEN-5 theory above holds to the FS's
-    /// own prose. The two inputs that are §6's rather than §8's, the run's origin and its advance,
+    /// <c>DecorationGeometry</c>'s named constants. The two inputs that are §6's rather than §8's, the run's origin and its advance,
     /// come from the shaped line: §8's claim about them is that the ordinary spans are exactly the
     /// run's, which is what the assertions state.
     /// </remarks>
@@ -542,9 +529,8 @@ public sealed class UnderlineFixtureTests
 
         double runX = drawn.Op.XPt;
         double runW = line.RunAdvancesPt[index];
-        double acctX = TextFixtures.AccountingSpanXPt + DecorationGeometry.AccountingEdgeGapPt;
-        double acctW = TextFixtures.AccountingSpanWidthPt - (2.0 * DecorationGeometry.AccountingEdgeGapPt);
-        double acctY = baseline + pos + (DecorationGeometry.AccountingOffsetThicknesses * t);
+        IrRect cells = new(
+            TextFixtures.AccountingSpanXPt, TextFixtures.AccountingTopPt, TextFixtures.AccountingSpanWidthPt, TextFixtures.AccountingHeightPt);
         double second = DecorationGeometry.SecondLineOffsetThicknesses * t;
 
         List<IrRect> rules = [];
@@ -560,11 +546,11 @@ public sealed class UnderlineFixtureTests
                 rules.Add(new IrRect(runX, baseline + pos + second, runW, t));
                 break;
             case UnderlineKind.SingleAccounting:
-                rules.Add(new IrRect(acctX, acctY, acctW, t));
+                rules.Add(cells);
                 break;
             case UnderlineKind.DoubleAccounting:
-                rules.Add(new IrRect(acctX, acctY, acctW, t));
-                rules.Add(new IrRect(acctX, acctY + second, acctW, t));
+                rules.Add(cells);
+                rules.Add(cells with { Y = cells.Y + TextFixtures.AccountingStepPt });
                 break;
             default:
                 throw new InvalidOperationException("unreachable: the fixture declares four kinds and none.");
@@ -623,12 +609,18 @@ public sealed class UnderlineFixtureTests
             FormattableString.Invariant($"A{cell + 1}"));
 
         ShapedLine line = run.Shaper.Shape(ShapedRuns.OfCell(declared), location);
+        UnderlineKind own = declared[0].Underline;
+        CellUnderline underline = own is UnderlineKind.SingleAccounting or UnderlineKind.DoubleAccounting
+            ? new(
+                TextFixtures.AccountingSpanXPt,
+                TextFixtures.AccountingSpanWidthPt,
+                TextFixtures.AccountingTopPt,
+                TextFixtures.AccountingHeightPt,
+                own == UnderlineKind.DoubleAccounting ? TextFixtures.AccountingStepPt : 0.0,
+                line.Ops[0].Rgba)
+            : CellUnderline.None;
         IReadOnlyList<IrOp> ops = run.Decorator.Decorate(
-            new DecoratedSegment(
-                line,
-                ShapedRuns.DecorationsOfCell(declared),
-                new CellContentSpan(TextFixtures.AccountingSpanXPt, TextFixtures.AccountingSpanWidthPt)),
-            location);
+            new DecoratedSegment(line, ShapedRuns.DecorationsOfCell(declared), underline), location);
 
         return (line, ops);
     }

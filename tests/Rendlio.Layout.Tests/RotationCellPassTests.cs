@@ -219,19 +219,89 @@ public sealed class RotationCellPassTests
     [InlineData(180)]
     public void An_accounting_line_under_a_turned_text_is_as_long_as_the_text(int rotation)
     {
-        // Upright it goes from margin to margin. Turned, Excel draws it under the text alone, and here it stands nearer to
-        // the text than there: that is said, as it is upright.
+        // Upright it goes from margin to margin. Turned, Excel draws it under the text alone, and so does
+        // this pass: there is nothing to report.
         CellAlignment alignment = CellAlignment.Default with { TextRotation = rotation };
-        Laid laid = Lay(TestSheets.Text("A1", ShortWord), Xf() with { Alignment = alignment }, Accounting, colWidthPt: WideColumnPt);
+        Laid laid = Lay(TestSheets.Text("A1", ShortWord), Xf() with { Alignment = alignment }, FontRecord.Default with { Underline = UnderlineKind.SingleAccounting }, colWidthPt: WideColumnPt);
 
         IReadOnlyList<IrFillPathOp> paths = CellOps.Paths(laid.Content);
         paths.Count.ShouldBe(2, "the letters and the line");
         IrRect rule = CellOps.Bounds(paths[1].Path);
         double.Hypot(rule.W, rule.H).ShouldBe(Advance(Upright()), 1.5);
-        laid.Content.Clip.ShouldBeNull();
-        Entries(laid, Features.F_TXT_Underline).ShouldContain(static entry => entry.Detail == CellContentLayout.AccountingUnderlineDetail);
+        Entries(laid, Features.F_TXT_Underline).ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Rendered);
 
         static IrTextOp Upright() => CellOps.Text(Lay(TestSheets.Text("A1", ShortWord), Xf(), colWidthPt: WideColumnPt).Content).ShouldHaveSingleItem();
+    }
+
+    /// <summary>
+    /// Excel moves a turned text from the right edge of its column to make room for an accounting underline, upwards and
+    /// downwards alike; at the left edge the text stands as it does without the line.
+    /// </summary>
+    /// <param name="rotation">The cell's <c>@textRotation</c>.</param>
+    [Theory]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(45)]
+    [InlineData(135)]
+    public void An_accounting_underline_has_its_room_beside_a_turned_text(int rotation)
+    {
+        double roomPt = 18 * PrintedGrid.PrinterPixelPt * Math.Sin(Math.PI * (rotation % 90 == 0 ? 90 : 45) / 180.0);
+
+        Moved(HorizontalAlignment.Right).ShouldBe(roomPt, 1e-6);
+        Moved(HorizontalAlignment.Left).ShouldBe(0.0, 1e-6);
+
+        double Moved(HorizontalAlignment horizontal) => At(horizontal, UnderlineKind.None) - At(horizontal, UnderlineKind.SingleAccounting);
+
+        double At(HorizontalAlignment horizontal, UnderlineKind underline)
+        {
+            CellAlignment alignment = CellAlignment.Default with { TextRotation = rotation, Horizontal = horizontal };
+            Laid laid = Lay(
+                TestSheets.Text("A1", ShortWord), Xf() with { Alignment = alignment },
+                FontRecord.Default with { Underline = underline }, colWidthPt: WideColumnPt);
+            return CellOps.Bounds([CellOps.Paths(laid.Content)[0]]).X;
+        }
+    }
+
+    /// <summary>An upright cell has one accounting underline; of turned text every line has one, as long as the line.</summary>
+    [Fact]
+    public void Every_line_of_turned_text_has_its_own_accounting_underline()
+    {
+        IReadOnlyList<IrFillPathOp> paths = Lines(UnderlineKind.SingleAccounting);
+
+        paths.Count.ShouldBe(4, "two lines of text, and the line of each");
+        IrRect[] boxes = [.. paths.Select(static path => CellOps.Bounds([path]))];
+        boxes[1].H.ShouldBe(boxes[0].H, 2.0, "as long as the shorter one");
+        boxes[3].H.ShouldBe(boxes[2].H, 2.0, "as long as the longer one");
+        boxes[3].H.ShouldBeGreaterThan(boxes[1].H + 2.0);
+
+        // And the lines of the text stand further apart by its room.
+        IrRect[] plain = [.. Lines(UnderlineKind.None).Select(static path => CellOps.Bounds([path]))];
+        (boxes[2].X - boxes[0].X).ShouldBe(plain[1].X - plain[0].X + (18 * PrintedGrid.PrinterPixelPt), 1e-6);
+
+        static IReadOnlyList<IrFillPathOp> Lines(UnderlineKind underline)
+        {
+            CellFormat turned = Xf() with { Alignment = CellAlignment.Default with { TextRotation = 90, WrapText = true } };
+            FontRecord font = FontRecord.Default with { Underline = underline };
+            return CellOps.Paths(Lay(TestSheets.Text("A1", "ab\nabab"), turned, font, colWidthPt: WideColumnPt).Content);
+        }
+    }
+
+    /// <summary>Excel draws no accounting underline below stacked text, but leaves its room below every letter.</summary>
+    [Fact]
+    public void Stacked_text_has_the_room_of_an_accounting_underline_and_not_the_line()
+    {
+        FontRecord underlined = FontRecord.Default with { Underline = UnderlineKind.SingleAccounting };
+
+        (Pitch(underlined) - Pitch(FontRecord.Default)).ShouldBe(18 * PrintedGrid.PrinterPixelPt, 1e-6);
+
+        static double Pitch(FontRecord font)
+        {
+            CellContent content = Lay(TestSheets.Text("A1", ShortWord), Xf() with { Alignment = CellAlignment.Default with { TextRotation = CellAlignment.StackedRotation } }, font, colWidthPt: WideColumnPt).Content;
+            content.Ops.OfType<IrFillRectOp>().ShouldBeEmpty();
+            IrTextOp[] letters = [.. content.Ops.OfType<IrTextOp>()];
+            letters.Length.ShouldBe(ShortWord.Length);
+            return letters[1].YBaselinePt - letters[0].YBaselinePt;
+        }
     }
 
     [Fact]
@@ -341,12 +411,8 @@ public sealed class RotationCellPassTests
     private static readonly FontRecord Underlined =
         FontRecord.Default with { Underline = UnderlineKind.Single };
 
-    /// <summary>
-    /// The Normal record with FS-06 §8's <c>singleAccounting</c> underline — the kind whose span is
-    /// the <em>content box</em> rather than the run it crosses.
-    /// </summary>
-    private static readonly FontRecord Accounting =
-        FontRecord.Default with { Underline = UnderlineKind.SingleAccounting };
+    /// <summary>A size at which the second of two underlines reaches below the line box of its text.</summary>
+    private const double LargePt = 36.0;
 
     /// <summary>Lays one cell out at a stated rect, through <see cref="CellContentLayout"/> itself.</summary>
     /// <param name="cell">The cell.</param>

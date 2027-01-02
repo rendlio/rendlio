@@ -13,7 +13,8 @@ with a width a FILE states, and an Excel-authored file only ever states widths E
     python fs03-printed-grid.py hash <dir>                   # which columns show a number, which print ####
     python fs03-printed-grid.py scales <dir>                 # the scale Excel fitted each sheet of fit-*.xlsx to
     python fs03-printed-grid.py table <dir>                  # writes spec/fonts/excel-line-metrics.txt
-    python fs03-printed-grid.py printer                      # writes the printer's advances in it anew, without a <dir>
+    python fs03-printed-grid.py printer                      # writes anew what follows from the fonts alone: the printer's
+                                                             # advances, the marks and the signs beside ASCII
     python fs03-printed-grid.py advances <dir>               # each letter Excel printed in advances.pdf against that rule
 
 Every sheet prints its gridlines, so a column edge is a painted line. Excel paints each of them on the
@@ -28,7 +29,9 @@ import ctypes
 import json
 import os
 import re
+import struct
 import sys
+import unicodedata
 import zipfile
 from xml.sax.saxutils import escape
 
@@ -1056,6 +1059,8 @@ def gdi():
         library.GetTextMetricsW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
         library.GetTextFaceW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
         library.DeleteObject.argtypes = [ctypes.c_void_p]
+        library.GetOutlineTextMetricsW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p]
+        library.GetGlyphIndicesW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint]
         cloud = os.path.join(os.environ["LOCALAPPDATA"], "Microsoft", "FontCache", "4", "CloudFonts")
         office = os.path.join(os.environ["ProgramFiles"], "Microsoft Office", "root", "vfs", "Fonts", "private")
         for folder in (cloud, office, BUNDLED):
@@ -1093,6 +1098,37 @@ def character_widths(family, px, slope=""):
     library.SelectObject(dc, old)
     library.DeleteObject(font)
     return list(widths)
+
+
+def underline(family, slope=""):
+    """(how far below the baseline, how thick) the font's underline is, in 1/2048 em; None for a font without outlines."""
+    library, dc = gdi()
+    font = library.CreateFontW(-2048, 0, 0, 0, 700 if "b" in slope else 400, 1 if "i" in slope else 0, 0, 0, 1, 0, 0,
+                               0, 0, ctypes.c_wchar_p(family))
+    old = library.SelectObject(dc, font)
+    size = library.GetOutlineTextMetricsW(dc, 0, None)
+    metric = ctypes.create_string_buffer(size) if size else None
+    got = size and library.GetOutlineTextMetricsW(dc, size, metric)
+    library.SelectObject(dc, old)
+    library.DeleteObject(font)
+    thickness, place = struct.unpack_from("<ii", metric, 192) if got else (0, 0)  # the last two before its four pointers
+    return (abs(place), thickness) if got else None
+
+
+def sign_widths(family, slope, characters):
+    """The design advance of each character in 1/2048 em; 0 for one the font does not have."""
+    library, dc = gdi()
+    font = library.CreateFontW(-2048, 0, 0, 0, 700 if "b" in slope else 400, 1 if "i" in slope else 0, 0, 0, 1, 0, 0,
+                               0, 0, ctypes.c_wchar_p(family))
+    old = library.SelectObject(dc, font)
+    glyph, width, out = ctypes.c_ushort(), ctypes.c_int(), []
+    for code in characters:
+        library.GetGlyphIndicesW(dc, chr(code), 1, ctypes.byref(glyph), 1)
+        library.GetCharWidth32W(dc, code, code, ctypes.byref(width))
+        out.append(0 if glyph.value == 0xFFFF else width.value)
+    library.SelectObject(dc, old)
+    library.DeleteObject(font)
+    return out
 
 
 # The fonts of ordinary files whose own width tables say something else than rounding does, and the sizes text
@@ -1140,6 +1176,105 @@ def printer_advances(families):
                                for em, row in off.items() if any(row))
             if text or wider:
                 out.append("printer;%s;%s;%d;%s" % (family, slope or "r", wider, text))
+    return out
+
+
+def mark_law(em, ascent, descent, leading, small_ascent, small_descent, place, thickness):
+    """What a raised text, a lowered one, one accounting underline and two add to a line, in pixels."""
+    over = max(0, ascent - em + leading // 2)
+    line, at = max(1, rounded(em * thickness / 2048)), rounded(em * place / 2048)
+    below, share = line + (at + line + 1) // 2, 3 * max(1, descent // 4)
+    one = below if below > 3 * line else share if descent - at < line else 3 * line
+    two = share if descent - at < line else below if below > 3 * line else share if descent - at < 3 * line else 3 * line
+    return max(0, em // 2 + small_ascent - ascent), 2 * max(0, em // 5 + small_descent - descent - over), one, two
+
+
+def marks(families):
+    """The underline of each face, and what the four marks add at LINE_SIZES where the design numbers say otherwise.
+
+    Read off Excel's rows with a raised, a lowered and an underlined text: 20 fonts in four styles at 26 sizes, and 14 fonts
+    at every em up to 117 pixels. With Windows' own ascents and descents mark_law has them all.
+    """
+    out = ["# marks;family;styles;place of the underline;its thickness (1/2048 em);where the design numbers say otherwise, by size"
+           " and in px, what a raised text adds;a lowered one;one accounting underline;two"]
+    for family in families:
+        rows = {}
+        for slope in ("", "b", "i", "bi"):
+            _, ascent, descent, leading, face = gdi_metrics(family, 2048, slope)
+            line = underline(family, slope)
+            if face.lower() != family.lower() or line is None:
+                continue
+            own, design = [], []
+            for size in LINE_SIZES:
+                em = pixels(size, DISPLAY)
+                small = rounded(2 * em / 3)
+                own.append(mark_law(em, *gdi_metrics(family, em, slope)[1:4], *gdi_metrics(family, small, slope)[1:3], *line))
+                design.append(mark_law(em, *(rounded(em * v / 2048) for v in (ascent, descent, leading)),
+                                       *(rounded(small * v / 2048) for v in (ascent, descent)), *line))
+            lists = ["" if has == law else " ".join(map(str, has)) for has, law in zip(zip(*own), zip(*design))]
+            rows.setdefault(";".join(["%d;%d" % line, *lists]), []).append(slope or "r")
+        out += ["marks;%s;%s;%s" % (family, " ".join(slopes), text) for text, slopes in rows.items()]
+    return out
+
+
+# The characters beside ASCII that each font states one by one. An accented letter is as wide as the letter without its
+# accent, but for the few where a font says otherwise.
+SIGNS = [*range(0xA1, 0xAD), *range(0xAE, 0xC0), 0xC6, 0xD0, 0xD7, 0xD8, 0xDE, 0xDF, 0xE6, 0xF0, 0xF7, 0xF8, 0xFE, 0x110, 0x111,
+         0x126, 0x127, 0x131, 0x141, 0x142, 0x152, 0x153, 0x1A0, 0x1A1, 0x1AF, 0x1B0, *range(0x391, 0x3A2), *range(0x3A3, 0x3AA),
+         *range(0x3B1, 0x3CA), 0x402, 0x404, 0x405, 0x406, *range(0x408, 0x40C), 0x40F, *range(0x410, 0x450), 0x452,
+         *range(0x454, 0x457), *range(0x458, 0x45C), 0x45F, 0x490, 0x491, *range(0x2010, 0x2016), *range(0x2018, 0x201F),
+         0x2020, 0x2021, 0x2022, 0x2026, 0x2030, 0x2032, 0x2033, 0x2039, 0x203A, 0x2044, 0x20AC, 0x2116, 0x2122, 0x2126,
+         0x2190, 0x2191, 0x2192, 0x2193, 0x2202, 0x2206, 0x220F, 0x2211, 0x2212, 0x221A, 0x221E, 0x222B, 0x2248, 0x2260, 0x2264,
+         0x2265]
+ACCENTED = [*range(0xC0, 0x180), *range(0x218, 0x21C), *range(0x386, 0x3CF), *range(0x400, 0x460), *range(0x1EA0, 0x1EFA)]
+# Fonts of East Asia, where such a character may come from another font, and fonts of pictures: nobody measured them.
+NO_SIGNS = {"Batang", "Dotum", "Gulim", "Malgun Gothic", "Meiryo", "Microsoft YaHei", "MS Gothic", "MS PGothic", "MS UI Gothic",
+            "PMingLiU", "SimHei", "SimSun", "Yu Gothic", "Symbol", "Webdings", "Wingdings"}
+
+
+def like():
+    """{letter: the one it is as wide as}: each accented letter, and the blank that does not break."""
+    found = {0xA0: 0x20}
+    for code in ACCENTED:
+        parts = unicodedata.decomposition(chr(code)).split()
+        if code not in SIGNS and len(parts) == 2 and not parts[0].startswith("<"):
+            base = int(parts[0], 16)
+            base = found.get(base, base)
+            if 0x20 <= base < 0x7F or base in SIGNS:
+                found[code] = base
+    return found
+
+
+def signs(families):
+    """How wide the characters beside ASCII are, a line for each face, and which letters are as wide as another.
+
+    Excel measures such a character in the font the cell names, when that font has it: 54 of 54 texts of them are divided
+    where Windows' own widths say, in six fonts.
+    """
+    alike = like()
+    bases = {}
+    for code, base in alike.items():
+        bases.setdefault(base, []).append(code)
+    spans, start = [], None
+    for code, behind in zip(SIGNS, [*SIGNS[1:], None]):
+        start = code if start is None else start
+        if behind != code + 1:
+            spans.append("%X" % start if start == code else "%X-%X" % (start, code))
+            start = None
+    out = ["# like;a character;those that are as wide, but where a font says otherwise (all as code points)"]
+    out += ["like;%X;%s" % (base, " ".join("%X" % code for code in codes)) for base, codes in bases.items()]
+    out += ["# signs;family;styles;the design advances of these characters (1/2048 em), 0 for one the font does not have;"
+            "the letters that are not as wide as `like` says, and their advances", "characters " + " ".join(spans)]
+    for family in families:
+        rows = {}
+        for slope in ("", "b", "i", "bi"):
+            if family in NO_SIGNS or gdi_metrics(family, 2048, slope)[4].lower() != family.lower():
+                continue
+            own = dict(zip(SIGNS, sign_widths(family, slope, SIGNS)))
+            own |= dict(zip(range(0x20, 0x7F), character_widths(family, 2048, slope)))
+            others = ["%X %d" % (code, width) for code, width in zip(alike, sign_widths(family, slope, alike)) if width != own[alike[code]]]
+            rows.setdefault(" ".join(str(own[code]) for code in SIGNS) + ";" + " ".join(others), []).append(slope or "r")
+        out += ["signs;%s;%s;%s" % (family, " ".join(slopes), text) for text, slopes in rows.items()]
     return out
 
 
@@ -1270,6 +1405,10 @@ ALIASES = {
     "\u9ed1\u4f53": "SimHei", "\u30e1\u30a4\u30ea\u30aa": "Meiryo"}
 
 
+# The engine's own faces are listed too: a workbook may name one, and then it is measured as itself.
+OWN = {"Caladea", "Carlito", "Gelasio", "Liberation Mono", "Liberation Sans", "Liberation Serif", "Selawik"}
+
+
 def read_scales(directory):
     """Per sheet of the group fit-scale: its pages, the scale, and the pixels of its columns and rows on page 1."""
     import pymupdf
@@ -1290,13 +1429,26 @@ def rounded(value):
     return int(value + 0.5)
 
 
+def above_em(em, ascent, leading):
+    """What a line has above its em, and once more below its descent: the rest of the ascent and half of the leading."""
+    return max(0, ascent - em + leading // 2, (leading - 1) // 2)
+
+
 def display_law(face, size):
     """(line, descent) in display pixels from the design metrics; exact for every font without a VDMX table."""
     _, ascent, descent, leading = face
     em = pixels(size, DISPLAY)
     a, d, e = (rounded(em * v / 2048) for v in (ascent, descent, leading))
-    extra = max(0, a - em, (e - 1) // 2)
+    extra = above_em(em, a, e)
     return em + d + 2 * extra + 1, d + extra
+
+
+def windows_line(family, size, slope):
+    """The same from the pixels Windows gives the font at that size: Excel's own line in every font that was asked."""
+    em = pixels(size, DISPLAY)
+    _, ascent, descent, leading = gdi_metrics(family, em, slope)[:4]
+    extra = above_em(em, ascent, leading)
+    return em + descent + 2 * extra + 1, descent + extra
 
 
 def printed_law(face, size):
@@ -1384,26 +1536,16 @@ def table(directory):
            "printed digit px",
            "display " + str(DISPLAY), "sizes " + " ".join("%g" % s for s in LINE_SIZES),
            "printed " + " ".join(str(s) for s in PRINTED_SIZES)]
-    # The engine's own faces are listed too: a workbook may name one, and then it is measured as itself.
-    own = {"Caladea", "Carlito", "Gelasio", "Liberation Mono", "Liberation Sans", "Liberation Serif", "Selawik"}
-    for family in sorted({k[0] for k in lines} | own, key=str.lower):
+    for family in sorted({k[0] for k in lines} | OWN, key=str.lower):
         rows = {}
         for slope in ("", "b", "i", "bi"):
             face = gdi_metrics(family, 2048, slope)
             if face[4].lower() != family.lower():
                 break
-            face = face[:4]
-            key = slope if (family, 11, slope) in lines else slope.replace("i", "")
-            law = [display_law(face, s) for s in LINE_SIZES]
-            got = law if family in own else [lines[family, s, key] for s in LINE_SIZES]
-            paper = [printed.get((family, s, slope), 0) for s in PRINTED_SIZES]
-            paper_law = [printed_law(face, s) for s in PRINTED_SIZES]
-            cells = ["%d;%d;%d;%d" % face,
-                     "" if got == law else " ".join(str(x[0]) for x in got),
-                     "" if got == law else " ".join(str(x[1]) for x in got),
-                     "" if all(p in (0, q) for p, q in zip(paper, paper_law)) else " ".join(map(str, paper)),
-                     digits(family, slope, face[0], DISPLAY), digits(family, slope, face[0], 600)]
-            rows.setdefault(";".join(cells), []).append(slope or "r")
+            upright = slope.replace("i", "") if family in NO_SIGNS else slope
+            read = None if family in OWN else [
+                lines.get((family, s, slope)) or lines.get((family, s, upright)) or windows_line(family, s, slope) for s in LINE_SIZES]
+            rows.setdefault(face_row(family, slope, face[:4], read, printed), []).append(slope or "r")
         for text, slopes in rows.items():
             out.append("%s;%s;%s" % (family, " ".join(slopes), text))
     out += ["alias;%s;%s" % pair for pair in ALIASES.items()]
@@ -1421,7 +1563,45 @@ def table(directory):
                 line = text_differences(family, slope, size)
                 if len(line) - line.count("M") > 3 or set(line[0x61 - 0x20:0x7B - 0x20]) != {"M"}:
                     out.append("text;%s;%s;%g;%s" % (family, slope or "r", size, line))
-    return out + printer_advances(sorted({k[0] for k in lines}, key=str.lower))
+    return out + from_the_fonts(out)
+
+
+def from_the_fonts(lines):
+    """The parts that need no reading of Excel's, for the families the table has."""
+    measured = sorted({line.split(";")[1] for line in lines if line.startswith("advances;")}, key=str.lower)
+    every = sorted({line.split(";")[0] for line in lines if line.count(";") == 10 and line.split(";")[0] not in ("# family", "text")}, key=str.lower)
+    return printer_advances(measured) + marks(every) + signs(measured)
+
+
+def face_row(family, slope, face, read, printed):
+    """The cells of one face: its design numbers, and the lists where they do not say what was read."""
+    law = [display_law(face, s) for s in LINE_SIZES]
+    got = read or law
+    paper = [printed.get((family, s, slope), 0) for s in PRINTED_SIZES]
+    paper_law = [printed_law(face, s) for s in PRINTED_SIZES]
+    return ";".join(["%d;%d;%d;%d" % face,
+                     "" if got == law else " ".join(str(x[0]) for x in got),
+                     "" if got == law else " ".join(str(x[1]) for x in got),
+                     "" if all(p in (0, q) for p, q in zip(paper, paper_law)) else " ".join(map(str, paper)),
+                     digits(family, slope, face[0], DISPLAY), digits(family, slope, face[0], 600)])
+
+
+def with_slants(lines):
+    """The table with the slanted faces written anew that Excel was not asked about: by Windows' own pixels (write_lines)."""
+    faces = [i for i, line in enumerate(lines) if line.count(";") == 10 and not line.startswith(("#", "text;"))]
+    upright = {}
+    for line in lines[faces[0]:faces[-1] + 1]:
+        family, styles, text = line.split(";", 2)
+        upright.setdefault(family, {}).update({style: text for style in styles.split(" ")})
+    out = []
+    for family, styles in upright.items():
+        rows = {}
+        for style, text in sorted(styles.items(), key=lambda pair: ("r", "b", "i", "bi").index(pair[0])):
+            if "i" in style and family not in FAMILIES and family not in OWN and family not in NO_SIGNS:
+                text = face_row(family, style, gdi_metrics(family, 2048, style)[:4], [windows_line(family, s, style) for s in LINE_SIZES], {})
+            rows.setdefault(text, []).append(style)
+        out += ["%s;%s;%s" % (family, " ".join(names), text) for text, names in rows.items()]
+    return lines[:faces[0]] + out + lines[faces[-1] + 1:]
 
 
 def write_table(lines):
@@ -1432,7 +1612,7 @@ def write_table(lines):
 
 
 def kept_table():
-    """The table without its last part, which `printer` writes anew from the fonts alone."""
+    """The table without its last parts, which `printer` writes anew from the fonts alone."""
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "spec", "fonts", "excel-line-metrics.txt"),
               encoding="utf-8") as f:
         lines = f.read().split(LF)[:-1]
@@ -1457,8 +1637,8 @@ if __name__ == "__main__":
     elif len(sys.argv) == 3 and sys.argv[1] == "table":
         write_table(table(sys.argv[2]))
     elif len(sys.argv) == 2 and sys.argv[1] == "printer":
-        kept = kept_table()
-        write_table(kept + printer_advances(sorted({line.split(";")[1] for line in kept if line.startswith("advances;")}, key=str.lower)))
+        kept = with_slants(kept_table())
+        write_table(kept + from_the_fonts(kept))
     elif len(sys.argv) == 3 and sys.argv[1] == "advances":
         read_advances(sys.argv[2])
     else:

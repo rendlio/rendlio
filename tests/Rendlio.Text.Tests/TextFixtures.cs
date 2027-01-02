@@ -710,7 +710,7 @@ internal static class TextFixtures
 
     /// <summary>
     /// The left edge of the accounting span <see cref="UnderlineVariants"/>'s assertions supply, in
-    /// the segment's own coordinates (FS-06 §8, <c>CellContentSpan</c>).
+    /// the segment's own coordinates (FS-06 §8, <c>CellUnderline</c>).
     /// </summary>
     /// <remarks>
     /// Negative, and readably so: FS-03 §8.1's horizontal text inset is 1.5 pt, so a content box
@@ -733,6 +733,18 @@ internal static class TextFixtures
     /// golden.
     /// </remarks>
     internal const double AccountingSpanWidthPt = 144.0;
+
+    /// <summary>
+    /// How far below the baseline Excel prints the accounting underline of Calibri at 11 pt: 25 pixels of a printer of 600 dpi
+    /// (measured 2027-01-01, Excel 16.0.20625).
+    /// </summary>
+    internal const double AccountingTopPt = 3.0;
+
+    /// <summary>How high that line is, and each of two: 6 pixels.</summary>
+    internal const double AccountingHeightPt = 0.72;
+
+    /// <summary>How far below the first of two the second begins: 12 pixels.</summary>
+    internal const double AccountingStepPt = 1.44;
 
     /// <summary><c>OS/2.fsType</c> for installable embedding: no licence bit set at all.</summary>
     internal const int FsTypeInstallable = 0x0000;
@@ -894,8 +906,8 @@ internal static class TextFixtures
     /// <listheader><term>cell</term><description>what it pins</description></listheader>
     /// <item><term><c>A1</c></term><description><c>single</c>: one rule at <c>yB + pos</c>, height <c>t</c>, spanning <c>wRun</c></description></item>
     /// <item><term><c>A2</c></term><description><c>double</c>: the second rule at <c>+2t</c>, which leaves a gap of exactly one <c>t</c></description></item>
-    /// <item><term><c>A3</c></term><description><c>singleAccounting</c>: <c>+t</c> lower (OPEN-5) and spanning the supplied cell content width, not <c>wRun</c></description></item>
-    /// <item><term><c>A4</c></term><description><c>doubleAccounting</c>: both of the above at once</description></item>
+    /// <item><term><c>A3</c></term><description><c>singleAccounting</c>: the line of the cell, where the caller says, not the run's</description></item>
+    /// <item><term><c>A4</c></term><description><c>doubleAccounting</c>: two of them</description></item>
     /// <item><term><c>A5</c></term><description>strikethrough alone: above the baseline, at the font's own <c>OS/2</c> position and size</description></item>
     /// <item><term><c>A6</c></term><description>the 0.5 pt floor, at <see cref="UnderlineFlooredSizePt"/> — engaged for the underline and, in the same cell, not for the strike</description></item>
     /// <item><term><c>A7</c></term><description>FS-06 §7's seam: a struck and underlined superscript, whose rules are measured at the reduced size off the shifted baseline</description></item>
@@ -1313,8 +1325,7 @@ internal static class TextFixtures
     /// 16.0.20326, <c>&lt;u val="singleAccounting"/&gt;</c> inside a rich-text run's <c>rPr</c> is read
     /// back by the object model and <b>drawn as nothing at all</b>, while the same token on the cell
     /// font draws a full-width rule. A fixture whose two accounting cells stated it per run would
-    /// therefore hand FS-06 OPEN-5's rig a workbook where the two cells the rig exists to measure show
-    /// nothing. The fixture's <c>README.md</c> §Excel records the observation and the follow-up it
+    /// therefore show nothing there in Excel. The fixture's <c>README.md</c> §Excel records the observation and the follow-up it
     /// belongs to.
     /// </para>
     /// <para>

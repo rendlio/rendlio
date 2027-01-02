@@ -56,15 +56,13 @@ one line, and `B1`'s accounting span has to be visibly wider than the run it is 
 | cell | font | alignment | what it pins |
 |---|---|---|---|
 | `A1` | `u` (single) | top | one `fillRect` **after** the `text` op, spanning `wRun` at the run's own origin |
-| `B1` | `u="singleAccounting"` | `left`, `indent="2"` | the span is `wIn − indent`, starting one indent inside the inset — FS-03's number, not `wRun` |
+| `B1` | `u="singleAccounting"` | `left`, `indent="2"` | the line runs from margin to margin of the cell, whatever the indent: FS-03's number, not `wRun` |
 | `C1` | `strike` | top | the one rule *above* the baseline, and at a height §8 gives no floor |
 | `D1` | `u` (single), 255 | top | Excel draws no line under stacked letters, and none is drawn |
 | `A2` | `u` (single), `wrapText="1"` | top | one rule per line §8.5 divided, each spanning that line's own advance |
 
-**`B1` is the DoD's case.** FS-06 §8's span table gives the two accounting kinds "full cell content
-width (cell inner rect minus FS-03 text insets and indent)" and says outright that the span arrives
-from the caller — every term of it is FS-03's §2 cell rect, §8.1 insets and §8.4 indent, and FS-06
-owns no notion of a cell at all. So the number under test is one this front computes and hands over.
+**`B1` has the line of a cell.** An accounting underline belongs to the cell and not to a run (FS-06
+§8): where it lies and how long it is are FS-03's numbers, and FS-06 draws it where it is told.
 
 ## What this fixture does *not* exercise, and why
 
@@ -126,7 +124,7 @@ well-formed XML text. Nothing in the package is out of contract.
    `clusters × lineHeight`, and `LineCount` is the cluster count, so a consumer multiplying either by
    the cell's line height gets one answer. `D1`'s is two pitches and not three.
 7. FS-06 §8 on the `Decorated` page, by op index: rule after run for the four upright cells; `A1` spans
-   `wRun`; `B1` spans `wIn − indent` from one indent inside the inset and is more than twice the
+   `wRun`; `B1` spans the cell from margin to margin, its text stands one indent of two units inside, and it is more than twice the
    run's own advance; `C1` sits above the baseline at a height that differs from the underline's,
    which is §8's stated floor asymmetry; `D1` is four letters and no rule; `A2` is text/rule per line with each rule spanning its own line.
 8. The report: `F-LAY-stacked` `rendered` count 8 beside `F-TXT-vertical` count 8, `F-TXT-underline`
@@ -154,7 +152,6 @@ cell fills) is implemented as well, and this workbook declares no filled cell, s
 nothing here. Layer 4 holds data bars and sparklines, and this workbook states none. Layer 7 — §14's
 drawing frames — is wired, and draws nothing here: this workbook anchors no frame.
 
-**One number in it is provisional and is named where it lives.** The accounting rules' vertical
-offset and edge gap are FS-06 **OPEN-5** — named constants in one place, and the run that measures
-them regenerates this golden. It is not approximated in the report: a conversion that followed an FS
-whose own number is still to be measured is not a conversion that deviated from the FS.
+**The accounting line lies where Excel prints it:** it begins where the letters of the font end, 3 pt
+below the baseline of Calibri at 11 pt, and is 0.72 pt high (measured 2027-01-01, Excel 16.0.20625,
+FS-03 §8.3).
