@@ -151,7 +151,9 @@ public sealed class RowAutoHeightTests
     public void A_row_of_turned_lines_counts_in_the_window_as_high_as_it_becomes(bool isNumber, int lastTurned, int lastInWindow)
     {
         Cell calculated = TestSheets.Text("A1", "x", WrappedXf) with { SavedValue = CellValue.Blank.Instance };
-        var cells = new Measured(new AutoHeightCell(60, 4, OnBaseline: true)) { NumbersLackRoom = true };
+
+        // As the real measurement does it: a turned text stands on no baseline, so the line of its own font adds nothing to it.
+        var cells = new Measured(new AutoHeightCell(60, 0, OnBaseline: false)) { NumbersLackRoom = true };
         Row fixedOne = Row(1) with { HeightPt = 400.0, CustomHeight = true };
         Sheet sheet = Of(
         [
