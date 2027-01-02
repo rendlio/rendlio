@@ -128,6 +128,34 @@ public sealed class RepeatedTextPageWalkTests
     }
 
     /// <summary>
+    /// The accounting underline of a heading goes from the first column of its run to the last, and each page has its part of
+    /// it, also the one that has nothing of the text (16 runs in Excel, all within a pixel).
+    /// </summary>
+    [Fact]
+    public void An_accounting_underline_goes_on_over_the_edge_of_the_page_without_its_text()
+    {
+        IrRect whole = Lines(first: 1, "C4")[0].ShouldNotBeNull();
+        IrRect?[] parts = Lines(first: 2, "D4");
+
+        IrRect own = parts[0].ShouldNotBeNull();
+        IrRect later = parts[1].ShouldNotBeNull();
+        (own.X - whole.X).ShouldBe(ColumnPt, 1e-6);
+        (own.W + later.W).ShouldBe(whole.W, 1e-6);
+        later.W.ShouldBeInRange(ColumnPt - 3.0, ColumnPt);
+        later.Y.ShouldBe(own.Y, 1e-6);
+
+        // The line of each page, which is longer than any other on it; the page itself is a rectangle too.
+        static IrRect?[] Lines(int first, string mark)
+        {
+            Sheet sheet = With(Run(2, first + 2, "ab", Centred, first), [PlainRow(4, Mark(mark))]);
+            return [.. Pages(sheet, font: FontRecord.Default with { Underline = UnderlineKind.SingleAccounting }).Select(static page => page.Ops
+                .OfType<IrFillRectOp>()
+                .Select(static op => (IrRect?)op.Rect)
+                .FirstOrDefault(static line => line?.W > ColumnPt - 3.0 && line?.H < 2.0))];
+        }
+    }
+
+    /// <summary>
     /// The first value is looked for on the pages behind and outside the print area too: a page that holds none of its own shows
     /// the text all the same.
     /// </summary>

@@ -42,14 +42,8 @@ public sealed class MarkedLinesTests
         for (int page = 0; page < excel.GetProperty("sheets").GetProperty("Places").GetInt32(); page++)
         {
             JsonElement expected = excel.GetProperty("pages")[page];
-            int[][] lines = [.. expected.GetProperty("lines").EnumerateArray().Select(static box => box.EnumerateArray().Select(static side => side.GetInt32()).ToArray())];
-            int[][] drawn =
-            [
-                .. ours.Ir.Pages[page].Ops.OfType<IrFillRectOp>()
-                    .Where(static op => op.Rect.W > OwnUnderlinePt && op.Rect.H < 2.0)
-                    .Select(static op => (int[])[Pixel(op.Rect.X), Pixel(op.Rect.Y), Pixel(op.Rect.X + op.Rect.W), Pixel(op.Rect.Y + op.Rect.H)])
-                    .OrderBy(static box => box[1]),
-            ];
+            int[][] lines = Lines(expected);
+            int[][] drawn = Drawn(ours, page);
 
             drawn.Length.ShouldBe(lines.Length);
             foreach ((int[] here, int[] there) in drawn.Zip(lines))
@@ -61,12 +55,50 @@ public sealed class MarkedLinesTests
                 (here[3] - here[1]).ShouldBeInRange(there[3] - there[1] - 1, there[3] - there[1] + 1, where);
             }
 
-            int[] baselines = [.. expected.GetProperty("baselines").EnumerateArray().Select(static pixel => pixel.GetInt32())];
-            int[] text = [.. ours.Ir.Pages[page].Ops.OfType<IrTextOp>().Select(static op => Pixel(op.YBaselinePt)).Distinct().Order()];
+            int[] baselines = Baselines(expected);
+            int[] text = Baselines(ours, page);
 
             text.Length.ShouldBe(baselines.Length);
-            text.Zip(baselines).ShouldAllBe(static pair => Math.Abs(pair.First - pair.Second) <= 4);
+            text.Zip(baselines).ShouldAllBe(static pair => Math.Abs(pair.First - pair.Second) <= 2);
         }
+    }
+
+    [Fact]
+    public void Under_a_statement_every_line_begins_and_ends_where_Excel_draws_it()
+    {
+        JsonElement expected = Excel("input-statement.xlsx").GetProperty("pages")[0];
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        LayoutResult ours = PrintedGridFixtureTests.Lay(Bytes("input-statement.xlsx"), report);
+        ours.Ir.Pages.ShouldHaveSingleItem();
+        int[][] lines = Lines(expected);
+        int[][] drawn = Drawn(ours, page: 0);
+
+        // The heading that is longer than the two columns it is centred across is cut at their edge yet, and its line begins
+        // there (OPEN-73): the report says so, and nothing of the other 69.
+        string?[] called = [.. LayoutReport.Seal(report).Features.Where(static entry => entry.Status != FeatureStatus.Rendered).SelectMany(static entry => entry.Locations).Select(static at => at.Ref)];
+        called.ShouldBeSubsetOf(["C11"]);
+
+        drawn.Length.ShouldBe(lines.Length);
+        List<int[]> left = [.. drawn];
+        foreach (int[] there in lines)
+        {
+            string where = $"the line from {there[0]} to {there[2]} at {there[1]}";
+            if (called.Length > 0 && there[1] == HeadingLine)
+            {
+                continue;
+            }
+
+            int[] here = left.Find(box => Math.Abs(box[1] - there[1]) <= 2 && Math.Abs(box[0] - there[0]) <= 2).ShouldNotBeNull(where);
+            _ = left.Remove(here);
+            here[2].ShouldBeInRange(there[2] - 2, there[2] + 2, where);
+            (here[3] - here[1]).ShouldBeInRange(there[3] - there[1] - 1, there[3] - there[1] + 1, where);
+            here[4].ShouldBe(there[4], $"the colour of {where}");
+        }
+
+        (int X, int Y)[] texts = [.. expected.GetProperty("texts").EnumerateArray().Select(static at => (at[0].GetInt32(), at[1].GetInt32()))];
+        (int X, int Y)[] written = [.. ours.Ir.Pages[0].Ops.OfType<IrTextOp>().Select(static op => (Pixel(op.XPt + Blanks(op)), Pixel(op.YBaselinePt)))];
+        texts.ShouldAllBe(there => written.Any(here => Math.Abs(here.X - there.X) <= 3 && Math.Abs(here.Y - there.Y) <= 2));
+        texts.Count(there => !written.Any(here => Math.Abs(here.X - there.X) <= 3 && Math.Abs(here.Y - there.Y) <= 1)).ShouldBeLessThanOrEqualTo(6);
     }
 
     [Fact]
@@ -78,23 +110,50 @@ public sealed class MarkedLinesTests
     }
 
     [Fact]
-    public void Nothing_of_it_is_called_approximated()
+    public void Nothing_of_it_is_called_approximated_but_a_double_line_under_distributed_lines()
     {
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         _ = PrintedGridFixtureTests.Lay(Bytes("input-small.xlsx"), report);
         _ = PrintedGridFixtureTests.Lay(Bytes("input.xlsx"), report);
 
+        // Excel leaves that line out in a row of this height and draws one in a higher row (OPEN-73).
         FeatureEntry[] other =
         [
             .. LayoutReport.Seal(report).Features.Where(static entry =>
                 entry.Status != FeatureStatus.Rendered
                 && (entry.Id == Features.F_TXT_Underline || entry.Id == Features.F_LAY_RowAuto || entry.Id == Features.F_TXT_Vertalign)),
         ];
-        other.ShouldBeEmpty();
+        other.ShouldHaveSingleItem().Id.ShouldBe(Features.F_TXT_Underline);
+        other[0].Count.ShouldBe(1);
     }
 
     /// <summary>The underline of a run of two letters is shorter, and every line of a cell in this fixture is longer.</summary>
     private const double OwnUnderlinePt = 18.0;
+
+    /// <summary>The y of the line under the statement's overlong heading, C11, in Excel's print.</summary>
+    private const int HeadingLine = 2313;
+
+    private static int[][] Lines(JsonElement page) =>
+        [.. page.GetProperty("lines").EnumerateArray().Select(static box => box.EnumerateArray().Select(static side => side.GetInt32()).ToArray())];
+
+    /// <summary>Every line of a cell on a page as the answers have it: left, top, right, foot, colour.</summary>
+    private static int[][] Drawn(LayoutResult ours, int page) =>
+    [
+        .. ours.Ir.Pages[page].Ops.OfType<IrFillRectOp>()
+            .Where(static op => op.Rect.W > OwnUnderlinePt && op.Rect.H < 2.0)
+            .Select(static op => (int[])[Pixel(op.Rect.X), Pixel(op.Rect.Y), Pixel(op.Rect.X + op.Rect.W), Pixel(op.Rect.Y + op.Rect.H), (int)(op.Rgba >> 8)])
+            .OrderBy(static box => box[1]),
+    ];
+
+    private static int[] Baselines(JsonElement page) =>
+        [.. page.GetProperty("baselines").EnumerateArray().Select(static pixel => pixel.GetInt32())];
+
+    private static int[] Baselines(LayoutResult ours, int page) =>
+        [.. ours.Ir.Pages[page].Ops.OfType<IrTextOp>().Select(static op => Pixel(op.YBaselinePt)).Distinct().Order()];
+
+    /// <summary>How far into a text its first letter stands: a letter of these is one glyph.</summary>
+    private static double Blanks(IrTextOp op) =>
+        op.Glyphs.Take(op.Unicode.Length - op.Unicode.TrimStart().Length).Sum(static glyph => glyph.AdvPt);
 
     private static LayoutResult Lay(string workbook) => PrintedGridFixtureTests.Lay(Bytes(workbook));
 

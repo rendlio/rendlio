@@ -1058,6 +1058,14 @@
       "excelBuild": "16.0.20625"
     },
     {
+      "path": "spec/fixtures/LAY/marked-lines/input-statement.xlsx",
+      "sha256": "24be0f3d1f0d35209d276bf36540d81528d974ab1a69f9b8086481a24f46c305",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/marked-lines/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-marked-lines.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/LAY/marked-lines/input.xlsx",
       "sha256": "b7800bdd0f3bee4b143f98c0eeff9463c28c9afc9644e46e25c945149f57177f",
       "verdict": "opens",

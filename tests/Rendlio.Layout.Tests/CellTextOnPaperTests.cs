@@ -546,6 +546,66 @@ public sealed class CellTextOnPaperTests
             .Entry(Features.F_TXT_Underline, CellContentLayout.AccountingUnderlineDetail).ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData("B1", "a heading longer than its column", HorizontalAlignment.CenterContinuous, "General", true)]
+    [InlineData("A1", "a heading longer than its column", HorizontalAlignment.CenterContinuous, "General", false)]
+    [InlineData("B1", "short", HorizontalAlignment.CenterContinuous, "General", false)]
+    [InlineData("B1", "a text longer than its column", HorizontalAlignment.Fill, "General", false)]
+    [InlineData("B1", "ab", HorizontalAlignment.Fill, "General", false)]
+    [InlineData("B1", 5.0, HorizontalAlignment.Fill, "0\" kg\"", false)]
+    [InlineData("B1", 5.0, HorizontalAlignment.Fill, "0", false)]
+    public void An_accounting_underline_that_lies_otherwise_in_Excel_is_reported(
+        string cell, object value, HorizontalAlignment horizontal, string code, bool reported)
+    {
+        FontRecord underlined = FontRecord.Default with { Underline = UnderlineKind.SingleAccounting };
+
+        FeatureEntry? entry = Print(100, 10, 30, new Spec(cell, value, Plain with { Horizontal = horizontal }, underlined, Code: code))
+            .Entry(Features.F_TXT_Underline, CellContentLayout.AccountingUnderlineDetail);
+
+        (entry?.Status == FeatureStatus.Approximated).ShouldBe(reported);
+    }
+
+    [Theory]
+    [InlineData(UnderlineKind.DoubleAccounting, true)]
+    [InlineData(UnderlineKind.SingleAccounting, false)]
+    public void Under_lines_that_are_spread_over_the_height_only_a_double_accounting_underline_is_reported(UnderlineKind kind, bool reported)
+    {
+        // Excel draws no single one there either, and of a double one a line at the foot of the cell.
+        Printed cell = Print(
+            100, FourteenChars, 72, new Spec("A1", "ab", Plain with { Vertical = VerticalAlignment.Distributed }, FontRecord.Default with { Underline = kind }));
+
+        cell.Rules.ShouldBeEmpty();
+        (cell.Entry(Features.F_TXT_Underline, CellContentLayout.AccountingUnderlineDetail) is not null).ShouldBe(reported);
+    }
+
+    [Theory]
+    [InlineData(1234.5, "General", HorizontalAlignment.General)]
+    [InlineData(1234.5, "General", HorizontalAlignment.Left)]
+    [InlineData(-5.0, "0.00", HorizontalAlignment.Center)]
+    public void In_a_cell_that_wraps_a_number_has_its_accounting_underline_where_it_would_stand_otherwise(
+        double value, string code, HorizontalAlignment horizontal)
+    {
+        FontRecord underlined = FontRecord.Default with { Underline = UnderlineKind.SingleAccounting };
+        IrRect one = Of(wraps: false), other = Of(wraps: true);
+
+        other.X.ShouldBe(one.X, Px / 2.0);
+        other.W.ShouldBe(one.W, Px / 2.0);
+
+        IrRect Of(bool wraps) =>
+            Print(100, FourteenChars, 30, new Spec("A1", value, Plain with { Horizontal = horizontal, WrapText = wraps }, underlined, Code: code)).Rules.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void In_a_cell_that_shrinks_an_accounting_underline_ends_with_the_last_digit()
+    {
+        FontRecord underlined = FontRecord.Default with { Underline = UnderlineKind.SingleAccounting };
+
+        Printed page = Print(100, 8, 30, new Spec("A1", 123456789.25, Plain with { ShrinkToFit = true }, underlined, Code: "#,##0.00_W"));
+
+        IrRect rule = page.Rules.ShouldHaveSingleItem();
+        ((rule.X + rule.W - AlignmentRun.BodyLeftPt) / Px).ShouldBe(page.Words[0].RightPx, 2 * Pixel);
+    }
+
     [Fact]
     public void A_cell_has_one_accounting_underline_whatever_its_runs_ask_for()
     {

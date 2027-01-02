@@ -149,7 +149,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
 
             if (!CellContentLayout.TurnsIntoLines(alignment, site.Cell.Value))
             {
-                return alignment.IsStacked ? Stacked(Letters(runs), highest) : Turned(site, font, text, isNumber);
+                return alignment.IsStacked ? Stacked(runs, location) : Turned(site, font, text, isNumber);
             }
 
             // At a slant what has no room in the height that the row stores asks for nothing: a text is divided and a value
@@ -321,7 +321,14 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
     private static int TurnedPaddingPx(ExcelFont font, double sizePt) =>
         GridMath.ColumnPaddingPx(Math.Max(1, font.DigitPx(sizePt)));
 
-    /// <summary>What stacked letters ask for: a line for each.</summary>
+    /// <summary>What stacked letters ask for that are not divided: a line of its own run for each (measured).</summary>
+    private AutoHeightCell Stacked(List<StyledRun> runs, ReportLocation location)
+    {
+        long height = runs.Sum(run => (long)CellContentLayout.LettersOf(run.Text) * LineOf(run, location).HeightPx);
+        return new AutoHeightCell((int)Math.Min(int.MaxValue, height + StackedPaddingPx), 0, OnBaseline: false);
+    }
+
+    /// <summary>What a column of stacked letters asks for: a line for each.</summary>
     private static AutoHeightCell Stacked(int letters, ExcelLine line) =>
         new((int)Math.Min(int.MaxValue, ((long)letters * line.HeightPx) + StackedPaddingPx), 0, OnBaseline: false);
 

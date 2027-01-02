@@ -131,6 +131,50 @@ public sealed class RowAutoSeamContractTests
     }
 
     /// <summary>
+    /// Stacked letters ask for a line of their own run each, whatever the cell's font is, and an accounting underline for its
+    /// room below each letter that has it. The heights are Excel's for Hgx12 in Calibri 11, in display pixels.
+    /// </summary>
+    /// <param name="cell">The underline of the cell's font.</param>
+    /// <param name="stated">Whether the first three letters state a font of their own, without an underline.</param>
+    /// <param name="sizePt">The size the last two state; 0 where the text is one run.</param>
+    /// <param name="last">The underline the last two state.</param>
+    /// <param name="heightPx">The height Excel gives the row.</param>
+    [Theory]
+    [InlineData(UnderlineKind.None, false, 0.0, UnderlineKind.None, 172)]
+    [InlineData(UnderlineKind.SingleAccounting, false, 0.0, UnderlineKind.None, 202)]
+    [InlineData(UnderlineKind.DoubleAccounting, false, 0.0, UnderlineKind.None, 187)]
+    [InlineData(UnderlineKind.SingleAccounting, false, 11.0, UnderlineKind.None, 190)]
+    [InlineData(UnderlineKind.SingleAccounting, true, 11.0, UnderlineKind.None, 172)]
+    [InlineData(UnderlineKind.None, true, 18.0, UnderlineKind.None, 212)]
+    [InlineData(UnderlineKind.None, true, 11.0, UnderlineKind.SingleAccounting, 184)]
+    public void Each_stacked_letter_asks_for_a_line_of_its_own_run(
+        UnderlineKind cell, bool stated, double sizePt, UnderlineKind last, int heightPx)
+    {
+        RichText text = sizePt == 0.0
+            ? RichText.Plain("Hgx12")
+            : new RichText([new RichRun("Hgx", stated ? Own(11.0, UnderlineKind.None) : null), new RichRun("12", Own(sizePt, last))]);
+
+        Asked(text, cell, CellAlignment.StackedRotation).ShouldBe(heightPx);
+
+        static RunProperties Own(double sizePt, UnderlineKind underline) => new("Calibri", sizePt, false, false, underline, false, null, null, null);
+    }
+
+    /// <summary>A slanted text with an accounting underline asks for the room of the line, which leans with it.</summary>
+    /// <param name="rotation">The cell's <c>@textRotation</c>.</param>
+    /// <param name="morePx">What the line adds in Excel to the row of eight letters, in display pixels.</param>
+    [Theory]
+    [InlineData(45, 5)]
+    [InlineData(135, 5)]
+    [InlineData(90, 0)]
+    [InlineData(180, 0)]
+    public void A_slanted_text_asks_for_the_room_of_its_accounting_underline(int rotation, int morePx)
+    {
+        var text = RichText.Plain("abcdefgh");
+
+        (Asked(text, UnderlineKind.SingleAccounting, rotation) - Asked(text, UnderlineKind.None, rotation)).ShouldBeInRange(Math.Max(0, morePx - 1), morePx);
+    }
+
+    /// <summary>
     /// A row is made for the lines the page draws (FS-03 §8.5 step 2): a line ends behind a hyphen, between two digits
     /// too, and not behind a dash.
     /// </summary>
@@ -547,4 +591,24 @@ public sealed class RowAutoSeamContractTests
     }
 
     private static LayoutFixtureRunResult Parse() => LayoutFixtureRun.Read(Fixture);
+
+    /// <summary>What a text in Calibri 11 asks of its row.</summary>
+    private static int Asked(RichText text, UnderlineKind underline, int rotation)
+    {
+        LayoutFixtureRunResult parse = Parse();
+        using var stage = TextStage.Create();
+        LayoutInputs inputs = LayoutEngineRun.Inputs(parse, [], stage) with
+        {
+            Styles = TestSheets.Styles([CellFormat.Default], fonts: [FontRecord.Default with { Name = "Calibri", SizePt = 11.0, Underline = underline }]),
+        };
+        using var cells = new AutoHeightCells(
+            inputs, LayoutEngineRun.Options.Culture, parse.Workbook.DateSystem, new ReportBuilder(LayoutEngineRun.Messages));
+        CellSite plain = Site(parse);
+        return cells.Of(plain with
+        {
+            WidthPt = 200.0,
+            Cell = plain.Cell with { Value = new CellValue.Text(text) },
+            Format = CellFormat.Default with { Alignment = CellAlignment.Default with { TextRotation = rotation } },
+        }).ShouldNotBeNull().HeightPx;
+    }
 }

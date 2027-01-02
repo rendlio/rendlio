@@ -236,6 +236,13 @@ internal static class CellSpill
             rightAtEnd && site.TrimmedColumns is not null && end < CellRef.MaxColumn);
     }
 
+    /// <summary>How wide the cells are, on the left of a cell, that its text really runs over.</summary>
+    /// <param name="site">The cell.</param>
+    /// <param name="overLeftPt">How far the text runs over on the left.</param>
+    /// <returns>Their width; 0 where the text stays in its cell, or the first neighbour refuses it.</returns>
+    internal static double ReachedLeftPt(CellSite site, double overLeftPt) =>
+        overLeftPt > 0.0 ? Walk(site, site.Cell.Ref.Col1 - 1, site.Cell.Ref.Col1, 1, overLeftPt, step: -1).WidthPt : 0.0;
+
     /// <summary>One side's walk, from the first neighbour over the page's edge to the end of the text.</summary>
     /// <param name="site">The spilling cell.</param>
     /// <param name="from">The first neighbour — the column beside the cell, on this side.</param>
