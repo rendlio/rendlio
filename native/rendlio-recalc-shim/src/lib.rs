@@ -46,6 +46,7 @@
 //! conversions running side by side cannot observe each other. The engine's function registry is one
 //! for the process: its functions are added once, and after that it is only read.
 
+pub mod brackets;
 pub mod calculate;
 pub mod cells;
 pub mod corrections;
@@ -866,8 +867,9 @@ fn read_names(
 /// tells the engine's parser it is a formula; without it the parser hands the characters back as a
 /// text, and every rule would silently match nothing.
 pub(crate) fn parse_formula(text: &str) -> Result<ASTNode, String> {
+    let text = brackets::to_the_letter(text);
     if text.starts_with('=') {
-        formualizer_parse::parse(text)
+        formualizer_parse::parse(text.as_ref())
     } else {
         formualizer_parse::parse(format!("={text}"))
     }

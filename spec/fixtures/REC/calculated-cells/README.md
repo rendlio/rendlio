@@ -8,7 +8,7 @@ are in `REC/format-eval-certify-date`.
 
 ## Contents
 
-`input.xlsx` is a workbook as a program writes it: 3,673 formulas and not one result. `results.tsv` has a line for
+`input.xlsx` is a workbook as a program writes it: 3,714 formulas and not one result. `results.tsv` has a line for
 each: the sheet, the cell or the cells of an array formula, the formula (`^` is the one above, shared with it), and
 what Excel comes to in each cell: `n:` a number with all its digits, `s:` a text, `b:` a truth value, `e:` an error.
 
@@ -21,6 +21,7 @@ what Excel comes to in each cell: `n:` a number with all its digits, `s:` a text
 | `Filtered` | `SUBTOTAL` and `AGGREGATE` over rows that a filter hides, and over each other |
 | `More` | What `IFS`, `SWITCH`, `IFERROR` and `IFNA` hand on when they pick a range, each formula beside the range, below it and as an array formula; `MROUND` at the half; `DATEDIF` with `yd` over the end of February; sums over sheets whose names stand in quotation marks |
 | `Jan`, `Feb`, `Mar`, `Jan 2026`, `Feb 2026`, `Mar 2026` | Numbers for the sums over several sheets |
+| `Stock` | A table as ClosedXML writes one, whose formulas leave out its name, `SUBTOTAL(109,[Quantity])` in the total row among them; the same references beside the table, where Excel has `#REF!`, in the functions that read cells and in a defined name; and a table and a column that are not there |
 
 ## Expected
 
@@ -36,7 +37,7 @@ dotnet test native/native.sln
 
 ## Excel verdict: opens
 
-Read in Excel 16.0.20625 on 2026-12-30, and `More` with it on 2026-12-31.
+Read in Excel 16.0.20625 on 2026-12-30, `More` with it on 2026-12-31 and `Stock` on 2027-01-02.
 
 ## Provenance
 

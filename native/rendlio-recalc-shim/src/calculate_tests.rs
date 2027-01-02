@@ -3,6 +3,7 @@
 //! order, the questions, and what is refused.
 
 use super::*;
+use crate::tables::Table;
 
 /// A row, a column and a number.
 type Number = (u32, u32, f64);
@@ -18,6 +19,7 @@ const OF_ONE_SHEET: &[Number] =
 struct Book {
     sheets: Vec<(&'static str, &'static [Number])>,
     names: Vec<(&'static str, u32, &'static str)>,
+    tables: Vec<Table>,
     formulas: Vec<Formula>,
     is_1904: bool,
 }
@@ -53,7 +55,15 @@ impl Book {
             w.u32(*scope);
             w.string(text);
         }
-        w.u32(0); // no tables
+        w.u32(self.tables.len() as u32);
+        for table in &self.tables {
+            w.string(&table.name);
+            w.u32(table.sheet as u32);
+            [table.top, table.left, table.bottom, table.right].into_iter().for_each(|n| w.u32(n));
+            w.raw(&[u8::from(table.has_header), u8::from(table.has_totals)]);
+            w.u32(table.columns.len() as u32);
+            table.columns.iter().for_each(|column| w.string(column));
+        }
         for _ in &self.sheets {
             w.raw(&[0]); // no filter, and no hidden row
             w.u32(0);
@@ -307,11 +317,111 @@ fn an_empty_cell_handed_on_is_no_number() {
     assert!(book.results().is_err());
 }
 
+/// Excel 16.0.20625 on 2027-01-02, and the computed errors on 2026-12-30. H1 is `#DIV/0!`.
 #[test]
-fn an_error_in_the_place_of_a_table_is_the_answer() {
-    let book = below_c1(&["INDEX(1/0,2)", "LOOKUP(1,1/0)", "VLOOKUP(1,1/0,1)", "HLOOKUP(1,1/0,1)"]);
-    let expected = ["C1=#DIV/0!", "C2=#DIV/0!", "C3=#DIV/0!", "C4=#DIV/0!"];
-    assert_eq!(book.results().unwrap(), expected);
+fn an_error_in_the_place_of_cells_is_the_answer() {
+    for (formula, expected) in [
+        ("INDEX(1/0,2)", "#DIV/0!"),
+        ("LOOKUP(1,1/0)", "#DIV/0!"),
+        ("VLOOKUP(1,1/0,1)", "#DIV/0!"),
+        ("HLOOKUP(1,1/0,1)", "#DIV/0!"),
+        ("SUBTOTAL(109,#REF!)", "#REF!"),
+        ("SUBTOTAL(9,A1:A3,#REF!)", "#REF!"),
+        ("SUBTOTAL(0,#REF!)", "#REF!"),
+        ("SUBTOTAL(9,nowhere)", "#NAME?"),
+        ("_xlfn.AGGREGATE(9,6,#REF!)", "#REF!"),
+        ("_xlfn.AGGREGATE(14,6,A1:A3,#REF!)", "#REF!"),
+        ("SUMIF(#REF!,1)", "#REF!"),
+        ("SUMIF(A1:A3,1,#REF!)", "#REF!"),
+        ("SUMIFS(A1:A3,B1:B3,1,#REF!,2)", "#REF!"),
+        ("COUNTIFS(A1:A3,1,#REF!,2)", "#REF!"),
+        ("AVERAGEIF(#REF!,1)", "#REF!"),
+        ("_xlfn.MAXIFS(#REF!,A1:A3,1)", "#REF!"),
+        ("COUNTBLANK(#REF!)", "#REF!"),
+        ("RANK(4,#REF!)", "#REF!"),
+        ("VLOOKUP(\"Lamp\",#REF!,2,FALSE)", "#REF!"),
+        ("HLOOKUP(\"Lamp\",#REF!,2,FALSE)", "#REF!"),
+        ("LOOKUP(99,A1:A3,#REF!)", "#REF!"),
+        ("LOOKUP(0,A1:A3,#REF!)", "#REF!"),
+        ("ROW(#REF!)", "#REF!"),
+        ("COLUMN(#REF!)", "#REF!"),
+        ("ROWS(#REF!)", "#REF!"),
+        ("IFERROR(SUBTOTAL(9,#REF!),7)", "7"),
+        // What is looked for, the rank and the number of a total come before it with their own error.
+        ("SUBTOTAL(H1,#REF!)", "#DIV/0!"),
+        ("SUBTOTAL(\"x\",#REF!)", "#VALUE!"),
+        ("_xlfn.AGGREGATE(9,H1,#REF!)", "#DIV/0!"),
+        ("RANK(H1,#REF!)", "#DIV/0!"),
+        ("RANK(\"abc\",#REF!)", "#VALUE!"),
+        ("VLOOKUP(1/0,#REF!,2,FALSE)", "#DIV/0!"),
+        ("LOOKUP(H1,#REF!)", "#DIV/0!"),
+        ("LOOKUP(H1,A1:A3,#REF!)", "#DIV/0!"),
+        // A criterion and what follows do not.
+        ("SUMIF(A1:A3,1/0,#REF!)", "#REF!"),
+        ("SUMIFS(H1,B1:B3,H1,#REF!,2)", "#REF!"),
+        ("VLOOKUP(1,#REF!,2,H1)", "#REF!"),
+        ("INDEX(#REF!,H1)", "#REF!"),
+        // No number is what these count.
+        ("COUNT(#REF!)", "0"),
+        ("COUNT(#REF!,A1:A3)", "3"),
+        ("COUNT(1,#N/A)", "1"),
+        ("COUNTA(#REF!,A1:A3)", "4"),
+    ] {
+        let mut book = below_c1(&[formula]);
+        book.formulas.push((0, 1, 8, None, Ok("1/0")));
+        let results = book.results().unwrap();
+        assert!(results.contains(&format!("C1={expected}")), "{formula}: {results:?}");
+    }
+    // Each of several values is looked for by itself, and of two different errors nobody has said which.
+    let book = below_c1(&["SUMPRODUCT(LOOKUP({1,2},#REF!))", "SUM(SUBTOTAL({9,109},#REF!))"]);
+    assert_eq!(book.results().unwrap(), ["C1=#REF!", "C2=#REF!"]);
+    assert!(below_c1(&["SUMIF(#REF!,1,nowhere)"]).results().is_err());
+}
+
+/// `[Qty]` is a column of the table around the formula, `#REF!` outside of one, and in a name `#REF!` also
+/// where the name is read inside (Excel 16.0.20625, 2027-01-02).
+#[test]
+fn a_reference_that_names_no_table_is_read_where_it_stands() {
+    let mut book = below_c1(&[]);
+    book.tables.push(Table {
+        name: "Sales".to_string(),
+        sheet: 0,
+        top: 1,
+        left: 1,
+        bottom: 4,
+        right: 4,
+        has_header: true,
+        has_totals: true,
+        columns: ["Qty", "Price, net", "Line", "Share"].map(str::to_string).to_vec(),
+    });
+    // A table of the column's name is not meant.
+    book.tables.push(Table {
+        name: "Qty".to_string(),
+        top: 9,
+        bottom: 12,
+        ..book.tables[0].clone()
+    });
+    book.names = vec![
+        ("total", wire::SCOPE_WORKBOOK, "IFERROR(SUM([Qty]),8)"),
+        ("ours", wire::SCOPE_WORKBOOK, "Sales[[#This Row],[Qty]]"),
+    ];
+    for (row, col, text) in [
+        (2, 3, Ok("[[#This Row],[Qty]]*2")),
+        (2, 4, Ok("total+ours")),
+        (4, 1, Ok("SUBTOTAL(109,[Qty])")),
+        (4, 2, Ok("SUM([Price, net])")),
+        (5, 1, Ok("SUBTOTAL(109,[Qty])")),
+        (5, 2, Ok("SUM(Sales[Qty])")),
+        // The first of those that share it stands outside, and they all do as it does.
+        (3, 5, Ok("COUNT([Qty])")),
+        (3, 4, Err(6)),
+    ] {
+        book.formulas.push((0, row, col, None, text));
+    }
+    let mut results = book.results().unwrap();
+    results.sort();
+    let expected = ["A4=8", "A5=#REF!", "B4=4", "B5=8", "C2=6", "D2=11", "D3=0", "E3=0"];
+    assert_eq!(results, expected);
 }
 
 /// The half that 2.025 is short of in binary is short in Excel too, and a later month is counted in the year

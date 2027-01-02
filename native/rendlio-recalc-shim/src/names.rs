@@ -23,7 +23,7 @@ use formualizer_common::ExcelErrorKind;
 use formualizer_parse::parser::{ASTNode, ASTNodeType, ReferenceType};
 
 use crate::corrections::{error, literal};
-use crate::{preflight, reanchor, wire, MAX_FORMULA_CHARS};
+use crate::{preflight, reanchor, tables, wire, MAX_FORMULA_CHARS};
 
 /// The most nodes one expression may have once its names are written out. Names that read names
 /// can double with every step, so a small file could otherwise ask for an unbounded tree. One
@@ -202,7 +202,7 @@ fn read(text: &str, is_for_cells: bool) -> Result<ASTNode, String> {
     match seen.unreadable() {
         Some(why) => Err(why),
         None if seen.sheetless => Err("it holds a reference without a sheet".to_string()),
-        None => Ok(ast),
+        None => Ok(tables::in_a_name(&ast)),
     }
 }
 

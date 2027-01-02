@@ -75,6 +75,11 @@ REPORT.update({(40, 1): 'Step', (40, 2): 'Left'})
 for r in range(41, 47):
     REPORT[r, 1] = r - 40
 
+STOCK = {(1, c): t for c, t in enumerate(['Item', 'Quantity', 'Price, net', 'Value', 'Maß!'], 1)}
+for r, (item, quantity, price) in enumerate([('Paper', 4, 49.5), ('Pens', 1, 210), ('Desk', 6.5, 18.25)], 2):
+    STOCK.update({(r, 1): item, (r, 2): quantity, (r, 3): price})
+STOCK[5, 1] = 'Total'
+
 MONTHS = {'Jan': 1, 'Feb': 2, 'Mar': 3}
 
 # name -> cells, rows a filter hides, and what follows the cells
@@ -90,18 +95,26 @@ SHEETS = {
     **{name: ({(r, 1): n * r * 1.25 for r in range(1, 9)}, (), '') for name, n in MONTHS.items()},
     'More': (GRID, (), ''),
     **{f'{name} 2026': ({(r, 1): n * r * 2.5 for r in range(1, 4)}, (), '') for name, n in MONTHS.items()},
+    'Stock': (STOCK, (), '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>'),
 }
 
+# The sheet -> the table on it: its name, its cells, what its columns have below them, and the columns. Excel opens
+# a formula below a column only where the column says the same.
 TABLES = {
-    'Orders': ('Orders', 'A1:F22', True, ['Day', 'Item', 'Quantity', 'Price',
+    'Orders': ('Orders', 'A1:F22', {2: ('label', 'Total'), 5: ('function', 'sum')}, ['Day', 'Item', 'Quantity', 'Price',
                ('Amount', 'Orders[[#This Row],[Quantity]]*Orders[[#This Row],[Price]]'),
                ('Tax', 'ROUND(Orders[[#This Row],[Amount]]*TaxRate,2)')]),
-    'Report': ('Plan', 'A40:B46', False, ['Step', 'Left']),
+    'Report': ('Plan', 'A40:B46', {}, ['Step', 'Left']),
+    # As ClosedXML writes one: its formulas do not name their table.
+    'Stock': ('Stock', 'A1:E5', {1: ('label', 'Total'), 2: ('function', 'sum'), 3: ('function', 'average'),
+                                 4: ('function', 'sum'), 5: ('formula', 'SUM([[Quantity]:[Price, net]])*ROWS([#All])')},
+              ['Item', 'Quantity', 'Price, net', 'Value', 'Maß!']),
 }
 
 NAMES = [
     ('TaxRate', '0.19'), ('Prices', 'Orders!$D$2:$D$21'), ('Weights', '{1,2,3}'), ('LeftOf', 'Report!XFD1'),
     ('Total', 'SUM(Orders!$E$2:$E$21)'), ('Gross', 'Total*(1+TaxRate)'), ('Local', 'Report!$B$20', 4),
+    ('Nameless', 'IFERROR(SUM([Quantity]),8)'), ('Held', 'Stock[[#This Row],[Quantity]]'),
     ('Level', 'Jan!$A$1'), ('Level', 'Feb!$A$1', 4), ('TenLevels', 'Level*10', 4), ('Levels', 'Level*100'),
 ]
 
@@ -159,17 +172,19 @@ def formulas():
 
 
 def table(name):
-    title, area, has_totals, columns = TABLES[name]
+    title, area, below, columns = TABLES[name]
     number = list(TABLES).index(name) + 1
     parts = []
     for n, one in enumerate(columns, 1):
         text = '' if isinstance(one, str) else f'<calculatedColumnFormula>{escape(one[1])}</calculatedColumnFormula>'
-        total = ' totalsRowLabel="Total"' if has_totals and n == 2 else ''
-        if has_totals and n == 5:
-            total, text = ' totalsRowFunction="sum"', text
+        kind, what = below.get(n, ('', ''))
+        total = {'label': f' totalsRowLabel="{what}"', 'function': f' totalsRowFunction="{what}"',
+                 'formula': ' totalsRowFunction="custom"'}.get(kind, '')
+        if kind == 'formula':
+            text += f'<totalsRowFormula>{escape(what)}</totalsRowFormula>'
         name = quoteattr(one if isinstance(one, str) else one[0])
         parts.append(f'<tableColumn id="{n}" name={name}{total}>{text}</tableColumn>')
-    totals = 'totalsRowCount="1"' if has_totals else 'totalsRowShown="0"'
+    totals = 'totalsRowCount="1"' if below else 'totalsRowShown="0"'
     return (f'<table xmlns="{M}" id="{number}" name="{title}" displayName="{title}" ref="{area}" {totals}>'
             f'<tableColumns count="{len(columns)}">{"".join(parts)}</tableColumns></table>')
 

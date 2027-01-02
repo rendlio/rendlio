@@ -1664,6 +1664,9 @@ fn as_listed(arg: ASTNode, either: &str) -> ASTNode {
 fn numbers(read: &str, arg: ASTNode) -> ASTNode {
     match &arg.node_type {
         ASTNodeType::Literal(LiteralValue::Text(_)) => call(read, vec![arg]),
+        ASTNodeType::Literal(LiteralValue::Error(_)) if read == "RENDLIO.COUNTED" => {
+            call(read, vec![arg])
+        }
         ASTNodeType::Reference { .. } | ASTNodeType::Literal(_) | ASTNodeType::Omitted => arg,
         _ => call(read, vec![arg]),
     }

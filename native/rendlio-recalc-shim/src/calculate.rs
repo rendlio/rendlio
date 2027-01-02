@@ -27,7 +27,7 @@ use crate::evaluate::{self, At, Failure, Sheet};
 use crate::names::{self, Names};
 use crate::reanchor::{children, map_children, reanchor, shift_reference, MAX_COL, MAX_ROW};
 use crate::shown::{Shown, SHOWN};
-use crate::tables::{self, Table};
+use crate::tables::{self, Table, Tables};
 use crate::{
     cell_name, intersect, parse_formula, preflight, shape, wire, write_value, Engine, ErrorSlot,
     ShimError, ERR_ARGUMENT, ERR_ENGINE, ERR_REFUSED, ERR_WIRE,
@@ -130,7 +130,7 @@ type Refusal = (u32, String, String);
 /// Everything the formulas of a workbook are read with.
 struct Reader {
     sheets: Vec<String>,
-    tables: Vec<Table>,
+    tables: Tables,
     names: Names,
     refusals: Found<Refusal>,
     /// How many levels the deepest formula so far has.
@@ -167,7 +167,7 @@ pub(crate) fn load(e: &Engine, blob: &[u8]) -> Result<Calculation, ShimError> {
         cells.push(held);
     }
     let names = crate::read_names(&mut r, &sheets, true)?;
-    let tables = read_tables(&mut r, sheets.len())?;
+    let tables = Tables::of(read_tables(&mut r, sheets.len())?, &sheets);
     let mut passed = Vec::new();
     for _ in 0..sheets.len() {
         let mut one = Passed { is_filtered: r.u8()? != 0, ..Default::default() };
@@ -421,9 +421,9 @@ impl Reader {
         let tree = tables::sheet_by_sheet(&intersect::constants(&tree), &self.sheets)
             .map_err(|why| one(wire::REFUSED_FORM, "", why))?;
         let tree = reanchor(&tree, down, across);
-        let place = tables::Place { sheet: at.0, row: at.1, column: at.2 };
+        let place = |(sheet, row, column): Place| tables::Place { sheet, row, column };
         let with_tables = |tree: &ASTNode| {
-            tables::write_out(tree, &self.tables, &self.sheets, place)
+            tables::write_out(tree, &self.tables, &self.sheets, place(at), place(from))
                 .map_err(|why| one(wire::REFUSED_NAME, "", why))
         };
         let mut written = self.names.write_out(&with_tables(&tree)?, at.0, at.1, at.2);

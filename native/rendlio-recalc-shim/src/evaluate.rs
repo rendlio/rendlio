@@ -421,20 +421,26 @@ impl Sheet<'_> {
                 return Ok(Given::One(error(ExcelErrorKind::Na)));
             }
             ("AGGREGATE", [which, passes, ranges @ ..]) if !ranges.is_empty() => {
-                let (which, passes) = (self.reduce(which, at)?, self.reduce(passes, at)?);
-                let mut asked = Vec::with_capacity(ranges.len());
+                let mut asked = vec![self.reduce(which, at)?, self.reduce(passes, at)?];
                 for range in ranges {
                     asked.push(self.reduce(range, at)?);
                 }
-                return self.aggregate(&which, &passes, asked, at);
+                if let Some(answer) = functions::without_cells(name, &asked, self.dates) {
+                    return Ok(Given::One(answer));
+                }
+                let ranges = asked.split_off(2);
+                return self.aggregate(&asked[0], &asked[1], ranges, at);
             }
             ("SUBTOTAL", [which, ranges @ ..]) => {
-                let which = self.reduce(which, at)?;
-                let mut asked = Vec::with_capacity(ranges.len());
+                let mut asked = vec![self.reduce(which, at)?];
                 for range in ranges {
                     asked.push(self.reduce(range, at)?);
                 }
-                return self.subtotal(&which, asked, at);
+                if let Some(answer) = functions::without_cells(name, &asked, self.dates) {
+                    return Ok(Given::One(answer));
+                }
+                let ranges = asked.split_off(1);
+                return self.subtotal(&asked[0], ranges, at);
             }
             (SHOWN, [value, format]) => {
                 let given = [self.reduce(value, at)?, self.reduce(format, at)?];
@@ -467,12 +473,8 @@ impl Sheet<'_> {
             let written = expand(name, asked.into_iter().map(Given::node).collect());
             return self.reduce(&written, At { moved: (0, 0), ..at });
         }
-        // An error in the place of the range to look through is the answer. In a cell of that range it is not.
-        let table = usize::from(name != "INDEX");
-        if let Some(Given::One(e @ LiteralValue::Error(_))) = asked.get(table) {
-            if matches!(name, "INDEX" | "LOOKUP" | "VLOOKUP" | "HLOOKUP") {
-                return Ok(Given::One(e.clone()));
-            }
+        if let Some(answer) = functions::without_cells(name, &asked, self.dates) {
+            return Ok(Given::One(answer));
         }
         if matches!(name, "SUM" | "AVERAGE" | "MIN" | "MAX" | "MEDIAN") && has_two_errors(&asked) {
             return Ok(Given::One(unanswered("one of two errors")));

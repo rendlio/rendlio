@@ -26,9 +26,9 @@ public sealed record RelativeExtent(int MinRowOffset, int MaxRowOffset, int MinC
 /// <param name="Function">The function, as the engine's registry spells it.</param>
 /// <param name="Arguments">
 /// One word for each argument: <c>-</c> left out, <c>=…</c> a constant as the formula writes it,
-/// <c>1</c> one computed value, <c>cell</c> a reference to one cell, <c>cells</c> to several,
-/// <c>line</c> to a whole row or column or to a range that grows with the rule, <c>values</c>
-/// several computed values, <c>loose</c> several whose number is known only when they are computed.
+/// <c>1</c> one computed value, <c>cell</c> a reference to one cell, or <c>#REF!</c> in the place of cells,
+/// <c>cells</c> to several, <c>line</c> to a whole row or column or to a range that grows with the rule,
+/// <c>values</c> several computed values, <c>loose</c> several whose number is known only when they are computed.
 /// </param>
 public sealed record FunctionCall(string Function, IReadOnlyList<string> Arguments);
 

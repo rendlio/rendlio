@@ -19,6 +19,7 @@
 use formualizer_common::LiteralValue;
 use formualizer_parse::parser::{ASTNode, ASTNodeType, ReferenceType};
 
+use crate::functions::reads_cells;
 use crate::intersect::{kind, Kind, ONE_OF};
 use crate::reanchor::{children, map_children};
 
@@ -205,14 +206,21 @@ fn call_shape(name: &str, args: &[ASTNode]) -> Shape {
 /// `NAME`, then one tab-separated word for each argument —
 ///
 /// * `-` left out, `=…` a constant as it is written, `1` one computed value;
-/// * `cell` a reference to one cell, `cells` one to several, `line` one whose size is open;
+/// * `cell` a reference to one cell, or the error that is left of one where the function reads cells;
+/// * `cells` a reference to several, `line` one whose size is open;
 /// * `values` several computed values, `loose` several whose number is not known.
 pub fn calls(node: &ASTNode, into: &mut Vec<String>) {
     if let ASTNodeType::Function { name, args } = &node.node_type {
         let mut said = crate::preflight::plain_name(name);
-        for arg in args {
+        let plain = said.clone();
+        for (at, arg) in args.iter().enumerate() {
+            let is_lost = matches!(arg.node_type, ASTNodeType::Literal(LiteralValue::Error(_)));
             said.push('\t');
-            said.push_str(&given(arg));
+            said.push_str(&if is_lost && reads_cells(&plain, at) {
+                "cell".to_string()
+            } else {
+                given(arg)
+            });
         }
         into.push(said);
     }

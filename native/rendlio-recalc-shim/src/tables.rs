@@ -9,12 +9,20 @@
 //! * the names of tables and columns are read in any letters;
 //! * `[#This Row]` is the row the formula stands in, on another sheet too, and outside the rows of the
 //!   table `#VALUE!`.
+//!
+//! And on 2027-01-02:
+//!
+//! * a reference that names no table, `[Amount]`, is one to the table its formula stands in, the header and
+//!   the totals with it. Outside of every table it is `#REF!`, and in a defined name wherever that is read;
+//! * a table or a column that is not there is `#REF!`. Names are the same by the rules of a language and not
+//!   sign by sign: `GROSSE` is `große`.
+
+use std::collections::{HashMap, HashSet};
 
 use formualizer_common::{ExcelErrorKind, LiteralValue};
-use formualizer_parse::parser::{
-    ASTNode, ASTNodeType, ReferenceType, SpecialItem, TableReference, TableSpecifier,
-};
+use formualizer_parse::parser::{ASTNode, ASTNodeType, ReferenceType, SpecialItem, TableSpecifier};
 
+use crate::brackets;
 use crate::corrections::{error, literal};
 use crate::reanchor::map_children;
 
@@ -33,7 +41,49 @@ pub struct Table {
     pub columns: Vec<String>,
 }
 
-/// Where a formula stands, to say which row `[#This Row]` is.
+/// The tables of a workbook, and which one is meant.
+pub struct Tables {
+    all: Vec<(Table, Called)>,
+    called: Called,
+    /// The names of the sheets in small letters.
+    sheets: HashSet<String>,
+}
+
+impl Tables {
+    pub fn of(tables: Vec<Table>, sheets: &[String]) -> Tables {
+        let called = Called::of(tables.iter().map(|table| table.name.as_str()));
+        let columns = |table: &Table| Called::of(table.columns.iter().map(String::as_str));
+        let all = tables.into_iter().map(|table| (columns(&table), table));
+        Tables {
+            all: all.map(|(columns, table)| (table, columns)).collect(),
+            called,
+            sheets: sheets.iter().map(|sheet| sheet.to_lowercase()).collect(),
+        }
+    }
+
+    /// The one that is called `name`, or without a name the one the formula was written in.
+    fn get(&self, name: &str, from: Place) -> Result<&(Table, Called), Not> {
+        if !name.is_empty() {
+            let missing = || format!("the table '{name}'");
+            return Ok(&self.all[self.called.place(name, missing)?]);
+        }
+        let holds = |(t, _): &&(Table, Called)| {
+            t.sheet == from.sheet
+                && (t.top..=t.bottom).contains(&from.row)
+                && (t.left..=t.right).contains(&from.column)
+        };
+        self.all.iter().find(holds).ok_or(Not::There)
+    }
+
+    /// Whether `scope`, as a formula has it before the `!`, is a sheet of the workbook or the workbook.
+    fn is_ours(&self, scope: &str) -> bool {
+        let name = scope.trim_matches('\'').replace("''", "'");
+        scope == "[0]" || self.sheets.contains(&name.to_lowercase())
+    }
+}
+
+/// Where a formula stands, to say which row `[#This Row]` is, or where it was written, to say which table is
+/// its own.
 #[derive(Clone, Copy)]
 pub struct Place {
     pub sheet: usize,
@@ -51,22 +101,54 @@ enum Rows {
     This,
 }
 
-/// `tree` with every table reference written out, or the first that cannot be.
+/// Why a reference is not the cells of a table.
+enum Not {
+    /// The table or the column does not exist: `#REF!`.
+    There,
+    /// What Excel makes of it is not known here.
+    Known(String),
+}
+
+/// `tree` with every table reference written out, or the first that cannot be. The formula stands `at` one
+/// cell and was written for `from`, the first of those that share it.
 pub fn write_out(
     tree: &ASTNode,
-    tables: &[Table],
+    tables: &Tables,
     sheets: &[String],
     at: Place,
+    from: Place,
 ) -> Result<ASTNode, String> {
     let mut failed = None;
-    let tree = walk(tree, &mut |reference, _| match cells(reference, tables, sheets, at) {
-        Ok(node) => node,
-        Err(why) => {
-            failed.get_or_insert(why);
-            None
+    let tree = walk(tree, &mut |reference, original| {
+        let ReferenceType::Table(said) = reference else {
+            return None;
+        };
+        let table = match original.rsplit_once('!') {
+            Some((scope, _)) if !tables.is_ours(scope) => {
+                Err(Not::Known(format!("a table of '{scope}'")))
+            }
+            _ => tables.get(&said.name, from),
+        };
+        match table.and_then(|table| cells(said.specifier.as_ref(), table, sheets, at)) {
+            Ok(node) => Some(node),
+            Err(Not::There) => Some(literal(error(ExcelErrorKind::Ref))),
+            Err(Not::Known(why)) => {
+                failed.get_or_insert(why);
+                None
+            }
         }
     });
     failed.map_or(Ok(tree), Err)
+}
+
+/// What a defined name says, which stands in no table: a reference in it that names none is `#REF!`.
+pub fn in_a_name(tree: &ASTNode) -> ASTNode {
+    walk(tree, &mut |reference, _| match reference {
+        ReferenceType::Table(said) if said.name.is_empty() => {
+            Some(literal(error(ExcelErrorKind::Ref)))
+        }
+        _ => None,
+    })
 }
 
 /// `node` with a reference over several sheets, `Jan:Mar!B2`, as one to each of them. They follow each
@@ -257,32 +339,15 @@ fn walk(node: &ASTNode, with: &mut dyn FnMut(&ReferenceType, &str) -> Option<AST
     }
 }
 
-/// `None` where `reference` is not one to a table.
+/// The cells that `specifier` names in `table`.
 fn cells(
-    reference: &ReferenceType,
-    tables: &[Table],
+    specifier: Option<&TableSpecifier>,
+    (table, called): &(Table, Called),
     sheets: &[String],
     at: Place,
-) -> Result<Option<ASTNode>, String> {
-    let named = |name: &str| tables.iter().find(|t| is_same(&t.name, name));
-    let (table, specifier) = match reference {
-        ReferenceType::Table(TableReference { name, specifier }) => {
-            // Inside its own table a file may leave the name out.
-            let own = || {
-                let holds = |t: &&Table| {
-                    t.sheet == at.sheet
-                        && (t.top..=t.bottom).contains(&at.row)
-                        && (t.left..=t.right).contains(&at.column)
-                };
-                tables.iter().find(holds)
-            };
-            let table = if name.is_empty() { own() } else { named(name) };
-            let table = table.ok_or_else(|| format!("a table '{name}' that is not there"))?;
-            (table, specifier.as_ref())
-        }
-        _ => return Ok(None),
-    };
-    let (rows, columns) = specifier.map_or(Ok((vec![Rows::Data], None)), |s| part(s, table))?;
+) -> Result<ASTNode, Not> {
+    let (rows, columns) =
+        specifier.map_or(Ok((vec![Rows::Data], None)), |s| part(s, table, called))?;
 
     let first = table.top + u32::from(table.has_header);
     let last = table.bottom.checked_sub(u32::from(table.has_totals)).unwrap_or(table.bottom);
@@ -294,8 +359,8 @@ fn cells(
             Rows::Header if table.has_header => (table.top, table.top),
             Rows::Totals if table.has_totals => (table.bottom, table.bottom),
             Rows::This if (first..=last).contains(&at.row) => (at.row, at.row),
-            Rows::This => return Ok(Some(literal(error(ExcelErrorKind::Value)))),
-            _ => return Ok(Some(literal(error(ExcelErrorKind::Ref)))),
+            Rows::This => return Ok(literal(error(ExcelErrorKind::Value))),
+            _ => return Err(Not::There),
         };
         span = Some(span.map_or(part, |all| (all.0.min(part.0), all.1.max(part.1))));
     }
@@ -318,21 +383,17 @@ fn cells(
             end_col_abs: true,
         }
     };
-    Ok(Some(ASTNode::new(ASTNodeType::Reference { original: String::new(), reference }, None)))
+    Ok(ASTNode::new(ASTNodeType::Reference { original: String::new(), reference }, None))
 }
 
 /// What stands between the brackets: which rows, and from which column to which.
 type Part = (Vec<Rows>, Option<(u32, u32)>);
 
-fn part(specifier: &TableSpecifier, table: &Table) -> Result<Part, String> {
-    let column = |name: &str| {
-        let is_it = |c: &&String| is_same(c, name);
-        let trimmed = |c: &&String| is_same(c.trim(), name.trim());
-        let found = table.columns.iter().find(is_it).or_else(|| table.columns.iter().find(trimmed));
-        let place = found.and_then(|c| table.columns.iter().position(|other| other == c));
-        place
-            .map(|i| table.left + i as u32)
-            .ok_or_else(|| format!("a column '{name}' that table '{}' does not have", table.name))
+fn part(specifier: &TableSpecifier, table: &Table, called: &Called) -> Result<Part, Not> {
+    let column = |parsed: &str| {
+        let name = brackets::name_in(parsed);
+        let missing = || format!("the column '{name}' of the table '{}'", table.name);
+        called.place(&name, missing).map(|i| table.left + i as u32)
     };
     let item = |item: &SpecialItem| match item {
         SpecialItem::Headers => Rows::Header,
@@ -359,9 +420,11 @@ fn part(specifier: &TableSpecifier, table: &Table) -> Result<Part, String> {
                 match one.as_ref() {
                     TableSpecifier::SpecialItem(special) => rows.push(item(special)),
                     other => {
-                        let (_, more) = part(other, table)?;
+                        let (_, more) = part(other, table, called)?;
                         if more.is_none() || columns.is_some() {
-                            return Err("a table reference of several parts".to_string());
+                            return Err(Not::Known(
+                                "a table reference of several parts".to_string(),
+                            ));
                         }
                         columns = more;
                     }
@@ -372,12 +435,101 @@ fn part(specifier: &TableSpecifier, table: &Table) -> Result<Part, String> {
             }
             (rows, columns)
         }
-        _ => return Err("a table reference that names no column".to_string()),
+        _ => return Err(Not::Known("a table reference that names no column".to_string())),
     })
 }
 
 fn is_same(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b) || a.to_lowercase() == b.to_lowercase()
+}
+
+/// Names, and the place of the one that Excel takes for another. A table has as many columns as a sheet, and a
+/// formula names some hundred.
+struct Called {
+    /// The names as [`folded`] has them.
+    places: HashMap<String, usize>,
+    /// What is ASCII in them, and whether that is all of it.
+    bare: HashMap<String, bool>,
+}
+
+impl Called {
+    fn of<'a>(names: impl Iterator<Item = &'a str>) -> Called {
+        let mut called = Called { places: HashMap::new(), bare: HashMap::new() };
+        for (at, name) in names.enumerate() {
+            let name = folded(name);
+            let is_all = called.bare.entry(bare(&name)).or_insert(true);
+            *is_all &= name.is_ascii();
+            called.places.entry(name).or_insert(at);
+        }
+        called
+    }
+
+    /// The place of `name`. Where none is it and Excel's own tables would have to say so of one, because the two
+    /// are the same but for letters and signs beyond ASCII, the answer is that `what` is not known.
+    fn place(&self, name: &str, what: impl Fn() -> String) -> Result<usize, Not> {
+        let folded = folded(name);
+        if let Some(at) = self.places.get(&folded) {
+            return Ok(*at);
+        }
+        let is_like_one = match self.bare.get(&bare(&folded)) {
+            Some(is_all) => !is_all || !folded.is_ascii(),
+            None => false,
+        };
+        Err(if is_like_one || has_a_number_for_a_sign(name) {
+            Not::Known(what())
+        } else {
+            Not::There
+        })
+    }
+}
+
+/// `name` in small letters, and one that stands for two as the two: `ß` is `ss`, `ﬁ` is `fi`. The hyphen that
+/// only shows at the end of a line is no part of a name. A letter of a script that Excel was not asked about
+/// stays as it is, and so do those whose capital is another letter to it, as in Georgian.
+fn folded(name: &str) -> String {
+    let is_asked = |c: char| {
+        matches!(c, '\0'..='\u{52F}' | '\u{1E00}'..='\u{1FFF}' | '\u{2100}'..='\u{214F}'
+            | '\u{FF21}'..='\u{FF5A}')
+    };
+    let mut out = String::with_capacity(name.len());
+    for c in name.chars() {
+        match c {
+            '\u{AD}' => {}
+            'ς' => out.push('σ'),
+            'ß' | 'ẞ' => out.push_str("ss"),
+            'œ' | 'Œ' => out.push_str("oe"),
+            'æ' | 'Æ' => out.push_str("ae"),
+            '\u{FB00}'..='\u{FB06}' => {
+                out.extend(c.to_uppercase().flat_map(char::to_lowercase));
+            }
+            _ if is_asked(c) => out.extend(c.to_lowercase()),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// Whether a sign stands in `name` as its number, `_x000A_` for the end of a line. Excel reads some of them
+/// so.
+fn has_a_number_for_a_sign(name: &str) -> bool {
+    name.match_indices("_x").any(|(at, _)| {
+        let rest = &name.as_bytes()[at + 2..];
+        rest.len() > 4 && rest[4] == b'_' && rest[..4].iter().all(u8::is_ascii_hexdigit)
+    })
+}
+
+/// What is ASCII in a name. An accent that is a sign of its own takes its letter along: `é` can be written with
+/// one sign and with two.
+fn bare(folded: &str) -> String {
+    let mut out = String::new();
+    for c in folded.chars() {
+        if c.is_ascii() {
+            out.push(c);
+        } else if !c.is_alphanumeric() {
+            out.pop();
+        }
+    }
+    out
 }
 
 /// Whether a tree still holds a table reference.
@@ -393,22 +545,30 @@ pub fn has_any(node: &ASTNode) -> bool {
 mod tests {
     use super::*;
 
-    fn said(text: &str, row: u32) -> Result<String, String> {
+    fn said_at(text: &str, at: (u32, u32), from: (u32, u32)) -> Result<String, String> {
         let table = Table {
             name: "Sales".to_string(),
             sheet: 0,
             top: 3,
             left: 2,
             bottom: 9,
-            right: 4,
+            right: 6,
             has_header: true,
             has_totals: true,
-            columns: ["Item", "Unit [EUR]", "Amount"].map(str::to_string).to_vec(),
+            columns: ["Item", "Unit [EUR]", "Amount", "Größe, netto", "Amount!"]
+                .map(str::to_string)
+                .to_vec(),
         };
         let tree = crate::parse_formula(text).expect("a formula");
-        let at = Place { sheet: 0, row, column: 4 };
-        let tree = write_out(&tree, &[table], &["Lines".to_string()], at)?;
+        let place = |(row, column)| Place { sheet: 0, row, column };
+        let sheets = ["Lines".to_string(), "Other".to_string()];
+        let tables = Tables::of(vec![table], &sheets);
+        let tree = write_out(&tree, &tables, &sheets, place(at), place(from))?;
         Ok(formualizer_parse::pretty::canonical_formula(&tree).replace(' ', ""))
+    }
+
+    fn said(text: &str, row: u32) -> Result<String, String> {
+        said_at(text, (row, 4), (row, 4))
     }
 
     #[test]
@@ -422,16 +582,95 @@ mod tests {
             ("SUM(Sales[[Item]:[Amount]])", "=SUM(Lines!$B$4:$D$8)"),
             ("Sales[[#Headers],[Amount]]", "=Lines!$D$3"),
             ("Sales[[#Totals],[Amount]]", "=Lines!$D$9"),
-            ("ROWS(Sales[#All])", "=ROWS(Lines!$B$3:$D$9)"),
-            ("ROWS(Sales[#Data])", "=ROWS(Lines!$B$4:$D$8)"),
-            ("ROWS(Sales[])", "=ROWS(Lines!$B$4:$D$8)"),
+            ("ROWS(Sales[#All])", "=ROWS(Lines!$B$3:$F$9)"),
+            ("ROWS(Sales[#Data])", "=ROWS(Lines!$B$4:$F$8)"),
+            ("ROWS(Sales[])", "=ROWS(Lines!$B$4:$F$8)"),
             ("COUNTA(Sales[[#Headers],[#Data],[Item]])", "=COUNTA(Lines!$B$3:$B$8)"),
+            (
+                "SUM(Other!Sales[Amount])+[0]!Sales[[#This Row],[Amount]]",
+                "=SUM(Lines!$D$4:$D$8)+Lines!$D$5",
+            ),
         ] {
             assert_eq!(said(text, 5).unwrap(), expected, "{text}");
         }
         assert_eq!(said("ROWS(Sales)", 5).unwrap(), "=ROWS(Sales)");
         assert_eq!(said("Sales[[#This Row],[Amount]]", 12).unwrap(), "=#VALUE!");
-        assert!(said("SUM(Sales[Price])", 5).unwrap_err().contains("Price"));
-        assert!(said("SUM(Costs[Price])", 5).unwrap_err().contains("Costs"));
+        assert!(said("SUM([1]!Sales[Amount])", 5).is_err());
+    }
+
+    /// Without the name of a table it is the one around the formula, and nothing outside of it.
+    #[test]
+    fn a_reference_that_names_no_table_is_one_to_its_own() {
+        for (text, expected) in [
+            ("SUBTOTAL(109,[Amount])", "=SUBTOTAL(109,Lines!$D$4:$D$8)"),
+            ("SUM([amount])", "=SUM(Lines!$D$4:$D$8)"),
+            ("SUM([[Amount]])", "=SUM(Lines!$D$4:$D$8)"),
+            ("SUM([[#Data],[Item]:[Amount]])", "=SUM(Lines!$B$4:$D$8)"),
+            ("SUM([#Totals])", "=SUM(Lines!$B$9:$F$9)"),
+            ("SUM([GRÖSSE, NETTO])", "=SUM(Lines!$E$4:$E$8)"),
+            ("SUM([Amount!])", "=SUM(Lines!$F$4:$F$8)"),
+        ] {
+            for row in [3, 5, 9] {
+                assert_eq!(said(text, row).unwrap(), expected, "{text} in row {row}");
+            }
+            for cell in [(2, 4), (10, 4), (5, 1), (5, 7)] {
+                let outside = said_at(text, cell, cell).unwrap();
+                assert!(outside.ends_with("#REF!)"), "{text} in {cell:?}: {outside}");
+            }
+        }
+        assert_eq!(said("[[#This Row],[Amount]]", 5).unwrap(), "=Lines!$D$5");
+        assert_eq!(said("[[#This Row],[Amount]]", 9).unwrap(), "=#VALUE!");
+        // Cells that share a formula share the table of the first of them, which is none here.
+        assert_eq!(said_at("SUM([Amount])", (5, 4), (1, 4)).unwrap(), "=SUM(#REF!)");
+        assert_eq!(said_at("[[#This Row],[Amount]]", (6, 4), (5, 4)).unwrap(), "=Lines!$D$6");
+    }
+
+    #[test]
+    fn a_table_or_a_column_that_is_not_there_is_an_error() {
+        for text in ["SUM(Sales[Price])", "SUM(Costs[Amount])", "SUM([Price])", "SUM([@Amount])"] {
+            assert_eq!(said(text, 5).unwrap(), "=SUM(#REF!)", "{text}");
+        }
+    }
+
+    #[test]
+    fn names_are_compared_as_excel_compares_them() {
+        for (a, b, expected) in [
+            ("Amount", "AMOUNT", Some(true)),
+            ("Amount", "Amounts", Some(false)),
+            ("große", "GROSSE", Some(true)),
+            ("GROẞE", "große", Some(true)),
+            ("ﬁrst", "FIRST", Some(true)),
+            ("œuvre", "Oeuvre", Some(true)),
+            ("ΜΕΡΟΣ", "μερος", Some(true)),
+            ("co\u{AD}op", "coop", Some(true)),
+            ("Цена", "ЦЕНА", Some(true)),
+            ("Größe", "Gramm", Some(false)),
+            ("Café 1", "Cafe 2", Some(false)),
+            ("数量 1", "数量 2", Some(false)),
+            // One is not the other, or the same in other signs: nobody has said it of these.
+            ("Café", "Cafe\u{301}", None),
+            ("Café", "Cafe", Some(false)),
+            ("数量", "价格", None),
+            ("ŉx", "ʼnx", Some(false)),
+            ("ა", "Ა", None),
+        ] {
+            let is_one = |a: &str, b: &str| match Called::of([b].into_iter()).place(a, String::new)
+            {
+                Ok(_) => Some(true),
+                Err(Not::There) => Some(false),
+                Err(Not::Known(_)) => None,
+            };
+            assert_eq!(is_one(a, b), expected, "{a} and {b}");
+            assert_eq!(is_one(b, a), expected, "{b} and {a}");
+        }
+        // Two signs beyond ASCII, a plain difference, and a number for a sign.
+        for (text, is_known) in [
+            ("[Gro\u{308}ße, netto]", false),
+            ("[Größe]", true),
+            ("[Amount_x0021_]", false),
+            ("[a_xyz_]", true),
+        ] {
+            assert_eq!(said(text, 5).is_ok(), is_known, "{text}");
+        }
     }
 }

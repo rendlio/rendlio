@@ -12,8 +12,9 @@ use std::collections::HashMap;
 
 use formualizer_common::{DateSystem, ExcelErrorKind, LiteralValue};
 
-use crate::corrections::{error, first_digits, number_of, unanswered, write_number};
+use crate::corrections::{error, first_digits, number_of, to_number, unanswered, write_number};
 use crate::given::Given;
+use crate::intersect::{kind, Kind};
 use crate::reading::is_day;
 
 /// The seconds of a day.
@@ -66,6 +67,68 @@ pub fn first_error(name: &str, given: &[Given]) -> Option<LiteralValue> {
         return Some(unanswered("one of two errors"));
     }
     found
+}
+
+/// Whether argument `at` of `name` is cells, and an error that stands there instead the answer: `#REF!` for a
+/// column that is no more, `#NAME?` for a name that never was. An error in one of the cells is not.
+pub fn reads_cells(name: &str, at: usize) -> bool {
+    let is_asked = matches!(
+        name,
+        "COUNTBLANK"
+            | "COUNTIF"
+            | "COUNTIFS"
+            | "SUMIF"
+            | "SUMIFS"
+            | "AVERAGEIF"
+            | "AVERAGEIFS"
+            | "MAXIFS"
+            | "MINIFS"
+            | "SUBTOTAL"
+            | "AGGREGATE"
+            | "RANK"
+            | "RANK.EQ"
+            | "RANK.AVG"
+            | "VLOOKUP"
+            | "HLOOKUP"
+            | "LOOKUP"
+            | "INDEX"
+            | "ROW"
+            | "COLUMN"
+            | "ROWS"
+            | "COLUMNS"
+    );
+    is_asked && matches!(kind(name, at), Kind::Range | Kind::Whole)
+}
+
+/// What `name` makes of an error that it is given in the place of cells, or `None` where it is given none.
+///
+/// What is looked for, the rank and the number of a total come before it with an error of their own, and no
+/// criterion does, wherever it stands (16.0.20625, 2027-01-02).
+pub fn without_cells(name: &str, given: &[Given], dates: DateSystem) -> Option<LiteralValue> {
+    let mut errors = given.iter().enumerate().filter_map(|(at, one)| match one {
+        Given::One(LiteralValue::Error(e)) if reads_cells(name, at) => Some(e),
+        _ => None,
+    });
+    let error = errors.next()?;
+    if errors.any(|other| other.kind != error.kind) {
+        return Some(unanswered("one of two errors"));
+    }
+    let (before, is_number) = match name {
+        "SUBTOTAL" | "RANK" | "RANK.EQ" | "RANK.AVG" => (1, true),
+        "AGGREGATE" => (2, true),
+        "VLOOKUP" | "HLOOKUP" | "LOOKUP" => (1, false),
+        _ => (0, false),
+    };
+    for one in &given[..before] {
+        let value = match one.value() {
+            value if is_number => to_number(&value, dates, false),
+            value => value,
+        };
+        if let LiteralValue::Error(_) = value {
+            return Some(value);
+        }
+    }
+    Some(LiteralValue::Error(error.clone()))
 }
 
 /// Whether nobody has looked what `name` makes of `given`: which cell of several it reads, or a single

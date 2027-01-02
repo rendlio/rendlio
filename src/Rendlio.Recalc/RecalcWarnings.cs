@@ -46,7 +46,7 @@ public static class RecalcWarnings
     /// <summary>W6103: a data table, or an array formula that is not calculated.</summary>
     public const string ArrayNotCalculated = "W6103";
 
-    /// <summary>W6104: a name, a table or a sheet that is not there or cannot be read.</summary>
+    /// <summary>W6104: a sheet that is not there, or a name or a table that cannot be read.</summary>
     public const string NameNotRead = "W6104";
 
     /// <summary>W6105: formulas the engine's parser rejects.</summary>
