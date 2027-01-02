@@ -173,6 +173,26 @@ internal sealed record CheckedOptions(ConvertOptions Options, ResourceLimits Lim
             throw new ArgumentException(
                 $"{nameof(options.PngFileNamePattern)} '{options.PngFileNamePattern}': {mistyped.Message}.", nameof(options));
         }
+
+        // The folder is the caller's choice, and a pattern that somebody typed into a form may not lead out of it. Refused
+        // alike on every system, whichever of them leads anywhere there.
+        if (options.PngFileNamePattern.Any(static letter => letter is '/' or '\\' or ':' || char.IsControl(letter)))
+        {
+            throw new ArgumentException(
+                $"{nameof(options.PngFileNamePattern)} '{options.PngFileNamePattern}': it is a file name and not a path, so "
+                + "it has no slash, backslash, colon or control character. The output path names the folder.",
+                nameof(options));
+        }
+
+        if (options.SplitSheets
+            && options.Format == SheetsOutputFormat.Png
+            && !options.PngFileNamePattern.Contains(PngNamePattern.StemToken, StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                $"{nameof(options.PngFileNamePattern)} '{options.PngFileNamePattern}' names the same files for every sheet, and "
+                + $"{nameof(options.SplitSheets)} writes those of each. Write {PngNamePattern.StemToken} into it.",
+                nameof(options));
+        }
     }
 
     private static (RegionalProfile? Profile, string Culture) ReadRegion(SheetsConversionOptions options)

@@ -41,11 +41,15 @@ public enum SheetsRecalculation
     /// <summary>
     /// A workbook with formulas that were saved without a result, or that does not say which Excel calculated
     /// them, as programs write it, is calculated, and so is one that asks for it. Any other prints the results
-    /// Excel saved.
+    /// Excel saved. Where one formula cannot be calculated as Excel does it, none is: they all print with the results
+    /// the file has, or empty, and the report names that one.
     /// </summary>
     Auto = 0,
 
-    /// <summary>Nothing is calculated. A formula without a saved result prints empty.</summary>
+    /// <summary>
+    /// No cell is calculated. A formula without a saved result prints empty. A formula that decides how a cell looks,
+    /// in a conditional format, is still evaluated.
+    /// </summary>
     Off = 1,
 
     /// <summary>
@@ -136,7 +140,9 @@ public sealed record SheetsConversionOptions
     /// The file names of PNG pages (<c>--png-pattern</c>). <c>{stem}</c> is the name of the workbook without its
     /// extension, <c>{page}</c> the number of the page and <c>{pages}</c> how many there are. The default is
     /// <c>{stem}-{page}.png</c>. A workbook that is read from a stream has no name, so its pages need a pattern
-    /// without <c>{stem}</c>. The other formats do not use it.
+    /// without <c>{stem}</c>. With <see cref="SplitSheets"/> it needs <c>{stem}</c>, which then stands for the name
+    /// of each sheet's document. It is a file name and not a path: one with a slash, a backslash, a colon or a
+    /// control character is refused. The other formats do not use it.
     /// </summary>
     public string PngFileNamePattern { get; init; } = Engine.ConvertOptions.DefaultPngPattern;
 
@@ -186,7 +192,7 @@ public sealed record SheetsConversionOptions
     public bool UseSystemFonts { get; init; }
 
     /// <summary>
-    /// Whether formulas are calculated (<c>--recalculate</c>). With <c>RENDLIO_SANDBOX=1</c> nothing is.
+    /// Whether the formulas in cells are calculated (<c>--recalculate</c>). With <c>RENDLIO_SANDBOX=1</c> none is.
     /// </summary>
     public SheetsRecalculation Recalculate { get; init; }
 

@@ -290,10 +290,18 @@ public sealed class PackageTests(PackedLibrary package) : IClassFixture<PackedLi
         {
             StringBuilder said = new();
             Match address = Match.Empty;
-            while (!address.Success && await app.StandardOutput.ReadLineAsync() is { } line)
+            using CancellationTokenSource patience = new(TimeSpan.FromMinutes(1));
+            try
             {
-                said.AppendLine(line);
-                address = Regex.Match(line, @"http://127\.0\.0\.1:\d+");
+                while (!address.Success && await app.StandardOutput.ReadLineAsync(patience.Token) is { } line)
+                {
+                    said.AppendLine(line);
+                    address = Regex.Match(line, @"http://127\.0\.0\.1:\d+");
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                said.AppendLine("No address after a minute.");
             }
 
             address.Success.ShouldBeTrue(said.ToString());

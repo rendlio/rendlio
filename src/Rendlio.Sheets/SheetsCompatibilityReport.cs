@@ -51,7 +51,11 @@ public enum SheetsFeatureStatus
     /// <summary>In the workbook and not drawn.</summary>
     Unsupported = 2,
 
-    /// <summary>In the workbook and left aside on purpose, such as a macro. Nothing is missing from the page.</summary>
+    /// <summary>
+    /// In the workbook and left aside: because it is not meant for a page, such as a macro; because the file lacks a part
+    /// of it, such as the result of a formula, whose cell prints empty; or because it is over a limit, such as a picture
+    /// with too many pixels. <see cref="SheetsReportFeature.Detail"/> says which.
+    /// </summary>
     Skipped = 3,
 }
 
@@ -102,7 +106,7 @@ public sealed class SheetsCompatibilityReport
     public IReadOnlyList<SheetsReportSheet> Sheets { get; }
 
     /// <summary>
-    /// What was drawn with a known difference, not drawn, or left aside on purpose. What was drawn as it should be is not
+    /// What was drawn with a known difference, not drawn, or left aside. What was drawn as it should be is not
     /// listed.
     /// </summary>
     public IReadOnlyList<SheetsReportFeature> Features { get; }
@@ -175,7 +179,7 @@ public sealed class SheetsReportFeature
             _ => throw new ArgumentOutOfRangeException(nameof(row), row.Status, null),
         };
         Count = row.Count;
-        Detail = row.Detail;
+        Detail = row.Detail is null ? null : Conversion.WithProperties(row.Detail);
         Locations = Array.AsReadOnly([.. row.Locations.Select(static place => new SheetsReportLocation(place))]);
         LocationsTruncated = row.LocationsTruncated;
     }
@@ -189,7 +193,10 @@ public sealed class SheetsReportFeature
     /// <summary>How often it was met.</summary>
     public int Count { get; }
 
-    /// <summary>What differs or is missing, in words, in English; or <see langword="null"/>.</summary>
+    /// <summary>
+    /// What differs or is missing, in words, in English; or <see langword="null"/>. It names an option by its property, as
+    /// <see cref="SheetsReportWarning.Message"/> does.
+    /// </summary>
     public string? Detail { get; }
 
     /// <summary>Where it stands. A long list is cut; see <see cref="LocationsTruncated"/>.</summary>

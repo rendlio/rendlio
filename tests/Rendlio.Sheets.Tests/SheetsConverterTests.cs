@@ -144,7 +144,7 @@ public sealed class SheetsConverterTests
 
     /// <summary>A program has properties to set, and no flags. The JSON is the command's, letter for letter.</summary>
     [Fact]
-    public void A_warning_names_the_property_and_not_the_flag_of_the_command()
+    public void The_report_names_the_property_and_not_the_flag_of_the_command()
     {
         SheetsCompatibilityReport report = SheetsConverter.Convert(
             Path.Combine(Programs.Root, "spec", "fixtures", "TXT", "cjk-detect", "input.xlsx"), new MemoryStream()).Report;
@@ -153,7 +153,10 @@ public sealed class SheetsConverterTests
         message.ShouldContain("supply one via FontDirectories");
         message.ShouldContain("with UseSystemFonts.");
         report.Warnings.ShouldAllBe(static warning => !warning.Message.Contains("--"));
+        report.Features.Count(static feature => feature.Detail?.Contains("FontDirectories", StringComparison.Ordinal) == true).ShouldBe(2);
+        report.Features.ShouldAllBe(static feature => feature.Detail == null || !feature.Detail.Contains("--"));
         report.ToJson().ShouldContain("supply one via --fonts-dir");
+        report.ToJson().ShouldContain("Supply a covering font with --fonts-dir");
     }
 
     [Fact]
@@ -286,6 +289,14 @@ public sealed class SheetsConverterTests
         { "Dpi: the range is 96 to 600", new() { Dpi = 601 } },
         { "PngFileNamePattern: a file name cannot be empty", new() { PngFileNamePattern = "" } },
         { "PngFileNamePattern '{pag}.png'", new() { PngFileNamePattern = "{pag}.png" } },
+        { "PngFileNamePattern '../{page}.png': it is a file name and not a path", new() { Format = SheetsOutputFormat.Png, PngFileNamePattern = "../{page}.png" } },
+        { "PngFileNamePattern '..\\{page}.png': it is a file name and not a path", new() { Format = SheetsOutputFormat.Png, PngFileNamePattern = "..\\{page}.png" } },
+        { "PngFileNamePattern 'C:{page}.png': it is a file name and not a path", new() { PngFileNamePattern = "C:{page}.png" } },
+        { "PngFileNamePattern 'a\n{page}.png': it is a file name and not a path", new() { PngFileNamePattern = "a\n{page}.png" } },
+        {
+            "PngFileNamePattern '{page}.png' names the same files for every sheet, and SplitSheets writes those of each. Write {stem} into it.",
+            new() { Format = SheetsOutputFormat.Png, SplitSheets = true, PngFileNamePattern = "{page}.png" }
+        },
         { "Culture 'de-ch'", new() { Culture = "de-ch" } },
         { "DefaultPaper", new() { DefaultPaper = (SheetsPaperSize)9 } },
         { "RegionalProfile 'nowhere': the built-in profiles are de-CH, ", new() { RegionalProfile = "nowhere" } },

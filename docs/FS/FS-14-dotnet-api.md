@@ -120,6 +120,11 @@ the options `convert` has, so that a new one is taken in or named here.
 refused for a PDF too, and one that is allowed changes nothing in it. Several files need a folder, so PNG and
 `SplitSheets` with an output stream are refused.
 
+**A `PngFileNamePattern` is a name and not a path.** One with `/`, `\`, `:` or a control character is refused, on
+every system: the folder is the output path, and what somebody typed into a form cannot lead out of it. The command line
+takes such a pattern (FS-07 OPEN-11). With `SplitSheets`, a pattern for PNG without `{stem}` names the same files for every
+sheet and is refused before the workbook is read.
+
 **Regional profile.** A name and a path are two options, and both together are refused. A program that hands on what
 somebody chose in a form hands on a name, and no name opens a file. The form `windows-default:<culture>` is no name of a
 profile and is refused like any other: it takes the settings of the computer.
@@ -173,8 +178,8 @@ What decides how a document looks comes from the options alone: `RENDLIO_CULTURE
 | `InvalidOperationException` | an environment variable that cannot be read, or an option the sandbox refuses (§4) | 3 |
 
 The two `Sheets…` kinds derive from `SheetsConversionException`, and all three carry the report as far as it got.
-Messages name the property of the options, never the flag, and so does `Message` of a warning. The JSON of the report is
-the command line's and keeps the flag.
+Messages name the property of the options, never the flag, and so do the `Message` of a warning and the `Detail` of a
+feature. The JSON of the report is the command line's and keeps the flag.
 
 ## 7. Versions
 
