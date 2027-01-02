@@ -118,6 +118,56 @@ public sealed class BlackAndWhiteTests
         printed.Members[1].Content.ShouldBeOfType<GroupContent>().Members[0].Content.ShouldBeOfType<ConnectorContent>().Line.ShouldBe(black);
     }
 
+    /// <summary>
+    /// Letters with a look are black as any others (measured): what fills them as opaque as it was, and the stops of a gradient
+    /// each on their own, as in a shape. Their outline and their shadow are black too, and letters without a fill stay without.
+    /// </summary>
+    [Fact]
+    public void Letters_with_a_look_are_black_too()
+    {
+        var half = ShapeColor.Of(new Rgba(0xFF000080));
+        var whole = ShapeColor.Of(Red);
+        var halfBlack = ShapeColor.Of(new Rgba(0x00000080));
+        var black = ShapeColor.Of(Rgba.Black);
+        ModelShapeLine line = ModelShapeLine.Empty with { Width = 12_700, Fill = new ModelShapeFill.Solid(half) };
+        var shadow = new ShapeShadow(whole, 50_800, 50_800, 2_700_000);
+
+        TextRunProperties plain = Printed("gradFill", Gradient(half, half));
+        plain.Color.ShouldBe(halfBlack);
+        plain.Fill.ShouldBeNull();
+        plain.NonSolidFill.ShouldBeNull();
+        plain.Outline.ShouldBe(line with { Fill = new ModelShapeFill.Solid(halfBlack) });
+        plain.Effects.ShouldBe(ShapeEffects.None with { Shadow = shadow with { Color = black } });
+
+        TextRunProperties fading = Printed("gradFill", Gradient(whole, half));
+        fading.NonSolidFill.ShouldBe("gradFill");
+        fading.Fill.ShouldBeOfType<ModelShapeFill.Gradient>().Stops.Select(static stop => stop.Color).ShouldBe([black, halfBlack]);
+
+        Printed("pattFill", new ModelShapeFill.Pattern("wdDnDiag", whole, whole)).Color.ShouldBe(black);
+        foreach (string none in new[] { "noFill", "grpFill" })
+        {
+            TextRunProperties hollow = Printed(none, null);
+            hollow.NonSolidFill.ShouldBe(none);
+            hollow.Outline.ShouldBe(line with { Fill = new ModelShapeFill.Solid(halfBlack) });
+        }
+
+        static ModelShapeFill.Gradient Gradient(ShapeColor first, ShapeColor last) =>
+            new([new GradientStopEntry(0, first), new GradientStopEntry(100_000, last)], null, RotateWithShape: true, TileRect: null);
+
+        TextRunProperties Printed(string states, ModelShapeFill? fill)
+        {
+            TextRunProperties look = TextRunProperties.Inherited with
+            {
+                NonSolidFill = states,
+                Fill = fill,
+                Outline = line,
+                Effects = ShapeEffects.None with { Shadow = shadow },
+            };
+            var body = new TextBody(BodyProperties.Default, [new TextParagraph(null, [new TextRun.Text("a", look)], null)]);
+            return Content(Shape(null, null, body)).Text.ShouldNotBeNull().Paragraphs[0].Runs[0].RunProperties.ShouldNotBeNull();
+        }
+    }
+
     /// <summary>A shadow is black and a glow white, each as strong as it was, whatever casts them.</summary>
     [Fact]
     public void A_shadow_is_black_and_a_glow_is_white()

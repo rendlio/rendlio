@@ -190,15 +190,27 @@ internal static class PrintedDrawings
         _ => run,
     };
 
-    private static TextRunProperties? Black(TextRunProperties? properties) => properties is null
-        ? null
-        : properties with
+    private static TextRunProperties? Black(TextRunProperties? properties)
+    {
+        if (properties is null)
         {
-            Color = Black(properties.Color),
+            return null;
+        }
 
-            // A text filled with a gradient is as black as any other; only one without a fill stays without.
-            NonSolidFill = string.Equals(properties.NonSolidFill, "noFill", StringComparison.Ordinal) ? properties.NonSolidFill : null,
+        // A text filled with a gradient or a pattern is as black as any other, and as opaque as that was: where its colours are
+        // not equally opaque it stays one, as a shape's fill does. Only a text without a fill stays without.
+        ShapeFill? fill = Filled(properties.Fill, Rgba.Black);
+        ShapeColor? plain = (fill as ShapeFill.Solid)?.Color;
+        bool keeps = ShapeTextRules.DrawsNoInk(properties) || (fill is not null && plain is null);
+        return properties with
+        {
+            Color = plain ?? Black(properties.Color),
+            NonSolidFill = keeps ? properties.NonSolidFill : null,
+            Fill = plain is null ? fill : null,
+            Outline = Black(properties.Outline),
+            Effects = properties.Effects is { } effects ? InBlackAndWhite(effects) : null,
         };
+    }
 
     private static Rgba Tinted(Rgba paint, byte alpha) => new((paint.Value & 0xFFFF_FF00u) | alpha);
 }
