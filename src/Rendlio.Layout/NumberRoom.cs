@@ -46,9 +46,14 @@ internal readonly record struct NumberRoom(ExcelFont Font, double SizePt, double
 
         double printed = sizePt * scale;
         int margin = 2 * CellMargins.SidePx(font, printed);
-        int overhang = italic ? (int)(OverhangShareOfEm * ExcelFont.EmPx(printed, PrintedGrid.PrinterDpi)) : 0;
+        int overhang = italic ? ItalicOverhangPx(ExcelFont.EmPx(printed, PrintedGrid.PrinterDpi)) : 0;
         return new NumberRoom(font, printed, scale, Pixels(cellWidthPt * scale) - margin - overhang, overhang);
     }
+
+    /// <summary>What an italic value leaves free for the overhang of its last letter, in printer pixels.</summary>
+    /// <param name="emPx">The em on paper, in printer pixels.</param>
+    /// <returns>The pixels.</returns>
+    internal static int ItalicOverhangPx(double emPx) => (int)(OverhangShareOfEm * emPx);
 
     /// <summary>The room of a turned cell: the height of its row, along the text.</summary>
     /// <param name="font">The cell's font as Excel measures it.</param>
@@ -210,6 +215,6 @@ internal readonly record struct NumberRoom(ExcelFont Font, double SizePt, double
     private int AdvancePx(Rune character, Func<Rune, double> advancePt) =>
         Font.PrintedAdvancePx(character.Value, SizePt) ?? Pixels(advancePt(character) * Scale);
 
-    private static int Pixels(double lengthPt) =>
+    internal static int Pixels(double lengthPt) =>
         (int)Math.Clamp(Math.Floor((lengthPt * PrintedGrid.PrinterDpi / 72.0) + 0.5), int.MinValue / 2, int.MaxValue / 2);
 }

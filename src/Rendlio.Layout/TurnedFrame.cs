@@ -31,6 +31,12 @@ internal sealed class TurnedFrame
     /// <summary>The lines of a slanted text that Excel prints, in 1,200 letters of which each had a line to itself.</summary>
     private const int SlantedLines = 255;
 
+    /// <summary>
+    /// By how many pixels a merged range counts as lower than it is, on a page at 60 % too: 7.5 fits 71 of 77 divided texts within a
+    /// pixel, and every row in which Excel sets a number on one line (measured).
+    /// </summary>
+    private const double MergedPx = 7.5;
+
     private readonly double _pixelPt;
     private readonly bool _upwards;
     private readonly bool _quarter;
@@ -57,7 +63,10 @@ internal sealed class TurnedFrame
     /// <param name="widthPt">The width of the cell, not scaled.</param>
     /// <param name="heightPt">Its height, not scaled.</param>
     /// <param name="leans">Whether the borders of the cell lean with its text.</param>
-    internal TurnedFrame(ExcelFont font, double sizePt, double scale, int angle, double widthPt, double heightPt, bool leans)
+    /// <param name="italic">Whether the text of the cell is italic.</param>
+    /// <param name="merged">Whether the cell is a merged range.</param>
+    internal TurnedFrame(
+        ExcelFont font, double sizePt, double scale, int angle, double widthPt, double heightPt, bool leans, bool italic, bool merged)
     {
         ArgumentNullException.ThrowIfNull(font);
         ArgumentOutOfRangeException.ThrowIfZero(angle);
@@ -84,6 +93,10 @@ internal sealed class TurnedFrame
         _leans = leans && !_quarter;
         _line = scale * font.PrintedLinePx(sizePt);
         PitchPx = _quarter ? _line - (_upwards ? 0.0 : 6.0 * _reduced) : _line / _sin;
+
+        double free = _height - DividedFreePx - (merged ? MergedPx : 0.0) - (font.PrintedLinePx(printedPt) * _cos);
+        double dividedPx = (free / _sin) - (2.0 * (_side - 2.0)) - (italic ? NumberRoom.ItalicOverhangPx(em) : 0);
+        DividedPt = Math.Max(0.0, dividedPx) * _pixelPt;
     }
 
     /// <summary>The angle in degrees.</summary>
@@ -97,17 +110,17 @@ internal sealed class TurnedFrame
 
     /// <summary>How long a line may be that is divided, in points: what the height of the row leaves it.</summary>
     /// <remarks>
-    /// The width of the column has no part in it (measured over columns of 3 to 30 characters). At a right angle it is the
-    /// length that a stretched line gets: the lowest rows of Excel tell the three pixels apart.
+    /// <para>
+    /// What the slant takes away is the height of an empty row of the font, <see cref="ExcelFont.PrintedLinePx"/> at the size on
+    /// paper, as of a number (<see cref="NumberRoom.OfTurned"/>); then the margins, as of a line that is not divided
+    /// (<see cref="UndividedPt"/>). Read off where Excel divided 785 texts at 17 angles, in nine fonts of 8 to 36 points on
+    /// pages of 60 to 140 %: 751 of them lie within one pixel of it. The width of the column has no part in it, nor has the
+    /// alignment or a border.
+    /// </para>
+    /// <para>A merged range counts as a little lower than it is, and an italic line leaves room for its last letter, as a number
+    /// does (both measured at a right angle too).</para>
     /// </remarks>
-    internal double DividedPt => _quarter
-        ? StretchedPt
-        : Math.Max(0.0, ((_height - (_line * _cos) - DividedFreePx) / _sin) - (2.0 * (_side - 2))) * _pixelPt;
-
-    /// <summary>How long a turned value is that a number format fills with a character, in points.</summary>
-    internal double FilledPt => _quarter
-        ? StretchedPt
-        : (Math.Max(0.0, (_height - (2.0 * _side) - ((_ascent + _descent + _leading) * _cos)) / _sin) + 5.0) * _pixelPt;
+    internal double DividedPt { get; }
 
     /// <summary>
     /// The length an undivided line is set by, in points: of a longer one Excel counts only the letters that have room.

@@ -230,6 +230,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         ExcelFont excel = FontOf(font.Key, location);
         int padding = TurnedPaddingPx(excel, font.SizePt);
         int free = _printed.ColumnPx(site.WidthPt) - padding - (stacked ? LineEndPx : 0);
+        int besidePx = padding + (stacked ? 0 : 2 * OverhangPx(font));
         int most = Math.Max(0, free / Math.Max(1, line.HeightPx));
         if (CellLines.HardLines(runs).Count > most)
         {
@@ -240,7 +241,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
             ? static part => Letters(part)
             : part => part.Sum(run => _widths.DisplayPx(run, location));
         int height = _printed.RowPx(site.HeightPt);
-        int room = stacked ? (height - StackedPaddingPx) / Math.Max(1, line.HeightPx) : LongestLineIn(height - padding);
+        int room = stacked ? (height - StackedPaddingPx) / Math.Max(1, line.HeightPx) : LongestLineIn(height - besidePx);
         if (room > 0 && LinesIn(room) is { } lines && (most == 0 || lines.Count <= most))
         {
             return Asked(lines.Max(own => length(WithoutBlanksAtItsEnd(own))));
@@ -273,8 +274,15 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
 
         AutoHeightCell Asked(double longest) => stacked
             ? Stacked((int)longest, line)
-            : new AutoHeightCell((int)Math.Ceiling(longest) + padding + LineEndOf(longest), 0, OnBaseline: false);
+            : new AutoHeightCell((int)Math.Ceiling(longest) + besidePx + LineEndOf(longest), 0, OnBaseline: false);
     }
+
+    /// <summary>
+    /// What an italic text needs for its last letter, in display pixels: once at a slant, and at a right angle at either end
+    /// (measured in Calibri 11).
+    /// </summary>
+    private static int OverhangPx(CellFont font) =>
+        font.Key.Italic ? NumberRoom.ItalicOverhangPx(ExcelFont.EmPx(font.SizePt, PrintedGrid.DisplayDpi)) : 0;
 
     /// <summary>
     /// What a line at a right angle needs beyond its own length: one display pixel for every four digits of the grid's font that
@@ -343,7 +351,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         }
 
         double radians = Math.Abs(angle) * Math.PI / 180.0;
-        double heightPx = (widest * Math.Sin(radians))
+        double heightPx = ((widest + ((isUpright ? 2 : 1) * OverhangPx(font))) * Math.Sin(radians))
             + ((ExcelFont.EmPx(font.SizePt, PrintedGrid.DisplayDpi) + 1) * Math.Cos(radians))
             + TurnedPaddingPx(FontOf(font.Key, location), font.SizePt)
             + (isUpright ? LineEndOf(widest) : LineEndPx + (isNumber ? SlantedNumberPx : 0));

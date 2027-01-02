@@ -34,10 +34,10 @@ namespace Rendlio.Layout;
 internal enum CellRecordArm
 {
     /// <summary>
-    /// §8.6's turned <c>*</c> fill — <c>F-NUM-fill-skip</c> <c>approximated</c>, <b>OPEN-59</b>'s, for a drawing
-    /// that is filled for another length than in Excel.
+    /// §8.6's stacked <c>*</c> fill — <c>F-NUM-fill-skip</c> <c>approximated</c>, <b>OPEN-59</b>'s, of which Excel has one
+    /// character more or one less now and then.
     /// </summary>
-    TurnedFill,
+    StackedFill,
 
     /// <summary>
     /// §8.4's indent under an alignment that takes none here — <c>F-LAY-indent</c> <c>approximated</c>, for a

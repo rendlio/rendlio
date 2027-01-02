@@ -191,6 +191,55 @@ public sealed class StoredRowHeightTests
     public void A_number_with_room_at_a_slant_asks_for_all_of_itself(double storedPt, double heightPt) =>
         Height(storedPt, Number("A1", 12.0, Angles.Length + Array.IndexOf(Angles, 45))).ShouldBe(heightPt, 0.8);
 
+    /// <summary>
+    /// At a slant a number makes its row two pixels of the display higher than the same signs as a text or a date. The blanks at
+    /// the end of a value count for nothing, and an italic one needs room for its last letter.
+    /// </summary>
+    /// <param name="value">The value; a number where it is one.</param>
+    /// <param name="code">Its number format.</param>
+    /// <param name="angle">The cell's <c>@textRotation</c>.</param>
+    /// <param name="italic">Whether its font is italic.</param>
+    /// <param name="heightPx">The height of the row in Excel, in pixels of the display.</param>
+    [Theory]
+    [InlineData("2019", "0", 45, false, 70)]
+    [InlineData("2019", "0", 30, false, 62)]
+    [InlineData("43586", "yyyy", 45, false, 68)]
+    [InlineData("'2019", "@", 45, false, 68)]
+    [InlineData("1234", "0_)", 75, false, 70)]
+    [InlineData("1234", "0_)", 120, false, 62)]
+    [InlineData("'1234 ", "@", 75, false, 68)]
+    [InlineData("12", "_(* #,##0.00_)", 75, false, 83)]
+    [InlineData("2019", "0", 75, true, 75)]
+    [InlineData("'Region", "@", 30, true, 72)]
+    [InlineData("'Total amount", "@", 90, true, 162)]
+    [InlineData("'Total amount", "@", 180, true, 162)]
+    public void A_slanted_value_makes_its_row_as_high_as_in_Excel(string value, string code, int angle, bool italic, int heightPx) =>
+        Height(value, code, angle, italic, wraps: true).ShouldBe(heightPx * DisplayPixelPt, 1.6 * DisplayPixelPt);
+
+    /// <summary>
+    /// At a right angle an italic text needs room for its overhang, four pixels here, at either end, whether its cell wraps or
+    /// not. Its letters are a little narrower here than in Excel.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <param name="heightPx">The height of the row in Excel, in pixels of the display.</param>
+    [Theory]
+    [InlineData("'Region", 92)]
+    [InlineData("'Total amount", 162)]
+    public void An_italic_text_at_a_right_angle_needs_room_at_both_ends(string value, int heightPx) =>
+        Height(value, "@", 90, italic: true, wraps: false).ShouldBe(heightPx * DisplayPixelPt, 3.0 * DisplayPixelPt);
+
+    private static double Height(string value, string code, int angle, bool italic, bool wraps)
+    {
+        FontRecord calibri = FontRecord.Default with { Name = "Calibri", SizePt = 11.0 };
+        StyleTable styles = Styles(
+            [Xf(), Xf(numberFormatId: 200, fontId: 1) with { Alignment = CellAlignment.Default with { TextRotation = angle, WrapText = wraps } }],
+            fonts: [calibri, calibri with { Italic = italic }],
+            numberFormats: new Dictionary<int, string> { [200] = code });
+        Cell cell = value.StartsWith('\'') ? TestSheets.Text("A1", value[1..], 1) : Number("A1", double.Parse(value, CultureInfo.InvariantCulture), 1);
+
+        return Height(Rows(100.0, cell), styles, widthChars: 40.0);
+    }
+
     /// <summary>A number that is only shown shorter has no room, and leaves the row as high as it is stored.</summary>
     [Fact]
     public void A_number_that_is_shown_shorter_has_no_room()
@@ -287,6 +336,11 @@ public sealed class StoredRowHeightTests
                 angle => format with { Alignment = CellAlignment.Default with { TextRotation = angle, WrapText = true } }))],
             fonts: [calibri, calibri with { SizePt = 24.0 }],
             numberFormats: new Dictionary<int, string> { [200] = "_(* #,##0.00_)" });
+        return Height(rows, styles, widthChars);
+    }
+
+    private static double Height(IReadOnlyList<Row> rows, StyleTable styles, double widthChars)
+    {
         using var stage = TextStage.Create();
         LayoutInputs inputs = Inputs(styles, stage);
         var printed = PrintedGrid.For(inputs.NormalFace, inputs.NormalSizePt);

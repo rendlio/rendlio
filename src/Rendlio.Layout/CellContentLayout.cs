@@ -376,12 +376,7 @@ internal sealed partial class CellContentLayout
         "This cell states an indent and an alignment that is no edge of the cell, such as centred. Excel moves its value by "
         + "the indent, or breaks its lines earlier for it; this release prints it as without the indent.";
 
-    /// <summary>The detail every <c>F-NUM-fill-skip</c> <c>approximated</c> occurrence carries.</summary>
-    internal const string TurnedFillDetail =
-        "This value is turned, and its number format repeats a character to fill the cell. Excel repeats it as far as the "
-        + "height of its row or merged range reaches; this release for no more than 409.5 points.";
-
-    /// <summary>The same for a stacked cell.</summary>
+    /// <summary>The detail a <c>F-NUM-fill-skip</c> <c>approximated</c> occurrence of a stacked cell carries.</summary>
     internal const string StackedFillDetail =
         "This value is stacked, and its number format repeats a character to fill the cell. Excel repeats it as often as the "
         + "height of its row has places for it, or once more or less; this release goes by the height alone.";
@@ -839,7 +834,8 @@ internal sealed partial class CellContentLayout
         //
         // Only text is divided: a number in a cell that wraps is hashed like any other, and so is a text with a fill behind it.
         // Its row is as high as the text would be in lines all the same. But one that is justified or distributed has its room
-        // without the indent, and is divided where the indent leaves it less (all measured).
+        // without the indent, and is divided where the indent leaves it less. A turned one has more room than a line that is
+        // divided, and is divided after it is hashed (all measured).
         bool hashes = site.DisplayFill is null ? display.HashesIn(alignment) : display.NumericHashEligible;
         bool wraps = WrapApplies(alignment) && (!hashes || (indents == 2 && indentPt > 0.0));
         bool shrinks = ShrinkApplies(alignment);
@@ -896,7 +892,11 @@ internal sealed partial class CellContentLayout
             bool typed = cell.Formula is null;
             bool one = typed && display.IsGeneralCharacter;
             double stepsPt = angle is null && horizontal.Spread == Spread.None ? indentPt : 0.0;
-            bool holds = segments is not [OutFill { Ch: '#' }] && room.Holds(segments, stepsPt, Advance);
+
+            // A turned number has to fit together with its indent under every alignment, also where the indent moves nothing. The
+            // hashes do not count it (measured at four angles).
+            double besideItPt = angle is null ? stepsPt : ContentGeometry.Indent(alignment.Indent, SpaceAdvancePt(location)) / site.Scale;
+            bool holds = segments is not [OutFill { Ch: '#' }] && room.Holds(segments, besideItPt, Advance);
             shortened = !holds;
             bool centred = false;
 
@@ -929,7 +929,7 @@ internal sealed partial class CellContentLayout
 
                 // It is shortened as though there were no indent, by counting characters, and then has to fit with it: in a bold
                 // face an E and a plus are wider than a digit (measured).
-                if (shown is not null && !(roomless && stepsPt == 0.0) && !room.Holds([new OutText(shown)], stepsPt, Advance))
+                if (shown is not null && !(roomless && besideItPt == 0.0) && !room.Holds([new OutText(shown)], besideItPt, Advance))
                 {
                     shown = null;
                 }
@@ -980,54 +980,66 @@ internal sealed partial class CellContentLayout
         }
 
         bool filled = HasFill(segments);
-        double alongPt = 0.0;
         TurnedFrame? frameOfTurned = null;
         if (angle is int turning)
         {
             (ExcelFont tallest, double tallestPt) = HighestLine(segments, cell.Value, display, font, location);
-            frameOfTurned = new TurnedFrame(tallest, tallestPt, site.Scale, turning, acrossPt ?? site.WidthPt, site.HeightPt, site.Leans);
+            frameOfTurned = new TurnedFrame(
+                tallest,
+                tallestPt,
+                site.Scale,
+                turning,
+                acrossPt ?? site.WidthPt,
+                site.HeightPt,
+                site.Leans,
+                font.Key.Italic,
+                merged: site.Merge is not null);
 
-            // Hashes are as many as the row lets stand one after the other, and at a slant a line that is divided has a
-            // little less room: in a cell that wraps the last of them stand on a line of their own (measured).
-            wraps |= hashed
-                && divided
-                && segments is [OutText { Text: string signs }]
-                && printed.WidthPt([CellFonts.Run(signs, font, display.ColorOverride, props: null)]) > frameOfTurned.DividedPt;
-        }
-
-        if (alignment.IsStacked && filled)
-        {
-            // As many as the height has places for. Excel has one more or less now and then, by a rule that is not known.
-            alongPt = Math.Ceiling(site.HeightPt * site.Scale / (PrintedGrid.PrinterPixelPt * excel.PrintedLinePx(font.SizePt * site.Scale)));
-            record.Arm(CellRecordArm.TurnedFill).Add(Features.F_NUM_FillSkip, FeatureStatus.Approximated, StackedFillDetail);
-        }
-        else if (frameOfTurned is not null && filled)
-        {
-            // As far as the height of the row lets a line go; at a slant the value then stands outside its cell (measured).
-            alongPt = Math.Min(LayoutConstants.MaxRowHeightPt, frameOfTurned.FilledPt);
-            if (alongPt < frameOfTurned.FilledPt)
-            {
-                record.Arm(CellRecordArm.TurnedFill).Add(Features.F_NUM_FillSkip, FeatureStatus.Approximated, TurnedFillDetail);
-            }
+            // At a slant, and in a merged range, a line that is divided has a little less room than a number, its hashes and its
+            // fill have: in a cell that wraps the last sign of them may stand on a line of its own (measured).
+            wraps |= divided;
         }
 
         // Under justify the copies count an indent once, and where a cell that wraps shrinks its text too there are none (measured).
         double asidePt = (horizontal.Spread == Spread.Justify ? 1 : indents) * indentPt;
-        NumberRoom? fillRoom = filled && upright ? NumberRoom.Of(excel, font.Key.Italic, font.SizePt, (acrossPt ?? site.WidthPt) - takenPt, site.Scale) : null;
-        int? repeats = fillRoom?.Copies(segments, asidePt, Advance);
-        if (fillRoom is not null && repeats is null)
+        double alongPt = 0.0;
+        NumberRoom? fillRoom = null;
+        int? repeats = null;
+        if (filled && alignment.IsStacked)
         {
-            // Excel prints a display whose fill is a character without a width as though the format had no fill (measured).
-            segments = WithoutFill(segments);
-            filled = false;
-            fillRoom = null;
+            // As many as the height has places for. Excel has one more or less now and then, by a rule that is not known.
+            alongPt = Math.Ceiling(site.HeightPt * site.Scale / (PrintedGrid.PrinterPixelPt * excel.PrintedLinePx(font.SizePt * site.Scale)));
+            record.Arm(CellRecordArm.StackedFill).Add(Features.F_NUM_FillSkip, FeatureStatus.Approximated, StackedFillDetail);
+        }
+        else if (filled)
+        {
+            NumberRoom room = angle is int tilted
+                ? NumberRoom.OfTurned(excel, font.Key.Italic, font.SizePt, site.HeightPt, tilted, site.Scale)
+                : NumberRoom.Of(excel, font.Key.Italic, font.SizePt, (acrossPt ?? site.WidthPt) - takenPt, site.Scale);
+            if (display.Class == ValueClass.Text && angle is int slope && Math.Abs(slope) != DegreeTrig.QuarterTurnDegrees)
+            {
+                // A text goes on only as far as its row is high, at every slant (measured).
+                room = room with { WidthPx = NumberRoom.Pixels(site.HeightPt * site.Scale) };
+            }
+
+            repeats = room.Copies(segments, asidePt, Advance);
+            if (repeats is null)
+            {
+                // Excel prints a display whose fill is a character without a width as though the format had no fill (measured).
+                segments = WithoutFill(segments);
+                filled = false;
+            }
+            else if (upright)
+            {
+                fillRoom = room;
+            }
         }
 
-        // A display that §8.7 sizes down has no copies, and no copy makes a row higher (both measured).
+        // A display that §8.7 sizes down has no copies, and no copy makes a row higher, whichever way the cell turns (all measured).
         (segments, FillGap? gap) = Filled(
             segments,
             Math.Max(0.0, upright ? innerWidth + (acrossPt - site.WidthPt ?? 0.0) - besidePt - asidePt : alongPt),
-            (upright && (shrinks || (inOnePiece && alignment.ShrinkToFit))) || site.DisplayFill is not null ? 0 : repeats,
+            (upright && (shrinks || (inOnePiece && alignment.ShrinkToFit))) || site.DisplayFill is not null || site.AsksForRoom ? 0 : repeats,
             alignment.IsStacked ? static _ => 1.0 : advances.Of);
 
         double behindFillPt = 0.0;
@@ -1163,7 +1175,9 @@ internal sealed partial class CellContentLayout
         {
             int feed = wraps || Math.Abs(frameOfTurned.Angle) != DegreeTrig.QuarterTurnDegrees ? -1 : StackedText(segments).IndexOf(CellLines.HardBreak, StringComparison.Ordinal);
             double beforeFeedPt = feed < 0 ? double.PositiveInfinity : printed.WidthPt([.. FirstOf(pieces.Lines()[0].Runs, feed)]);
-            return Turned(site, frameOfTurned, alignment, horizontal, pieces, shaped, wraps, shortened, beforeFeedPt, sizePt, indentPt, takenPt - besidePt, record, location);
+            // A number on one line has not been divided, whatever its cell says.
+            bool inParts = wraps && (!hashes || pieces.LineCount > 1);
+            return Turned(site, frameOfTurned, alignment, horizontal, pieces, shaped, inParts, shortened, beforeFeedPt, sizePt, indentPt, takenPt - besidePt, record, location);
         }
 
         // §8.3. The lines are each as high as their own runs reach, at the drawn size: §8.7's "never changes row height"

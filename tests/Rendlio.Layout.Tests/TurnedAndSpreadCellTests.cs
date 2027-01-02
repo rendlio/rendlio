@@ -2,7 +2,6 @@ using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.NumberFormats;
 using Rendlio.Report;
-using Rendlio.Text;
 using static Rendlio.Layout.Tests.TestSheets;
 
 namespace Rendlio.Layout.Tests;
@@ -850,17 +849,92 @@ public sealed class TurnedAndSpreadCellTests
         Ink(Lay([a, Blank("B1", 0)], fill, widths, merges: [Range("A1", "A2")])).W.ShouldBe(one, tolerance: 1e-9);
     }
 
-    [Fact]
-    public void The_character_a_format_fills_a_value_with_goes_a_little_further_at_a_slant()
+    /// <summary>
+    /// A number is filled as far as it has room before it becomes hashes, and a slanted text as far as its row is high. The indent
+    /// counts. Counted in Excel's prints, in Calibri 11.
+    /// </summary>
+    /// <param name="shown">A number, or a text.</param>
+    /// <param name="rotation">How the value stands.</param>
+    /// <param name="heightPt">The height of the row.</param>
+    /// <param name="indent">Its indent.</param>
+    /// <param name="copies">How many copies of a full stop follow it.</param>
+    [Theory]
+    [InlineData("7", 90, 74.52, 0, 23)]
+    [InlineData("7", 90, 74.52, 2, 18)]
+    [InlineData("7", 60, 74.52, 0, 26)]
+    [InlineData("7", 45, 74.52, 0, 30)]
+    [InlineData("7", 45, 74.52, 2, 25)]
+    [InlineData("7", 20, 74.52, 0, 62)]
+    [InlineData("7", 135, 29.88, 0, 8)]
+    [InlineData("7", 135, 29.88, 2, 2)]
+    [InlineData("abc", 90, 74.52, 0, 20)]
+    [InlineData("abc", 60, 74.52, 0, 21)]
+    [InlineData("abc", 20, 74.52, 0, 21)]
+    [InlineData("abc", 45, 29.88, 0, 5)]
+    public void A_turned_value_is_filled_as_far_as_in_Excel(string shown, int rotation, double heightPt, int indent, int copies)
     {
-        // Further than the height of its letters, five pixels of the printer.
-        Filled(45).ShouldBe(69.25, tolerance: 0.01);
-        Filled(90).ShouldBe(Room(90), tolerance: 1e-9);
+        CellFormat format = Turned(rotation, HorizontalAlignment.Left);
+        format = format with { Alignment = format.Alignment with { Indent = indent } };
+        bool number = char.IsAsciiDigit(shown[0]);
+        Cell cell = number ? Number("A1", 7) : TestSheets.Text("A1", shown);
 
-        static TurnedFrame Frame(int angle) =>
-            new(ExcelFonts.Of(new FontKey("Arial", Bold: false, Italic: false)), 10.0, 1.0, angle, 60.0, HeightPt, leans: false);
-        static double Filled(int angle) => Frame(angle).FilledPt;
-        static double Room(int angle) => Frame(angle).DividedPt;
+        Laid filled = Lay([cell], format with { NumberFormatId = 200 }, heightPt: heightPt, font: CalibriEleven, code: number ? "0*." : "@*.");
+
+        PointsOf(filled).ShouldBe(PointsOf(Typed(copies)));
+        PointsOf(filled).ShouldNotBe(PointsOf(Typed(copies - 1)));
+
+        Laid Typed(int count) => Lay([TestSheets.Text("A1", shown + new string('.', count))], format, heightPt: heightPt, font: CalibriEleven);
+    }
+
+    /// <summary>What has the room of a number and not that of a line that is divided goes on in a second one.</summary>
+    /// <param name="value">The number.</param>
+    /// <param name="code">Its format.</param>
+    /// <param name="rotation">How it stands.</param>
+    /// <param name="heightPt">The height of the row.</param>
+    /// <param name="merged">Whether the cell is merged with the one beside it.</param>
+    /// <param name="lines">The lines Excel prints.</param>
+    [Theory]
+    [InlineData(2019, "0", 45, 27.0, false, 2)]
+    [InlineData(2019, "0", 45, 30.0, false, 1)]
+    [InlineData(43466, "mmm-yy", 45, 33.0, false, 2)]
+    [InlineData(7, "0*.", 45, 74.52, false, 2)]
+    [InlineData(7, "0*.", 90, 74.52, false, 1)]
+    [InlineData(123456, "0", 45, 37.39, true, 1)]
+    [InlineData(123456, "0", 45, 36.96, true, 2)]
+    [InlineData(2019, "0", 90, 14.52, true, 2)]
+    [InlineData(2019, "0", 90, 14.52, false, 1)]
+    public void A_number_at_the_end_of_its_room_is_divided_like_a_text(
+        double value, string code, int rotation, double heightPt, bool merged, int lines)
+    {
+        CellRange[]? merges = merged ? [Range("A1", "B1")] : null;
+
+        Lay([Number("A1", value)], Turned(rotation, wrap: true) with { NumberFormatId = 200 }, heightPt: heightPt, merges: merges, font: CalibriEleven, code: code)
+            .Content.LineCount.ShouldBe(lines);
+    }
+
+    /// <summary>
+    /// A turned number that has no room beside its indent prints as hashes, whether the indent moves it or not. They are as many as
+    /// stand in the row without it.
+    /// </summary>
+    /// <param name="rotation">How the number stands.</param>
+    /// <param name="horizontal">Its alignment.</param>
+    /// <param name="indent">Its indent.</param>
+    /// <param name="wholeFromPt">The lowest of Excel's rows, a pixel of the display apart, in which 123456 is whole.</param>
+    [Theory]
+    [InlineData(45, HorizontalAlignment.Left, 1, 39.75)]
+    [InlineData(90, HorizontalAlignment.Left, 1, 44.91)]
+    [InlineData(150, HorizontalAlignment.General, 1, 43.2)]
+    [InlineData(90, HorizontalAlignment.Right, 2, 52.56)]
+    [InlineData(45, HorizontalAlignment.Center, 1, 39.75)]
+    public void A_turned_number_needs_room_for_its_indent_too(int rotation, HorizontalAlignment horizontal, int indent, double wholeFromPt)
+    {
+        CellFormat format = Turned(rotation, horizontal) with { NumberFormatId = 200 };
+        format = format with { Alignment = format.Alignment with { Indent = indent } };
+
+        Points(wholeFromPt, "0").ShouldBe(Points(200.0, "0"));
+        Points(wholeFromPt - 0.5, "0").ShouldBe(Points(200.0, "\"" + new string('#', indent + 6) + "\""));
+
+        int Points(double heightPt, string code) => PointsOf(Lay([Number("A1", 123456)], format, heightPt: heightPt, font: CalibriEleven, code: code));
     }
 
     [Fact]
@@ -909,6 +983,11 @@ public sealed class TurnedAndSpreadCellTests
     private static CellFormat Wrapped(CellFormat format) => format with { Alignment = format.Alignment with { WrapText = true } };
 
     private static CellFormat Fitted(CellFormat format) => format with { Alignment = format.Alignment with { ShrinkToFit = true } };
+
+    private static FontRecord CalibriEleven => FontRecord.Default with { Name = "Calibri", SizePt = 11.0 };
+
+    /// <summary>How many points the outlines of a value have: the same letters have as many wherever they stand.</summary>
+    private static int PointsOf(Laid laid) => CellOps.Paths(laid.Content).Sum(static path => path.Path.Count);
 
     private static CellFormat Upright(HorizontalAlignment horizontal, bool wrap = false) => Turned(0, horizontal, wrap);
 

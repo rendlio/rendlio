@@ -289,6 +289,20 @@ public sealed class TextReachTests
         }
     }
 
+    /// <summary>An italic line leaves room for its last letter: in a row at the limit there is one line more, a column further.</summary>
+    [Fact]
+    public void Of_an_italic_text_there_are_more_lines()
+    {
+        LastItalic(36.0).ShouldBe(5);
+        LastItalic(37.0).ShouldBe(5);
+        LastItalic(38.0).ShouldBe(4);
+
+        static int LastItalic(double heightPt) => LastColumn(
+            Of([RowOfHeight(1, heightPt, TestSheets.Text("A1", new string('x', 60)))]),
+            CellAlignment.Default with { TextRotation = 45, WrapText = true },
+            FontRecord.Default with { Italic = true });
+    }
+
     [Fact]
     public void Of_a_slanted_text_that_wraps_no_more_than_255_lines_count()
     {

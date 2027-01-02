@@ -744,15 +744,15 @@ public sealed class CellContentLayoutTests
     }
 
     [Theory]
-    [InlineData(90, 1.0)]
-    [InlineData(180, 1.0)]
-    [InlineData(45, 1.0)]
-    [InlineData(135, 1.0)]
-    [InlineData(89, 1.0)]
-    [InlineData(10, 0.17364817766693)]
-    public void A_filling_number_format_fills_a_turned_cell_along_the_text(int rotation, double sine)
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(45)]
+    [InlineData(135)]
+    [InlineData(89)]
+    [InlineData(20)]
+    public void A_filling_number_format_fills_a_turned_cell_along_the_text(int rotation)
     {
-        // The dash fills the row of 150 points at every angle, as in Excel, and never more than the highest row there is.
+        // The dash fills the row of 150 points at every angle, as in Excel.
         var codes = new Dictionary<int, string> { [SkipFormatId] = "*-0" };
         CellFormat format = Xf(numberFormatId: SkipFormatId) with { Alignment = CellAlignment.Default with { TextRotation = rotation } };
         Sheet sheet = Of([RowOfHeight(1, 150.0, Number("A1", 1234))], columns: [TestSheets.ColumnsOfWidth(1, 1, 100)]) with
@@ -761,19 +761,8 @@ public sealed class CellContentLayoutTests
             Print = PageSetupRun.Print(PageSetupRun.EmptyPageSetup with { PaperSize = 8, Orientation = "landscape" }),
         };
 
-        IrRect drawn = CellOps.Bounds([.. Ops(sheet, Table(format, codes)).OfType<IrFillPathOp>()]);
-        FeatureEntry? entry = Report(sheet, Table(format, codes)).Feature(Features.F_NUM_FillSkip, FeatureStatus.Approximated);
-
-        if (sine == 1.0)
-        {
-            drawn.H.ShouldBeInRange(130.0, 150.0);
-            entry.ShouldBeNull();
-        }
-        else
-        {
-            drawn.H.ShouldBeInRange(LayoutConstants.MaxRowHeightPt * sine, (LayoutConstants.MaxRowHeightPt * sine) + 12.0);
-            entry.ShouldNotBeNull().Detail.ShouldBe(CellContentLayout.TurnedFillDetail);
-        }
+        CellOps.Bounds([.. Ops(sheet, Table(format, codes)).OfType<IrFillPathOp>()]).H.ShouldBeInRange(130.0, 150.0);
+        Report(sheet, Table(format, codes)).Feature(Features.F_NUM_FillSkip, FeatureStatus.Approximated).ShouldBeNull();
     }
 
     private const string LongHeading = "a heading that is longer than its row is high";
@@ -1497,16 +1486,27 @@ public sealed class CellContentLayoutTests
     }
 
     [Fact]
-    public void A_turned_fill_in_a_range_of_many_rows_is_as_long_as_one_row_can_be()
+    public void A_turned_fill_in_a_range_of_many_rows_is_as_long_as_the_range_or_as_a_format_makes_a_value()
     {
-        // A dash for each point of thirty thousand rows, again on each of their pages, would never end.
+        // No value that a format writes has more than 255 characters: thirty thousand rows do not make a million dashes.
         var codes = new Dictionary<int, string> { [SkipFormatId] = "*-0" };
         CellFormat format = Xf(numberFormatId: SkipFormatId) with { Alignment = CellAlignment.Default with { TextRotation = 90, Vertical = VerticalAlignment.Top } };
-        Sheet sheet = Of([PlainRow(1, Number("A1", 1))]) with { Merges = [Range("A1", "A40")] };
 
-        CellOps.Bounds([Ops(sheet, Table(format, codes)).OfType<IrFillPathOp>().First()]).H.ShouldBeInRange(400.0, 409.5);
-        Report(sheet, Table(format, codes)).Feature(Features.F_NUM_FillSkip, FeatureStatus.Approximated)
-            .ShouldNotBeNull().Detail.ShouldBe(CellContentLayout.TurnedFillDetail);
+        Sheet sheet = Of([PlainRow(1, Number("A1", 1))], format: SheetFormat.Unspecified with { DefaultRowHeightPt = 15.0 }) with
+        {
+            Merges = [Range("A1", "A30000")],
+            Print = PageSetupRun.Print(PageSetupRun.EmptyPageSetup with { Scale = 50 }),
+        };
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+
+        StyleTable styles = Table(format, codes);
+        using var text = TextStage.Create(report);
+
+        IReadOnlyList<IrPage> pages = new LayoutEngine(Inputs(styles, text)).Layout(Workbook(sheet), LayoutEngineRun.Options, report).Ir.Pages;
+
+        CellOps.Bounds([.. pages[0].Ops.OfType<IrFillPathOp>()]).H.ShouldBeInRange(400.0, 460.0);
+        pages[1].Ops.OfType<IrFillPathOp>().ShouldBeEmpty();
+        LayoutReport.Seal(report).Feature(Features.F_NUM_FillSkip, FeatureStatus.Approximated).ShouldBeNull();
     }
 
     [Theory]

@@ -157,9 +157,63 @@ public sealed class TurnedFrameTests
     {
         const double PixelPt = PrintedGrid.PrinterPixelPt;
         var frame = new TurnedFrame(
-            ExcelFonts.Of(new FontKey("Calibri", Bold: false, Italic: false)), 11.0, 1.0, angle, 400.0 * PixelPt, 121.0 * PixelPt, leans: false);
+            ExcelFonts.Of(new FontKey("Calibri", Bold: false, Italic: false)), 11.0, 1.0, angle, 400.0 * PixelPt, 121.0 * PixelPt, leans: false, italic: false, merged: false);
 
         (frame.DividedPt / PixelPt).ShouldBeInRange(94.0, 96.9);
+    }
+
+    /// <summary>
+    /// The longest line that Excel printed of a text it divided, and the shortest that it did not: with one letter more. Random
+    /// letters, in rows of two heights.
+    /// </summary>
+    /// <param name="font">The font.</param>
+    /// <param name="sizePt">Its size.</param>
+    /// <param name="scale">The scale of the page.</param>
+    /// <param name="angle">The angle.</param>
+    /// <param name="heightPx">The height of the row on paper.</param>
+    /// <param name="what">Whether the cell is merged or its text italic.</param>
+    /// <param name="longestPx">The longest line.</param>
+    /// <param name="tooLongPx">The shortest that had no room.</param>
+    [Theory]
+    [InlineData("Calibri", 11, 1, 75, 390, "", 345, 346)]
+    [InlineData("Calibri", 8, 1, 37, 307, "", 372, 373)]
+    [InlineData("Calibri", 14, 1, 60, 481, "", 433, 438)]
+    [InlineData("Calibri", 18, 1, 88, 977, "", 930, 932)]
+    [InlineData("Calibri", 24, 1, 25, 1276, "", 2423, 2425)]
+    [InlineData("Calibri", 36, 1, 30, 1096, "", 1464, 1469)]
+    [InlineData("Arial", 20, 1, 15, 1077, "", 3361, 3366)]
+    [InlineData("Verdana", 9, 1, 52, 340, "", 329, 330)]
+    [InlineData("Segoe UI", 10, 1, 80, 365, "", 321, 324)]
+    [InlineData("Tahoma", 10, 1, 45, 365, "", 384, 387)]
+    [InlineData("Calibri", 11, 0.6, 10, 373, "", 1704, 1706)]
+    [InlineData("Calibri", 11, 0.85, 20, 332, "", 664, 668)]
+    [InlineData("Calibri", 11, 1.4, -75, 869, "", 817, 823)]
+    [InlineData("Verdana", 9, 1.4, 85, 476, "", 425, 435)]
+    [InlineData("Calibri", 24, 0.6, 37, 766, "", 1030, 1034)]
+    [InlineData("Calibri", 11, 1, 15, 390, "merged", 994, 1001)]
+    [InlineData("Calibri", 11, 1, 75, 621, "merged", 576, 577)]
+    [InlineData("Calibri", 11, 1, -90, 621, "merged", 588, 593)]
+    [InlineData("Arial", 10, 1, 45, 621, "merged", 737, 741)]
+    [InlineData("Calibri", 11, 0.6, 30, 373, "merged", 581, 590)]
+    [InlineData("Calibri", 11, 1, 30, 390, "italic", 527, 529)]
+    [InlineData("Calibri", 11, 1, 90, 621, "italic", 579, 582)]
+    public void A_line_of_a_divided_text_is_as_long_as_Excel_makes_it(
+        string font, double sizePt, double scale, int angle, double heightPx, string what, double longestPx, double tooLongPx)
+    {
+        double pixelPt = PrintedGrid.PrinterPixelPt / scale;
+        bool italic = what == "italic";
+        var frame = new TurnedFrame(
+            ExcelFonts.Of(new FontKey(font, Bold: false, Italic: italic)),
+            sizePt,
+            scale,
+            angle,
+            400.0 * pixelPt,
+            heightPx * pixelPt,
+            leans: false,
+            italic,
+            merged: what == "merged");
+
+        (frame.DividedPt / pixelPt).ShouldBeInRange(longestPx - 1.5, tooLongPx + 1.5);
     }
 
     private static Place[] Placed(
@@ -176,7 +230,7 @@ public sealed class TurnedFrameTests
     {
         double pixelPt = PrintedGrid.PrinterPixelPt / scale;
         var frame = new TurnedFrame(
-            ExcelFonts.Of(new FontKey(font, Bold: false, Italic: false)), sizePt, scale, angle, widthPx * pixelPt, heightPx * pixelPt, leans);
+            ExcelFonts.Of(new FontKey(font, Bold: false, Italic: false)), sizePt, scale, angle, widthPx * pixelPt, heightPx * pixelPt, leans, italic: false, merged: false);
         ContentEdge edge = horizontal switch
         {
             HorizontalAlignment.Left => ContentEdge.Left,

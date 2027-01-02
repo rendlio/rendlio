@@ -264,7 +264,9 @@ internal sealed class TextReach : ITextReach
             angle,
             width * pixelPt,
             heightPx * pixelPt,
-            _styles.ResolveBorder(format.BorderId).IsDrawn);
+            _styles.ResolveBorder(format.BorderId).IsDrawn,
+            font.Key.Italic,
+            merged: false);
         var fill = new LineFill(
             frame.DividedPt / pixelPt, part => TextPx(part, location), Cell: true, MostLines: frame.MostLines);
         double[] lines = wraps
