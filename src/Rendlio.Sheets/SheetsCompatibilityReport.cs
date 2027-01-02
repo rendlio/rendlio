@@ -23,8 +23,8 @@ public enum SheetsConversionStatus
     UnsupportedContent = 2,
 
     /// <summary>
-    /// Only with a <see cref="SheetsInvalidInputException"/>: the file is not a workbook that can be read, or it has not
-    /// got what the options ask for.
+    /// Only with a <see cref="SheetsInvalidInputException"/>: the file is not a workbook that can be read, it has nothing
+    /// to print, or it has not got what the options ask for.
     /// </summary>
     InvalidInput = 3,
 
@@ -33,7 +33,10 @@ public enum SheetsConversionStatus
     /// </summary>
     ResourceLimit = 4,
 
-    /// <summary>Only with a <see cref="SheetsConversionException"/>: a fault in the library.</summary>
+    /// <summary>
+    /// Only with a <see cref="SheetsConversionException"/>: a fault in the library, or
+    /// <see cref="SheetsRecalculation.Strict"/> on a system where the library cannot calculate.
+    /// </summary>
     Error = 5,
 }
 
@@ -209,7 +212,7 @@ public sealed class SheetsReportWarning
             WarningSeverity.Error => SheetsWarningSeverity.Error,
             _ => throw new ArgumentOutOfRangeException(nameof(row), row.Severity, null),
         };
-        Message = row.Message;
+        Message = Conversion.WithProperties(row.Message);
         Location = row.Location is null ? null : new SheetsReportLocation(row.Location);
     }
 
@@ -221,7 +224,10 @@ public sealed class SheetsReportWarning
     /// <summary>How much it matters.</summary>
     public SheetsWarningSeverity Severity { get; }
 
-    /// <summary>The warning in words, in English.</summary>
+    /// <summary>
+    /// The warning in words, in English. Where <see cref="SheetsCompatibilityReport.ToJson"/> names an option of the
+    /// command, this names the property of <see cref="SheetsConversionOptions"/>.
+    /// </summary>
     public string Message { get; }
 
     /// <summary>Where it stands, or <see langword="null"/> when it is about the whole workbook.</summary>

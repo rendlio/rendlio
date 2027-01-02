@@ -11,7 +11,7 @@ namespace Rendlio.Sheets;
 // host that ConvertCommand is for the command line, and hands the engine the same things.
 internal static class Conversion
 {
-    // The engine writes its refusals for the command line. Here each option has the name of its property.
+    // The engine writes its refusals and its warnings for the command line. Here each option has the name of its property.
     private static readonly (string Flag, string Property)[] Names =
     [
         ("--split-sheets", nameof(SheetsConversionOptions.SplitSheets)),
@@ -21,6 +21,9 @@ internal static class Conversion
         ("--pages", nameof(SheetsConversionOptions.Pages)),
         ("--range", nameof(SheetsConversionOptions.PrintAreas)),
         ("--format", nameof(SheetsConversionOptions.Format)),
+        ("--dpi", nameof(SheetsConversionOptions.Dpi)),
+        ("--fonts-dir", nameof(SheetsConversionOptions.FontDirectories)),
+        ("--use-system-fonts", nameof(SheetsConversionOptions.UseSystemFonts)),
     ];
 
     internal static SheetsConversionResult Run(
@@ -261,12 +264,19 @@ internal static class Conversion
 
     private static string InWords(string message)
     {
+        message = WithProperties(message);
+        return char.ToUpperInvariant(message[0]) + message[1..].TrimEnd('.') + ".";
+    }
+
+    // A message of the engine with the properties of the options in the place of the command's flags.
+    internal static string WithProperties(string message)
+    {
         foreach ((string flag, string property) in Names)
         {
             message = message.Replace(flag, property, StringComparison.Ordinal);
         }
 
-        return char.ToUpperInvariant(message[0]) + message[1..].TrimEnd('.') + ".";
+        return message;
     }
 
     // The caller's output stream, which remembers what it threw. The engine knows a disk that is full from a fault of

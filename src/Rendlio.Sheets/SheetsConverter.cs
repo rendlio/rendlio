@@ -50,7 +50,7 @@ public static class SheetsConverter
     /// <exception cref="UnauthorizedAccessException">The workbook may not be read, or the output not written.</exception>
     /// <exception cref="IOException">The workbook is in use, or the output cannot be written.</exception>
     /// <exception cref="SheetsInvalidInputException">
-    /// The file is not a workbook that can be read, or it has not got what the options ask for.
+    /// The file is not a workbook that can be read, has nothing to print, or has not got what the options ask for.
     /// </exception>
     /// <exception cref="SheetsResourceLimitException">The time, the memory or a size reached its limit.</exception>
     /// <exception cref="SheetsConversionException">
@@ -91,7 +91,7 @@ public static class SheetsConverter
     /// <exception cref="UnauthorizedAccessException">The workbook may not be read.</exception>
     /// <exception cref="IOException">The workbook is in use.</exception>
     /// <exception cref="SheetsInvalidInputException">
-    /// The file is not a workbook that can be read, or it has not got what the options ask for.
+    /// The file is not a workbook that can be read, has nothing to print, or has not got what the options ask for.
     /// </exception>
     /// <exception cref="SheetsResourceLimitException">The time, the memory or a size reached its limit.</exception>
     /// <exception cref="SheetsConversionException">
@@ -134,7 +134,7 @@ public static class SheetsConverter
     /// <exception cref="UnauthorizedAccessException">The output may not be written.</exception>
     /// <exception cref="IOException">The output cannot be written.</exception>
     /// <exception cref="SheetsInvalidInputException">
-    /// The stream is not a workbook that can be read, or it has not got what the options ask for.
+    /// The stream is not a workbook that can be read, has nothing to print, or has not got what the options ask for.
     /// </exception>
     /// <exception cref="SheetsResourceLimitException">The time, the memory or a size reached its limit.</exception>
     /// <exception cref="SheetsConversionException">
@@ -173,7 +173,7 @@ public static class SheetsConverter
     /// <returns>The report.</returns>
     /// <exception cref="ArgumentException">A stream or an option is not allowed, or the input stands at its end.</exception>
     /// <exception cref="SheetsInvalidInputException">
-    /// The stream is not a workbook that can be read, or it has not got what the options ask for.
+    /// The stream is not a workbook that can be read, has nothing to print, or has not got what the options ask for.
     /// </exception>
     /// <exception cref="SheetsResourceLimitException">The time, the memory or a size reached its limit.</exception>
     /// <exception cref="SheetsConversionException">

@@ -15,6 +15,9 @@ using Rendlio.Sheets;
 SheetsConverter.Convert("invoice.xlsx", "invoice.pdf");
 ```
 
+A third argument, `SheetsConversionOptions`, chooses sheets and pages, PDF/A or PNG, and the paper of a workbook that
+names none: `DefaultPaper` is Letter unless you set A4.
+
 ## A stream to a PDF
 
 ```csharp
@@ -68,14 +71,24 @@ drawn with a known difference (`Approximated`), what is missing (`Unsupported`) 
 as a macro (`Skipped`), each with the places in the workbook. `Warnings` adds single remarks, and `ToJson()` gives the
 whole report. It does not name everything yet, so look at a few of your own workbooks beside Excel's pages first.
 
-When nothing could be written, there is an exception: `SheetsInvalidInputException` for a file that is not a workbook or
-has a password, `SheetsResourceLimitException` for a limit of time, memory or size, `OperationCanceledException` for
-your own `CancellationToken`.
+When nothing could be written, there is an exception: `SheetsInvalidInputException` for a file that is not a workbook,
+has a password or has nothing to print, `SheetsResourceLimitException` for a limit of time, memory or size,
+`OperationCanceledException` for your own `CancellationToken`.
 
 ## Where it runs
 
 On .NET 8 and .NET 10, tested on Windows x64 and Linux x64. The package also brings its native libraries for Linux Arm64
-and for macOS on Apple silicon. It needs no Office, no fonts of the system and no network.
+and for macOS on Apple silicon. It needs no Office, no network and no installed fonts. Letters that its own fonts do not
+have, such as Chinese ones, need a font of yours: name its folder in `FontDirectories`.
+
+- **Formulas** print with the results that Excel saved, and are calculated in a workbook that a program wrote. That needs
+  Windows x64, macOS on Apple silicon, or a Linux with glibc 2.34 or newer. Elsewhere, on Alpine Linux for one, they
+  print with the result the file has, or empty, and conditional formats with a formula are not applied. The report says
+  so.
+- **The first conversion** of a process takes a second or two longer than the next ones, because .NET compiles the code
+  then.
+- **`dotnet publish`** without a system takes the native libraries of every system along, more than 200 MB. With
+  `-r linux-x64` or `-r win-x64` it is less than 50 MB.
 
 ## Licence
 

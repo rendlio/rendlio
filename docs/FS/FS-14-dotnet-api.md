@@ -148,8 +148,10 @@ What decides how a document looks comes from the options alone: `RENDLIO_CULTURE
 5. **Limit and cancellation.** The bytes of the workbook are read once before the conversion begins, a file for its
    digest and a stream into memory. That reading asks the token at every 80 KB and ends one byte past the size limit;
    the time counts from there. From then on both are looked at between the stages, before every page that is laid out or
-   written, and at every thousandth cell that is read or measured. On a sheet of 40,000 rows and 889 pages, both ended a conversion
-   within 0.2 seconds, wherever it stood (29 December 2026). Nothing is written then.
+   written, and at every thousandth cell that is read or measured. Nothing is written then. Measured on 2 January 2027
+   over 687 workbooks, each cancelled at three chance moments: of 1,353 conversions that were still running, half came
+   back within a millisecond, 99 of 100 within 0.04 seconds and the last after 0.7. The eight that take longer than 1.5
+   seconds came back at most 0.3 seconds after their time limit.
 6. **An older document** stays as it is when a conversion ends before its files get their names (FS-12 §10).
 7. **Memory** is measured for the process (FS-12 §7), so `MaxMemoryMegabytes` counts the rest of the program too.
 8. **Determinism.** Two calls with the same bytes and the same options give the same PNG pages, the same PDF when
@@ -171,7 +173,8 @@ What decides how a document looks comes from the options alone: `RENDLIO_CULTURE
 | `InvalidOperationException` | an environment variable that cannot be read, or an option the sandbox refuses (§4) | 3 |
 
 The two `Sheets…` kinds derive from `SheetsConversionException`, and all three carry the report as far as it got.
-Messages name the property of the options, never the flag.
+Messages name the property of the options, never the flag, and so does `Message` of a warning. The JSON of the report is
+the command line's and keeps the flag.
 
 ## 7. Versions
 

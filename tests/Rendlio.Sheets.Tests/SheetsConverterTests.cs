@@ -142,6 +142,20 @@ public sealed class SheetsConverterTests
         output.Length.ShouldBePositive();
     }
 
+    /// <summary>A program has properties to set, and no flags. The JSON is the command's, letter for letter.</summary>
+    [Fact]
+    public void A_warning_names_the_property_and_not_the_flag_of_the_command()
+    {
+        SheetsCompatibilityReport report = SheetsConverter.Convert(
+            Path.Combine(Programs.Root, "spec", "fixtures", "TXT", "cjk-detect", "input.xlsx"), new MemoryStream()).Report;
+
+        string message = report.Warnings.First(static warning => warning.Code == "W5006").Message;
+        message.ShouldContain("supply one via FontDirectories");
+        message.ShouldContain("with UseSystemFonts.");
+        report.Warnings.ShouldAllBe(static warning => !warning.Message.Contains("--"));
+        report.ToJson().ShouldContain("supply one via --fonts-dir");
+    }
+
     [Fact]
     public void A_set_of_files_goes_into_a_folder()
     {
