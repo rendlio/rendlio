@@ -913,6 +913,28 @@ public sealed class TurnedAndSpreadCellTests
     }
 
     /// <summary>
+    /// An italic text that is divided leaves room for the overhang of its last letter: random letters, of which each line of Excel
+    /// holds as many as have room. In an upright face the last, short line would not be there.
+    /// </summary>
+    /// <param name="rotation">How the text stands.</param>
+    /// <param name="heightPt">The height of the row on paper.</param>
+    /// <param name="lines">The lines Excel prints in Calibri 11, one after the other.</param>
+    [Theory]
+    [InlineData(30, 74.52, "8soR3O6B2yuiYJg7iHSHZr yHGGOfU4tUNlfxtQFtpWf hi8xghYRAmzxR2sELpkM8 G2CpEjgTpeBFAd48Kz7Wx wTNyU0rRTf6B2b4W8q5 G9GZnzGwpy4l1KbC4Pxf4 eL85b4qi8xt0hZzFUcE5IzP 1eo")]
+    [InlineData(165, 46.8, "jqQqBM qucNwH WzcCm4 Pc154nn l0JnNFG WZBzHO fT9YCa m2tZegJ wc")]
+    [InlineData(180, 46.8, "xcKlMA5 KMpnLhI ICKatJlgp jhLEzfE8 plAe1ePj Dyre8kK cZE4Tx7 nJb")]
+    public void An_italic_text_is_divided_into_as_many_lines_as_in_Excel(int rotation, double heightPt, string lines)
+    {
+        string text = lines.Replace(" ", string.Empty, StringComparison.Ordinal);
+
+        Lines(italic: true).ShouldBe(lines.Split(' ').Length);
+        Lines(italic: false).ShouldBeLessThan(lines.Split(' ').Length);
+
+        int Lines(bool italic) => Lay(
+            [TestSheets.Text("A1", text)], Turned(rotation, wrap: true), [200.0], heightPt, font: CalibriEleven with { Italic = italic }).Content.LineCount;
+    }
+
+    /// <summary>
     /// A turned number that has no room beside its indent prints as hashes, whether the indent moves it or not. They are as many as
     /// stand in the row without it.
     /// </summary>
