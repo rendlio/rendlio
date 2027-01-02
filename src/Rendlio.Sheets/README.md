@@ -93,9 +93,10 @@ have, such as Chinese ones, need a font of yours: name its folder in `FontDirect
 ## Licence
 
 Rendlio Sheets is published under the [Purpose Source License 1.0](https://rendlio.com/license): free for personal use,
-smaller organizations, non-profits, public schools, universities and public bodies. Only large organizations — at least
-100 people, or at least USD 1 million in revenue in their last completed year — pay a published yearly fee for charity,
-or one annual Pass, through the [Purpose Source Association](https://purposesource.org).
+smaller organizations, non-profits, public schools, universities and public bodies. Only large commercial organizations
+(at least 100 people, or at least USD 1 million in revenue in their last completed year) pay a yearly licence fee that
+supports charities: for this project alone, or one annual Pass for every project under this licence, through the
+[Purpose Source Association](https://purposesource.org).
 
 ## More
 

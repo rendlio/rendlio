@@ -216,19 +216,27 @@ public sealed class PackageTests(PackedLibrary package) : IClassFixture<PackedLi
                 File.Delete(Path.Combine(here, name));
             }
 
-            // One with something of each kind that the report lists, so that the last program has something to say.
+            // The last program has the most to say: of a workbook with several pages, and of one with something of each kind that
+            // the report lists. The others take the second.
             string workbook = Path.Combine(here, "invoice.xlsx");
-            File.Copy(Path.Combine(Programs.Root, "spec", "fixtures", "PARSE", "detect-only-parts", "input.xlsx"), workbook);
-            SheetsConversionResult expected = SheetsConverter.Convert(workbook, new MemoryStream());
-            expected.Report.Features.Count.ShouldBeGreaterThan(5);
+            File.Copy(folder.Workbook(), workbook);
+            ShouldTell(pages: 6, features: 0);
+            File.Copy(Path.Combine(Programs.Root, "spec", "fixtures", "PARSE", "detect-only-parts", "input.xlsx"), workbook, overwrite: true);
+            ShouldTell(pages: 1, features: 6);
+
+            void ShouldTell(int pages, int features)
+            {
+                SheetsConversionResult expected = SheetsConverter.Convert(workbook, new MemoryStream());
+                expected.PageCount.ShouldBe(pages);
+                expected.Report.Features.Count.ShouldBeGreaterThanOrEqualTo(features);
+                ShouldRun(3, "invoice.pdf", string.Concat(
+                    expected.Report.Features.Select(static feature => $"{feature.Status}: {feature.Detail}")
+                        .Prepend($"{expected.PageCount} pages, {expected.Status}")
+                        .Select(static line => line + Environment.NewLine)));
+            }
 
             ShouldRun(0, "invoice.pdf");
             ShouldRun(1, "from stream.pdf");
-            ShouldRun(3, "invoice.pdf", string.Concat(
-                expected.Report.Features.Select(static feature => $"{feature.Status}: {feature.Detail}")
-                    .Prepend($"{expected.PageCount} pages, {expected.Status}")
-                    .Select(static line => line + Environment.NewLine)));
-
             await ShouldDownload(here, Assembly(2));
         }
     }

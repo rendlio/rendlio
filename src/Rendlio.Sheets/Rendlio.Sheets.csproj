@@ -23,9 +23,11 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>Rendlio.Sheets</PackageId>
-    <Title>Rendlio Sheets for .NET</Title>
-    <Description>Rendlio Sheets converts Excel workbooks (.xlsx, .xlsm) to PDF, PDF/A-2b and PNG inside your own .NET program, without Excel or LibreOffice, and reports every difference it knows of.</Description>
-    <PackageTags>xlsx;xlsm;excel;pdf;pdfa;png;convert;render</PackageTags>
+    <!-- nuget.org looks for the words of a search in the id, the title and the tags, and for "to" in nothing else. So
+         "excel to pdf" finds the package by its title and by its tags. -->
+    <Title>Rendlio Sheets: Excel to PDF for .NET</Title>
+    <Description>Converts Excel workbooks (.xlsx, .xlsm) to PDF, PDF/A-2b and PNG inside your own .NET program, on Windows, Linux and macOS, without Microsoft Office or LibreOffice, and reports every difference from Excel's pages that it knows of.</Description>
+    <PackageTags>excel;xlsx;xlsm;pdf;excel-to-pdf;xlsx-to-pdf;convert;converter;conversion;spreadsheet;openxml;pdfa;png;render;aspnetcore;linux;docker</PackageTags>
     <PackageProjectUrl>https://rendlio.com</PackageProjectUrl>
     <!-- The page of the package on nuget.org. A test builds and runs the code on it. -->
     <PackageReadmeFile>README.md</PackageReadmeFile>
