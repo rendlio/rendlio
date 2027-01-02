@@ -52,7 +52,7 @@ public sealed class TableKeyTests
         "BuiltInFormatCodes.ReservedAliases", "CategoryLabels..cctor", "CellCheckBoxes.None", "CultureData.ByLocaleId", "ExcelFonts.Load",
         "LocaleNames.Load", "PaperSizes..cctor", "PaperSizes.Table", "RegionalComposer.Compose", "ShapingFeatures..cctor", "CellContentLayout.Uneven",
         "FitTitles..ctor", "HeaderFooterComposer._recordOf", "JpegWriter.WriteQuantization", "ShapeTextRules.Bullets",
-        "StyledTable._placeIds", "TiffDecoder.CountPages",
+        "SignAdvances.Read", "StyledTable._placeIds", "TiffDecoder.CountPages",
     ];
 
     private static readonly Dictionary<short, OpCode> Codes = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
