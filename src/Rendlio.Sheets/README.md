@@ -67,9 +67,10 @@ foreach (SheetsReportFeature feature in result.Report.Features)
 ```
 
 `Status` is `Success`, `Warnings` or `UnsupportedContent`, and the PDF was written in all three. `Features` names what is
-drawn with a known difference (`Approximated`), what is missing (`Unsupported`) and what was left aside on purpose, such
-as a macro (`Skipped`), each with the places in the workbook. `Warnings` adds single remarks, and `ToJson()` gives the
-whole report. It does not name everything yet, so look at a few of your own workbooks beside Excel's pages first.
+drawn with a known difference (`Approximated`), what is missing (`Unsupported`) and what was left aside (`Skipped`), such
+as a macro, or a formula that has no result and prints empty, each with the places in the workbook. `Warnings` adds
+single remarks, and `ToJson()` gives the whole report. It does not name everything yet, so look at a few of your own
+workbooks beside Excel's pages first.
 
 When nothing could be written, there is an exception: `SheetsInvalidInputException` for a file that is not a workbook,
 has a password or has nothing to print, `SheetsResourceLimitException` for a limit of time, memory or size,
@@ -81,10 +82,11 @@ On .NET 8 and .NET 10, tested on Windows x64 and Linux x64. The package also bri
 and for macOS on Apple silicon. It needs no Office, no network and no installed fonts. Letters that its own fonts do not
 have, such as Chinese ones, need a font of yours: name its folder in `FontDirectories`.
 
-- **Formulas** print with the results that Excel saved, and are calculated in a workbook that a program wrote. That needs
-  Windows x64, macOS on Apple silicon, or a Linux with glibc 2.34 or newer. Elsewhere, on Alpine Linux for one, they
-  print with the result the file has, or empty, and conditional formats with a formula are not applied. The report says
-  so.
+- **Formulas** print with the results that Excel saved. In a workbook that a program wrote they are calculated, if every
+  one of them can be calculated as Excel does it: a single one that cannot leaves them all with the result the file has,
+  or empty, and the report names it. Calculating needs Windows x64, macOS on Apple silicon, or a Linux with glibc 2.34
+  or newer. Elsewhere, on Alpine Linux for one, no formula is calculated, and conditional formats with a formula are not
+  applied. The report says so.
 - **The first conversion** of a process takes a second or two longer than the next ones, because .NET compiles the code
   then.
 - **`dotnet publish`** without a system takes the native libraries of every system along, more than 200 MB. With
