@@ -570,7 +570,7 @@ public static class WorkbookReader
             // name would have changed printed output: a print name Rendlio cannot read means the
             // sheet paginates from something other than what the file asked for, which is
             // "unsupported" and exit 2. Any other name — a constant, a formula, a dynamic range —
-            // was never going to print, so not using it is "skipped" — a status FS-09 §4's
+            // gives no sheet its print area or titles, so it is "skipped" — a status FS-09 §4's
             // ladder does not list among its disjuncts. It read "and stays at exit 1" until
             // §4.6's scoping below took W1023 off those names (2026-11-27, RE-1148); with the
             // warning gone the occurrence is all that is left, and the run exits 0.
@@ -592,6 +592,10 @@ public static class WorkbookReader
             // workbooks that actually lost a print area. Scoped, W1023 means one thing again. A
             // non-print name still records its `F-PARSE-defined-names` `skipped` occurrence
             // below, so nothing became silent — only the sentence that was wrong went away.
+            //
+            // That occurrence is written before anything has asked for the name. A chart, a shape, a
+            // conditional format, a calculated cell or the print area itself may come from it later,
+            // so its sentence says what the name is and leaves open who uses it.
             if (print)
             {
                 ReportUnusedPrintName(report, location, entry.Name);
@@ -602,7 +606,8 @@ public static class WorkbookReader
                 Features.F_PARSE_DefinedNames,
                 FeatureStatus.Skipped,
                 location,
-                "A defined name is not a literal reference union; it is recorded and never used for print.");
+                "A defined name is not a literal reference union; it sets no print area and no print titles itself. "
+                + "This entry does not say whether a chart, a formula or anything else in the workbook uses it.");
         }
 
         return names;

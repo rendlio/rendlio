@@ -389,6 +389,31 @@ public sealed partial class WorkbookCalculationTests
         }
     }
 
+    /// <summary>
+    /// The entry of a name is written before the chart and the print area ask for it, so it leaves open whether anything
+    /// does: here both come from it, and the page shows it.
+    /// </summary>
+    [Fact]
+    public void The_report_says_of_no_name_on_the_page_that_it_is_not_used()
+    {
+        string names = Names((DefinedName.PrintArea, "OFFSET(S!$A$1,0,0,ROWS(Sales),2)"), ("Sales", "OFFSET(S!$B$1,1,0,5,1)"))
+            .Replace($"<definedName name=\"{DefinedName.PrintArea}\"", $"<definedName name=\"{DefinedName.PrintArea}\" localSheetId=\"0\"", StringComparison.Ordinal);
+        byte[] package = Package(Missing, names, ChartOverB.Replace("S!$B$1:$B$6", "[0]!Sales", StringComparison.Ordinal), drawing: ChartFrame);
+
+        (LoadedWorkbook loaded, _) = Load(package, RecalcMode.Auto);
+        loaded.Charts.Values.ShouldHaveSingleItem().PlotArea.Plots[0].Series[0].Values!.Points.ShouldHaveSingleItem().Number.ShouldBe(84);
+        loaded.Workbook.DefinedNames.Single(static one => one.Name == DefinedName.PrintArea).Areas.ShouldHaveSingleItem()
+            .Range.ShouldBe(new CellRange(new CellRef(1, 1), new CellRef(5, 2)));
+
+        using ConversionRunResult run = Convert(package, RecalcMode.Auto, Calculated);
+        FeatureEntry entry = run.Report.Features.Single(static one => one.Id == Features.F_PARSE_DefinedNames);
+        entry.Status.ShouldBe(FeatureStatus.Skipped);
+        entry.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("Sales");
+        entry.Detail.ShouldNotBeNull().ShouldContain("sets no print area and no print titles itself");
+        entry.Detail.ShouldContain("does not say whether a chart, a formula or anything else in the workbook uses it");
+        run.Report.Result.ExitCode.ShouldBe(0);
+    }
+
     /// <summary>The values of several columns are read one column after the other (Excel 16.0.20625, 2026-12-31).</summary>
     [Fact]
     public void The_values_of_a_block_go_down_its_columns()

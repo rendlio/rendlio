@@ -39,7 +39,7 @@ public sealed record NameArea(string Sheet, NameAreaKind Kind, CellRange Range);
 /// <summary>
 /// One <c>definedNames/definedName</c> entry (FS-01 §4.6). Every name in the workbook is
 /// recorded, including the ones whose text is not a literal reference union — those are reported
-/// (W1023) and carry no <see cref="Areas"/>, rather than being dropped from the model.
+/// and carry no <see cref="Areas"/>, rather than being dropped from the model.
 /// </summary>
 /// <param name="Name">
 /// <c>@name</c> verbatim, including the <c>_xlnm.</c> prefix on the built-ins.
@@ -52,8 +52,8 @@ public sealed record NameArea(string Sheet, NameAreaKind Kind, CellRange Range);
 /// </param>
 /// <param name="Text">
 /// The element's text content verbatim — the reference union as the producer wrote it. Retained
-/// even when it parsed, because it is the only thing a report can quote (W1023) and the only
-/// record of a name Rendlio does not otherwise use.
+/// even when it did not parse: a chart, a shape, a print area or a formula that asks for the name
+/// is answered from it.
 /// </param>
 /// <param name="Areas">
 /// The parsed reference union, in the order written, or empty when <see cref="Text"/> did not
